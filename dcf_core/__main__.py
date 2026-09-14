@@ -5,9 +5,22 @@ def main() -> None:
     print("DCF Valuation")
     print("=============")
 
-    starting_revenue = float(input("Starting revenue ($M): "))
+    historical_revenues = []
 
-    print(f"Starting revenue: ${starting_revenue:.2f}M")
+    print("\nHistorical Revenue")
+    print("==================")
+
+    for year in range(1, 6):
+        revenue = float(
+            input(f"Historical Year {year} revenue ($M): ")
+        )
+        historical_revenues.append(revenue)
+
+    print("\nHistorical Revenue")
+    print("==================")
+
+    for year, revenue in enumerate(historical_revenues, start=1):
+        print(f"Year {year}: ${revenue:.2f}M")
 
     growth_rates = []
     ebit_margins = []
@@ -45,7 +58,7 @@ def main() -> None:
         )
 
     ufcfs = forecast_ufcf(
-        starting_revenue=starting_revenue,
+        starting_revenue=historical_revenues[-1],
         growth_rates=growth_rates,
         ebit_margins=ebit_margins,
         tax_rates=tax_rates,
