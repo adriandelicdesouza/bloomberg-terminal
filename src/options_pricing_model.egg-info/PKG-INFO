@@ -1,0 +1,23 @@
+Metadata-Version: 2.4
+Name: options-pricing-model
+Version: 0.1.0
+Summary: Quantitative options and equity trading intelligence platform
+Requires-Python: >=3.12
+Requires-Dist: numpy
+Requires-Dist: scipy
+Requires-Dist: pandas
+Requires-Dist: polars
+Requires-Dist: pyarrow
+Requires-Dist: duckdb
+Requires-Dist: yfinance
+Requires-Dist: requests
+Requires-Dist: pydantic
+Requires-Dist: python-dotenv
+Requires-Dist: plotly
+Requires-Dist: streamlit
+Requires-Dist: fastapi
+Requires-Dist: uvicorn
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: pytest-cov; extra == "dev"
+Requires-Dist: ruff; extra == "dev"
