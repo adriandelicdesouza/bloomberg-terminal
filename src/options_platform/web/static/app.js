@@ -125,7 +125,7 @@ async function calculate() {
     $("r-price").textContent = fmt(r.price, 4);
     $("r-method").textContent = r.method;
     $("r-split").textContent = `${fmt(r.intrinsic, 2)} / ${fmt(r.time_value, 2)}`;
-    $("r-em").textContent = r.expected_move ? `Expected move about ±${fmt(r.expected_move.dollars, 2)} (${pct(r.expected_move.pct, 1)}) by expiry` : "";
+    $("r-em").textContent = r.expected_move ? `Expected move about ±${fmt(r.expected_move.dollars, 2)} (${fmt(r.expected_move.pct, 1)}%) by expiry` : "";
     const g = r.greeks;
     const rows = [
       ["Delta", g.delta, "Change in option price per 1 move in spot."],
