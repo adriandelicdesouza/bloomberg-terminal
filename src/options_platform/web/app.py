@@ -556,3 +556,10 @@ def index():
 @app.get("/api/health")
 def health():
     return JSONResponse({"status": "ok", "time": time.time()})
+
+from fastapi.responses import JSONResponse as _JSONResponse
+
+
+@app.exception_handler(ValueError)
+async def _value_error_handler(request, exc):
+    return _JSONResponse(status_code=400, content={"detail": str(exc)})

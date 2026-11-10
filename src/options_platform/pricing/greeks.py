@@ -12,8 +12,9 @@ PriceFn = Callable[[float, float, float, float], float]
 
 def fd_greeks(price: PriceFn, spot: float, t: float, rate: float, vol: float, bump_t: float = 1 / 365) -> Greeks:
     """Central-difference Greeks. Theta is per year. Vega is per 1.00 vol. Rho is per 1.00 rate."""
-    if t <= bump_t:
-        raise ValueError("time to expiry must exceed the theta bump")
+    if t <= 0:
+        raise ValueError("time to expiry must be positive")
+    bump_t = min(bump_t, t / 4)  # short expiries: shrink the theta bump so it never exceeds time left
     h_s = spot * 0.001
     h_v = 0.0005
     h_r = 0.0005
