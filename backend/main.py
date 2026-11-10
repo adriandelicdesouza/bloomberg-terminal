@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi import WebSocket, WebSocketDisconnect
 import urllib.request
 import urllib.parse
@@ -55,11 +56,11 @@ app.add_middleware(
 async def global_exception_handler(request: Request, exc: Exception):
     import traceback
     log.error(f"Global exception: {exc}\n{traceback.format_exc()}")
-    return {
+    return JSONResponse(status_code=500, content={
         "error": str(exc),
         "detail": "Internal server error. Check logs for details.",
         "status": 500
-    }
+    })
 
 # ── Database ──────────────────────────────────────────────────────────────────
 def get_db():
