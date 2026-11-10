@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Options lab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Options lab</div>
+  <div class="quote" id="quote">
+    <span class="q-ticker" id="q-ticker">--</span>
+    <span class="q-price" id="q-price">--</span>
+    <span class="q-chg" id="q-chg"></span>
+    <span class="q-src" id="q-src"></span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel controls">
+    <h2>1. Ticker</h2>
+    <div class="row">
+      <input id="ticker" value="AAPL" maxlength="12" autocomplete="off">
+      <button id="btn-fetch" class="primary">Fetch</button>
+    </div>
+    <div id="fetch-status" class="status"></div>
+
+    <h2>2. Contract</h2>
+    <label>Expiry
+      <select id="expiry"></select>
+    </label>
+    <div class="grid2">
+      <label>Strike <input id="strike" type="number" step="0.5" value="100"></label>
+      <label>Type
+        <select id="opt-type"><option value="call">Call</option><option value="put">Put</option></select>
+      </label>
+      <label>Exercise
+        <select id="exercise"><option value="european">European</option><option value="american">American</option></select>
+      </label>
+      <label>Steps (American) <input id="steps" type="number" value="300" min="20" max="2000"></label>
+    </div>
+
+    <h2>3. Inputs</h2>
+    <div class="grid2">
+      <label>Spot <input id="spot" type="number" step="0.01" value="100"></label>
+      <label>Vol (decimal) <input id="vol" type="number" step="0.001" value="0.25"></label>
+      <label>Rate (decimal) <input id="rate" type="number" step="0.001" value="0.04"></label>
+      <label>Dividend q (decimal) <input id="q" type="number" step="0.001" value="0"></label>
+    </div>
+    <label>Market price (mid, auto-filled)
+      <input id="market" type="number" step="0.01" placeholder="from chain or type">
+    </label>
+    <div class="row">
+      <button id="btn-calc" class="primary">Recalculate</button>
+      <button id="btn-iv">Solve IV from market</button>
+    </div>
+    <p class="hint" id="t-hint"></p>
+  </section>
+
+  <section class="results">
+    <div class="cards">
+      <div class="card big">
+        <div class="label">Model price</div>
+        <div class="value" id="r-price">--</div>
+        <div class="sub" id="r-method"></div>
+      </div>
+      <div class="card">
+        <div class="label">Intrinsic / time value</div>
+        <div class="value small" id="r-split">--</div>
+      </div>
+      <div class="card">
+        <div class="label">Market mid</div>
+        <div class="value small" id="r-market">--</div>
+        <div class="sub" id="r-gap"></div>
+      </div>
+      <div class="card">
+        <div class="label">Implied vol (market)</div>
+        <div class="value small" id="r-iv">--</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Greeks</h2>
+      <table class="greeks">
+        <thead><tr><th>Greek</th><th>Value</th><th>Meaning</th></tr></thead>
+        <tbody id="greek-rows"></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h2>Explanations</h2>
+      <div id="explain" class="explain"><p class="hint">Results explain themselves here.</p></div>
+    </div>
+
+    <div class="panel">
+      <h2>Smile (market IV by strike)</h2>
+      <div id="smile-chart" class="chart"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Volatility surface</h2>
+      <div class="row">
+        <label class="inline">Expiries <input id="n-exp" type="number" value="6" min="2" max="12"></label>
+        <button id="btn-surface">Build surface</button>
+      </div>
+      <div id="surface-chart" class="chart tall"></div>
+      <div id="surface-explain" class="explain"></div>
+    </div>
+  </section>
+</main>
+
+<script src="/static/plotly.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

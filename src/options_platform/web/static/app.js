@@ -1,0 +1,220 @@
+const $ = (id) => document.getElementById(id);
+const state = { snap: null, quoteDone: false };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+  return body;
+}
+
+function fmt(x, d = 4) { return x === null || x === undefined || Number.isNaN(x) ? "--" : Number(x).toFixed(d); }
+function pct(x, d = 2) { return x === null || x === undefined ? "--" : (x * 100).toFixed(d) + "%"; }
+
+function renderNotes(target, notes) {
+  target.innerHTML = "";
+  (notes || []).forEach((n) => {
+    const div = document.createElement("div");
+    div.className = "note " + (n.level === "warn" ? "warn" : n.level === "error" ? "error" : "");
+    div.innerHTML = `<b>${n.title}</b>${n.text}`;
+    target.appendChild(div);
+  });
+}
+
+function setStatus(msg) { $("fetch-status").textContent = msg || ""; }
+
+function inputsFromForm() {
+  const expiry = $("expiry").value;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const exp = expiry ? new Date(expiry + "T00:00:00") : null;
+  const days = exp ? Math.max(0, Math.round((exp - today) / 86400000)) : 0;
+  return {
+    spot: parseFloat($("spot").value),
+    strike: parseFloat($("strike").value),
+    t: days / 365,
+    days,
+    rate: parseFloat($("rate").value),
+    vol: parseFloat($("vol").value),
+    q: parseFloat($("q").value) || 0,
+    option_type: $("opt-type").value,
+    exercise: $("exercise").value,
+    steps: parseInt($("steps").value, 10) || 300,
+    market: parseFloat($("market").value) || null,
+  };
+}
+
+async function loadQuote(ticker) {
+  try {
+    const q = await api(`/api/quote/${ticker}`);
+    $("q-ticker").textContent = q.ticker;
+    $("q-price").textContent = fmt(q.price, 2);
+    const chg = q.change_pct;
+    const chgEl = $("q-chg");
+    chgEl.textContent = chg === null || chg === undefined ? "" : `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
+    chgEl.className = "q-chg " + (chg > 0 ? "up" : chg < 0 ? "down" : "");
+    $("q-src").textContent = q.source === "bloomberg-terminal" ? "via terminal" : "via yfinance";
+    if (!$("spot").dataset.touched) $("spot").value = q.price.toFixed(2);
+    return q;
+  } catch (e) {
+    $("q-price").textContent = "n/a";
+    setStatus("Quote unavailable: " + e.message);
+    return null;
+  }
+}
+
+async function loadMarket(ticker, expiry) {
+  const qs = expiry ? `?expiry=${expiry}` : "";
+  const snap = await api(`/api/market/${ticker}${qs}`);
+  state.snap = snap;
+  if (snap.spot) $("spot").value = snap.spot.toFixed(2);
+  if (snap.risk_free_rate !== null) $("rate").value = snap.risk_free_rate.toFixed(4);
+  if (snap.realized_vol !== null) $("vol").value = snap.realized_vol.toFixed(4);
+  if (snap.expiry) $("expiry").value = snap.expiry;
+  $("strike").value = Math.round(snap.spot || 100);
+  renderNotes($("explain"), snap.explanations);
+  fillMarketFromChain();
+  return snap;
+}
+
+async function loadExpiries(ticker) {
+  const data = await api(`/api/expiries/${ticker}`);
+  const today = new Date().toISOString().slice(0, 10);
+  const list = data.expiries.filter((d) => d >= today);
+  $("expiry").innerHTML = list.map((d) => `<option value="${d}">${d}</option>`).join("");
+  return list;
+}
+
+function fillMarketFromChain() {
+  const snap = state.snap;
+  if (!snap) return;
+  const k = parseFloat($("strike").value);
+  const type = $("opt-type").value;
+  const row = snap.rows.find((r) => r.type === type && Math.abs(r.strike - k) < 1e-6);
+  $("market").value = row && row.mid ? row.mid.toFixed(2) : "";
+  $("r-market").textContent = row && row.mid ? fmt(row.mid, 2) : "no quote";
+}
+
+async function fetchTicker() {
+  const ticker = $("ticker").value.trim().toUpperCase();
+  if (!ticker) return;
+  setStatus("Fetching " + ticker + "...");
+  try {
+    await loadQuote(ticker);
+    const expiries = await loadExpiries(ticker);
+    await loadMarket(ticker, expiries[0]);
+    setStatus(`Loaded ${ticker}. ${state.snap.rows.length} option rows.`);
+    drawSmile();
+    await calculate();
+  } catch (e) {
+    setStatus("Fetch failed: " + e.message);
+  }
+}
+async function calculate() {
+  const v = inputsFromForm();
+  if (!(v.spot > 0 && v.strike > 0 && v.vol > 0) || v.t <= 0) {
+    $("t-hint").textContent = "Need spot, strike, vol and a future expiry.";
+    return;
+  }
+  $("t-hint").textContent = `Time to expiry: ${v.days} days (${v.t.toFixed(4)} years).`;
+  const body = {
+    spot: v.spot, strike: v.strike, t: v.t, rate: v.rate, vol: v.vol, q: v.q,
+    option_type: v.option_type, exercise: v.exercise, steps: v.steps, market_price: v.market,
+  };
+  try {
+    const r = await api("/api/price", { method: "POST", body: JSON.stringify(body) });
+    $("r-price").textContent = fmt(r.price, 4);
+    $("r-method").textContent = r.method;
+    $("r-split").textContent = `${fmt(r.intrinsic, 2)} / ${fmt(r.time_value, 2)}`;
+    const g = r.greeks;
+    const rows = [
+      ["Delta", g.delta, "Change in option price per 1 move in spot."],
+      ["Gamma", g.gamma, "How fast delta itself changes per 1 move in spot."],
+      ["Theta / day", g.theta_per_day, "Price change per calendar day, all else equal. Usually negative."],
+      ["Vega / vol pt", g.vega_per_vol_point, "Price change per 1 point (1%) of vol."],
+      ["Rho / rate pt", g.rho_per_rate_point, "Price change per 1 point (1%) of rate."],
+    ];
+    $("greek-rows").innerHTML = rows
+      .map(([n, val, why]) => `<tr><td>${n}</td><td class="num">${fmt(val, 4)}</td><td class="why">${why}</td></tr>`)
+      .join("");
+    if (r.comparison) {
+      $("r-market").textContent = fmt(r.comparison.market_price, 2);
+      const pctTxt = r.comparison.price_gap_pct === null ? "" : ` (${pct(r.comparison.price_gap_pct, 1)})`;
+      $("r-gap").textContent = `Model minus market: ${fmt(r.comparison.price_gap, 3)}${pctTxt}`;
+    } else {
+      $("r-gap").textContent = "";
+    }
+    renderNotes($("explain"), [...(state.snap ? state.snap.explanations : []), ...r.explanations]);
+  } catch (e) {
+    renderNotes($("explain"), [{ level: "error", title: "Pricing failed", text: e.message }]);
+  }
+}
+
+async function solveIV() {
+  const v = inputsFromForm();
+  if (!v.market) { $("r-iv").textContent = "no market price"; return; }
+  try {
+    const r = await api("/api/iv", { method: "POST", body: JSON.stringify({
+      market_price: v.market, spot: v.spot, strike: v.strike, t: v.t, rate: v.rate, q: v.q, option_type: v.option_type,
+    }) });
+    $("r-iv").textContent = r.iv === null ? "no solution" : pct(r.iv, 2);
+    renderNotes($("explain"), r.explanations);
+  } catch (e) {
+    $("r-iv").textContent = "error";
+  }
+}
+
+function drawSmile() {
+  const snap = state.snap;
+  if (!snap) return;
+  const pts = snap.rows.filter((r) => r.market_iv && r.market_iv > 0);
+  const traces = ["call", "put"].map((typ) => {
+    const p = pts.filter((r) => r.type === typ).sort((a, b) => a.strike - b.strike);
+    return { x: p.map((r) => r.strike), y: p.map((r) => r.market_iv * 100), mode: "markers+lines", name: typ };
+  });
+  if (snap.spot) traces.push({ x: [snap.spot, snap.spot], y: [0, Math.max(10, ...pts.map((r) => r.market_iv * 100))], mode: "lines", name: "spot", line: { dash: "dot", color: "#8a94a6" } });
+  Plotly.newPlot("smile-chart", traces, {
+    paper_bgcolor: "#171b21", plot_bgcolor: "#0c0f13", font: { color: "#e6e9ef" },
+    xaxis: { title: "Strike" }, yaxis: { title: "Implied vol (%)" }, margin: { t: 20, r: 20, b: 50, l: 60 },
+  }, { responsive: true, displaylogo: false });
+  if (!pts.length) {
+    renderNotes($("explain"), [{ level: "warn", title: "No smile", text: "Chain has no market IV for this expiry." }]);
+  }
+}
+
+async function buildSurface() {
+  const ticker = $("ticker").value.trim().toUpperCase();
+  const n = parseInt($("n-exp").value, 10) || 6;
+  $("surface-explain").innerHTML = '<p class="hint">Building surface. Several expiries take a moment...</p>';
+  try {
+    const s = await api(`/api/surface/${ticker}?n_expiries=${n}`);
+    Plotly.newPlot("surface-chart", [{
+      type: "surface", x: s.x_strikes, y: s.y_dte, z: s.z_iv.map((row) => row.map((v) => (v === null ? null : v * 100))),
+      colorscale: "Viridis", colorbar: { title: "IV %" }, connectgaps: false,
+    }], {
+      paper_bgcolor: "#171b21", font: { color: "#e6e9ef" }, margin: { t: 10, r: 10, b: 10, l: 10 },
+      scene: { xaxis: { title: "Strike" }, yaxis: { title: "Days to expiry" }, zaxis: { title: "IV %" } },
+    }, { responsive: true, displaylogo: false });
+    $("surface-explain").innerHTML = "";
+    renderNotes($("surface-explain"), s.explanations);
+    const slices = s.slices.map((x) => `${x.expiry} (${x.dte}d): ${x.points} pts, ${x.skipped} dropped`).join(" | ");
+    const sl = document.createElement("div");
+    sl.className = "hint";
+    sl.textContent = "Slices: " + slices;
+    $("surface-explain").appendChild(sl);
+  } catch (e) {
+    $("surface-explain").innerHTML = "";
+    renderNotes($("surface-explain"), [{ level: "error", title: "Surface failed", text: e.message }]);
+  }
+}
+// ---------- wiring ----------
+["spot", "vol", "rate", "q", "strike", "opt-type", "exercise", "steps", "expiry"].forEach((id) => {
+  $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate); else calculate(); });
+});
+$("spot").addEventListener("input", () => { $("spot").dataset.touched = "1"; });
+$("btn-fetch").addEventListener("click", fetchTicker);
+$("btn-calc").addEventListener("click", calculate);
+$("btn-iv").addEventListener("click", solveIV);
+$("btn-surface").addEventListener("click", buildSurface);
+$("ticker").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchTicker(); });
+
+fetchTicker();

@@ -1,0 +1,35 @@
+from options_platform.web.app import IVRequest, PriceRequest, implied_vol, price
+
+
+def _titles(resp):
+    return [e["title"] for e in resp["explanations"]]
+
+
+def test_european_price_explains_split_and_exercise():
+    r = price(PriceRequest(spot=42, strike=40, t=0.5, rate=0.1, vol=0.2, option_type="call"))
+    assert r["price"] == __import__("pytest").approx(4.76, abs=0.01)
+    assert "Price split" in _titles(r)
+    assert "European exercise" in _titles(r)
+
+
+def test_american_put_explains_early_exercise_premium():
+    r = price(PriceRequest(spot=50, strike=50, t=5 / 12, rate=0.10, vol=0.40, option_type="put", exercise="american", steps=300))
+    assert "American vs European" in _titles(r)
+    assert r["bsm_reference"] is not None
+
+
+def test_market_comparison_direction_is_explained():
+    r = price(PriceRequest(spot=42, strike=40, t=0.5, rate=0.1, vol=0.2, option_type="call", market_price=3.0))
+    assert "Model above market" in _titles(r)
+    assert r["comparison"]["price_gap"] > 0
+
+
+def test_iv_failure_returns_none_with_reason():
+    r = implied_vol(IVRequest(market_price=0.5, spot=42, strike=40, t=0.5, rate=0.1, option_type="call"))
+    assert r["iv"] is None
+    assert "No implied vol" in _titles(r)
+
+
+def test_iv_success_round_trip():
+    r = implied_vol(IVRequest(market_price=4.7594, spot=42, strike=40, t=0.5, rate=0.1, option_type="call"))
+    assert r["iv"] == __import__("pytest").approx(0.20, abs=1e-3)
