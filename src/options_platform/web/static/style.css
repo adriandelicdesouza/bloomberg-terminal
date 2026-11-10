@@ -67,3 +67,18 @@ table.greeks td.why { color: var(--dim); font-size: 13px; }
 .why{color:#aab3c2;font-size:13px}
 .chart.tall{height:520px}
 .card .sub{color:#aab3c2;font-size:12px;margin-top:4px}
+
+/* layout fix: full-width intro, sidebar + results */
+.wrap { max-width: 1400px; margin: 16px auto 0; padding: 0 16px; }
+.wrap .intro { margin: 0; }
+.intro p { margin: 6px 0 10px; color: var(--dim); }
+.intro .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; list-style: none; padding: 0; margin: 0; counter-reset: s; }
+.intro .steps li { background: #12171e; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.layout { max-width: 1400px; margin: 0 auto; padding: 16px; align-items: start; }
+.results { min-width: 0; }
+.glossary dl { display: grid; grid-template-columns: 220px 1fr; gap: 2px 16px; margin: 0; }
+.glossary dt, .glossary dd { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.glossary dt { color: var(--text); }
+.guide { border-color: var(--line); }
+.chart { min-height: 300px; }
+@media (max-width: 900px) { .intro .steps, .glossary dl { grid-template-columns: 1fr; } }
