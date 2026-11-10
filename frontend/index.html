@@ -627,6 +627,25 @@
   .tag-down { background: rgba(231,76,60,0.1);  color: var(--red);   padding: 2px 6px; border-radius: 2px; font-size: 10px; }
   .tag-flat { background: var(--bg-3); color: var(--text-dim); padding: 2px 6px; border-radius: 2px; font-size: 10px; }
   table { width: 100%; }
+
+.dcf-panel { font-family: var(--mono); }
+.dcf-sub { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); margin: 12px 0 6px; }
+.dcf-years { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.dcf-years label, .dcf-f { display: flex; flex-direction: column; gap: 3px; font-size: 9px; color: var(--text-dim); }
+.dcf-years input { width: 100%; font-size: 11px; padding: 3px; }
+.dcf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.dcf-q { display: inline-block; width: 12px; height: 12px; line-height: 12px; text-align: center; border: 1px solid var(--border); border-radius: 50%; color: var(--text-dim); cursor: help; font-style: normal; font-size: 8px; margin-left: 2px; }
+.dcf-hint { font-size: 10px; color: var(--text-dim); margin-top: 6px; line-height: 1.5; }
+.dcf-chk { font-size: 10px; color: var(--text-dim); display: block; margin-top: 10px; }
+.dcf-actions { display: flex; gap: 8px; margin-top: 12px; }
+.dcf-actions button { flex: 1; }
+.dcf-warn { font-size: 11px; border-left: 3px solid #f0b429; padding: 6px 8px; margin: 6px 0; background: rgba(240,180,41,0.08); }
+.dcf-table { width: 100%; font-size: 11px; border-collapse: collapse; margin-top: 8px; }
+.dcf-table th, .dcf-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: right; }
+.dcf-table th:first-child, .dcf-table td:first-child { text-align: left; }
+.dcf-gloss { margin-top: 12px; font-size: 11px; line-height: 1.5; color: var(--text-dim); }
+.dcf-gloss b { color: var(--text); }
+@media (max-width: 800px) { .dcf-years { grid-template-columns: repeat(5, 1fr); } .dcf-grid { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
@@ -1471,26 +1490,7 @@ function renderDCF() {
     <!-- Section 3: Assumptions -->
     <div class="card">
       <div class="card-header"><span class="card-title">Model Assumptions</span></div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;" id="dcf-assumptions">
-        ${assumptionField('rev_growth_1_5',  'Revenue Growth Yr 1–5 (%)',   getDefault('rev_growth_1_5'))}
-        ${assumptionField('rev_growth_6_10', 'Revenue Growth Yr 6–10 (%)',  getDefault('rev_growth_6_10'))}
-        ${assumptionField('ebit_margin',     'EBIT Margin (%)',              getDefault('ebit_margin'))}
-        ${assumptionField('tax_rate',        'Tax Rate (%)',                 getDefault('tax_rate'))}
-        ${assumptionField('da_pct',          'D&A % of Revenue',             getDefault('da_pct'))}
-        ${assumptionField('capex_pct',       'Capex % of Revenue',           getDefault('capex_pct'))}
-        ${assumptionField('wacc',            'WACC (%)',                     dcfData.defaults.wacc)}
-        ${assumptionField('terminal_growth', 'Terminal Growth Rate (%)',     dcfData.defaults.terminal_growth)}
-        <div style="display:flex; flex-direction:column; gap:4px;">
-          <label style="font-size:9px; letter-spacing:1px; text-transform:uppercase; color:var(--text-dim)">Projection Period</label>
-          <select class="term-select" id="dcf-periods" style="font-size:12px;">
-            <option value="5">5 Years</option>
-            <option value="10" selected>10 Years</option>
-          </select>
-        </div>
-        <div style="display:flex; align-items:flex-end;">
-          <button class="term-btn" style="width:100%;" onclick="runDCF()">▶ RUN MODEL</button>
-        </div>
-      </div>
+      <div id="dcf-assumptions">${assumptionPanelHTML()}</div>
     </div>
 
     <!-- Section 4: Output -->
@@ -1741,6 +1741,156 @@ function renderHeatmap(r) {
   document.getElementById('dcf-heatmap').innerHTML = html;
 }
 
+
+// ---------- DCF assumptions panel (beginner-friendly, granular) ----------
+let dcfResult = null;
+const DCF_HELP = {
+  growth: 'Revenue growth you expect each year. Years 1-5 usually grow faster than years 6-10 as a company matures.',
+  margin: 'EBIT margin: operating profit as a share of revenue. Higher margin = more profit kept from each sales dollar.',
+  tax: 'Cash tax rate on operating profit. Use the rate you expect over the long run.',
+  da: 'Depreciation and amortization as a share of revenue. Added back to profit because it is not a cash cost this year.',
+  capex: 'Capital spending as a share of revenue: factories, equipment, software. Cash out, so it lowers free cash flow.',
+  nwc: 'Cash tied up in working capital, as a share of each year\'s revenue increase. Growing firms that carry stock or receivables use cash. 0 = ignore.',
+  tgr: 'Growth assumed forever after the forecast. Keep near long-run inflation or GDP (about 2-3%). Must be below WACC.',
+  erp: 'Equity risk premium: extra return investors want for owning stocks over risk-free bonds. 4-6% is a common range.',
+  beta: 'How much the stock moves versus the market. 1.0 = market-like risk. Higher beta means a higher discount rate.',
+  spread: 'Extra interest the company pays over the risk-free rate on its debt.',
+  rf: 'Risk-free rate: the 10-year US Treasury yield, from FRED.',
+  wacc: 'Discount rate: the return you require for the whole business. Higher WACC = future cash is worth less today.'
+};
+
+function dcfField(id, label, value, help, step) {
+  return `<label class="dcf-f"><span>${label} <i class="dcf-q" title="${help}">?</i></span>` +
+    `<input class="term-input" id="${id}" type="number" step="${step || '0.1'}" value="${value ?? ''}" oninput="dcfPreview()" title="${help}"></label>`;
+}
+
+function fmtBig(n) {
+  if (n == null) return '--';
+  const a = Math.abs(n);
+  return a >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(0) + 'M' : n.toFixed(0);
+}
+
+function assumptionPanelHTML() {
+  const d = dcfData;
+  const g = (k) => getDefault(k);
+  const yearInputs = (prefix, vals) => vals.map((v, i) =>
+    `<label><span>Y${i + 1}</span><input class="term-input" id="${prefix}${i + 1}" type="number" step="0.1" value="${round2(v)}" oninput="dcfPreview()"></label>`
+  ).join('');
+  const growthVals = Array.from({ length: 10 }, (_, i) => (i < 5 ? g('rev_growth_1_5') : g('rev_growth_6_10')));
+  const marginVals = Array.from({ length: 10 }, () => g('ebit_margin'));
+  setTimeout(dcfPreview, 0);
+  return `
+  <div class="dcf-panel">
+    <div class="dcf-sub">Revenue growth by year (%) <i class="dcf-q" title="${DCF_HELP.growth}">?</i></div>
+    <div class="dcf-years">${yearInputs('dcf-g', growthVals)}</div>
+    <div class="dcf-sub">EBIT margin by year (%) <i class="dcf-q" title="${DCF_HELP.margin}">?</i></div>
+    <div class="dcf-years">${yearInputs('dcf-m', marginVals)}</div>
+
+    <div class="dcf-sub">Cash flow</div>
+    <div class="dcf-grid">
+      ${dcfField('dcf-tax_rate', 'Tax rate (%)', round2(g('tax_rate')), DCF_HELP.tax)}
+      ${dcfField('dcf-da_pct', 'D&amp;A % of revenue', round2(g('da_pct')), DCF_HELP.da)}
+      ${dcfField('dcf-capex_pct', 'Capex % of revenue', round2(g('capex_pct')), DCF_HELP.capex)}
+      ${dcfField('dcf-nwc_pct', 'Working capital % of revenue change', 0, DCF_HELP.nwc)}
+      ${dcfField('dcf-terminal_growth', 'Terminal growth (%)', round2(d.defaults.terminal_growth), DCF_HELP.tgr)}
+    </div>
+
+    <div class="dcf-sub">Discount rate (WACC)</div>
+    <div class="dcf-grid">
+      ${dcfField('dcf-rf', 'Risk-free rate (%)', round2(d.defaults.rf_rate), DCF_HELP.rf)}
+      ${dcfField('dcf-beta', 'Beta', round2(d.defaults.beta ?? d.beta), DCF_HELP.beta, '0.01')}
+      ${dcfField('dcf-erp', 'Equity risk premium (%)', round2(d.defaults.erp ?? 5.5), DCF_HELP.erp)}
+      ${dcfField('dcf-spread', 'Debt spread over risk-free (%)', round2(d.defaults.debt_spread ?? 1), DCF_HELP.spread)}
+    </div>
+    <label class="dcf-chk"><input type="checkbox" id="dcf-wacc-on" onchange="dcfPreview()"> Override WACC with my own number</label>
+    <div class="dcf-grid">${dcfField('dcf-wacc', 'WACC override (%)', round2(d.defaults.wacc), DCF_HELP.wacc)}</div>
+    <div id="dcf-wacc-preview" class="dcf-hint"></div>
+
+    <div class="dcf-sub">Forecast length</div>
+    <div class="dcf-grid">
+      <label class="dcf-f"><span>Projection years</span>
+        <select class="term-select" id="dcf-periods"><option value="5">5</option><option value="10" selected>10</option></select>
+      </label>
+    </div>
+
+    <div class="dcf-actions">
+      <button class="term-btn" onclick="runDCF()">▶ RUN MODEL</button>
+      <button onclick="resetDCFInputs()">↺ Reset to history</button>
+    </div>
+    <div id="dcf-warnings"></div>
+
+    <div class="dcf-gloss">
+      <b>Free cash flow (FCF)</b>: cash the business makes after tax and reinvestment.<br>
+      <b>Terminal value</b>: value of all cash after the forecast, lumped into one number.<br>
+      <b>Enterprise value</b>: present value of forecast cash plus terminal value.<br>
+      <b>Intrinsic value</b>: enterprise value minus net debt, divided by shares. Compare it with the price.<br>
+      <b>Sensitivity table</b>: how the value moves when WACC and terminal growth change. Look at how much it swings.
+    </div>
+  </div>`;
+}
+
+function dcfPreview() {
+  const el = document.getElementById('dcf-rf');
+  if (!el) return;
+  const v = (id) => parseFloat(document.getElementById(id).value);
+  const rf = v('dcf-rf') / 100, beta = v('dcf-beta'), erp = v('dcf-erp') / 100;
+  const spread = v('dcf-spread') / 100, tax = v('dcf-tax_rate') / 100;
+  const mcap = dcfData.market_cap || 0, debt = dcfData.total_debt || 0;
+  const we = mcap + debt > 0 ? mcap / (mcap + debt) : 1;
+  const ke = rf + beta * erp, kd = (rf + spread) * (1 - tax);
+  const auto = (we * ke + (1 - we) * kd) * 100;
+  const on = document.getElementById('dcf-wacc-on').checked;
+  const used = on ? v('dcf-wacc') : auto;
+  document.getElementById('dcf-wacc-preview').innerHTML =
+    `Cost of equity ${(ke * 100).toFixed(2)}% · after-tax cost of debt ${(kd * 100).toFixed(2)}% · equity weight ${(we * 100).toFixed(1)}%` +
+    `<br>WACC used: <b>${used.toFixed(2)}%</b> ${on ? '(your override)' : '(calculated)'}` +
+    `<br>Market cap ${fmtBig(mcap)} · total debt ${fmtBig(debt)} (from the data feed)`;
+}
+
+function resetDCFInputs() {
+  const box = document.getElementById('dcf-assumptions');
+  if (box) box.innerHTML = assumptionPanelHTML();
+}
+
+function refreshAssumptions() { resetDCFInputs(); }
+
+async function runDCF() {
+  const v = (id) => parseFloat(document.getElementById(id).value);
+  const lastRow = dcfData.rows.find(r => r.revenue != null); // rows are newest first
+  if (!lastRow) { alert('No revenue data available to run model'); return; }
+  const assumptions = {
+    growth_by_year: Array.from({ length: 10 }, (_, i) => v('dcf-g' + (i + 1))),
+    margin_by_year: Array.from({ length: 10 }, (_, i) => v('dcf-m' + (i + 1))),
+    tax_rate: v('dcf-tax_rate'), da_pct: v('dcf-da_pct'), capex_pct: v('dcf-capex_pct'), nwc_pct: v('dcf-nwc_pct'),
+    terminal_growth: v('dcf-terminal_growth'),
+    rf_rate: v('dcf-rf'), beta: v('dcf-beta'), erp: v('dcf-erp'), debt_spread: v('dcf-spread'),
+    market_cap: dcfData.market_cap, total_debt: dcfData.total_debt,
+    wacc: document.getElementById('dcf-wacc-on').checked ? v('dcf-wacc') : null,
+    periods: parseInt(document.getElementById('dcf-periods').value, 10),
+  };
+  const body = {
+    ticker: dcfData.ticker, shares: dcfData.shares, net_debt: dcfData.net_debt,
+    current_price: dcfData.current_price, last_revenue: lastRow.revenue, assumptions,
+  };
+  const raw = await fetch(`${API}/api/dcf/calculate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const result = await raw.json();
+  if (!raw.ok) {
+    document.getElementById('dcf-warnings').innerHTML = `<div class="dcf-warn">Model error: ${result.detail || result.error}</div>`;
+    return;
+  }
+  dcfResult = result;
+  renderDCFOutput(result);
+  const w = (result.warnings || []).map(x => `<div class="dcf-warn">⚠ ${x}</div>`).join('');
+  const det = Object.entries(result.wacc_detail || {}).map(([k, val]) => `${k.replace(/_/g, ' ')}: ${val}`).join(' · ');
+  const rows = result.fcf_table.map(x =>
+    `<tr><td>Year ${x.year}</td><td>${x.growth_pct}%</td><td>${x.margin_pct}%</td><td>${fmtBig(x.revenue)}</td><td>${fmtBig(x.nopat)}</td><td>${fmtBig(x.fcf)}</td></tr>`
+  ).join('');
+  document.getElementById('dcf-warnings').innerHTML = `${w}
+    <div class="dcf-hint">WACC ${result.wacc_used_pct}%. ${det}. Terminal value is ${result.terminal_share_pct ?? '--'}% of enterprise value.</div>
+    <table class="dcf-table"><thead><tr><th>Year</th><th>Growth</th><th>Margin</th><th>Revenue</th><th>NOPAT</th><th>FCF</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
 </script>
 </body>
 </html>

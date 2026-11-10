@@ -790,7 +790,7 @@ def calculate_cagr(values, periods=None):
 
 
 def fetch_dcf_historicals(ticker: str) -> dict:
-    cache_key = f"dcf_v3_{ticker}"
+    cache_key = f"dcf_v4_{ticker}"
     cached = cache_get("price_cache", cache_key, 3600)
     if cached:
         return cached
@@ -1121,6 +1121,9 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     for method in ("avg", "median", "cagr", "3y"):
         g1 = defaults["rev_growth_1_5"].get(method)
         defaults["rev_growth_6_10"][method] = round((g1 + tgr_default) / 2, 2) if g1 is not None else None
+    defaults["erp"] = erp
+    defaults["debt_spread"] = 1.0
+    defaults["beta"] = beta
     defaults["wacc_detail"] = {
         "cost_of_equity": round(ke, 2),
         "cost_of_debt_pre_tax": round(kd, 2),
@@ -1135,6 +1138,9 @@ def fetch_dcf_historicals(ticker: str) -> dict:
         "currency":      currency,
         "shares":        shares,
         "net_debt":      total_debt - total_cash - liquid_investments,
+        "market_cap":    equity_value_mkt,
+        "total_debt":    total_debt,
+        "liquid_investments": liquid_investments,
         "beta":          beta,
         "sector":        info.get("sector", ""),
         "rows":          rows,
@@ -1161,54 +1167,109 @@ def dcf_historicals(ticker: str):
 @app.post("/api/dcf/calculate")
 async def dcf_calculate(request: Request):
     body = await request.json()
+    try:
+        shares = float(body["shares"])
+        net_debt = float(body["net_debt"])
+        current_price = float(body["current_price"])
+        last_revenue = float(body["last_revenue"])
+        a = body["assumptions"]
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"missing or bad input: {e}")
+    if shares <= 0:
+        raise HTTPException(status_code=400, detail="shares must be positive")
 
-    ticker       = body["ticker"]
-    shares       = float(body["shares"])
-    net_debt     = float(body["net_debt"])
-    current_price= float(body["current_price"])
-    last_revenue = float(body["last_revenue"])
-    assumptions  = body["assumptions"]
+    periods = int(a.get("periods", 10))
+    if not 1 <= periods <= 10:
+        raise HTTPException(status_code=400, detail="periods must be between 1 and 10")
 
-    g1      = float(assumptions["rev_growth_1_5"])  / 100
-    g2      = float(assumptions["rev_growth_6_10"]) / 100
-    margin  = float(assumptions["ebit_margin"])     / 100
-    tax     = float(assumptions["tax_rate"])        / 100
-    da_pct  = float(assumptions["da_pct"])          / 100
-    cx_pct  = float(assumptions["capex_pct"])       / 100
-    wacc    = float(assumptions["wacc"])            / 100
-    tgr     = float(assumptions["terminal_growth"]) / 100
-    periods = int(assumptions.get("periods", 10))
+    def pct(key, default):
+        v = a.get(key)
+        return float(default) / 100 if v in (None, "") else float(v) / 100
 
-    # Project FCFs
-    fcfs   = []
-    revs   = []
-    rev    = last_revenue
+    # Growth: per-year list wins; otherwise years 1-5 and 6-10 use the two rates.
+    g1 = pct("rev_growth_1_5", 5)
+    g2 = pct("rev_growth_6_10", 4)
+    if a.get("growth_by_year") and len(a["growth_by_year"]) >= periods:
+        growth = [float(v) / 100 for v in a["growth_by_year"][:periods]]
+    else:
+        growth = [g1 if i < 5 else g2 for i in range(periods)]
 
-    for yr in range(1, periods + 1):
-        g   = g1 if yr <= 5 else g2
-        rev = rev * (1 + g)
-        ebit= rev * margin
-        nopat = ebit * (1 - tax)
-        da  = rev * da_pct
-        cx  = rev * cx_pct
-        fcf = nopat + da - cx
+    if a.get("margin_by_year") and len(a["margin_by_year"]) >= periods:
+        margins = [float(v) / 100 for v in a["margin_by_year"][:periods]]
+    else:
+        margins = [pct("ebit_margin", 30)] * periods
+
+    tax = pct("tax_rate", 21)
+    da_pct = pct("da_pct", 3)
+    cx_pct = pct("capex_pct", 3)
+    nwc_pct = pct("nwc_pct", 0)
+    tgr = pct("terminal_growth", 2.5)
+
+    # WACC: manual override wins; otherwise CAPM cost of equity blended with after-tax debt.
+    if a.get("wacc") not in (None, ""):
+        wacc = float(a["wacc"]) / 100
+        wacc_detail = {"source": "manual override"}
+    else:
+        rf = float(a.get("rf_rate", 4.5)) / 100
+        beta = float(a.get("beta", 1.0))
+        erp = float(a.get("erp", 5.5)) / 100
+        spread = float(a.get("debt_spread", 1.0)) / 100
+        mcap = float(a.get("market_cap") or 0)
+        debt = float(a.get("total_debt") or 0)
+        ke = rf + beta * erp
+        kd_after_tax = (rf + spread) * (1 - tax)
+        w_e = mcap / (mcap + debt) if (mcap + debt) > 0 else 1.0
+        wacc = w_e * ke + (1 - w_e) * kd_after_tax
+        wacc_detail = {
+            "source": "CAPM with debt weight",
+            "risk_free_pct": round(rf * 100, 2),
+            "cost_of_equity_pct": round(ke * 100, 2),
+            "cost_of_debt_after_tax_pct": round(kd_after_tax * 100, 2),
+            "equity_weight_pct": round(w_e * 100, 1),
+        }
+
+    # Project free cash flow year by year.
+    fcfs, revs, table = [], [], []
+    rev = last_revenue
+    for i in range(periods):
+        prev = rev
+        rev = rev * (1 + growth[i])
+        nopat = rev * margins[i] * (1 - tax)
+        da = rev * da_pct
+        capex = rev * cx_pct
+        nwc_change = nwc_pct * (rev - prev)
+        fcf = nopat + da - capex - nwc_change
         fcfs.append(fcf)
         revs.append(rev)
+        table.append({
+            "year": i + 1,
+            "growth_pct": round(growth[i] * 100, 2),
+            "margin_pct": round(margins[i] * 100, 2),
+            "revenue": round(rev),
+            "nopat": round(nopat),
+            "fcf": round(fcf),
+        })
 
-    # Terminal value
-    tv      = fcfs[-1] * (1 + tgr) / (wacc - tgr) if wacc > tgr else 0
-    pv_fcfs = [fcf / (1 + wacc)**i for i, fcf in enumerate(fcfs, 1)]
-    pv_tv   = tv / (1 + wacc)**periods
+    warnings = []
+    if wacc <= tgr:
+        warnings.append("WACC is at or below terminal growth, so terminal value is set to 0. Raise WACC or lower terminal growth.")
+        tv = 0.0
+    else:
+        tv = fcfs[-1] * (1 + tgr) / (wacc - tgr)
+        if wacc - tgr < 0.03:
+            warnings.append("WACC is less than 3 points above terminal growth. Small changes swing the value a lot.")
 
+    pv_fcfs = [fcf / (1 + wacc) ** i for i, fcf in enumerate(fcfs, 1)]
+    pv_tv = tv / (1 + wacc) ** periods
     enterprise_value = sum(pv_fcfs) + pv_tv
-    equity_value     = enterprise_value - net_debt
-    intrinsic_value  = equity_value / shares
-
-    upside = (
-        ((intrinsic_value - current_price) / current_price * 100)
-        if current_price
-        else 0
-    )
+    equity_value = enterprise_value - net_debt
+    intrinsic_value = equity_value / shares
+    upside = ((intrinsic_value - current_price) / current_price * 100) if current_price else 0
+    tv_share = (pv_tv / enterprise_value * 100) if enterprise_value > 0 else None
+    if tv_share is not None and tv_share > 75:
+        warnings.append(f"Terminal value is {tv_share:.0f}% of enterprise value. Most of the answer depends on years after the forecast.")
+    if any(m > 0.5 for m in margins):
+        warnings.append("A margin above 50% was entered. Check it is intended.")
 
     if upside > 20:
         signal = "UNDERVALUED"
@@ -1217,52 +1278,42 @@ async def dcf_calculate(request: Request):
     else:
         signal = "FAIR VALUE"
 
-    # Sensitivity: wacc ± 2% in 0.5 steps, tgr ± 1% in 0.5 steps
-    wacc_range = [round(wacc * 100 + x * 0.5, 1) for x in range(-2, 3)]
-    tgr_range  = [round(tgr  * 100 + x * 0.5, 1) for x in range(-2, 3)]
-
+    wacc_pct = wacc * 100
+    tgr_pct = tgr * 100
+    wacc_range = [round(wacc_pct + x * 0.5, 1) for x in range(-2, 3)]
+    tgr_range = [round(tgr_pct + x * 0.5, 1) for x in range(-2, 3)]
     sensitivity = []
-
     for w in wacc_range:
         row_s = []
-
         for tg in tgr_range:
-            w_  = w  / 100
-            tg_ = tg / 100
-
+            w_, tg_ = w / 100, tg / 100
             if w_ <= tg_:
                 row_s.append(None)
                 continue
-
-            tv_s  = fcfs[-1] * (1 + tg_) / (w_ - tg_)
-            pv_s  = sum(
-                fcf / (1 + w_)**i
-                for i, fcf in enumerate(fcfs, 1)
-            )
-            pv_tv_s = tv_s / (1 + w_)**periods
-            iv_s  = ((pv_s + pv_tv_s) - net_debt) / shares
-
-            row_s.append(round(iv_s, 2))
-
-        sensitivity.append({
-            "wacc": w,
-            "values": row_s
-        })
+            tv_s = fcfs[-1] * (1 + tg_) / (w_ - tg_)
+            pv_s = sum(fcf / (1 + w_) ** i for i, fcf in enumerate(fcfs, 1))
+            row_s.append(round(((pv_s + tv_s / (1 + w_) ** periods) - net_debt) / shares, 2))
+        sensitivity.append({"wacc": w, "values": row_s})
 
     return {
         "intrinsic_value": round(intrinsic_value, 2),
-        "equity_value":    round(equity_value, 0),
-        "enterprise_value":round(enterprise_value, 0),
-        "pv_fcfs":         round(sum(pv_fcfs), 0),
-        "pv_tv":           round(pv_tv, 0),
-        "upside":          round(upside, 1),
-        "signal":          signal,
-        "margin_of_safety":round(upside, 1),
-        "projected_fcfs":  [round(f, 0) for f in fcfs],
-        "projected_revs":  [round(r, 0) for r in revs],
-        "sensitivity":     sensitivity,
-        "wacc_range":      wacc_range,
-        "tgr_range":       tgr_range,
+        "equity_value": round(equity_value, 0),
+        "enterprise_value": round(enterprise_value, 0),
+        "pv_fcfs": round(sum(pv_fcfs), 0),
+        "pv_tv": round(pv_tv, 0),
+        "terminal_share_pct": round(tv_share, 1) if tv_share is not None else None,
+        "upside": round(upside, 1),
+        "signal": signal,
+        "margin_of_safety": round(upside, 1),
+        "wacc_used_pct": round(wacc_pct, 2),
+        "wacc_detail": wacc_detail,
+        "fcf_table": table,
+        "projected_fcfs": [round(f, 0) for f in fcfs],
+        "projected_revs": [round(r, 0) for r in revs],
+        "sensitivity": sensitivity,
+        "wacc_range": wacc_range,
+        "tgr_range": tgr_range,
+        "warnings": warnings,
     }
 
 
