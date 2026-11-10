@@ -18,42 +18,56 @@
 </header>
 
 <main class="layout">
+  <section class="panel intro">
+    <h2>What is this?</h2>
+    <p>An <b>option</b> is a contract. A <b>call</b> gives you the right to <i>buy</i> a stock at a fixed price (the <b>strike</b>) before a date (the <b>expiry</b>). A <b>put</b> gives you the right to <i>sell</i>. This page works out what such a contract should cost, and what the market is pricing in for the stock's future moves.</p>
+    <ol class="steps">
+      <li><b>Fetch</b> a ticker. Spot price, rate and volatility fill in from the data.</li>
+      <li><b>Pick</b> an expiry, strike and call or put.</li>
+      <li><b>Compare</b> the model price with the market mid. Read the explanations.</li>
+      <li><b>Scroll down</b> to the volatility surface to see what the market expects the stock to do.</li>
+    </ol>
+  </section>
+
   <section class="panel controls">
     <h2>1. Ticker</h2>
     <div class="row">
-      <input id="ticker" value="AAPL" maxlength="12" autocomplete="off">
+      <input id="ticker" value="AAPL" maxlength="12" autocomplete="off" title="Stock symbol, e.g. AAPL, MSFT, SPY">
       <button id="btn-fetch" class="primary">Fetch</button>
     </div>
     <div id="fetch-status" class="status"></div>
 
     <h2>2. Contract</h2>
-    <label>Expiry
+    <label>Expiry <i class="q" title="The date the option ends. After this date it is worthless or settled. Options closer to expiry are cheaper, all else equal, because less can still happen.">?</i>
       <select id="expiry"></select>
     </label>
     <div class="grid2">
-      <label>Strike <input id="strike" type="number" step="0.5" value="100"></label>
-      <label>Type
-        <select id="opt-type"><option value="call">Call</option><option value="put">Put</option></select>
-      </label>
-      <label>Exercise
-        <select id="exercise"><option value="european">European</option><option value="american">American</option></select>
-      </label>
-      <label>Steps (American) <input id="steps" type="number" value="300" min="20" max="2000"></label>
+      <label>Strike <i class="q" title="The fixed price in the contract. A call with strike 100 pays off when the stock is above 100 at expiry. A put pays when it is below.">?</i>
+        <input id="strike" type="number" step="0.5" value="100"></label>
+      <label>Type <i class="q" title="Call = right to buy. Put = right to sell. Calls gain when the stock rises. Puts gain when it falls.">?</i>
+        <select id="opt-type"><option value="call">Call (buy)</option><option value="put">Put (sell)</option></select></label>
+      <label>Exercise <i class="q" title="European: can only be used at expiry (simpler, used for most index options). American: can be used any day before expiry (most single-stock options).">?</i>
+        <select id="exercise"><option value="european">European</option><option value="american">American</option></select></label>
+      <label>Steps (American) <i class="q" title="Accuracy of the American option calculation. More steps = more accurate but slower. 300 is fine.">?</i>
+        <input id="steps" type="number" value="300" min="20" max="2000"></label>
     </div>
 
     <h2>3. Inputs</h2>
     <div class="grid2">
-      <label>Spot <input id="spot" type="number" step="0.01" value="100"></label>
-      <label>Vol (decimal) <input id="vol" type="number" step="0.001" value="0.25"></label>
-      <label>Rate (decimal) <input id="rate" type="number" step="0.001" value="0.04"></label>
-      <label>Dividend q (decimal) <input id="q" type="number" step="0.001" value="0"></label>
+      <label>Spot price <i class="q" title="Current stock price. Filled from the quote.">?</i>
+        <input id="spot" type="number" step="0.01" value="100"></label>
+      <label>Volatility <i class="q" title="How much the stock is expected to move, as a yearly percentage (0.25 = 25%). Default is past 30-day volatility. Real options trade at their own implied vol, shown in the results.">?</i>
+        <input id="vol" type="number" step="0.001" value="0.25"></label>
+      <label>Interest rate <i class="q" title="Risk-free rate for the contract's life, as a decimal (0.04 = 4%). Filled from the 13-week Treasury bill.">?</i>
+        <input id="rate" type="number" step="0.001" value="0.04"></label>
+      <label>Dividend yield <i class="q" title="Yearly dividend as a share of price (0.01 = 1%). Dividends lower call prices and raise put prices a little.">?</i>
+        <input id="q" type="number" step="0.001" value="0"></label>
     </div>
-    <label>Market price (mid, auto-filled)
-      <input id="market" type="number" step="0.01" placeholder="from chain or type">
-    </label>
+    <label>Market price (mid) <i class="q" title="The middle of the best bid and ask in the market. This is what you would roughly pay. Filled automatically when the strike exists in the chain. Type your own to compare.">?</i>
+      <input id="market" type="number" step="0.01" placeholder="from chain, or type"></label>
     <div class="row">
       <button id="btn-calc" class="primary">Recalculate</button>
-      <button id="btn-iv">Solve IV from market</button>
+      <button id="btn-iv" title="Work out the volatility the market price implies. See the glossary below.">Solve implied vol</button>
     </div>
     <p class="hint" id="t-hint"></p>
   </section>
@@ -61,51 +75,81 @@
   <section class="results">
     <div class="cards">
       <div class="card big">
-        <div class="label">Model price</div>
+        <div class="label">Model price <i class="q" title="What the option should cost under the model, given your inputs.">?</i></div>
         <div class="value" id="r-price">--</div>
         <div class="sub" id="r-method"></div>
       </div>
       <div class="card">
-        <div class="label">Intrinsic / time value</div>
+        <div class="label">Intrinsic / time value <i class="q" title="Intrinsic = value if exercised right now. Time value = extra you pay for the chance it gets more valuable before expiry.">?</i></div>
         <div class="value small" id="r-split">--</div>
       </div>
       <div class="card">
-        <div class="label">Market mid</div>
+        <div class="label">Market mid <i class="q" title="Middle of the bid and ask in the market.">?</i></div>
         <div class="value small" id="r-market">--</div>
         <div class="sub" id="r-gap"></div>
       </div>
       <div class="card">
-        <div class="label">Implied vol (market)</div>
+        <div class="label">Implied vol <i class="q" title="The volatility that makes the model price equal the market price. It is what the market is actually paying for. Higher = more expected movement.">?</i></div>
         <div class="value small" id="r-iv">--</div>
+        <div class="sub" id="r-em"></div>
       </div>
     </div>
 
     <div class="panel">
-      <h2>Greeks</h2>
+      <h2>Greeks <i class="q" title="Greeks measure how the option price reacts to each input. Use them to see what can move your price.">?</i></h2>
       <table class="greeks">
-        <thead><tr><th>Greek</th><th>Value</th><th>Meaning</th></tr></thead>
+        <thead><tr><th>Greek</th><th>Value</th><th>What it tells you</th></tr></thead>
         <tbody id="greek-rows"></tbody>
       </table>
     </div>
 
     <div class="panel">
-      <h2>Explanations</h2>
+      <h2>What the numbers mean</h2>
       <div id="explain" class="explain"><p class="hint">Results explain themselves here.</p></div>
     </div>
 
     <div class="panel">
-      <h2>Smile (market IV by strike)</h2>
+      <h2>Smile <i class="q" title="Implied vol for each strike at this expiry. A curve, not a flat line, is normal.">?</i></h2>
+      <p class="hint">Each dot is the vol the market pays for one strike. If the left side (low strikes, puts) sits higher, the market pays extra for downside protection. That tilt is called skew.</p>
       <div id="smile-chart" class="chart"></div>
     </div>
 
     <div class="panel">
       <h2>Volatility surface</h2>
+      <div class="guide">
+        <b>How to read it</b>
+        <ul>
+          <li><b>Horizontal axis (strike):</b> the price the option gives you the right to trade at. Strikes far from the stock price are at the edges.</li>
+          <li><b>Depth axis (days to expiry):</b> how far away the expiry is. Front rows are near-term; back rows are later.</li>
+          <li><b>Height / colour (implied vol):</b> how much movement the market expects. Taller = more expected movement.</li>
+          <li><b>Shape across strikes (skew):</b> if one side is taller, the market fears moves in that direction more. Usually the downside (puts) is taller.</li>
+          <li><b>Shape across time (term structure):</b> a tall front row means a near-term event is priced in. A rising surface means calm now, more uncertainty later.</li>
+        </ul>
+        <p><b>What it means for the stock:</b> the surface tells you the <i>size</i> of moves the market expects, not the <i>direction</i>. A tall surface means big swings are priced in. It does not predict that the stock will rise or fall.</p>
+      </div>
       <div class="row">
-        <label class="inline">Expiries <input id="n-exp" type="number" value="6" min="2" max="12"></label>
+        <label class="inline">Expiries to include <i class="q" title="How many of the nearest expiries to build the surface from. More = slower, wider picture.">?</i>
+          <input id="n-exp" type="number" value="6" min="2" max="12"></label>
         <button id="btn-surface">Build surface</button>
       </div>
       <div id="surface-chart" class="chart tall"></div>
+      <h2>What the surface says right now</h2>
+      <div id="surface-read" class="explain"></div>
+      <div id="surface-table"></div>
       <div id="surface-explain" class="explain"></div>
+    </div>
+
+    <div class="panel glossary">
+      <h2>Glossary</h2>
+      <dl>
+        <dt>Implied volatility (IV)</dt><dd>The volatility the market price implies. The main number traders watch.</dd>
+        <dt>Expected move</dt><dd>Roughly how far the stock could move by expiry, one standard deviation. About 2 in 3 outcomes land inside it.</dd>
+        <dt>Intrinsic value</dt><dd>What the option is worth if exercised now. Zero if out of the money.</dd>
+        <dt>Time value</dt><dd>Price above intrinsic. Pays for the chance of a better outcome before expiry.</dd>
+        <dt>In / at / out of the money</dt><dd>Call is in the money when stock &gt; strike. Put when stock &lt; strike. At the money = stock near the strike.</dd>
+        <dt>Mid, bid, ask</dt><dd>Bid is what buyers offer, ask is what sellers want. Mid is the average. A wide gap = illiquid, be careful.</dd>
+        <dt>American / European</dt><dd>When you may exercise. American: any time. European: at expiry only.</dd>
+      </dl>
     </div>
   </section>
 </main>

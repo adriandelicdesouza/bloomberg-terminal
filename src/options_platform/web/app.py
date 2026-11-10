@@ -281,7 +281,18 @@ def price(req: PriceRequest):
             )
         )
 
+    one_sd = req.spot * req.vol * math.sqrt(req.t)
+    expl.append(
+        _note(
+            "Expected move",
+            f"At this vol the market prices a typical move of about +/-{one_sd:.2f} "
+            f"({one_sd / req.spot * 100:.1f}%) by expiry. That is one standard deviation: "
+            "roughly 2 in 3 outcomes should land inside it if the vol is right.",
+        )
+    )
+
     return {
+        "expected_move": {"dollars": one_sd, "pct": one_sd / req.spot * 100},
         "price": value,
         "intrinsic": intrinsic,
         "time_value": time_value,
@@ -451,10 +462,81 @@ def surface(
     if thin:
         expl.append(_note("Thin expiries", f"Fewer than 3 usable quotes for {', '.join(thin)}. Those slices are weak.", "warn"))
 
+    spot = data["spot"]
+    per_expiry = []
+    for s in data["slices"]:
+        dte = s["dte"]
+        pts_s = [p for p in pts if p[1] == dte]
+        if len(pts_s) < 2:
+            continue
+        atm = min(pts_s, key=lambda p: abs(p[0] - spot))
+        lo = min(pts_s, key=lambda p: abs(p[0] - 0.95 * spot))
+        hi = min(pts_s, key=lambda p: abs(p[0] - 1.05 * spot))
+        per_expiry.append({
+            "expiry": s["expiry"],
+            "dte": dte,
+            "atm_iv_pct": round(atm[2] * 100, 2),
+            "skew_pts": round((lo[2] - hi[2]) * 100, 2),
+            "expected_move_pct": round(atm[2] * math.sqrt(dte / 365) * 100, 2),
+        })
+
+    read = []
+    if per_expiry:
+        near, far = per_expiry[0], per_expiry[-1]
+        if near["atm_iv_pct"] > far["atm_iv_pct"] + 2:
+            read.append(_note(
+                "Term structure: near is higher",
+                f"Vol for {near['expiry']} is {near['atm_iv_pct']}%, above {far['atm_iv_pct']}% further out. "
+                "The market expects a bigger move soon, often around an event such as earnings. "
+                "This shape is called backwardation.",
+            ))
+        elif far["atm_iv_pct"] > near["atm_iv_pct"] + 2:
+            read.append(_note(
+                "Term structure: rising with time",
+                f"Vol is {near['atm_iv_pct']}% near term and {far['atm_iv_pct']}% further out. "
+                "Calm now, more uncertainty later. This shape is called contango.",
+            ))
+        else:
+            read.append(_note(
+                "Term structure: flat",
+                "Vol is about the same across expiries. No single event dominates the market's view.",
+            ))
+        sk = near["skew_pts"]
+        if sk > 2:
+            read.append(_note(
+                "Skew: puts richer than calls",
+                f"Downside strikes trade {sk} vol points above upside strikes. Investors pay extra for "
+                "protection against a fall. This is normal for stocks and indexes.",
+            ))
+        elif sk < -2:
+            read.append(_note(
+                "Skew: calls richer than puts",
+                f"Upside strikes trade {-sk} vol points above downside strikes. Unusual. Could reflect "
+                "demand for upside bets or takeover talk.",
+            ))
+        else:
+            read.append(_note(
+                "Skew: balanced",
+                "Puts and calls at matching distances from spot trade at similar vol. No strong fear or greed tilt.",
+            ))
+        read.append(_note(
+            "Expected move",
+            f"For {near['expiry']} the market prices about +/-{near['expected_move_pct']}% by expiry "
+            "(one standard deviation).",
+        ))
+    read.append(_note(
+        "What this means for the stock",
+        "Vol shows how big a move the market expects, not which way the stock will go. A high surface means "
+        "wide swings are priced in. It does not say the stock will rise or fall.",
+        "warn",
+    ))
+
     return {
         "ticker": ticker,
         "spot": data["spot"],
         "rate": data["rate"],
+        "per_expiry": per_expiry,
+        "read": read,
         "x_strikes": [float(v) for v in gx],
         "y_dte": [float(v) for v in gy],
         "z_iv": z_list,

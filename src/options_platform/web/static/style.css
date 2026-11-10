@@ -48,3 +48,22 @@ table.greeks td.why { color: var(--dim); font-size: 13px; }
 .chart { width: 100%; height: 340px; margin: 6px 0 10px; }
 .chart.tall { height: 460px; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .cards { grid-template-columns: 1fr 1fr; } .controls { position: static; } }
+/* beginner UI */
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#11151a;border-bottom:1px solid #262d38}
+.brand{font-weight:700;font-size:18px}
+.quote{display:flex;gap:12px;align-items:baseline;font-variant-numeric:tabular-nums}
+.q-price{font-size:18px;font-weight:600}
+.q-chg.up{color:#3ccf8e}
+.q-chg.down{color:#ff6b6b}
+.q-src{color:#8a94a6;font-size:12px}
+.intro{grid-column:1/-1}
+.steps{padding-left:20px;line-height:1.7}
+.guide{background:#0f1319;border:1px solid #262d38;border-radius:8px;padding:12px 16px;margin-bottom:12px;line-height:1.5}
+.guide ul{padding-left:18px;margin:6px 0}
+.q{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:#262d38;color:#8fb8ff;font-size:11px;font-style:normal;cursor:help;margin-left:4px;vertical-align:middle}
+.inline{display:flex;align-items:center;gap:6px}
+.glossary dt{font-weight:600;margin-top:8px}
+.glossary dd{margin:2px 0 0 0;color:#aab3c2}
+.why{color:#aab3c2;font-size:13px}
+.chart.tall{height:520px}
+.card .sub{color:#aab3c2;font-size:12px;margin-top:4px}

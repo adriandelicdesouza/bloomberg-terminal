@@ -125,6 +125,7 @@ async function calculate() {
     $("r-price").textContent = fmt(r.price, 4);
     $("r-method").textContent = r.method;
     $("r-split").textContent = `${fmt(r.intrinsic, 2)} / ${fmt(r.time_value, 2)}`;
+    $("r-em").textContent = r.expected_move ? `Expected move about ±${fmt(r.expected_move.dollars, 2)} (${pct(r.expected_move.pct, 1)}) by expiry` : "";
     const g = r.greeks;
     const rows = [
       ["Delta", g.delta, "Change in option price per 1 move in spot."],
@@ -196,6 +197,9 @@ async function buildSurface() {
     }, { responsive: true, displaylogo: false });
     $("surface-explain").innerHTML = "";
     renderNotes($("surface-explain"), s.explanations);
+    renderNotes($("surface-read"), s.read);
+    const srows = (s.per_expiry || []).map((e) => `<tr><td>${e.expiry}</td><td class="num">${e.dte}</td><td class="num">${e.atm_iv_pct == null ? "--" : e.atm_iv_pct.toFixed(1) + "%"}</td><td class="num">${e.skew_pts == null ? "--" : e.skew_pts.toFixed(1)}</td><td class="num">${e.expected_move_pct == null ? "--" : "±" + e.expected_move_pct.toFixed(1) + "%"}</td></tr>`).join("");
+    $("surface-table").innerHTML = `<table class="greeks"><thead><tr><th>Expiry</th><th>Days</th><th>ATM IV</th><th>Skew (pts)</th><th>Expected move</th></tr></thead><tbody>${srows}</tbody></table>`;
     const slices = s.slices.map((x) => `${x.expiry} (${x.dte}d): ${x.points} pts, ${x.skipped} dropped`).join(" | ");
     const sl = document.createElement("div");
     sl.className = "hint";
@@ -203,6 +207,8 @@ async function buildSurface() {
     $("surface-explain").appendChild(sl);
   } catch (e) {
     $("surface-explain").innerHTML = "";
+    $("surface-read").innerHTML = "";
+    $("surface-table").innerHTML = "";
     renderNotes($("surface-explain"), [{ level: "error", title: "Surface failed", text: e.message }]);
   }
 }
