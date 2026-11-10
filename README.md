@@ -72,3 +72,6 @@ Tests run offline. They cover textbook prices, put-call parity, finite-differenc
 - Free data can be delayed or incomplete. Missing fields show up as notes on the page.
 - The surface uses out-of-the-money mids and interpolates between them. Blank regions are outside the data.
 - A Bloomberg data source can be added later by implementing `MarketDataProvider`.
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md).
