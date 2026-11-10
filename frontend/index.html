@@ -1598,7 +1598,7 @@ async function runDCF() {
     periods:         document.getElementById('dcf-periods').value,
   };
 
-  const lastRow = [...dcfData.rows].reverse().find(r => r.revenue != null);
+  const lastRow = dcfData.rows.find(r => r.revenue != null); // rows are newest first
   if (!lastRow) {
     alert('No revenue data available to run model');
     return;

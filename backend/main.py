@@ -790,7 +790,7 @@ def calculate_cagr(values, periods=None):
 
 
 def fetch_dcf_historicals(ticker: str) -> dict:
-    cache_key = f"dcf_v2_{ticker}"
+    cache_key = f"dcf_v3_{ticker}"
     cached = cache_get("price_cache", cache_key, 3600)
     if cached:
         return cached
@@ -836,6 +836,21 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     # These are current market/balance-sheet values from yfinance.
     total_debt = info.get("totalDebt", 0) or 0
     total_cash = info.get("totalCash", 0) or 0
+    market_cap = info.get("marketCap") or None
+    # Long-term marketable securities are cash-like too. yfinance totalCash leaves them out.
+    liquid_investments = 0.0
+    try:
+        latest = yf.Ticker(ticker).balance_sheet.iloc[:, 0]
+        sti = latest.get("Cash Cash Equivalents And Short Term Investments")
+        if sti is not None and sti == sti:
+            total_cash = float(sti)
+        lt = latest.get("Investments And Advances")
+        if lt is None or lt != lt:
+            lt = latest.get("Available For Sale Securities")
+        if lt is not None and lt == lt:
+            liquid_investments = float(lt)
+    except Exception as exc:
+        log.warning(f"DCF balance sheet detail unavailable for {ticker}: {exc}")
     shares = (
         info.get("sharesOutstanding")
         or info.get("impliedSharesOutstanding")
@@ -1016,7 +1031,14 @@ def fetch_dcf_historicals(ticker: str) -> dict:
         rf_rate = 4.5
 
     erp   = 5.5  # equity risk premium
-    wacc  = round(rf_rate + beta * erp, 2)
+    # WACC = weighted cost of equity and after-tax cost of debt.
+    ke = rf_rate + beta * erp
+    kd = rf_rate + 1.0  # assumed credit spread over the risk-free rate
+    tax_avg = avg(tax_rates)
+    tax_w = (min(max(tax_avg, 0), 40) if tax_avg is not None else 21) / 100
+    equity_value_mkt = market_cap or (info.get("currentPrice") or 0) * (info.get("sharesOutstanding") or 0)
+    w_e = equity_value_mkt / (equity_value_mkt + total_debt) if (equity_value_mkt + total_debt) > 0 else 1.0
+    wacc  = round(w_e * ke + (1 - w_e) * kd * (1 - tax_w), 2)
 
     # Historical revenue-growth assumption periods.
     # Use only years where both revenue and growth are available.
@@ -1092,13 +1114,27 @@ def fetch_dcf_historicals(ticker: str) -> dict:
         "terminal_growth": 2.5,
     }
 
+    # Years 6-10 fade halfway from the years 1-5 rate to terminal growth.
+    # Old code took the older 5-year window, which rose above years 1-5.
+    tgr_default = 2.5
+    defaults["history_older_5yr_avg"] = avg(older_5_growth)
+    for method in ("avg", "median", "cagr", "3y"):
+        g1 = defaults["rev_growth_1_5"].get(method)
+        defaults["rev_growth_6_10"][method] = round((g1 + tgr_default) / 2, 2) if g1 is not None else None
+    defaults["wacc_detail"] = {
+        "cost_of_equity": round(ke, 2),
+        "cost_of_debt_pre_tax": round(kd, 2),
+        "tax_rate": round(tax_w * 100, 2),
+        "equity_weight": round(w_e, 4),
+    }
+
     result = {
         "ticker":        ticker,
         "name":          info.get("longName", ticker),
         "current_price": current_price,
         "currency":      currency,
         "shares":        shares,
-        "net_debt":      total_debt - total_cash,
+        "net_debt":      total_debt - total_cash - liquid_investments,
         "beta":          beta,
         "sector":        info.get("sector", ""),
         "rows":          rows,
