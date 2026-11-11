@@ -1415,7 +1415,7 @@ def serve_frontend(full_path: str):
     index = BASE_DIR / "frontend" / "index.html"
 
     if index.exists():
-        return FileResponse(str(index))
+        return FileResponse(str(index), headers={"Cache-Control": "no-cache"})  # new deploys show at once
 
     return {"error": "Frontend not found"}
 

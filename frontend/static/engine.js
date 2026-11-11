@@ -126,9 +126,11 @@ function tabDist(r) {
   const d = r.distribution, o = r.options && !r.options.error ? r.options : null, m = r.market_price;
   const q = d.quantiles;
   const cards = [
+    qualityBanner(r),
     card('Market price', usd(m), r.price_source),
     card('DCF belief median', usd(q.p50), `5–95%: ${usd(q.p5)} to ${usd(q.p95)}`),
     card('Base case', usd(d.base_case), 'every input at its base'),
+    r.wacc && r.wacc.base ? card('WACC (base)', pc(r.wacc.base), 'CAPM from market data, see AUDIT') : '',
     card('Chance value ≥ market', pc(d.p_above_market), `market at the ${pc(d.market_percentile, 0)} percentile`),
     o ? card('Option-implied median', usd(o.option_quantiles.p50), `${o.expiry} (${o.days}d), ${o.strikes_used} strikes`) : '',
     o && o.combined.product ? card('Combined median', usd(o.combined.product.p50), `P(above market) ${pc(o.combined.product.p_above_market)}`) : '',
@@ -210,6 +212,20 @@ function tabOptions(r) {
     { ...PL, xaxis: { title: 'strike' }, yaxis: { title: 'implied vol', tickformat: '.0%' }, shapes: [{ type: 'line', x0: o.spot, x1: o.spot, y0: 0, y1: 1, yref: 'paper', line: { color: '#e74c3c' } }] }, { responsive: true });
 }
 
+function qualityBanner(r) {
+  const q = r.quality || []; if (!q.length) return '';
+  const F = (window.SIGLIB && window.SIGLIB.FLAG) || {};
+  const items = q.map(k => { const [lvl, txt] = F[k] || ['info', k]; return `<li><b>${k.replace(/_/g, ' ')}</b> (${lvl}): ${txt}</li>`; }).join('');
+  const bad = q.some(k => (F[k] || [])[0] !== 'info');
+  return `<div class="eng-pre" role="note" style="border-left:3px solid ${bad ? 'var(--red)' : 'var(--border-hi)'};margin-bottom:8px">Data-quality flags for this company:<ul style="margin:4px 0 0 18px">${items}</ul></div>`;
+}
+function auditExtra(r) {
+  const w = r.wacc || {}, parts = Object.entries(w.parts || {});
+  const rows = parts.map(([k, v]) => `<tr><td>${k}</td><td>${num(v.low, 4)}</td><td>${num(v.base, 4)}</td><td>${num(v.high, 4)}</td><td style="text-align:left">${v.source}</td></tr>`).join('');
+  return `${qualityBanner(r)}<h4 style="margin:12px 0 4px;color:var(--accent)">Discount rate inputs${w.base ? ` (base WACC ${pc(w.base)})` : ''}</h4>
+    ${rows ? `<table class="eng-t"><tr><th>input</th><th>low</th><th>base</th><th>high</th><th style="text-align:left">source</th></tr>${rows}</table>` : '<div class="eng-pre">Model defaults (no market data, or WACC entered directly).</div>'}
+    <div class="eng-pre">${(w.notes || []).join(' ')}${r.industry ? ` Industry: ${r.industry}.` : ''}</div>`;
+}
 function tabAudit(r) {
   const a = r.audit, base = a.polytope_model.price;
   const row = (name, x, note) => {
@@ -222,6 +238,7 @@ function tabAudit(r) {
     ${row('Polytope model (nd_geometry)', a.polytope_model, a.polytope_model.method)}
     ${row('Research platform engine (erp_engine)', e, e.price != null ? `EV $${num(e.enterprise_value, 0)}m, terminal share ${pc(e.terminal_share)}, engine ${e.engine_version}, input hash ${e.input_hash}` : '')}
     ${row('dcf_core', a.dcf_core, (a.dcf_core && a.dcf_core.method) || '')}</table>
+    ${auditExtra(r)}
     <div class="eng-pre" style="margin-top:8px">${a.notes.join('\n')}\n\nCompany: revenue $${num(r.company.base_revenue_m, 0)}m, shares ${num(r.company.shares_m, 1)}m, net debt $${num(r.company.net_debt_m, 0)}m.\n${(r.notes || []).join('\n')}</div>`;
 }
 
@@ -229,7 +246,7 @@ const TABS = [['dist', 'DISTRIBUTION', tabDist], ['poly', 'POLYTOPE', tabPoly], 
 
 function renderResult() {
   const r = S.result; if (!r) return;
-  $('eng-tabs').innerHTML = TABS.map(([k, label]) => `<div class="eng-tab ${S.tab === k ? 'on' : ''}" data-k="${k}">${label}</div>`).join('');
+  $('eng-tabs').innerHTML = TABS.map(([k, label]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" class="eng-tab ${S.tab === k ? 'on' : ''}" data-k="${k}">${label}</button>`).join('');
   $('eng-tabs').querySelectorAll('.eng-tab').forEach(t => t.addEventListener('click', () => { S.tab = t.dataset.k; renderResult(); }));
   TABS.find(t => t[0] === S.tab)[2](r);
 }
@@ -239,7 +256,7 @@ function init() {
   root.innerHTML = `<div class="eng">
     <div class="eng-bar">
       <label>Ticker<input type="text" id="eng-ticker" value="NFLX"></label>
-      <label>Years<input type="number" id="eng-years" value="5" min="1" max="10"></label>
+      <label>Years<input type="number" id="eng-years" value="10" min="1" max="10"></label>
       <label>Draws<input type="number" id="eng-draws" value="4000" step="500"></label>
       <label>Range width ×<input type="number" id="eng-width" value="1" step="0.25" min="0.25" max="6"></label>
       <label>Correlation<select id="eng-corr"><option value="prior">prior</option><option value="none">none</option><option value="historical">historical</option></select></label>

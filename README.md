@@ -140,6 +140,29 @@ CAGR = (Year 4 / Year 1)^(1 / 3) - 1
 
 The implementation therefore distinguishes between the number of observations and the number of periods between those observations.
 
+## Valuation engine assumptions
+
+The Valuation Engine and the confluence signals value each company from its SEC filings (XBRL company facts).
+
+| Input | Basis |
+|---|---|
+| Revenue growth, EBIT margin | median of the latest three fiscal years, range over five |
+| Tax, capex, D&A | mean of the latest three fiscal years, range over five |
+| Cash-conversion gap | NOPAT + D&A - (operating cash flow - stock pay), net of a 10% working-capital drag; median, bounded -4% to 8% of revenue |
+| Risk-free rate | US 10-year Treasury (^TNX), +/-0.75% |
+| Beta | Yahoo 5-year monthly beta, Blume-adjusted (0.67 b + 0.33), held to 0.5..2.0, +/-0.25 |
+| Equity risk premium | 4.25% (3.75% to 5.5%): Damodaran's implied ERP for the S&P 500, 4.23% at the start of 2026 |
+| Cost of debt | risk-free rate + 1.5% (0.75% to 3.5%) |
+| Debt weight | total debt / (debt + market cap), capped at 50% |
+| Terminal growth | 2% (1% to 3%) |
+| Horizon | 10 years, growth fading linearly to at most 3% |
+| Shares | latest cover-page count, else diluted average, if under 400 days old; else market cap / price |
+| Net debt | debt less cash and short-term investments at the latest date with both; market total debt if filings use non-standard debt tags |
+
+Each run carries data-quality flags. The signals page leaves the DCF out for banks, brokers, insurers and loss-makers, and halves it
+for flagged data (large cash-conversion gap, stale balance sheet, share mismatch, leverage above 50%). It also reports the median
+DCF-to-price gap, and can rank names relative to it to remove the model's market-wide bias.
+
 ## Development Status
 
 The project is under active development. Core valuation functionality is being developed and tested incrementally, with particular attention to calculation accuracy, historical-period handling, and reproducibility.
