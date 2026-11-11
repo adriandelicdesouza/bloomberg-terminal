@@ -2,13 +2,13 @@
 (() => {
 const css = `
 .eng{font-family:var(--mono);font-size:11px;display:flex;flex-direction:column;gap:10px}
-.eng-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:12px;border:1px solid var(--border);border-radius:4px;background:var(--bg-2)}
+.eng-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:12px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg-2)}
 .eng-bar label{display:flex;flex-direction:column;gap:2px;font-size:9px;letter-spacing:1px;color:var(--text-dim);text-transform:uppercase}
-.eng-bar input[type=text],.eng-bar input[type=number],.eng-bar select{background:var(--bg-2);border:1px solid var(--border);border-radius:3px;outline:none;color:var(--text);padding:6px 8px;font-family:var(--mono);font-size:12px;width:86px}.eng-bar input:focus,.eng-assume input:focus{border-color:var(--accent)}
+.eng-bar input[type=text],.eng-bar input[type=number],.eng-bar select{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-sm);outline:none;color:var(--text);padding:6px 8px;font-family:var(--mono);font-size:12px;width:86px}.eng-bar input:focus,.eng-assume input:focus{border-color:var(--accent)}
 .eng-chk{flex-direction:row!important;align-items:center;gap:4px!important}
 .eng-main{display:grid;grid-template-columns:minmax(330px,420px) 1fr;gap:10px;align-items:start}
 @media(max-width:1000px){.eng-main{grid-template-columns:1fr}}
-.eng-assume,.eng-out{border:1px solid var(--border);border-radius:4px;background:var(--bg-2);padding:14px 16px;min-width:0}
+.eng-assume,.eng-out{border:1px solid var(--border);border-radius:var(--r);background:var(--bg-2);padding:14px 16px;min-width:0}
 .eng-assume{max-height:80vh;overflow:auto}
 .eng-assume table{width:100%;border-collapse:collapse}
 .eng-assume th{font-size:9px;color:var(--text-dim);text-align:right;padding:2px 3px;position:sticky;top:0;background:var(--bg-1)}
@@ -20,7 +20,7 @@ const css = `
 .eng-tab{padding:10px 16px;border-bottom:2px solid transparent;cursor:pointer;color:var(--text-dim);font-size:10px;letter-spacing:1px;text-transform:uppercase;transition:all .15s}.eng-tab:hover{color:var(--text)}
 .eng-tab.on{color:var(--accent);border-bottom-color:var(--accent)}
 .eng-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;margin-bottom:10px}
-.eng-card{border:1px solid var(--border);border-radius:4px;background:var(--bg-2);padding:14px 16px}
+.eng-card{border:1px solid var(--border);border-radius:var(--r);background:var(--bg-2);padding:14px 16px}
 .eng-card span{display:block;font-size:8px;letter-spacing:1.5px;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px}
 .eng-card b{font-size:20px;font-weight:500;color:var(--text)}
 .eng-card small{display:block;color:var(--text-dim);font-size:10px;margin-top:4px}
@@ -31,7 +31,7 @@ const css = `
 .eng-t th:first-child,.eng-t td:first-child{text-align:left}
 .eng-warn{border-left:3px solid var(--accent);padding:8px 10px;margin:6px 0;background:var(--bg-1);border-radius:0 3px 3px 0}
 .eng-status{color:var(--text-dim)}
-.eng-btn{padding:8px 20px;background:var(--accent);color:#000;border:none;border-radius:3px;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:opacity .15s}.eng-btn:hover{opacity:.85}
+.eng-btn{padding:8px 20px;background:linear-gradient(180deg,#f8c552,#eba723);color:#1a1200;border:none;border-radius:var(--r-sm);font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:opacity .15s}.eng-btn:hover{opacity:.85}
 .eng-btn:disabled{opacity:.5;cursor:wait}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -42,7 +42,7 @@ const num = (x, d = 2) => (x == null || Number.isNaN(x)) ? '—' : Number(x).toL
 const usd = (x, d = 2) => x == null ? '—' : '$' + num(x, d);
 const pc = (x, d = 1) => x == null ? '—' : (100 * x).toFixed(d) + '%';
 const fmtVal = (x) => x == null ? '' : (Math.abs(x) >= 100 ? x.toFixed(1) : Math.abs(x) >= 1 ? x.toFixed(3) : x.toFixed(4));
-const PL = { template: 'plotly_dark', paper_bgcolor: '#0a0b0d', plot_bgcolor: '#0f1115', font: { family: 'IBM Plex Mono, monospace', size: 10, color: '#c8cdd6' }, margin: { t: 24, r: 14, b: 44, l: 52 } };
+const PL = { template: 'plotly_dark', paper_bgcolor: '#06080c', plot_bgcolor: '#0b0f15', font: { family: 'IBM Plex Mono, monospace', size: 10, color: '#dde3ec' }, margin: { t: 24, r: 14, b: 44, l: 52 } };
 
 function params() {
   return {
@@ -170,7 +170,7 @@ function tabPoly(r) {
     <div id="eng-p3" class="eng-plot" style="height:360px;margin-top:8px"></div>
     <div class="eng-pre">${(p.hull_lines || []).join('\n')}</div>
     <div class="eng-pre">${Object.entries(roles).map(([k, v]) => `${k} inputs (${v.length}): ${v.slice(0, 8).join(', ')}${v.length > 8 ? ' …' : ''}`).join('\n')}</div>`;
-  Plotly.newPlot('eng-p2', traces, { ...PL, margin: { t: 10, r: 0, b: 0, l: 0 }, scene: { xaxis: { title: nx }, yaxis: { title: ny }, zaxis: { title: nz }, bgcolor: '#0f1115' }, legend: { orientation: 'h' } }, { responsive: true });
+  Plotly.newPlot('eng-p2', traces, { ...PL, margin: { t: 10, r: 0, b: 0, l: 0 }, scene: { xaxis: { title: nx }, yaxis: { title: ny }, zaxis: { title: nz }, bgcolor: '#0b0f15' }, legend: { orientation: 'h' } }, { responsive: true });
   Plotly.newPlot('eng-p3', [
     { type: 'bar', orientation: 'h', y: tor.map(x => x.name), x: tor.map(x => x.low_value - t.centre), name: 'input at low', marker: { color: '#3498db' } },
     { type: 'bar', orientation: 'h', y: tor.map(x => x.name), x: tor.map(x => x.high_value - t.centre), name: 'input at high', marker: { color: '#f0a500' } }],

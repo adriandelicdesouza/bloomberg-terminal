@@ -1,0 +1,47 @@
+/* Terminal theme: single source of truth for the whole site (main page, Valuation Engine, Options Lab). */
+:root {
+  --bg:#06080c; --bg-1:#0b0f15; --bg-2:#10151d; --bg-3:#18202b;
+  --border:#1c2430; --border-hi:#2b3646;
+  --text:#dde3ec; --text-dim:#8190a5; --text-muted:#4b586b;
+  --accent:#f5b83d; --accent-dim:#b0841f;
+  --green:#34d399; --red:#f87171; --blue:#60a5fa; --purple:#a78bfa;
+  --sans:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --r:8px; --r-sm:6px;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px -12px rgba(0,0,0,.7);
+  --line:var(--border); --dim:var(--text-dim); --good:var(--green); --bad:var(--red); --warn:var(--accent); --info:var(--blue);
+}
+html,body { background:var(--bg); }
+body { font-family:var(--sans); font-size:13px; letter-spacing:.005em; -webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 500px at 85% -10%,rgba(245,184,61,.05),transparent 60%),var(--bg); }
+td,th,input,select,textarea,button,pre,code,.term-input,.term-btn,.t-price,.t-chg,.s-value,#clock,
+.eng,.eng-t,.eng-card b,.q-price,.num { font-family:var(--mono); }
+/* header and rail */
+#header,.topbar { background:rgba(11,15,21,.82); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+#header .logo,.brand { font-family:var(--sans); font-weight:600; letter-spacing:.28em; }
+#sidenav { background:var(--bg-1); border-right:1px solid var(--border); padding-top:12px; gap:6px; }
+.nav-btn { border-radius:var(--r); position:relative; transition:background .15s,color .15s; }
+.nav-btn:hover { background:var(--bg-3); color:var(--text); }
+.nav-btn.active { background:rgba(245,184,61,.10); color:var(--accent); }
+.nav-btn.active::before { content:""; position:absolute; left:-8px; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--accent); }
+.nav-label { font-family:var(--sans); font-weight:500; letter-spacing:.08em; }
+/* surfaces */
+.card,.panel,.guide,.summary-box,.eng-assume,.eng-out,.eng-bar,.eng-card { border-radius:var(--r); border-color:var(--border); background:var(--bg-2); box-shadow:var(--shadow); }
+.card-title,.s-label,.card .label,.eng-card span,label,h2,th { font-family:var(--sans); font-weight:500; letter-spacing:.12em; }
+.card-badge { border-radius:999px; padding:2px 8px; }
+.panel-tabs,.eng-tabs { background:transparent; }
+.panel-tab,.eng-tab { font-family:var(--sans); font-weight:500; letter-spacing:.1em; padding:12px 18px; }
+/* controls */
+.term-input,input,select,.eng-bar input,.eng-assume input { border-radius:var(--r-sm); background:var(--bg-1); border-color:var(--border-hi); }
+.term-input:focus,input:focus,select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(245,184,61,.14); }
+.term-btn,.eng-btn,button.primary { border-radius:var(--r-sm); background:linear-gradient(180deg,#f8c552,#eba723); color:#1a1200;
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 4px 14px -6px rgba(245,184,61,.6); }
+.term-btn:hover,.eng-btn:hover,button.primary:hover { opacity:1; filter:brightness(1.07); }
+button:not(.primary):not(.term-btn):not(.eng-btn) { border-radius:var(--r-sm); }
+/* tables */
+table tr:hover td { background:var(--bg-3); }
+td,th { border-color:var(--border); }
+th { color:var(--text-dim); text-transform:uppercase; font-size:9px; }
+/* scrollbars */
+::-webkit-scrollbar { width:8px; height:8px; } ::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border-hi); border-radius:8px; } ::-webkit-scrollbar-thumb:hover { background:var(--text-muted); }
+::selection { background:rgba(245,184,61,.3); }
