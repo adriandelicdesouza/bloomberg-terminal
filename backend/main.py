@@ -68,6 +68,11 @@ try:
 except ImportError:
     from portfolio_api import router as pf_router
 app.include_router(pf_router)
+try:
+    from .signals_api import router as sig_router
+except ImportError:
+    from signals_api import router as sig_router
+app.include_router(sig_router)
 app.add_exception_handler(ValueError, _opt_ve)
 
 # ── Exception Handlers ────────────────────────────────────────────────────────

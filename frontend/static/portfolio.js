@@ -40,7 +40,7 @@ async function api(path, opts) {
   if (!r.ok) throw new Error(b.detail || r.status);
   return b;
 }
-const TABS = [['dash', 'DASHBOARD'], ['hold', 'HOLDINGS'], ['trades', 'TRADES'], ['checks', 'CHECKS']];
+const TABS = [['dash', 'DASHBOARD'], ['hold', 'HOLDINGS'], ['trades', 'TRADES'], ['stats', 'STATS'], ['checks', 'CHECKS']];
 const PAL = ['#f5b83d', '#60a5fa', '#34d399', '#f87171', '#a78bfa', '#2dd4bf', '#fb923c', '#94a3b8', '#f472b6', '#facc15', '#475569'];
 
 function mount() {
@@ -90,7 +90,7 @@ function rDash() {
   <div class="pf-row three">
     <div class="card"><div class="card-header"><span class="card-title">Top 10 holdings by allocation</span></div><div class="pf-chart"><canvas id="pf-top"></canvas></div></div>
     <div class="card"><div class="card-header"><span class="card-title">Holdings by coverage group</span></div>
-      <div class="pf-chart" style="height:190px"><canvas id="pf-grp"></canvas></div>
+      <div class="pf-chart" style="height:230px"><canvas id="pf-grp"></canvas></div>
       <table class="pf-tbl"><thead><tr><th>Group</th><th>#</th><th>Weight</th><th>Avg return</th><th>Return on cost</th></tr></thead><tbody>
       ${d.groups.map((g) => `<tr><td>${g.group}</td><td>${g.n}</td><td>${pc(g.weight, 1)}</td><td class="${cls(g.avg_return)}">${sgn(g.avg_return, pc)}</td><td class="${cls(g.return)}">${sgn(g.return, pc)}</td></tr>`).join('')}
       </tbody></table></div>
@@ -100,8 +100,9 @@ function rDash() {
   S.charts.top = new Chart($('pf-top'), { type: 'doughnut', data: { labels, datasets: [{ data: vals, backgroundColor: PAL, borderColor: '#10151d', borderWidth: 2 }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'right', labels: { color: '#8190a5', font: { size: 10 }, boxWidth: 10 } },
       tooltip: { callbacks: { label: (c) => ` ${c.label}: ${c.parsed.toFixed(1)}%` } } } } });
-  S.charts.grp = new Chart($('pf-grp'), { type: 'bar', data: { labels: d.groups.map((g) => g.group), datasets: [{ label: 'Weight %', data: d.groups.map((g) => g.weight * 100), backgroundColor: '#f5b83d', borderWidth: 0, borderRadius: 3 }] },
-    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#8190a5', callback: (v) => v + '%' }, grid: { color: '#1c2430' } }, y: { ticks: { color: '#8190a5', font: { size: 10 } }, grid: { display: false } } } } });
+  S.charts.grp = new Chart($('pf-grp'), { type: 'pie', data: { labels: d.groups.map((g) => g.group), datasets: [{ data: d.groups.map((g) => g.weight * 100), backgroundColor: PAL, borderColor: '#10151d', borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#8190a5', font: { size: 10 }, boxWidth: 10 } },
+      tooltip: { callbacks: { label: (c) => ` ${c.label}: ${c.parsed.toFixed(1)}%` } } } } });
   if (S.hist) drawHistory();
 }
 function drawHistory() {

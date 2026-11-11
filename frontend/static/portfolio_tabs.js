@@ -97,5 +97,43 @@ function checks() {
     <div class="card" style="padding:0"><div class="card-header" style="padding:12px 16px 0"><span class="card-title">Reconciliation and validity checks</span></div>
     ${c.map((x) => `<div class="pf-chk"><span class="pf-dot" style="background:var(${x.ok ? '--green' : '--red'})"></span><span style="flex:1">${x.name}</span><span style="color:var(--text-dim);font-size:10px">${x.detail || ''}</span><b class="${x.ok ? 'up' : 'pf-bad'}">${x.ok ? 'OK' : 'ERROR'}</b></div>`).join('')}</div>`;
 }
-window.PF.tabs = { hold, trades, checks };
+const TIP = { sharpe: 'excess return per unit of total volatility (annualised)', sortino: 'excess return per unit of downside deviation', calmar: 'annualised return / max drawdown',
+  beta: 'sensitivity to the S&P 500', alpha: 'Jensen alpha, annualised: return not explained by beta', info: 'active return / tracking error vs S&P 500', te: 'annualised stdev of return minus benchmark',
+  var: 'historical 1-day 95% value at risk', cvar: 'average loss on the worst 5% of days', treynor: 'excess return per unit of beta' };
+async function stats() {
+  $('pf-body').innerHTML = '<div class="loading" style="height:200px"><div class="spinner"></div>COMPUTING STATISTICS…</div>';
+  let d;
+  try { d = await api('/stats'); } catch (e) { $('pf-body').innerHTML = `<div class="pf-bad" style="padding:20px">Stats failed: ${e.message}</div>`; return; }
+  const p = d.perf, r = d.risk || {};
+  const x2 = (v, k = 2) => v == null ? '—' : Number(v).toFixed(k);
+  const short = p.n < 60;
+  $('pf-body').innerHTML = `
+  <div class="card"><div class="card-header"><span class="card-title">Performance since inception (${p.n} trading days, rf ${pc(d.rf, 2)})</span>
+    ${short ? '<span class="card-badge" style="color:var(--accent)">SHORT SAMPLE: ratios are noisy, annualised figures extrapolate</span>' : ''}</div>
+    <div class="pf-kpis">
+    ${kpi('Sharpe', x2(p.sharpe), cls(p.sharpe), TIP.sharpe)}${kpi('Sortino', x2(p.sortino), cls(p.sortino), TIP.sortino)}${kpi('Calmar', x2(p.calmar), '', TIP.calmar)}
+    ${kpi('Ann. volatility', pc(p.ann_vol, 1), '', 'daily stdev x sqrt(252)')}${kpi('Max drawdown', pc(p.max_drawdown, 1), 'down', 'peak to trough')}${kpi('Total return', sgn(p.total_return, pc), cls(p.total_return), 'S&P 500 ' + sgn(p.bench_return, pc))}
+    ${kpi('Beta', x2(p.beta), '', TIP.beta)}${kpi('Alpha (ann.)', sgn(p.alpha_ann, (v) => pc(v, 1)), cls(p.alpha_ann), 't-stat ' + x2(p.alpha_t, 1) + ' (|t| > 2 needed)')}${kpi('Info ratio', x2(p.info_ratio), cls(p.info_ratio), TIP.info)}
+    ${kpi('Tracking error', pc(p.tracking_error, 1), '', TIP.te)}${kpi('R² vs S&P', x2(p.r2), '', 'corr ' + x2(p.corr))}${kpi('Treynor', x2(p.treynor), '', TIP.treynor)}
+    ${kpi('VaR 95% (1d)', pc(p.var95, 2), 'down', TIP.var)}${kpi('CVaR 95% (1d)', pc(p.cvar95, 2), 'down', TIP.cvar)}${kpi('Win rate', pc(p.win_rate, 0), '', 'profit factor ' + x2(p.profit_factor))}
+    ${kpi('Up capture', pc(p.up_capture, 0), '', 'share of S&P up-days captured')}${kpi('Down capture', pc(p.down_capture, 0), '', 'share of S&P down-days taken')}${kpi('Skew / ex-kurt', x2(p.skew) + ' / ' + x2(p.kurtosis), '', 'return distribution shape')}
+    </div></div>
+  <div class="card"><div class="card-header"><span class="card-title">Forward-looking risk from holdings (${r.n_obs || 0} days of returns, current weights)</span></div>
+    ${r.rows ? `<div class="pf-kpis" style="margin-bottom:12px">${kpi('Portfolio vol (cov)', pc(r.port_vol, 1))}${kpi('Portfolio beta', x2(r.port_beta))}${kpi('1d VaR 95% (param.)', pc(r.var95_1d, 2), 'down')}
+      ${kpi('Avg pair correlation', x2(r.avg_corr))}${kpi('Diversification ratio', x2(r.div_ratio), '', 'weighted vols / portfolio vol')}${kpi('Effective # bets', x2(r.eff_n, 1) + ' by weight', '', x2(r.eff_n_risk, 1) + ' by risk')}</div>
+    <div class="pf-row"><div><div class="pf-chart" style="height:${Math.max(320, r.rows.length * 18)}px"><canvas id="pf-rc"></canvas></div></div>
+    <div><table class="pf-tbl"><thead><tr><th>Ticker</th><th>Weight</th><th>Risk share</th><th>Vol (ann.)</th><th>Beta</th></tr></thead><tbody>
+      ${r.rows.map((h) => `<tr><td class="tk">${h.ticker}</td><td>${pc(h.weight, 1)}</td><td class="${h.risk_contrib > h.weight * 1.5 ? 'down' : ''}">${pc(h.risk_contrib, 1)}</td><td>${pc(h.vol, 0)}</td><td>${x2(h.beta)}</td></tr>`).join('')}</tbody></table>
+      <div class="pf-stat" style="flex-direction:column;gap:4px;margin-top:10px"><span>Most correlated pairs: ${r.top_pairs.map((q) => `<b>${q.a}/${q.b}</b> ${x2(q.corr)}`).join(' · ')}</span>
+      <span>Best diversifiers: ${r.low_pairs.map((q) => `<b>${q.a}/${q.b}</b> ${x2(q.corr)}`).join(' · ')}</span></div></div></div>` : '<div class="pf-msg">Not enough holdings history.</div>'}
+  </div>`;
+  if (r.rows) {
+    S.charts.rc = new Chart($('pf-rc'), { type: 'bar', data: { labels: r.rows.map((h) => h.ticker), datasets: [
+      { label: 'Weight %', data: r.rows.map((h) => h.weight * 100), backgroundColor: '#475569', borderWidth: 0 },
+      { label: 'Risk share %', data: r.rows.map((h) => h.risk_contrib * 100), backgroundColor: '#f5b83d', borderWidth: 0 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8190a5', font: { size: 10 }, boxWidth: 10 } } },
+        scales: { x: { ticks: { color: '#8190a5', callback: (v) => v + '%' }, grid: { color: '#1c2430' } }, y: { ticks: { color: '#8190a5', font: { size: 9 } }, grid: { display: false } } } } });
+  }
+}
+window.PF.tabs = { hold, trades, checks, stats };
 })();

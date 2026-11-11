@@ -17,6 +17,11 @@ try:
 except ImportError:  # run as a flat module
     import portfolio_engine as pe
 
+try:
+    from . import portfolio_stats as pst
+except ImportError:
+    import portfolio_stats as pst
+
 router = APIRouter(prefix="/api/pf")
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT.parent / "data" / "portfolio_v2.json"
@@ -268,3 +273,31 @@ def history():
             "stats": {"return": values[-1] / cap - 1 if values else 0, "max_drawdown": mdd,
                       "best_day": max(rets) if rets else 0, "worst_day": min(rets) if rets else 0,
                       "days": len(dates)}}
+
+
+def _rf() -> float:
+    try:
+        import yfinance as yf
+        v = float(yf.Ticker("^IRX").fast_info.last_price)
+        return v / 100 if 0 < v < 20 else 0.04
+    except Exception:
+        return 0.04
+
+
+@router.get("/stats")
+def stats():
+    state = load()
+    h = history()
+    vals = h["series"]["Portfolio"]
+    bench = h["series"].get("S&P 500")
+    rf = _rf()
+    perf = pst.perf_stats(vals, bench, rf)
+    c = _compute(state)
+    hold = c["holdings"]
+    tickers = [x["ticker"] for x in hold]
+    start = (dt.date.today() - dt.timedelta(days=400)).isoformat()
+    mk = market(state, tickers, start)
+    rets = mk["close"].pct_change().iloc[-252:]
+    bret = mk["bench"]["S&P 500"].pct_change().iloc[-252:] if "S&P 500" in mk["bench"] else None
+    risk = pst.risk_decomp(rets, {x["ticker"]: x["weight"] for x in hold}, bret)
+    return {"perf": perf, "risk": risk, "rf": rf, "series_days": len(vals)}
