@@ -762,54 +762,7 @@
     </div>
 
     <!-- ── PORTFOLIO ──────────────────────────────── -->
-    <div id="page-portfolio" class="page">
-      <div class="panel-tabs">
-        <div class="panel-tab active">Portfolio Tracker</div>
-      </div>
-      <div class="scroll-y" style="flex:1; padding:12px; display:flex; flex-direction:column; gap:12px;">
-
-        <!-- Add holding form -->
-        <div class="portfolio-add-row">
-          <label>Ticker</label>
-          <input class="term-input" id="p-ticker" type="text" placeholder="AAPL" style="max-width:100px; text-transform:uppercase;">
-          <label>Shares</label>
-          <input class="term-input" id="p-shares" type="number" placeholder="10" style="max-width:90px;">
-          <label>Avg Cost</label>
-          <input class="term-input" id="p-cost" type="number" placeholder="150.00" style="max-width:110px;">
-          <button class="term-btn" onclick="addHolding()">+ ADD</button>
-        </div>
-
-        <!-- Summary -->
-        <div class="portfolio-summary" id="portfolio-summary">
-          <div class="summary-box"><div class="s-label">Total Value</div><div class="s-value" id="p-total-value">—</div></div>
-          <div class="summary-box"><div class="s-label">Total Cost</div><div class="s-value" id="p-total-cost">—</div></div>
-          <div class="summary-box"><div class="s-label">P/L ($)</div><div class="s-value" id="p-pnl">—</div></div>
-          <div class="summary-box"><div class="s-label">P/L (%)</div><div class="s-value" id="p-pnl-pct">—</div></div>
-        </div>
-
-        <!-- Charts row -->
-        <div class="portfolio-charts-row">
-          <div class="card">
-            <div class="card-header"><span class="card-title">Allocation</span></div>
-            <div class="pie-wrap"><canvas id="pie-chart"></canvas></div>
-          </div>
-          <div class="card" style="overflow:auto;">
-            <div class="card-header"><span class="card-title">Holdings</span></div>
-            <table class="holdings-table" id="holdings-table">
-              <thead>
-                <tr>
-                  <th>Ticker</th><th>Shares</th><th>Avg Cost</th><th>Price</th><th>Value</th><th>P/L</th><th>Daily</th><th></th>
-                </tr>
-              </thead>
-              <tbody id="holdings-body">
-                <tr><td colspan="8" style="color:var(--text-dim); text-align:center; padding:20px">No holdings — add one above</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-      </div>
-    </div>
+    <div id="page-portfolio" class="page"></div>
 
     <!-- ── NEWS ──────────────────────────────────── -->
     <div id="page-news" class="page">
@@ -960,6 +913,8 @@ function showPage(page, btn) {
   if (page === 'alerts') loadAlerts();
   if (page === 'options') { const fr = document.getElementById('options-frame'); if (!fr.src) fr.src = fr.dataset.src; }
 }
+
+function loadPortfolio() { if (window.PF) window.PF.load(); }
 
 function dcfView(v) {
   const eng = v === 'engine';
@@ -1233,7 +1188,7 @@ async function loadMacro() {
 }
 
 // ── Portfolio ─────────────────────────────────────────────────────────────────
-async function loadPortfolio() {
+async function _legacyLoadPortfolio() {
   try {
     const d = await apiFetch('/api/portfolio');
 
@@ -1915,5 +1870,7 @@ async function runDCF() {
 </script>
 <script src="/static/plotly.min.js"></script>
 <script src="/static/engine.js"></script>
+<script src="/static/portfolio.js"></script>
+<script src="/static/portfolio_tabs.js"></script>
 </body>
 </html>

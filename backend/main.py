@@ -63,6 +63,11 @@ try:
 except ImportError:
     from options_api import router as options_router, value_error_handler as _opt_ve
 app.include_router(options_router)
+try:
+    from .portfolio_api import router as pf_router
+except ImportError:
+    from portfolio_api import router as pf_router
+app.include_router(pf_router)
 app.add_exception_handler(ValueError, _opt_ve)
 
 # ── Exception Handlers ────────────────────────────────────────────────────────
