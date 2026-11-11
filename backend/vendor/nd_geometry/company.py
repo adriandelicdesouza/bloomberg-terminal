@@ -67,14 +67,16 @@ class CompanyAnalysis:
 def analyse_company(identifier: str, *, build: RevenueBuild | None = None, overrides=None, years: int = 10, wacc_build: bool = False, per_year: bool = False, range_width: float = 1.0, input_overrides=None,
                     draws: int = 20_000, seed: int = 0, correlation: str = "prior", backtest: bool = True,
                     fetch: Fetch = http_get, cache_dir=".cache", market_price: float | None = None,
-                    raw: dict | None = None, prices: PriceHistory | None = None) -> CompanyAnalysis:
+                    raw: dict | None = None, prices: PriceHistory | None = None,
+                    market_shares: float | None = None, market_debt: float | None = None) -> CompanyAnalysis:
     """Full workflow for one company. `raw` (XBRL company facts) and `prices` can be supplied to run offline."""
     if raw is None:
         cik, ticker, _ = resolve_company(identifier, fetch, cache_dir)
         raw = json.loads(cached_get(SEC_FACTS_URL.format(cik=cik), fetch, cache_dir))
     else:
         cik, ticker = 0, str(identifier).upper()
-    company = company_from_facts(raw, ticker=ticker, cik=cik, overrides=overrides, range_width=range_width)
+    company = company_from_facts(raw, ticker=ticker, cik=cik, overrides=overrides, range_width=range_width,
+                                 market_shares=market_shares, market_debt=market_debt)
     if market_price is None:
         prices = prices or fetch_prices(ticker, cache_dir=cache_dir)
         market_price, source = prices.last_price, f"Yahoo Finance close {prices.last_date}"

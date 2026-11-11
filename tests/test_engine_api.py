@@ -25,7 +25,7 @@ def test_assumptions_validation():
         engine_api.Assumptions(ticker="X", draws=10)
     with pytest.raises(Exception):
         engine_api.Assumptions(ticker="X", correlation="bogus")
-    assert engine_api.Assumptions(ticker="x").years == 5
+    assert engine_api.Assumptions(ticker="x").years == 10
 
 
 def _wait(client, job):

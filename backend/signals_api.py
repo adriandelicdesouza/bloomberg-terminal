@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 import uuid
@@ -28,6 +29,12 @@ JOBS: dict[str, dict] = {}
 UNIVERSE = ("AAPL MSFT GOOGL AMZN META NVDA AVGO ORCL CRM ADBE JPM BAC WFC C GS MS BLK V MA UNH JNJ PFE MRK ABBV LLY TMO KO PEP PG COST WMT "
             "MCD HD LOW NKE DIS NFLX XOM CVX COP CAT DE GE HON RTX LMT MMM UPS NEE DUK SO T VZ CMCSA TXN QCOM INTC AMD CSCO IBM").split()
 FUND_TTL, DCF_TTL = 12 * 3600, 6 * 3600
+# Bump when the DCF engine changes so cached values from the old engine are recomputed.
+MODEL_VERSION = "2026-11-11.2"
+# Data-quality flags from the engine. EXCLUDE: the DCF says nothing useful, so the valuation family is left out.
+# LOW_CONF: the DCF is usable but its z-score is halved.
+EXCLUDE = {"financial_company", "negative_base_margin", "no_shares", "no_balance_sheet"}
+LOW_CONF = {"large_cash_gap", "stale_balance_sheet", "shares_mismatch", "high_leverage", "no_debt_found"}
 
 
 def _jload(p: Path) -> dict:
@@ -46,7 +53,8 @@ def _fund_one(sym: str) -> dict:
     return {"ps": i.get("priceToSalesTrailing12Months"), "pe": i.get("trailingPE"), "growth": i.get("revenueGrowth"),
             "margin": i.get("operatingMargins"), "roe": i.get("returnOnEquity"), "beta": i.get("beta"),
             "target": i.get("targetMeanPrice"), "rec": i.get("recommendationMean"),
-            "price": i.get("currentPrice") or i.get("regularMarketPrice"), "name": i.get("shortName"), "sector": i.get("sector"), "t": time.time()}
+            "price": i.get("currentPrice") or i.get("regularMarketPrice"), "name": i.get("shortName"), "sector": i.get("sector"),
+            "industry": i.get("industry"), "t": time.time()}
 
 
 def _dcf_one(tk: str, widen_dummy=None) -> dict | None:
@@ -57,9 +65,14 @@ def _dcf_one(tk: str, widen_dummy=None) -> dict | None:
             import engine_api as ea
         r = ea.run_engine(ea.Assumptions(ticker=tk, draws=800, include_options=False))
         d = r["distribution"]
-        return {"mean": d["mean"], "sd": d["sd"], "base": d["base_case"], "price": r["market_price"], "pct": d["market_percentile"], "t": time.time()}
+        return {"mean": d["mean"], "sd": d["sd"], "base": d["base_case"], "price": r["market_price"], "pct": d["market_percentile"],
+                "quality": r.get("quality") or [], "industry": r.get("industry"), "wacc": (r.get("wacc") or {}).get("base"),
+                "v": MODEL_VERSION, "t": time.time()}
     except Exception as e:
-        return {"error": f"{type(e).__name__}: {str(e)[:120]}", "t": time.time()}
+        msg = str(e)
+        if "not found in the SEC ticker table" in msg or "fewer than three annual revenue" in msg:
+            msg = "no US-GAAP filings (non-US filer or not SEC-registered); DCF not available"
+        return {"error": f"{type(e).__name__}: {msg[:140]}", "v": MODEL_VERSION, "t": time.time()}
 
 
 class JobIn(BaseModel):
@@ -86,7 +99,7 @@ def _run(job_id: str, p: JobIn) -> None:
         sym = {t: pf._sym(state, t)[0] for t in allt}
         J.update(stage="fundamentals", progress=0.05)
         fc = _jload(FUND)
-        need = [t for t in allt if sym[t] not in fc or time.time() - fc[sym[t]].get("t", 0) > FUND_TTL]
+        need = [t for t in allt if sym[t] not in fc or time.time() - fc[sym[t]].get("t", 0) > FUND_TTL or "industry" not in fc[sym[t]]]
         with ThreadPoolExecutor(8) as ex:
             for t, r in zip(need, ex.map(lambda t: _fund_one(sym[t]), need)):
                 fc[sym[t]] = r
@@ -115,7 +128,8 @@ def _run(job_id: str, p: JobIn) -> None:
         rc = {t: s["rec"] for t, s in psig.items() if s.get("rec")}
         rz = dict(zip(rc, se.zscore(-np.array(list(rc.values()), float)))) if len(rc) > 5 else {}
         dc = _jload(DCF)
-        todo = [t for t in tickers if p.run_dcf and (t not in dc or time.time() - dc[t].get("t", 0) > DCF_TTL)]
+        todo = [t for t in tickers if p.run_dcf and (t not in dc or dc[t].get("v") != MODEL_VERSION
+                                                     or time.time() - dc[t].get("t", 0) > DCF_TTL)]
         done = 0
         if todo:
             with ThreadPoolExecutor(3) as ex:
@@ -130,17 +144,32 @@ def _run(job_id: str, p: JobIn) -> None:
             sg = dict(psig.get(t, {}))
             sg["relative"] = rel["by_ticker"].get(t)
             d = dc.get(t)
+            if d and d.get("v") != MODEL_VERSION:
+                d = None  # computed by an older engine and not rerun (DCF switched off): do not use it
+            dcf = None
             if d and "mean" in d and d.get("price"):
-                sg["valuation"] = {"z": (d["mean"] - d["price"]) / (d["sd"] * 2.5) if d["sd"] else 0.0, "mean": d["mean"], "sd": d["sd"], "price": d["price"], "base": d["base"], "pct": d["pct"]}
+                q = list(d.get("quality") or [])
+                excluded = sorted(set(q) & EXCLUDE)
+                conf = 0.5 if set(q) & LOW_CONF else 1.0
+                z = (d["mean"] - d["price"]) / (d["sd"] * 2.5) if d["sd"] else 0.0
+                dcf = {"z": z * conf, "mean": d["mean"], "sd": d["sd"], "price": d["price"], "base": d["base"], "pct": d["pct"],
+                       "quality": q, "excluded": excluded, "conf": conf, "wacc": d.get("wacc"), "industry": d.get("industry")}
+                if not excluded:
+                    sg["valuation"] = dcf
             xs = {"mom": mz.get(t), "analyst": (float(np.mean([x for x in (uz.get(t), rz.get(t)) if x is not None])) if (t in uz or t in rz) else None)}
             fam = se.families_for(sg, xs)
             conf = se.confluence(fam, se.DEFAULT_WEIGHTS)
             out.append({"ticker": t, "name": f.get("name"), "sector": f.get("sector"), "weight": weights.get(t),
-                        "price": (d or {}).get("price") or f.get("price"), "dcf": sg.get("valuation"), "dcf_error": (d or {}).get("error"),
+                        "price": (d or {}).get("price") or f.get("price"), "dcf": dcf, "dcf_error": (d or {}).get("error"),
                         "families": {k: v["z"] for k, v in fam.items()}, "detail": {k: v["detail"] for k, v in fam.items()},
                         "rv_ann": sg.get("rv_ann"), "beta_mkt": sg.get("beta_mkt"), "street_upside": sg.get("street_upside"), **conf})
+        gaps = [math.log(r["dcf"]["mean"] / r["dcf"]["price"]) for r in out
+                if r["dcf"] and not r["dcf"]["excluded"] and r["dcf"]["mean"] > 0 and r["dcf"]["price"] > 0]
         res = {"rows": out, "diag": rel["diag"], "weights": se.DEFAULT_WEIGHTS, "universe_n": len(allt), "asof": time.strftime("%Y-%m-%d %H:%M:%S"),
-               "widen": 2.5, "note": "Beliefs from filings were over-confident in backtests (80% band held ~42%), so the DCF z uses a 2.5x widened sd."}
+               "widen": 2.5, "model_version": MODEL_VERSION,
+               "dcf_bias": float(np.median(gaps)) if len(gaps) >= 5 else None, "dcf_bias_n": len(gaps),
+               "note": "Beliefs from filings were over-confident in backtests (80% band held ~42%), so the DCF z uses a 2.5x widened sd. "
+                       "Banks, insurers, brokers and loss-makers get no DCF score; names with data-quality flags count at half weight."}
         LATEST.write_text(json.dumps(res))
         J.update(status="done", progress=1.0, stage="done", result=res)
     except Exception as e:

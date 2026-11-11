@@ -1054,7 +1054,9 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     except:
         rf_rate = 4.5
 
-    erp   = 5.5  # equity risk premium
+    # Equity risk premium: Damodaran's implied premium for the S&P 500 (4.23% at the start of 2026, 4.28% on
+    # 1 Aug 2026). A higher premium than the market implies makes nearly every stock look overvalued.
+    erp   = 4.25
     # WACC = weighted cost of equity and after-tax cost of debt.
     ke = rf_rate + beta * erp
     kd = rf_rate + 1.0  # assumed credit spread over the risk-free rate

@@ -21,7 +21,9 @@ OUTPUTS = (Output("implied_price", "$/share"), Output("tv_share", "%"), Output("
 
 PER_YEAR = ("ebit_margin", "tax_rate", "capex_pct", "da_pct", "nwc_pct", "other_reinvest_pct")
 WACC_PARTS = (Input("rf", "frac", 0.03, 0.055, 0.04), Input("equity_beta", "x", 0.8, 1.3, 1.0),
-              Input("erp", "frac", 0.04, 0.07, 0.05), Input("cost_of_debt", "frac", 0.04, 0.07, 0.05),
+              # ERP: Damodaran implied premium for the S&P 500, 4.23% at the start of 2026 and 4.28% on 1 Aug 2026.
+              # A premium above the implied one makes every company look overvalued because of the market.
+              Input("erp", "frac", 0.0375, 0.055, 0.0425), Input("cost_of_debt", "frac", 0.04, 0.07, 0.05),
               Input("debt_weight", "frac", 0.05, 0.30, 0.15))
 
 

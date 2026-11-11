@@ -135,14 +135,12 @@ def test_recent_3_year_revenue_growth_uses_latest_three(dcf_result):
 
 
 def test_older_5_year_revenue_growth_uses_years_6_to_10(dcf_result):
-    assumptions = dcf_result["defaults"]["rev_growth_6_10"]
-
-    expected = pytest.approx(
-        (100.0 + 50.0 + 33.3 + 25.0) / 4,
-        rel=1e-6,
-    )
-
-    assert assumptions["avg"] == expected
+    # The older window's average is kept for display; the years 6-10 assumption fades halfway from the
+    # years 1-5 rate toward terminal growth (2.5%) instead of reusing old, often higher, growth.
+    defaults = dcf_result["defaults"]
+    assert defaults["history_older_5yr_avg"] == pytest.approx((100.0 + 50.0 + 33.3 + 25.0) / 4, rel=1e-6)
+    g1 = defaults["rev_growth_1_5"]["avg"]
+    assert defaults["rev_growth_6_10"]["avg"] == pytest.approx(round((g1 + 2.5) / 2, 2))
 
 
 @pytest.mark.parametrize(

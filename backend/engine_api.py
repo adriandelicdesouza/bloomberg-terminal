@@ -31,7 +31,7 @@ MAX_JOBS = 40
 class Assumptions(BaseModel):
     ticker: str
     overrides: dict[str, list[float]] = Field(default_factory=dict, description="driver -> [low, base, high]")
-    years: int = Field(5, ge=1, le=10)
+    years: int = Field(10, ge=1, le=10)  # ten years: five is too short for the growth fade of a fast grower
     wacc_build: bool = True
     per_year: bool = False
     range_width: float = Field(1.0, ge=0.25, le=6.0)
@@ -293,24 +293,104 @@ def _options(analysis, market: float, expiry: date | None) -> dict:
 
 
 DATA_CACHE = Path(__file__).resolve().parent.parent / "data" / "engine_cache"
+FINANCIAL_INDUSTRIES = ("Banks", "Capital Markets", "Insurance", "Mortgage Finance", "Financial Conglomerates")
+_market_cache: dict[str, tuple[float, dict]] = {}
+
+
+def is_financial(industry: str | None) -> bool:
+    """Banks, brokers and insurers: debt is raw material for them, so an FCFF DCF does not value them."""
+    return bool(industry) and any(industry.startswith(x) or x in industry for x in FINANCIAL_INDUSTRIES)
+
+
+def market_inputs(ticker: str) -> dict:
+    """Market-based WACC parts and share count, each with its source; empty parts fall back to model defaults.
+
+    rf: US 10-year Treasury yield. Beta: Yahoo 5-year monthly beta, Blume-adjusted (0.67 b + 0.33) toward 1 and
+    held to 0.5..2.0. Debt weight: total debt over debt plus market cap, capped at 50% (above that a flat credit
+    spread is wrong, and the debt is usually a captive finance arm). Cost of debt: rf plus a 1.5% spread.
+    Shares: market cap / price (all share classes), else Yahoo shares outstanding.
+    """
+    key = ticker.upper()
+    hit = _market_cache.get(key)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    parts: dict[str, tuple[float, float, float]] = {}
+    sources: dict[str, str] = {"erp": "Damodaran implied ERP for the S&P 500: 4.23% at the start of 2026"}
+    out = {"parts": parts, "sources": sources, "shares": None, "debt": None, "industry": None, "sector": None,
+           "flags": []}
+    try:
+        import yfinance as yf
+
+        info = yf.Ticker(ticker).info or {}
+        px, cap = info.get("currentPrice") or info.get("regularMarketPrice"), info.get("marketCap")
+        implied = float(cap) / float(px) if cap and px else None
+        out.update(shares=implied or info.get("impliedSharesOutstanding") or info.get("sharesOutstanding"),
+                   industry=info.get("industry"), sector=info.get("sector"))
+        try:
+            rf = float(yf.Ticker("^TNX").fast_info["lastPrice"]) / 100
+        except Exception:
+            rf = None
+        if rf is not None and 0.005 < rf < 0.12:
+            parts["rf"] = (rf - 0.0075, rf, rf + 0.0075)
+            parts["cost_of_debt"] = (rf + 0.0075, rf + 0.015, rf + 0.035)
+            sources["rf"] = f"US 10y Treasury {rf:.2%} (^TNX), +/-0.75%"
+            sources["cost_of_debt"] = "rf + 1.5% spread (0.75% to 3.5%)"
+        beta = info.get("beta")
+        if beta is not None and 0 < float(beta) < 4:
+            adj = min(max(0.67 * float(beta) + 0.33, 0.5), 2.0)
+            parts["equity_beta"] = (max(adj - 0.25, 0.3), adj, adj + 0.25)
+            sources["equity_beta"] = f"Yahoo 5y monthly beta {float(beta):.2f}, Blume-adjusted to {adj:.2f}, +/-0.25"
+        mcap, debt = info.get("marketCap"), info.get("totalDebt")
+        out["debt"] = float(debt) if debt is not None else None
+        if mcap and mcap > 0 and debt is not None:
+            raw_w = float(debt) / (float(debt) + float(mcap))
+            w = min(raw_w, 0.5)
+            if raw_w > 0.5:
+                out["flags"].append("high_leverage")
+            parts["debt_weight"] = (max(w - 0.05, 0.0), w, w + 0.05)
+            sources["debt_weight"] = (f"total debt / (debt + market cap) = {raw_w:.1%}"
+                                      + (", capped at 50%" if raw_w > 0.5 else "") + ", +/-5%")
+    except Exception as error:  # no network or no data: the model defaults stand, and the page says so
+        sources["error"] = f"market data unavailable ({type(error).__name__}); WACC parts use model defaults"
+    _market_cache[key] = (time.time(), out)
+    return out
 
 
 def run_engine(p: Assumptions, progress=lambda s: None) -> dict:
     from nd_geometry.company import analyse_company
 
+    from nd_geometry.dcf import wacc_of
+
     DATA_CACHE.mkdir(parents=True, exist_ok=True)
+    progress("reading market data for the discount rate")
+    mk = market_inputs(p.ticker)
+    overrides = {k: tuple(v) for k, v in p.overrides.items()}
+    used = {}
+    if p.wacc_build:  # the user's own numbers win over market data
+        used = {k: v for k, v in mk["parts"].items() if k not in overrides}
+        overrides = {**used, **overrides}
     progress("loading filings and running the DCF belief model")
     analysis = analyse_company(
-        p.ticker.upper(), input_overrides={k: tuple(v) for k, v in p.overrides.items()} or None, years=p.years,
+        p.ticker.upper(), input_overrides=overrides or None, years=p.years,
         wacc_build=p.wacc_build, per_year=p.per_year, range_width=p.range_width, draws=p.draws, seed=p.seed,
-        correlation=p.correlation, backtest=False, market_price=p.market_price, cache_dir=str(DATA_CACHE))
+        correlation=p.correlation, backtest=False, market_price=p.market_price, cache_dir=str(DATA_CACHE),
+        market_shares=mk["shares"], market_debt=mk["debt"])
     market = analysis.market_price
+    quality = list(analysis.company.quality) + mk["flags"]
+    if is_financial(mk["industry"]):
+        quality.append("financial_company")
     payload = {
         "ticker": analysis.company.ticker, "name": analysis.company.name, "market_price": market,
         "price_source": analysis.price_source, "model": analysis.model.name, "inputs": len(analysis.model.inputs),
         "notes": list(analysis.company.notes), "company": {
             "base_revenue_m": analysis.company.base_revenue, "shares_m": analysis.company.shares,
             "net_debt_m": analysis.company.net_debt},
+        "industry": mk["industry"], "sector": mk["sector"], "quality": quality,
+        "wacc": {"base": wacc_of(analysis.model.base_case()) if p.wacc_build or "wacc" in analysis.model.base_case()
+                 else None,
+                 "parts": {k: {"low": v[0], "base": v[1], "high": v[2], "source": mk["sources"].get(k, "")}
+                           for k, v in used.items()},
+                 "notes": [v for k, v in mk["sources"].items() if k in ("erp", "error")]},
     }
     progress("summarising distribution, reverse DCF and polytope")
     payload["drivers"] = _drivers(analysis)
@@ -375,7 +455,7 @@ def get_job(job_id: str):
 
 
 @router.get("/defaults/{ticker}")
-def defaults(ticker: str, wacc_build: bool = True, per_year: bool = False, years: int = 5):
+def defaults(ticker: str, wacc_build: bool = True, per_year: bool = False, years: int = 10):
     """Filing-based assumption ranges for a ticker, without running the simulation."""
     import json as _json
 
@@ -386,15 +466,21 @@ def defaults(ticker: str, wacc_build: bool = True, per_year: bool = False, years
     try:
         cik, symbol, _ = resolve_company(ticker, http_get, str(DATA_CACHE))
         raw = _json.loads(cached_get(SEC_FACTS_URL.format(cik=cik), http_get, str(DATA_CACHE)))
-        co = company_from_facts(raw, ticker=symbol, cik=cik)
-        model, _ = company_model(co, years=years, wacc_build=wacc_build, per_year=per_year)
+        mk = market_inputs(symbol)
+        co = company_from_facts(raw, ticker=symbol, cik=cik, market_shares=mk["shares"], market_debt=mk["debt"])
+        model, _ = company_model(co, years=years, wacc_build=wacc_build, per_year=per_year,
+                                 input_overrides=mk["parts"] if wacc_build else None)
     except Exception as error:
         raise HTTPException(400, f"{type(error).__name__}: {error}") from error
     rows = []
     for item in model.inputs:
         stem = item.name.rsplit("_y", 1)[0] if item.name.rsplit("_y", 1)[-1].isdigit() else item.name
         d = co.drivers.get(stem)
+        src = mk["sources"].get(item.name) if wacc_build and item.name in mk["parts"] else None
         rows.append({"name": item.name, "low": item.low, "base": item.base, "high": item.high, "unit": item.unit,
-                     "source": getattr(d, "source", "") if d is not None else "model input"})
+                     "source": src or (getattr(d, "source", "") if d is not None else "model input")})
     return _clean({"ticker": co.ticker, "name": co.name, "drivers": rows, "notes": list(co.notes),
+                   "quality": list(co.quality) + mk["flags"]
+                   + (["financial_company"] if is_financial(mk["industry"]) else []),
+                   "industry": mk["industry"],
                    "base_revenue_m": co.base_revenue, "shares_m": co.shares, "net_debt_m": co.net_debt})
