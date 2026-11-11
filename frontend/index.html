@@ -693,6 +693,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
       <span class="nav-label">DCF</span>
     </div>
+    <div class="nav-btn" data-page="options" onclick="showPage('options',this)" title="Options Lab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+      <span class="nav-label">OPT</span>
+    </div>
     <div class="nav-btn" data-page="alerts" onclick="showPage('alerts',this)" title="Alerts">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       <span class="nav-label">ALRT</span>
@@ -834,6 +838,10 @@
     </div>
 
     <!-- ── ALERTS ─────────────────────────────────── -->
+    <div id="page-options" class="page">
+      <iframe id="options-frame" data-src="/static/options/index.html" style="width:100%;height:100%;border:0;background:#0b0d10"></iframe>
+    </div>
+
     <div id="page-alerts" class="page">
       <div class="panel-tabs">
         <div class="panel-tab active">Price Alerts</div>
@@ -905,7 +913,7 @@
 
 <script>
 // ── Config ────────────────────────────────────────────────────────────────────
-const API = `https://terminal.delicsouza.com`;
+const API = location.origin;
 // // For development with separate backend, override:
 // const API = 'http://localhost:8080';
 
@@ -949,6 +957,7 @@ function showPage(page, btn) {
   if (page === 'news' && allNews.length === 0) loadNews();
   if (page === 'macro') loadMacro();
   if (page === 'alerts') loadAlerts();
+  if (page === 'options') { const fr = document.getElementById('options-frame'); if (!fr.src) fr.src = fr.dataset.src; }
 }
 
 function dcfView(v) {
@@ -1681,8 +1690,9 @@ function renderDCFOutput(r) {
 
   // FCF bar chart
   if (fcfBarChart) fcfBarChart.destroy();
-  const histFCF  = dcfData.rows.map(r => r.fcf ? r.fcf / 1e6 : null);
-  const histYrs  = dcfData.rows.map(r => r.year);
+  const rowsAsc  = [...dcfData.rows].sort((a, b) => a.year - b.year); // oldest -> newest
+  const histFCF  = rowsAsc.map(r => r.fcf ? r.fcf / 1e6 : null);
+  const histYrs  = rowsAsc.map(r => r.year);
   const projYrs  = r.projected_fcfs.map((_, i) => `Y+${i+1}`);
   const projFCF  = r.projected_fcfs.map(v => v / 1e6);
 

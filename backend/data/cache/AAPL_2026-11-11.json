@@ -1,0 +1,683 @@
+{
+  "ticker": "AAPL",
+  "fetched_at": 1794411675.0876377,
+  "spot": 353.3900146484375,
+  "risk_free_rate": 0.04115000247955322,
+  "realized_vol": 0.2312391827638632,
+  "expiry": "2026-11-11",
+  "rows": [
+    {
+      "strike": 270.0,
+      "option_type": "call",
+      "bid": 82.5,
+      "ask": 84.85,
+      "last": 78.2,
+      "market_iv": 2.5390661523437497
+    },
+    {
+      "strike": 275.0,
+      "option_type": "call",
+      "bid": 77.5,
+      "ask": 79.8,
+      "last": 73.64,
+      "market_iv": 2.357425981445312
+    },
+    {
+      "strike": 280.0,
+      "option_type": "call",
+      "bid": 72.2,
+      "ask": 74.9,
+      "last": 69.28,
+      "market_iv": 2.080082924804687
+    },
+    {
+      "strike": 285.0,
+      "option_type": "call",
+      "bid": 67.1,
+      "ask": 69.85,
+      "last": 63.67,
+      "market_iv": 1.8203133984375
+    },
+    {
+      "strike": 290.0,
+      "option_type": "call",
+      "bid": 62.1,
+      "ask": 64.85,
+      "last": 57.92,
+      "market_iv": 1.6875015625
+    },
+    {
+      "strike": 295.0,
+      "option_type": "call",
+      "bid": 57.5,
+      "ask": 59.85,
+      "last": 52.42,
+      "market_iv": 1.8027353613281247
+    },
+    {
+      "strike": 300.0,
+      "option_type": "call",
+      "bid": 52.4,
+      "ask": 54.85,
+      "last": 53.65,
+      "market_iv": 1.61328318359375
+    },
+    {
+      "strike": 302.5,
+      "option_type": "call",
+      "bid": 50.0,
+      "ask": 52.35,
+      "last": 51.16,
+      "market_iv": 1.5878926855468747
+    },
+    {
+      "strike": 305.0,
+      "option_type": "call",
+      "bid": 47.5,
+      "ask": 49.7,
+      "last": 46.98,
+      "market_iv": 1.451174619140625
+    },
+    {
+      "strike": 307.5,
+      "option_type": "call",
+      "bid": 44.6,
+      "ask": 47.05,
+      "last": 41.23,
+      "market_iv": 1.8969731713867186
+    },
+    {
+      "strike": 310.0,
+      "option_type": "call",
+      "bid": 42.55,
+      "ask": 44.85,
+      "last": 43.66,
+      "market_iv": 1.39453427734375
+    },
+    {
+      "strike": 312.5,
+      "option_type": "call",
+      "bid": 40.05,
+      "ask": 42.3,
+      "last": 41.2,
+      "market_iv": 1.3046909765624997
+    },
+    {
+      "strike": 315.0,
+      "option_type": "call",
+      "bid": 37.55,
+      "ask": 39.55,
+      "last": 37.07,
+      "market_iv": 1.1347699511718752
+    },
+    {
+      "strike": 317.5,
+      "option_type": "call",
+      "bid": 34.65,
+      "ask": 37.35,
+      "last": 30.45,
+      "market_iv": 1.01953615234375
+    },
+    {
+      "strike": 320.0,
+      "option_type": "call",
+      "bid": 33.05,
+      "ask": 34.25,
+      "last": 27.5,
+      "market_iv": 1.0771530517578127
+    },
+    {
+      "strike": 322.5,
+      "option_type": "call",
+      "bid": 30.55,
+      "ask": 31.6,
+      "last": 26.62,
+      "market_iv": 0.95507857421875
+    },
+    {
+      "strike": 325.0,
+      "option_type": "call",
+      "bid": 27.4,
+      "ask": 29.2,
+      "last": 28.07,
+      "market_iv": 1.1806681591796875
+    },
+    {
+      "strike": 327.5,
+      "option_type": "call",
+      "bid": 25.45,
+      "ask": 26.45,
+      "last": 26.06,
+      "market_iv": 0.7148466015625
+    },
+    {
+      "strike": 330.0,
+      "option_type": "call",
+      "bid": 22.45,
+      "ask": 24.1,
+      "last": 18.75,
+      "market_iv": 0.98242205078125
+    },
+    {
+      "strike": 332.5,
+      "option_type": "call",
+      "bid": 20.0,
+      "ask": 21.65,
+      "last": 16.3,
+      "market_iv": 0.9160164648437501
+    },
+    {
+      "strike": 335.0,
+      "option_type": "call",
+      "bid": 18.2,
+      "ask": 19.2,
+      "last": 18.5,
+      "market_iv": 0.6757844921875001
+    },
+    {
+      "strike": 337.5,
+      "option_type": "call",
+      "bid": 15.55,
+      "ask": 16.4,
+      "last": 16.4,
+      "market_iv": 0.6728548339843752
+    },
+    {
+      "strike": 340.0,
+      "option_type": "call",
+      "bid": 13.2,
+      "ask": 14.05,
+      "last": 13.41,
+      "market_iv": 0.6342810009765626
+    },
+    {
+      "strike": 342.5,
+      "option_type": "call",
+      "bid": 10.8,
+      "ask": 11.55,
+      "last": 11.2,
+      "market_iv": 0.5473678076171876
+    },
+    {
+      "strike": 345.0,
+      "option_type": "call",
+      "bid": 8.2,
+      "ask": 8.8,
+      "last": 8.5,
+      "market_iv": 0.3969786865234375
+    },
+    {
+      "strike": 347.5,
+      "option_type": "call",
+      "bid": 5.8,
+      "ask": 6.3,
+      "last": 5.8,
+      "market_iv": 0.31055376953124997
+    },
+    {
+      "strike": 350.0,
+      "option_type": "call",
+      "bid": 3.55,
+      "ask": 3.85,
+      "last": 3.68,
+      "market_iv": 0.2268143725585937
+    },
+    {
+      "strike": 352.5,
+      "option_type": "call",
+      "bid": 1.53,
+      "ask": 1.58,
+      "last": 1.55,
+      "market_iv": 0.14966670654296876
+    },
+    {
+      "strike": 355.0,
+      "option_type": "call",
+      "bid": 0.4,
+      "ask": 0.43,
+      "last": 0.41,
+      "market_iv": 0.14283083740234376
+    },
+    {
+      "strike": 357.5,
+      "option_type": "call",
+      "bid": 0.08,
+      "ask": 0.09,
+      "last": 0.09,
+      "market_iv": 0.15235222656250003
+    },
+    {
+      "strike": 360.0,
+      "option_type": "call",
+      "bid": 0.02,
+      "ask": 0.03,
+      "last": 0.02,
+      "market_iv": 0.179695703125
+    },
+    {
+      "strike": 362.5,
+      "option_type": "call",
+      "bid": 0.01,
+      "ask": 0.02,
+      "last": 0.02,
+      "market_iv": 0.22266402343749997
+    },
+    {
+      "strike": 365.0,
+      "option_type": "call",
+      "bid": 0.01,
+      "ask": 0.02,
+      "last": 0.01,
+      "market_iv": 0.273444765625
+    },
+    {
+      "strike": 367.5,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.29688203124999996
+    },
+    {
+      "strike": 370.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.3437565625
+    },
+    {
+      "strike": 372.5,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.38281867187499996
+    },
+    {
+      "strike": 375.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.42969320312500003
+    },
+    {
+      "strike": 377.5,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.02,
+      "market_iv": 0.4687553125
+    },
+    {
+      "strike": 380.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.51562984375
+    },
+    {
+      "strike": 382.5,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.51562984375
+    },
+    {
+      "strike": 385.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.5625043750000001
+    },
+    {
+      "strike": 390.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.6250037500000001
+    },
+    {
+      "strike": 395.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.2,
+      "market_iv": 0.70312796875
+    },
+    {
+      "strike": 410.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.02,
+      "market_iv": 0.9062509375
+    },
+    {
+      "strike": 415.0,
+      "option_type": "call",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.03,
+      "market_iv": 0.98437515625
+    },
+    {
+      "strike": 270.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 1.625001875
+    },
+    {
+      "strike": 275.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 1.5000025
+    },
+    {
+      "strike": 280.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.51,
+      "market_iv": 1.40625296875
+    },
+    {
+      "strike": 285.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.06,
+      "market_iv": 1.3125034374999998
+    },
+    {
+      "strike": 290.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.02,
+      "market_iv": 1.21875390625
+    },
+    {
+      "strike": 295.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.03,
+      "market_iv": 1.125004375
+    },
+    {
+      "strike": 300.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 1.000005
+    },
+    {
+      "strike": 302.5,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.07,
+      "last": 0.07,
+      "market_iv": 1.1640666796875
+    },
+    {
+      "strike": 305.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.9062509375
+    },
+    {
+      "strike": 307.5,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.03,
+      "last": 0.07,
+      "market_iv": 0.9687503125
+    },
+    {
+      "strike": 310.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.05,
+      "last": 0.01,
+      "market_iv": 0.9609378906249999
+    },
+    {
+      "strike": 312.5,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.12,
+      "last": 0.01,
+      "market_iv": 1.01172369140625
+    },
+    {
+      "strike": 315.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.05,
+      "last": 0.01,
+      "market_iv": 0.85937640625
+    },
+    {
+      "strike": 317.5,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.06,
+      "last": 0.01,
+      "market_iv": 0.8203142968749999
+    },
+    {
+      "strike": 320.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.64062859375
+    },
+    {
+      "strike": 322.5,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.5937540625000001
+    },
+    {
+      "strike": 325.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.5468795312500001
+    },
+    {
+      "strike": 327.5,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.02,
+      "last": 0.01,
+      "market_iv": 0.5312546875
+    },
+    {
+      "strike": 330.0,
+      "option_type": "put",
+      "bid": 0.0,
+      "ask": 0.01,
+      "last": 0.01,
+      "market_iv": 0.48438015625
+    },
+    {
+      "strike": 332.5,
+      "option_type": "put",
+      "bid": 0.01,
+      "ask": 0.02,
+      "last": 0.02,
+      "market_iv": 0.476567734375
+    },
+    {
+      "strike": 335.0,
+      "option_type": "put",
+      "bid": 0.01,
+      "ask": 0.02,
+      "last": 0.02,
+      "market_iv": 0.42188078125
+    },
+    {
+      "strike": 337.5,
+      "option_type": "put",
+      "bid": 0.01,
+      "ask": 0.02,
+      "last": 0.02,
+      "market_iv": 0.3711000390625
+    },
+    {
+      "strike": 340.0,
+      "option_type": "put",
+      "bid": 0.02,
+      "ask": 0.03,
+      "last": 0.02,
+      "market_iv": 0.335944140625
+    },
+    {
+      "strike": 342.5,
+      "option_type": "put",
+      "bid": 0.02,
+      "ask": 0.03,
+      "last": 0.02,
+      "market_iv": 0.27930408203124996
+    },
+    {
+      "strike": 345.0,
+      "option_type": "put",
+      "bid": 0.02,
+      "ask": 0.03,
+      "last": 0.03,
+      "market_iv": 0.22266402343749997
+    },
+    {
+      "strike": 347.5,
+      "option_type": "put",
+      "bid": 0.05,
+      "ask": 0.06,
+      "last": 0.05,
+      "market_iv": 0.18555501953124998
+    },
+    {
+      "strike": 350.0,
+      "option_type": "put",
+      "bid": 0.17,
+      "ask": 0.19,
+      "last": 0.18,
+      "market_iv": 0.1606529248046875
+    },
+    {
+      "strike": 352.5,
+      "option_type": "put",
+      "bid": 0.68,
+      "ask": 0.7,
+      "last": 0.67,
+      "market_iv": 0.145516357421875
+    },
+    {
+      "strike": 355.0,
+      "option_type": "put",
+      "bid": 2.0,
+      "ask": 2.08,
+      "last": 2.1,
+      "market_iv": 0.14283083740234376
+    },
+    {
+      "strike": 357.5,
+      "option_type": "put",
+      "bid": 3.65,
+      "ask": 4.35,
+      "last": 4.0,
+      "market_iv": 0.187508125
+    },
+    {
+      "strike": 360.0,
+      "option_type": "put",
+      "bid": 6.4,
+      "ask": 6.9,
+      "last": 6.64,
+      "market_iv": 0.27930408203124996
+    },
+    {
+      "strike": 362.5,
+      "option_type": "put",
+      "bid": 8.95,
+      "ask": 10.0,
+      "last": 9.06,
+      "market_iv": 0.5073291455078125
+    },
+    {
+      "strike": 365.0,
+      "option_type": "put",
+      "bid": 10.45,
+      "ask": 12.45,
+      "last": 12.46,
+      "market_iv": 0.5810588769531251
+    },
+    {
+      "strike": 367.5,
+      "option_type": "put",
+      "bid": 13.3,
+      "ask": 15.0,
+      "last": 14.1,
+      "market_iv": 0.6738313867187502
+    },
+    {
+      "strike": 370.0,
+      "option_type": "put",
+      "bid": 15.35,
+      "ask": 18.15,
+      "last": 21.1,
+      "market_iv": 0.9040536938476562
+    },
+    {
+      "strike": 375.0,
+      "option_type": "put",
+      "bid": 20.3,
+      "ask": 22.4,
+      "last": 26.97,
+      "market_iv": 0.8715833154296875
+    },
+    {
+      "strike": 380.0,
+      "option_type": "put",
+      "bid": 26.1,
+      "ask": 27.6,
+      "last": 31.67,
+      "market_iv": 0.76367423828125
+    },
+    {
+      "strike": 415.0,
+      "option_type": "put",
+      "bid": 60.3,
+      "ask": 62.65,
+      "last": 66.29,
+      "market_iv": 1.966797041015625
+    },
+    {
+      "strike": 420.0,
+      "option_type": "put",
+      "bid": 65.3,
+      "ask": 68.15,
+      "last": 72.71,
+      "market_iv": 1.3750031249999999
+    }
+  ],
+  "notes": []
+}

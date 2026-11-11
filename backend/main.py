@@ -58,6 +58,12 @@ try:  # imported as a package in tests, run as a script in production
 except ImportError:
     from engine_api import router as engine_router  # noqa: E402
 app.include_router(engine_router)
+try:
+    from .options_api import router as options_router, value_error_handler as _opt_ve
+except ImportError:
+    from options_api import router as options_router, value_error_handler as _opt_ve
+app.include_router(options_router)
+app.add_exception_handler(ValueError, _opt_ve)
 
 # ── Exception Handlers ────────────────────────────────────────────────────────
 @app.exception_handler(Exception)
