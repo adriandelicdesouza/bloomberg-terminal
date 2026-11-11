@@ -560,6 +560,22 @@ def health():
 from fastapi.responses import JSONResponse as _JSONResponse
 
 
+@app.get("/combined")
+def combined_page():
+    return FileResponse(STATIC_DIR / "combined.html")
+
+
+@app.get("/api/combined/{ticker}")
+def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, ge=500, le=20000),
+             wacc_build: bool = True, per_year: bool = True, years: int = Query(5, ge=1, le=10)):
+    from options_platform.combined import combined_payload
+
+    key = f"combined|{ticker.upper()}|{expiry}|{draws}|{wacc_build}|{per_year}|{years}"
+    payload = _cached(key, lambda: combined_payload(ticker.upper(), expiry, draws=draws, wacc_build=wacc_build,
+                                                    per_year=per_year, years=years))
+    return JSONResponse(payload)
+
+
 @app.exception_handler(ValueError)
 async def _value_error_handler(request, exc):
     return _JSONResponse(status_code=400, content={"detail": str(exc)})
