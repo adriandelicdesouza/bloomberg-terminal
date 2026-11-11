@@ -1,3 +1,4 @@
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 const $ = (id) => document.getElementById(id);
 const state = { snap: null, quoteDone: false };
 
@@ -16,7 +17,7 @@ function renderNotes(target, notes) {
   (notes || []).forEach((n) => {
     const div = document.createElement("div");
     div.className = "note " + (n.level === "warn" ? "warn" : n.level === "error" ? "error" : "");
-    div.innerHTML = `<b>${n.title}</b>${n.text}`;
+    div.innerHTML = `<b>${esc(n.title)}</b>${esc(n.text)}`;
     target.appendChild(div);
   });
 }
@@ -80,7 +81,7 @@ async function loadExpiries(ticker) {
   const data = await api(`/api/options/expiries/${ticker}`);
   const today = new Date().toISOString().slice(0, 10);
   const list = data.expiries.filter((d) => d >= today);
-  $("expiry").innerHTML = list.map((d) => `<option value="${d}">${d}</option>`).join("");
+  $("expiry").innerHTML = list.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
   return list;
 }
 
@@ -182,6 +183,50 @@ function drawSmile() {
   }
 }
 
+// ---------- benchmarks ----------
+const BAND_COLOR = { low: "#5fa8ff", ok: "#4caf50", warn: "#e0b040", bad: "#e05050" };
+const BANDS = {
+  iv:   [[20, "low", "Calm, cheap options"], [30, "ok", "Normal for a mega-cap"], [40, "warn", "Elevated, event likely"],
+         [60, "bad", "Stressed / pre-event"], [Infinity, "bad", "Crisis level"]],
+  skew: [[3, "low", "Flat, little crash fear"], [6, "ok", "Normal single-stock skew"], [10, "warn", "Heavy put hedging"],
+         [Infinity, "bad", "Fear, paying up for protection"]],
+  term: [[-0.10, "low", "Steep contango, calm now"], [0.10, "ok", "Normal / flat"], [0.25, "warn", "Near-term event priced"],
+         [Infinity, "bad", "Strong inversion, imminent event"]],
+  move: [[3, "low", "Below typical earnings move"], [6, "ok", "In line with typical earnings move (3-6%)"],
+         [Infinity, "warn", "Above typical earnings move, options rich"]],
+};
+function band(kind, v) {
+  if (v == null || isNaN(v)) return null;
+  for (const [hi, cls, txt] of BANDS[kind]) if (v < hi) return { cls, txt };
+  return null;
+}
+function renderBenchmarks(s) {
+  const pe = (s.per_expiry || []).filter((e) => e.atm_iv_pct != null).sort((a, b) => a.dte - b.dte);
+  const rows = [];
+  const add = (metric, exp, val, b) => { if (b) rows.push(`<tr><td>${metric}</td><td>${exp}</td><td class="num">${val}</td><td style="color:${BAND_COLOR[b.cls]}">${b.txt}</td></tr>`); };
+  pe.forEach((e) => {
+    add("ATM IV", `${e.expiry} (${e.dte}d)`, e.atm_iv_pct.toFixed(1) + "%", band("iv", e.atm_iv_pct));
+    if (e.skew_pts != null) add("Skew", `${e.expiry} (${e.dte}d)`, e.skew_pts.toFixed(1) + " pts", band("skew", e.skew_pts));
+    if (e.expected_move_pct != null) add("Expected move", `${e.expiry} (${e.dte}d)`, "±" + e.expected_move_pct.toFixed(1) + "%", band("move", e.expected_move_pct));
+  });
+  if (pe.length >= 2) {
+    const f = pe[0], l = pe[pe.length - 1], r = f.atm_iv_pct / l.atm_iv_pct - 1;
+    add("Term structure", `${f.dte}d vs ${l.dte}d`, (r >= 0 ? "+" : "") + (r * 100).toFixed(0) + "%", band("term", r));
+  }
+  const cells = (s.z_iv || []).flat().filter((v) => v != null);
+  const junk = cells.filter((v) => v > 1.0).length;
+  if (cells.length) {
+    const share = junk / cells.length;
+    add("Data quality", "IV > 100% cells", (share * 100).toFixed(0) + "%",
+      share > 0.15 ? { cls: "bad", txt: "Many wing quotes look bad, ignore the peaks" }
+      : share > 0 ? { cls: "warn", txt: "Some suspect wing quotes" } : { cls: "ok", txt: "Clean" });
+  }
+  const div = document.createElement("div");
+  div.innerHTML = `<h2>Benchmarks</h2><table class="greeks"><thead><tr><th>Metric</th><th>Expiry</th><th>Value</th><th>Where you stand</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+<p class="hint">Bands are rules of thumb for large, stable stocks. IV rank (IV vs this stock's own 1-yr range) is not shown yet; it needs IV history.</p>`;
+  $("surface-table").appendChild(div);
+}
+
 async function buildSurface() {
   const ticker = $("ticker").value.trim().toUpperCase();
   const n = parseInt($("n-exp").value, 10) || 6;
@@ -193,13 +238,14 @@ async function buildSurface() {
       colorscale: "Viridis", colorbar: { title: "IV %" }, connectgaps: false,
     }], {
       paper_bgcolor: "#06080c", font: { family: "IBM Plex Mono, monospace", size: 10, color: "#dde3ec" }, margin: { t: 10, r: 10, b: 10, l: 10 },
-      scene: { xaxis: { title: "Strike" }, yaxis: { title: "Days to expiry" }, zaxis: { title: "IV %" } },
+      scene: { xaxis: { title: { text: "Strike ($)" } }, yaxis: { title: { text: "Days to expiry" } }, zaxis: { title: { text: "IV %" } } },
     }, { responsive: true, displaylogo: false });
     $("surface-explain").innerHTML = "";
     renderNotes($("surface-explain"), s.explanations);
     renderNotes($("surface-read"), s.read);
     const srows = (s.per_expiry || []).map((e) => `<tr><td>${e.expiry}</td><td class="num">${e.dte}</td><td class="num">${e.atm_iv_pct == null ? "--" : e.atm_iv_pct.toFixed(1) + "%"}</td><td class="num">${e.skew_pts == null ? "--" : e.skew_pts.toFixed(1)}</td><td class="num">${e.expected_move_pct == null ? "--" : "±" + e.expected_move_pct.toFixed(1) + "%"}</td></tr>`).join("");
     $("surface-table").innerHTML = `<table class="greeks"><thead><tr><th>Expiry</th><th>Days</th><th>ATM IV</th><th>Skew (pts)</th><th>Expected move</th></tr></thead><tbody>${srows}</tbody></table>`;
+    renderBenchmarks(s);
     const slices = s.slices.map((x) => `${x.expiry} (${x.dte}d): ${x.points} pts, ${x.skipped} dropped`).join(" | ");
     const sl = document.createElement("div");
     sl.className = "hint";

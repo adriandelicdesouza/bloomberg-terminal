@@ -958,7 +958,7 @@ async function loadMarketOverview() {
     renderMarketCards(d.data);
     loadMainChart('^GSPC', '1mo');
   } catch(e) {
-    document.getElementById('ticker-bar').innerHTML = `<span style="color:var(--red);font-size:10px">⚠ API Error: ${e.message}</span>`;
+    document.getElementById('ticker-bar').innerHTML = `<span style="color:var(--red);font-size:10px">⚠ API Error: ${esc(e.message)}</span>`;
   }
 }
 
@@ -1043,7 +1043,7 @@ async function loadMainChart(ticker, period) {
       }
     });
   } catch(e) {
-    document.getElementById('main-chart-container').innerHTML = `<div class="error-msg">Failed: ${e.message}</div>`;
+    document.getElementById('main-chart-container').innerHTML = `<div class="error-msg">Failed: ${esc(e.message)}</div>`;
   }
 }
 
@@ -1092,7 +1092,7 @@ async function lookupStock() {
 
     renderStockChart(hist.data, detail.change_pct >= 0);
   } catch(e) {
-    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${e.message}</div>`;
+    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${esc(e.message)}</div>`;
   }
 }
 
@@ -1187,7 +1187,7 @@ async function loadMacro() {
     });
 
   } catch(e) {
-    container.innerHTML = `<div class="error-msg">Error: ${e.message}</div>`;
+    container.innerHTML = `<div class="error-msg">Error: ${esc(e.message)}</div>`;
   }
 }
 
@@ -1279,7 +1279,7 @@ async function loadNews() {
     allNews = d.items || [];
     renderNews(allNews);
   } catch(e) {
-    list.innerHTML = `<div class="error-msg">Error loading news: ${e.message}</div>`;
+    list.innerHTML = `<div class="error-msg">Error loading news: ${esc(e.message)}</div>`;
   }
 }
 
@@ -1319,7 +1319,7 @@ async function searchNews() {
     // Clear active filter
     document.querySelectorAll('.news-filter-btn').forEach(b => b.classList.remove('active'));
   } catch(e) {
-    list.innerHTML = `<div class="error-msg">Search failed: ${e.message}</div>`;
+    list.innerHTML = `<div class="error-msg">Search failed: ${esc(e.message)}</div>`;
   }
 }
 
@@ -1373,6 +1373,7 @@ async function checkAlerts() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 loadMarketOverview();
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 // WebSocket live updates
 // Same host and port as the page: wss:// through the Cloudflare tunnel, ws:// on the LAN.
 let wsDelay = 3000;
@@ -1409,7 +1410,7 @@ async function loadDCF() {
     dcfData = await apiFetch(`/api/dcf/${ticker}`);
     renderDCF();
   } catch(e) {
-    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${e.message}</div>`;
+    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${esc(e.message)}</div>`;
   }
 }
 
@@ -1867,7 +1868,7 @@ async function runDCF() {
   });
   const result = await raw.json();
   if (!raw.ok) {
-    document.getElementById('dcf-warnings').innerHTML = `<div class="dcf-warn">Model error: ${result.detail || result.error}</div>`;
+    document.getElementById('dcf-warnings').innerHTML = `<div class="dcf-warn">Model error: ${esc(result.detail || result.error)}</div>`;
     return;
   }
   dcfResult = result;

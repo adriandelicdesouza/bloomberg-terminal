@@ -20,7 +20,7 @@ import sqlite3
 import os
 from pathlib import Path
 
-SEC_USER_AGENT = "Bloomberg Financial Terminal contact@example.com"
+SEC_USER_AGENT = os.environ.get("ND_SEC_USER_AGENT", "Adrian delicsouza@gmail.com")
 SEC_HEADERS = {
     "User-Agent": SEC_USER_AGENT,
     "Accept-Encoding": "identity",
@@ -43,7 +43,7 @@ app = FastAPI(title="Bloomberg Terminal", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://terminal.delicsouza.com", "http://localhost:8080"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -245,6 +245,26 @@ FRED_SERIES = {
     "gdp_us":         "A191RL1Q225SBEA",
 }
 
+EXTRA_FRED_SERIES = {
+    "us2y": "DGS2",              # 2-year Treasury yield
+    "spread_10y2y": "T10Y2Y",    # 10y-2y curve slope
+    "cpi": "CPIAUCSL",           # CPI, all urban consumers
+    "core_pce": "PCEPILFE",      # core PCE price index
+    "breakeven_10y": "T10YIE",   # 10-year breakeven inflation
+    "unemployment": "UNRATE",
+    "payrolls": "PAYEMS",        # nonfarm payrolls, thousands
+    "init_claims": "ICSA",       # initial jobless claims, weekly
+    "indpro": "INDPRO",          # industrial production index
+    "sentiment": "UMCSENT",      # U. Michigan consumer sentiment
+    "vix": "VIXCLS",
+    "hy_spread": "BAMLH0A0HYM2", # high-yield option-adjusted spread
+    "dollar": "DTWEXBGS",        # broad trade-weighted dollar index
+    "wti": "DCOILWTICO",
+    "m2": "M2SL",
+    "retail_sales": "RSXFS",
+}
+
+
 def fetch_fred_series(series_id: str, limit: int = 24) -> list:
     import urllib.request
     import urllib.error
@@ -269,22 +289,19 @@ def fetch_fred_series(series_id: str, limit: int = 24) -> list:
                 return []
 
 def fetch_boc_rate() -> dict:
-    """Bank of Canada overnight rate from public API."""
     cached = cache_get("macro_cache", "boc_rate", CACHE_TTL["macro"])
     if cached:
         return cached
     try:
-        import urllib.request
-        url = "https://www.bankofcanada.ca/valet/observations/IROICDD/json?recent=1"
-        with urllib.request.urlopen(url, timeout=10) as r:
-            d = json.loads(r.read())
-        obs = d["observations"][-1]
-        result = {"date": obs["d"], "value": float(obs["IROICDD"]["v"])}
+        url = "https://www.bankofcanada.ca/valet/observations/V39079/json?recent=1"
+        with urllib.request.urlopen(url, timeout=15) as r:
+            obs = json.loads(r.read().decode("utf-8"))["observations"][-1]
+        result = {"date": obs["d"], "value": float(obs["V39079"]["v"])}
         cache_set("macro_cache", "boc_rate", result)
         return result
     except Exception as e:
         log.error(f"BoC rate fetch failed: {e}")
-        return {"date": "N/A", "value": None}
+        return {}
 
 def get_macro_data() -> dict:
     cached = cache_get("macro_cache", "all_macro", CACHE_TTL["macro"])
@@ -292,7 +309,7 @@ def get_macro_data() -> dict:
         return cached
 
     result = {}
-    for key, series_id in FRED_SERIES.items():
+    for key, series_id in {**FRED_SERIES, **EXTRA_FRED_SERIES}.items():
         data = fetch_fred_series(series_id, limit=24)
         result[key] = {
             "series": data,
@@ -378,7 +395,7 @@ def check_alerts():
                 log.warning(msg)
                 with open(ALERT_LOG, "a") as f:
                     f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
-        except:
+        except Exception:
             pass
 
 # ── API Routes ────────────────────────────────────────────────────────────────
@@ -439,7 +456,7 @@ def market_overview():
             q = fetch_quote(ticker)
             q["label"] = labels.get(ticker, ticker)
             results.append(q)
-        except:
+        except Exception:
             results.append({"ticker": ticker, "label": labels.get(ticker, ticker), "price": None, "change_pct": 0})
     return {"data": results}
 
@@ -503,8 +520,8 @@ def get_portfolio():
                 "pnl_pct": round(pnl_pct, 2),
                 "change_pct": q.get("change_pct", 0),
             })
-        except:
-            enriched.append({**h, "current_price": h["avg_cost"], "value": h["avg_cost"] * h["shares"], "pnl": 0, "pnl_pct": 0, "change_pct": 0})
+        except Exception:
+            enriched.append({**h, "current_price": None, "value": 0.0, "price_error": True, "pnl": 0, "pnl_pct": 0, "change_pct": 0})
 
     total_pnl = total_value - total_cost
     return {
@@ -591,9 +608,9 @@ async def broadcast_prices():
             for ws in connected_clients.copy():
                 try:
                     await ws.send_text(msg)
-                except:
+                except Exception:
                     connected_clients.remove(ws)
-        except:
+        except Exception:
             pass
 
 @app.on_event("startup")
@@ -623,6 +640,32 @@ def fetch_sec_company_facts(cik: str) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
+_CIK_MAP: dict | None = None
+
+
+def lookup_cik(ticker: str) -> str | None:
+    """Map any SEC-listed ticker to its 10-digit CIK. Cached on disk for 7 days."""
+    global _CIK_MAP
+    if _CIK_MAP is None:
+        path = DATA_DIR / "sec_company_tickers.json"
+        raw = None
+        if path.exists() and time.time() - path.stat().st_mtime < 7 * 86400:
+            raw = json.loads(path.read_text())
+        else:
+            try:
+                req = urllib.request.Request("https://www.sec.gov/files/company_tickers.json", headers=SEC_HEADERS)
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    raw = json.loads(r.read().decode("utf-8"))
+                path.write_text(json.dumps(raw))
+            except Exception as exc:
+                log.warning(f"SEC ticker list fetch failed: {exc}")
+                if path.exists():
+                    raw = json.loads(path.read_text())
+        _CIK_MAP = {v["ticker"].upper(): str(v["cik_str"]).zfill(10) for v in (raw or {}).values()}
+    t = ticker.upper()
+    return _CIK_MAP.get(t) or _CIK_MAP.get(t.replace(".", "-"))
+
+
 def fetch_sec_historicals(ticker: str) -> dict:
     """
     Fetch annual historical financial data from SEC XBRL.
@@ -631,12 +674,7 @@ def fetch_sec_historicals(ticker: str) -> dict:
     XBRL concepts where necessary to maximize historical coverage.
     """
 
-    cik_map = {
-        "AAPL": "0000320193",
-        "MSFT": "0000789019",
-    }
-
-    cik = cik_map.get(ticker.upper())
+    cik = lookup_cik(ticker)
 
     if not cik:
         log.warning(f"No SEC CIK mapping for {ticker}")
@@ -1051,7 +1089,7 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     try:
         rf_data = fetch_fred_series("DGS10", limit=1)
         rf_rate = rf_data[-1]["value"] if rf_data else 4.5
-    except:
+    except Exception:
         rf_rate = 4.5
 
     # Equity risk premium: Damodaran's implied premium for the S&P 500 (4.23% at the start of 2026, 4.28% on
