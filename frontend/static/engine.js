@@ -2,13 +2,13 @@
 (() => {
 const css = `
 .eng{font-family:var(--mono);font-size:11px;display:flex;flex-direction:column;gap:10px}
-.eng-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:8px;border:1px solid var(--border);background:var(--bg-1)}
-.eng-bar label{display:flex;flex-direction:column;gap:2px;font-size:9px;color:var(--text-dim);text-transform:uppercase}
-.eng-bar input[type=text],.eng-bar input[type=number],.eng-bar select{background:var(--bg-2);border:1px solid var(--border);color:var(--text);padding:3px 5px;font-family:var(--mono);font-size:11px;width:78px}
+.eng-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:12px;border:1px solid var(--border);border-radius:4px;background:var(--bg-2)}
+.eng-bar label{display:flex;flex-direction:column;gap:2px;font-size:9px;letter-spacing:1px;color:var(--text-dim);text-transform:uppercase}
+.eng-bar input[type=text],.eng-bar input[type=number],.eng-bar select{background:var(--bg-2);border:1px solid var(--border);border-radius:3px;outline:none;color:var(--text);padding:6px 8px;font-family:var(--mono);font-size:12px;width:86px}.eng-bar input:focus,.eng-assume input:focus{border-color:var(--accent)}
 .eng-chk{flex-direction:row!important;align-items:center;gap:4px!important}
 .eng-main{display:grid;grid-template-columns:minmax(330px,420px) 1fr;gap:10px;align-items:start}
 @media(max-width:1000px){.eng-main{grid-template-columns:1fr}}
-.eng-assume,.eng-out{border:1px solid var(--border);background:var(--bg-1);padding:8px;min-width:0}
+.eng-assume,.eng-out{border:1px solid var(--border);border-radius:4px;background:var(--bg-2);padding:14px 16px;min-width:0}
 .eng-assume{max-height:80vh;overflow:auto}
 .eng-assume table{width:100%;border-collapse:collapse}
 .eng-assume th{font-size:9px;color:var(--text-dim);text-align:right;padding:2px 3px;position:sticky;top:0;background:var(--bg-1)}
@@ -16,22 +16,22 @@ const css = `
 .eng-assume td.nm{font-size:10px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .eng-assume input{width:62px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:10px;padding:2px;text-align:right}
 .eng-assume tr.chg input{border-color:var(--accent);color:var(--accent)}
-.eng-tabs{display:flex;gap:2px;margin-bottom:8px;flex-wrap:wrap}
-.eng-tab{padding:4px 10px;border:1px solid var(--border);cursor:pointer;color:var(--text-dim);font-size:10px;letter-spacing:1px}
-.eng-tab.on{color:var(--accent);border-color:var(--accent)}
-.eng-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:8px}
-.eng-card{border:1px solid var(--border);padding:6px 8px}
-.eng-card span{display:block;font-size:9px;color:var(--text-dim);text-transform:uppercase}
-.eng-card b{font-size:14px;color:var(--text)}
-.eng-card small{display:block;color:var(--text-dim);font-size:9px}
+.eng-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:12px;flex-wrap:wrap}
+.eng-tab{padding:10px 16px;border-bottom:2px solid transparent;cursor:pointer;color:var(--text-dim);font-size:10px;letter-spacing:1px;text-transform:uppercase;transition:all .15s}.eng-tab:hover{color:var(--text)}
+.eng-tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.eng-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;margin-bottom:10px}
+.eng-card{border:1px solid var(--border);border-radius:4px;background:var(--bg-2);padding:14px 16px}
+.eng-card span{display:block;font-size:8px;letter-spacing:1.5px;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px}
+.eng-card b{font-size:20px;font-weight:500;color:var(--text)}
+.eng-card small{display:block;color:var(--text-dim);font-size:10px;margin-top:4px}
 .eng-plot{height:430px}
 .eng-pre{white-space:pre-wrap;font-size:10px;color:var(--text-dim);line-height:1.5}
 .eng-t{width:100%;border-collapse:collapse;margin-top:6px}
-.eng-t th,.eng-t td{padding:3px 6px;border-bottom:1px solid var(--border);text-align:right}
+.eng-t th,.eng-t td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:right}.eng-t th{font-size:9px;letter-spacing:1px;font-weight:500;color:var(--text-dim);text-transform:uppercase}.eng-t tr:hover td{background:var(--bg-3)}
 .eng-t th:first-child,.eng-t td:first-child{text-align:left}
-.eng-warn{border-left:3px solid #f0b429;padding:5px 8px;margin:6px 0;background:rgba(240,180,41,.08)}
+.eng-warn{border-left:3px solid var(--accent);padding:8px 10px;margin:6px 0;background:var(--bg-1);border-radius:0 3px 3px 0}
 .eng-status{color:var(--text-dim)}
-.eng-btn{background:var(--bg-3);border:1px solid var(--border-hi);color:var(--accent);padding:5px 10px;font-family:var(--mono);cursor:pointer;letter-spacing:1px}
+.eng-btn{padding:8px 20px;background:var(--accent);color:#000;border:none;border-radius:3px;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:opacity .15s}.eng-btn:hover{opacity:.85}
 .eng-btn:disabled{opacity:.5;cursor:wait}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);

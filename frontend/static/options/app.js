@@ -174,7 +174,7 @@ function drawSmile() {
   });
   if (snap.spot) traces.push({ x: [snap.spot, snap.spot], y: [0, Math.max(10, ...pts.map((r) => r.market_iv * 100))], mode: "lines", name: "spot", line: { dash: "dot", color: "#8a94a6" } });
   Plotly.newPlot("smile-chart", traces, {
-    paper_bgcolor: "#171b21", plot_bgcolor: "#0c0f13", font: { color: "#e6e9ef" },
+    paper_bgcolor: "#0a0b0d", plot_bgcolor: "#0f1115", font: { family: "IBM Plex Mono, monospace", size: 10, color: "#c8cdd6" },
     xaxis: { title: "Strike" }, yaxis: { title: "Implied vol (%)" }, margin: { t: 20, r: 20, b: 50, l: 60 },
   }, { responsive: true, displaylogo: false });
   if (!pts.length) {
@@ -192,7 +192,7 @@ async function buildSurface() {
       type: "surface", x: s.x_strikes, y: s.y_dte, z: s.z_iv.map((row) => row.map((v) => (v === null ? null : v * 100))),
       colorscale: "Viridis", colorbar: { title: "IV %" }, connectgaps: false,
     }], {
-      paper_bgcolor: "#171b21", font: { color: "#e6e9ef" }, margin: { t: 10, r: 10, b: 10, l: 10 },
+      paper_bgcolor: "#0a0b0d", font: { family: "IBM Plex Mono, monospace", size: 10, color: "#c8cdd6" }, margin: { t: 10, r: 10, b: 10, l: 10 },
       scene: { xaxis: { title: "Strike" }, yaxis: { title: "Days to expiry" }, zaxis: { title: "IV %" } },
     }, { responsive: true, displaylogo: false });
     $("surface-explain").innerHTML = "";
