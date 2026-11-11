@@ -17,7 +17,7 @@ from options_platform.data.market_data import YFinanceAdapter
 
 
 def _ensure_nd_path() -> None:
-    src = os.environ.get("ND_POLYTOPE_SRC", str(Path.home() / "nd-polytope-visualizer" / "src"))
+    src = os.environ.get("ND_POLYTOPE_SRC", str(Path(__file__).resolve().parents[1]))
     if src not in sys.path:
         sys.path.insert(0, src)
 
