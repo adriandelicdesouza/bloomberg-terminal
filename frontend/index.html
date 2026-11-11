@@ -689,7 +689,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6z"/></svg>
       <span class="nav-label">NEWS</span>
     </div>
-    <div class="nav-btn" data-page="dcf" onclick="showPage('dcf',this)" title="DCF Valuation">
+    <div class="nav-btn" data-page="dcf" onclick="showPage('dcf',this)" title="Valuation Engine">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
       <span class="nav-label">DCF</span>
     </div>
@@ -881,9 +881,11 @@
     <!-- ── DCF VALUATION ─────────────────────────── -->
     <div id="page-dcf" class="page">
       <div class="panel-tabs">
-        <div class="panel-tab active">DCF Valuation Model</div>
+        <div class="panel-tab active" id="dcf-tab-engine" onclick="dcfView('engine')">VALUATION ENGINE</div>
+        <div class="panel-tab" id="dcf-tab-classic" onclick="dcfView('classic')">CLASSIC DCF</div>
       </div>
-      <div class="scroll-y" style="flex:1; padding:12px; display:flex; flex-direction:column; gap:12px;" id="dcf-scroll">
+      <div class="scroll-y" style="flex:1; padding:12px;" id="engine-root"></div>
+      <div class="scroll-y" style="flex:1; padding:12px; display:none; flex-direction:column; gap:12px;" id="dcf-scroll">
 
         <!-- Search -->
         <div class="stock-search-bar" style="padding:0;">
@@ -947,6 +949,14 @@ function showPage(page, btn) {
   if (page === 'news' && allNews.length === 0) loadNews();
   if (page === 'macro') loadMacro();
   if (page === 'alerts') loadAlerts();
+}
+
+function dcfView(v) {
+  const eng = v === 'engine';
+  document.getElementById('engine-root').style.display = eng ? '' : 'none';
+  document.getElementById('dcf-scroll').style.display = eng ? 'none' : 'flex';
+  document.getElementById('dcf-tab-engine').classList.toggle('active', eng);
+  document.getElementById('dcf-tab-classic').classList.toggle('active', !eng);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1892,5 +1902,7 @@ async function runDCF() {
     <table class="dcf-table"><thead><tr><th>Year</th><th>Growth</th><th>Margin</th><th>Revenue</th><th>NOPAT</th><th>FCF</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 </script>
+<script src="/static/plotly.min.js"></script>
+<script src="/static/engine.js"></script>
 </body>
 </html>

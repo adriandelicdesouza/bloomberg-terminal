@@ -51,6 +51,14 @@ app.add_middleware(
     max_age=3600,
 )
 
+# ── Valuation engine (assumptions, densities, polytope, options) ─────────────
+os.environ.setdefault("ND_SEC_USER_AGENT", "Adrian delicsouza@gmail.com")
+try:  # imported as a package in tests, run as a script in production
+    from .engine_api import router as engine_router  # noqa: E402
+except ImportError:
+    from engine_api import router as engine_router  # noqa: E402
+app.include_router(engine_router)
+
 # ── Exception Handlers ────────────────────────────────────────────────────────
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
