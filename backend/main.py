@@ -1234,7 +1234,8 @@ async def dcf_calculate(request: Request):
     for i in range(periods):
         prev = rev
         rev = rev * (1 + growth[i])
-        nopat = rev * margins[i] * (1 - tax)
+        ebit = rev * margins[i]
+        nopat = ebit - max(ebit, 0.0) * tax  # no tax credit on losses
         da = rev * da_pct
         capex = rev * cx_pct
         nwc_change = nwc_pct * (rev - prev)
@@ -1252,12 +1253,11 @@ async def dcf_calculate(request: Request):
 
     warnings = []
     if wacc <= tgr:
-        warnings.append("WACC is at or below terminal growth, so terminal value is set to 0. Raise WACC or lower terminal growth.")
-        tv = 0.0
-    else:
-        tv = fcfs[-1] * (1 + tgr) / (wacc - tgr)
-        if wacc - tgr < 0.03:
-            warnings.append("WACC is less than 3 points above terminal growth. Small changes swing the value a lot.")
+        # Refuse rather than return a value with the terminal value silently set to zero.
+        raise HTTPException(status_code=400, detail="WACC must be greater than terminal growth.")
+    tv = fcfs[-1] * (1 + tgr) / (wacc - tgr)
+    if wacc - tgr < 0.03:
+        warnings.append("WACC is less than 3 points above terminal growth. Small changes swing the value a lot.")
 
     pv_fcfs = [fcf / (1 + wacc) ** i for i, fcf in enumerate(fcfs, 1)]
     pv_tv = tv / (1 + wacc) ** periods
