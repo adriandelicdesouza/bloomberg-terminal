@@ -3,8 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const S = { tab: 'dash', ov: null, hist: null, charts: {}, sort: { k: 'weight', d: -1 }, filter: '' };
 const css = `
-.pf{display:flex;flex-direction:column;flex:1;min-width:0}
-.pf-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.pf{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.pf-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px;display:flex;flex-direction:column;gap:12px}
 .pf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .pf-row{display:grid;grid-template-columns:minmax(280px,1fr) minmax(300px,1fr);gap:12px}
 .pf-row.three{grid-template-columns:1fr 1.4fr}
@@ -27,6 +27,9 @@ const css = `
 .pf-stat{display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;color:var(--text-dim);font-size:11px}
 .pf-stat b{color:var(--text);font-weight:500}
 .pf-bad{color:var(--red)}
+.pf-b{padding:3px 10px;font-size:9px}
+.pf-b.buy{background:var(--green);color:#04130c;background-image:none}
+.pf-b.sell{background:var(--red);color:#1a0505;background-image:none}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 const usd = (n, d = 2) => n == null ? '—' : (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });

@@ -45,3 +45,7 @@ th { color:var(--text-dim); text-transform:uppercase; font-size:9px; }
 ::-webkit-scrollbar { width:8px; height:8px; } ::-webkit-scrollbar-track { background:transparent; }
 ::-webkit-scrollbar-thumb { background:var(--border-hi); border-radius:8px; } ::-webkit-scrollbar-thumb:hover { background:var(--text-muted); }
 ::selection { background:rgba(245,184,61,.3); }
+
+/* every page can scroll: flex children must be allowed to shrink */
+.page{min-height:0}.page>*{min-height:0}
+#sig-root,#engine-root,#dcf-scroll{overflow-y:auto;min-height:0}

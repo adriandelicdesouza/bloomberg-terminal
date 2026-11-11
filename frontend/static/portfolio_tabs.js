@@ -35,22 +35,57 @@ function hold() {
       default: return `<td>${usd(v)}</td>`;
     }
   };
-  $('pf-body').innerHTML = `<div class="card" style="padding:0;display:flex;flex-direction:column;min-height:0">
-    <div class="card-header" style="padding:12px 16px 0"><span class="card-title">Holdings (${rows.length})</span>
+  $('pf-body').innerHTML = `<div id="pf-trade"></div>
+  <div class="card" style="padding:0;display:flex;flex-direction:column;min-height:0">
+    <div class="card-header" style="padding:12px 16px 0"><span class="card-title">Holdings (${rows.length})</span><button class="term-btn" id="pf-new">+ NEW TRADE</button>
       <input class="term-input" id="pf-filter" placeholder="filter ticker, group, industry" value="${S.filter}" style="max-width:240px;text-transform:none;font-size:11px;padding:5px 10px"></div>
-    <div style="overflow:auto;max-height:calc(100vh - 210px)"><table class="pf-tbl"><thead><tr>${COLS.map(([key, l]) => `<th data-s="${key}">${l}${S.sort.k === key ? (S.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((h) => `<tr>${COLS.map(([key]) => cell(h, key)).join('')}</tr>`).join('')}</tbody>
+    <div style="overflow:auto;max-height:calc(100vh - 210px)"><table class="pf-tbl"><thead><tr>${COLS.map(([key, l]) => `<th data-s="${key}">${l}${S.sort.k === key ? (S.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}<th>Trade</th></tr></thead>
+    <tbody>${rows.map((h) => `<tr>${COLS.map(([key]) => cell(h, key)).join('')}<td style="white-space:nowrap"><button class="term-btn pf-b buy" data-trade="BUY:${h.ticker}">BUY</button> <button class="term-btn pf-b sell" data-trade="SELL:${h.ticker}">SELL</button></td></tr>`).join('')}</tbody>
     <tfoot><tr style="font-weight:600"><td>Total</td><td></td><td></td><td>${pc(tot('weight'), 1)}</td><td></td><td></td><td></td><td></td><td>${usd(tot('mv'))}</td><td></td><td>${usd(tot('cost'))}</td><td></td><td></td><td></td><td></td><td></td>
-    <td class="${cls(tot('realized'))}">${usd(tot('realized'))}</td><td class="${cls(tot('unrealized'))}">${usd(tot('unrealized'))}</td><td class="${cls(tot('total'))}">${usd(tot('total'))}</td></tr></tfoot></table></div></div>
+    <td class="${cls(tot('realized'))}">${usd(tot('realized'))}</td><td class="${cls(tot('unrealized'))}">${usd(tot('unrealized'))}</td><td class="${cls(tot('total'))}">${usd(tot('total'))}</td><td></td></tr></tfoot></table></div></div>
     <div class="pf-msg" id="pf-msg">Set a TFS target to see TFS upside. Street targets are analyst mean targets. Prices in USD (CAD listings converted).</div>`;
   $('pf-filter').oninput = (e) => { S.filter = e.target.value; const p = e.target.selectionStart; hold(); const el = $('pf-filter'); el.focus(); el.setSelectionRange(p, p); };
   document.querySelectorAll('#pf-body th[data-s]').forEach((th) => th.onclick = () => { const key = th.dataset.s; S.sort = { k: key, d: S.sort.k === key ? -S.sort.d : -1 }; hold(); });
   document.querySelectorAll('[data-tfs]').forEach((i) => i.onchange = async () => {
     try { await api('/targets/' + i.dataset.tfs, { method: 'PUT', body: JSON.stringify({ value: i.value.trim() === '' ? null : Number(i.value) }) }); await window.PF.load(); S.tab = 'hold'; } catch (e) { toast(e.message, true); }
   });
+  $('pf-new').onclick = () => tradePanel('', 'BUY');
+  document.querySelectorAll('[data-trade]').forEach((b2) => b2.onclick = () => { const [a, t] = b2.dataset.trade.split(':'); tradePanel(t, a); });
   document.querySelectorAll('[data-grp]').forEach((i) => i.onchange = async () => {
     await api('/groups/' + i.dataset.grp, { method: 'PUT', body: JSON.stringify({ value: i.value }) }); await window.PF.load(); S.tab = 'hold';
   });
+}
+
+function tradePanel(ticker, action) {
+  const h = S.ov.holdings.find((x) => x.ticker === ticker), cash = S.ov.summary.cash, today = new Date().toISOString().slice(0, 10);
+  const box = $('pf-trade'); if (!box) return;
+  box.innerHTML = `<div class="card" style="border-color:var(--accent)"><div class="card-header"><span class="card-title">${action === 'BUY' ? 'Buy' : 'Sell'} ${ticker || 'new position'}</span><button class="term-btn pf-b" id="tp-x" style="background:var(--bg-3);color:var(--text)">CLOSE</button></div>
+    <div class="pf-form">
+      <label>Action<select class="term-input" id="tp-act" style="width:90px"><option ${action === 'BUY' ? 'selected' : ''}>BUY</option><option ${action === 'SELL' ? 'selected' : ''}>SELL</option></select></label>
+      <label>Ticker<input class="term-input" id="tp-tk" value="${ticker}" ${ticker ? 'readonly' : ''} placeholder="AAPL" style="width:100px"></label>
+      <label>Quantity<input class="term-input" id="tp-qty" type="number" min="0" step="any" style="width:100px"></label>
+      <label>Fill price (blank = market)<input class="term-input" id="tp-px" type="number" min="0" step="any" placeholder="${h ? h.price.toFixed(2) : 'market'}" style="width:150px"></label>
+      <label>Date<input class="term-input" id="tp-date" type="date" value="${today}" style="width:140px;text-transform:none"></label>
+      <button class="term-btn pf-b" id="tp-q" data-q="0.25" style="background:var(--bg-3);color:var(--text)">25%</button><button class="term-btn pf-b" data-q="0.5" style="background:var(--bg-3);color:var(--text)">50%</button><button class="term-btn pf-b" data-q="1" style="background:var(--bg-3);color:var(--text)">ALL</button>
+      <button class="term-btn" id="tp-go">RECORD</button>
+    </div>
+    <div class="pf-msg" id="tp-est" style="margin-top:8px"></div></div>`;
+  const est = () => {
+    const q = Number($('tp-qty').value) || 0, px = Number($('tp-px').value) || (h ? h.price : 0), a = $('tp-act').value, n = q * px;
+    const after = a === 'BUY' ? cash - n : cash + n;
+    $('tp-est').innerHTML = px ? `${a === 'BUY' ? 'Cost' : 'Proceeds'} <b>${usd(n)}</b> · cash after <b class="${after < 0 ? 'pf-bad' : ''}">${usd(after)}</b>${h ? ` · shares after <b>${num(h.shares + (a === 'BUY' ? q : -q), 2)}</b>` : ''}${a === 'SELL' && h && q > h.shares ? ' <span class="pf-bad">more than held</span>' : ''}` : 'Enter a quantity; the price defaults to the latest market price.';
+  };
+  ['tp-qty', 'tp-px', 'tp-act'].forEach((id) => $(id).oninput = est); est();
+  box.querySelectorAll('[data-q]').forEach((b2) => b2.onclick = () => { const base = $('tp-act').value === 'SELL' ? (h ? h.shares : 0) : (h ? h.shares : 0) || 0; $('tp-qty').value = +(base * Number(b2.dataset.q)).toFixed(4); est(); });
+  $('tp-x').onclick = () => { box.innerHTML = ''; };
+  $('tp-go').onclick = async () => {
+    const px = $('tp-px').value;
+    try {
+      const r = await api('/trades', { method: 'POST', body: JSON.stringify({ date: $('tp-date').value, ticker: $('tp-tk').value, action: $('tp-act').value, quantity: Number($('tp-qty').value), fill_price: px ? Number(px) : null }) });
+      await window.PF.load(); S.tab = 'hold'; window.PF.render(); toast(`Recorded ${r.trade.action} ${r.trade.quantity} ${r.trade.ticker} @ ${usd(r.trade.fill_price)}`);
+    } catch (e) { $('tp-est').innerHTML = `<span class="pf-bad">${e.message}</span>`; }
+  };
+  box.scrollIntoView({ block: 'nearest' }); $('tp-qty').focus();
 }
 
 async function trades() {
@@ -59,32 +94,17 @@ async function trades() {
   const today = new Date().toISOString().slice(0, 10);
   const rows = t.rows.slice().reverse();
   $('pf-body').innerHTML = `
-  <div class="card"><div class="card-header"><span class="card-title">New trade</span></div>
-    <div class="pf-form">
-      <label>Date<input class="term-input" id="t-date" type="date" value="${today}" style="text-transform:none"></label>
-      <label>Ticker<input class="term-input" id="t-tk" placeholder="AAPL" style="width:90px"></label>
-      <label>Action<select class="term-input" id="t-act" style="width:90px"><option>BUY</option><option>SELL</option></select></label>
-      <label>Quantity<input class="term-input" id="t-qty" type="number" min="0" step="any" style="width:90px"></label>
-      <label>Fill price (blank = market)<input class="term-input" id="t-px" type="number" min="0" step="any" style="width:150px"></label>
-      <button class="term-btn" id="t-add">RECORD TRADE</button>
-    </div>
-    <div class="pf-msg" id="pf-msg" style="margin-top:8px"></div>
+  <div class="card"><div class="card-header"><span class="card-title">Trade ledger</span></div>
+    <div class="pf-msg" id="pf-msg">Record buys and sells from the HOLDINGS tab (BUY / SELL on a row, or + NEW TRADE for a new position).</div>
     <div class="pf-stat"><span>Cash <b>${usd(t.cash)}</b></span><span>Realized <b class="${cls(t.realized)}">${usd(t.realized)}</b></span><span>${rows.length} trades</span></div>
   </div>
-  <div class="card" style="padding:0"><div style="overflow:auto;max-height:calc(100vh - 360px)"><table class="pf-tbl"><thead><tr>
+  <div class="card" style="padding:0"><div style="overflow:auto;max-height:calc(100vh - 300px)"><table class="pf-tbl"><thead><tr>
     <th>ID</th><th>Date</th><th>Ticker</th><th>Action</th><th>Qty</th><th>Fill</th><th>Shares after</th><th>Cost basis after</th><th>Realized</th><th>Validation</th><th></th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td style="color:var(--text-dim)">${r.id}</td><td style="text-align:left">${r.date}</td><td class="tk" style="text-align:left">${r.ticker}</td>
       <td class="${r.action === 'BUY' ? 'up' : 'down'}" style="text-align:left">${r.action}</td><td>${num(r.quantity, r.quantity % 1 ? 2 : 0)}</td><td>${usd(r.fill_price)}</td>
       <td>${num(r.shares_after, r.shares_after % 1 ? 2 : 0)}</td><td>${usd(r.cost_basis_after)}</td><td class="${cls(r.realized)}">${r.action === 'SELL' ? sgn(r.realized, (x) => usd(x)) : ''}</td>
       <td class="${r.validation === 'OK' ? 'up' : 'pf-bad'}">${r.validation}</td><td><button class="del-btn" data-del="${r.id}">DEL</button></td></tr>`).join('')}
     </tbody></table></div></div>`;
-  $('t-add').onclick = async () => {
-    const px = $('t-px').value;
-    try {
-      const r = await api('/trades', { method: 'POST', body: JSON.stringify({ date: $('t-date').value, ticker: $('t-tk').value, action: $('t-act').value, quantity: Number($('t-qty').value), fill_price: px ? Number(px) : null }) });
-      await window.PF.load(); S.tab = 'trades'; await trades(); toast(`Recorded ${r.trade.action} ${r.trade.quantity} ${r.trade.ticker} @ ${usd(r.trade.fill_price)}`);
-    } catch (e) { toast(e.message, true); }
-  };
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
     if (!confirm('Delete trade ' + b.dataset.del + '?')) return;
     try { await api('/trades/' + b.dataset.del, { method: 'DELETE' }); await window.PF.load(); S.tab = 'trades'; await trades(); } catch (e) { toast(e.message, true); }
