@@ -26,6 +26,13 @@ from scipy.stats import gaussian_kde, norm
 
 CALL, PUT = "call", "put"
 
+# Diagnostics tolerances for the option density (issues #1 and #2). A result outside a tolerance is
+# still returned, but carries a warning, so the caller can label it rather than present it as data.
+MASS_TOLERANCE = 0.01  # |raw integral - 1| of e^{rT} d2C/dK2 before normalising
+NEGATIVE_SHARE_TOLERANCE = 0.005  # negative mass as a share of the positive mass
+MEAN_FORWARD_TOLERANCE = 0.01  # |mean of the normalised density / forward - 1|
+EXTRAPOLATION_TOLERANCE = 0.05  # normalised mass outside the usable quoted strikes
+
 
 def _bsm_call(spot, strike, t, rate, vol, q):
     sq = vol * math.sqrt(t)
@@ -80,6 +87,12 @@ class OptionDensity:
     t: float
     fit_rmse_vol: float  # RMS error of the smooth smile against the quoted implied vols (in vol points)
     points: int  # strikes used
+    raw_mass: float  # integral of e^{rT} d2C/dK2 over the grid, signed, before any clipping or normalising
+    negative_mass_share: float  # negative part of that integral, as a share of its positive part
+    mean_forward_error: float  # mean of the returned density divided by the forward, minus 1
+    mass_below_quotes: float  # normalised probability below the lowest usable quoted strike
+    mass_above_quotes: float  # normalised probability above the highest usable quoted strike
+    warnings: tuple[str, ...] = ()  # empty when every diagnostic is inside its tolerance
 
     def mean(self) -> float:
         return float(np.trapezoid(self.grid * self.density, self.grid))
@@ -134,11 +147,38 @@ def option_density(strikes, call_prices, spot: float, rate: float, t: float, q: 
     fitted = np.clip(np.polyval(coef, np.log(grid / forward)), 0.01, 3.0)
     prices = np.array([_bsm_call(spot, k, t, rate, v, q) for k, v in zip(grid, fitted)])
     second = np.gradient(np.gradient(prices, grid), grid)
-    density = np.clip(math.exp(rate * t) * second, 0.0, None)
-    total = np.trapezoid(density, grid)
-    if total <= 0:
+    signed = math.exp(rate * t) * second
+
+    # Record the raw integral before clipping. A density that integrates to 1 with no negative part is
+    # consistent with no arbitrage; negative mass means the smile implies a call price rising in strike.
+    positive_total = float(np.trapezoid(np.clip(signed, 0.0, None), grid))
+    negative_total = float(-np.trapezoid(np.clip(signed, None, 0.0), grid))
+    raw_mass = positive_total - negative_total
+    if positive_total <= 0:
         raise ValueError("the fitted smile gives no positive density")
-    return OptionDensity(grid, density / total, forward, rate, q, t, rmse, len(keep))
+    negative_share = negative_total / positive_total
+
+    density = np.clip(signed, 0.0, None) / positive_total
+    result = OptionDensity(grid, density, forward, rate, q, t, rmse, len(keep), raw_mass, negative_share,
+                           0.0, 0.0, 0.0)
+    mean_error = result.mean() / forward - 1.0
+    cdf = result.cdf()
+    below = float(np.interp(keep.min(), grid, cdf))
+    above = float(1.0 - np.interp(keep.max(), grid, cdf))
+
+    warnings = []
+    if abs(raw_mass - 1.0) > MASS_TOLERANCE:
+        warnings.append(f"raw mass {raw_mass:.4f} is off 1 by more than {MASS_TOLERANCE}; the smile is not "
+                        "arbitrage-consistent and the normalised density is not a clean probability")
+    if negative_share > NEGATIVE_SHARE_TOLERANCE:
+        warnings.append(f"negative mass is {negative_share:.2%} of positive mass and was clipped to zero")
+    if abs(mean_error) > MEAN_FORWARD_TOLERANCE:
+        warnings.append(f"mean of the density is {mean_error:+.2%} from the forward")
+    if below + above > EXTRAPOLATION_TOLERANCE:
+        warnings.append(f"{below + above:.1%} of the probability lies outside the quoted strikes")
+
+    return OptionDensity(grid, density, forward, rate, q, t, rmse, len(keep), raw_mass, negative_share,
+                         mean_error, below, above, tuple(warnings))
 
 
 @dataclass(frozen=True)

@@ -78,6 +78,12 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "mean": opt.mean(),
             "forward": opt.forward,
             "quantiles": {f"p{int(k * 100)}": v for k, v in opt.quantiles().items()},
+            "raw_mass": opt.raw_mass,
+            "negative_mass_share": opt.negative_mass_share,
+            "mean_forward_error": opt.mean_forward_error,
+            "mass_below_quotes": opt.mass_below_quotes,
+            "mass_above_quotes": opt.mass_above_quotes,
+            "warnings": list(opt.warnings),
         },
         "dcf": {
             "draws": int(len(dcf)),
@@ -108,5 +114,6 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "DCF beliefs: fair value per share from the filings-based ranges.",
             "Combined: the product of the two (both must agree) and a 50/50 mixture. Near-zero overlap means they disagree.",
             "The option density is brought to today with the forward factor e^(-(r-q)T), an assumption.",
+            *[f"Option density warning: {w}." for w in opt.warnings],
         ],
     }
