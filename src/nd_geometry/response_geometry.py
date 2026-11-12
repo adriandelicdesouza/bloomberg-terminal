@@ -6,14 +6,6 @@ from .sensitivity import SensitivityData
 from .slicing import Geometry
 from dataclasses import dataclass
 
-@dataclass(frozen=True)
-class ResponseGeometry:
-    """Geometry representing an N-dimensional model response."""
-
-    geometry: Geometry
-    outputs: np.ndarray
-    parameter_names: tuple[str, ...]
-    axes: tuple[np.ndarray, ...]
 
 
 def response_grid_data(
@@ -779,7 +771,6 @@ def sensitivity_cell_facets(
     if isinstance(data, ResponseGeometry):
         data = response_grid_data(data)
 
-    shape = data.values.shape
     dimensions = data.dimensions
 
     cells = sensitivity_cells(data)
@@ -1037,7 +1028,6 @@ def sensitivity_cell_level_set_boundary(
     if isinstance(data, ResponseGeometry):
         data = response_grid_data(data)
 
-    dimensions = data.dimensions
     crossings_by_cell = sensitivity_cell_crossings(
         data,
         target,
@@ -1536,10 +1526,6 @@ def sensitivity_level_set_component_edges(
     if isinstance(data, ResponseGeometry):
         data = response_grid_data(data)
 
-    vertices = sensitivity_level_set_vertices(
-        data,
-        target,
-    )
 
     edges = sensitivity_level_set_edges(
         data,
@@ -1698,26 +1684,6 @@ def build_response_geometry(
         outputs=outputs,
         parameter_names=data.parameter_names,
         axes=data.axes,
-    )
-
-def embed_outputs(
-    response: ResponseGeometry,
-    normalize: bool = False,
-) -> Geometry:
-    """Embed model outputs as an additional geometric coordinate."""
-    outputs = (
-        response.normalized_outputs
-        if normalize
-        else response.outputs
-    )
-
-    vertices = np.column_stack(
-        (response.geometry.vertices, outputs)
-    )
-
-    return Geometry(
-        vertices=vertices,
-        edges=response.geometry.edges.copy(),
     )
 
 @dataclass(frozen=True)

@@ -1,7 +1,11 @@
 """Combined view for one ticker: option-implied price density, DCF belief density and the polytope analysis.
 
-The DCF side comes from nd-polytope-visualizer (set ND_POLYTOPE_SRC, default ~/nd-polytope-visualizer/src). The option
-side uses this project's market-data adapter. Both are on the same spot; see nd_geometry.option_combine for the method.
+The DCF side is the nd_geometry package embedded in this repository (src/nd_geometry). The option side uses this
+project's market-data adapter. Both are on the same spot; see nd_geometry.option_combine for the method and
+docs/METHODOLOGY.md for the full description and known limits.
+
+ND_POLYTOPE_SRC is an optional override for the directory added to sys.path. It defaults to this repository's src
+folder, so the embedded package is used unless the variable points elsewhere.
 """
 
 from __future__ import annotations

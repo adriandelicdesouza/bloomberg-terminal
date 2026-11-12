@@ -13,12 +13,24 @@ Options pricing PoC with its own web front end and JSON API. One ticker at a tim
 - Stock quote from the Bloomberg-style terminal on the same server, with yfinance as fallback.
 - Every output comes with plain-language explanations.
 
+### Equity intelligence (`nd_geometry`, `/combined`)
+
+The `/combined` page and `/api/combined/{ticker}` compare two views of one stock:
+
+- an **option-implied risk-neutral density** of the price at expiry, from the smile across strikes (Breeden-Litzenberger), reported with its raw mass, negative mass, mean-versus-forward error and extrapolated mass, and with warnings when a tolerance is exceeded;
+- a **DCF belief density** of fair value per share, from filings-based driver ranges, sampled with a Gaussian copula.
+
+It also reports the product and mixture of the two, a reverse DCF, and a hull of the model's outputs. The product is a heuristic agreement score, not a probability of an outcome.
+
+The method, its tolerances and its known limits are in [docs/METHODOLOGY.md](docs/METHODOLOGY.md). The belief bands are not yet calibrated: the backtest on the NFLX fixture covers about 44% of outcomes within an 80% band (see issue #8).
+
 ## Layout
 
 ```
 src/options_platform/
   domain.py                 pydantic types for contracts and quotes
   data/market_data.py       provider interface, yfinance adapter, disk cache
+  data/quotes.py            the one quote-acceptance rule (two-sided, uncrossed, spread, intrinsic)
   pricing/bsm.py            BSM price and Greeks
   pricing/binomial.py       CRR tree
   pricing/greeks.py         finite-difference Greeks
@@ -27,7 +39,14 @@ src/options_platform/
   pricing/smile.py          single-expiry smile
   web/app.py                FastAPI JSON API + static file serving
   web/static/               index.html, style.css, app.js, plotly.min.js
-tests/                      offline tests
+src/nd_geometry/            DCF beliefs, option density, combined view, reverse DCF, backtest
+  option_combine.py         option-implied density and its diagnostics; product and mixture
+  dcf.py, filings.py        cash flows, driver ranges from SEC XBRL facts, WACC feasibility
+  correlation.py            driver classes and Gaussian-copula priors
+  density.py, analysis.py   belief sampling and output envelopes
+  probability.py            risk events and quantile profiles
+tests/                      offline tests (options_platform and nd_geometry)
+docs/METHODOLOGY.md         methods, tolerances and known limits
 ```
 
 ## Setup
@@ -55,7 +74,10 @@ Then open `http://127.0.0.1:5002`. On the server it runs as the user service `op
 | POST | `/api/price` | Price, Greeks, comparison, explanations |
 | POST | `/api/iv` | Implied vol from a market price |
 | GET | `/api/surface/{ticker}?n_expiries=6` | Implied vol grid across strike and expiry |
+| GET | `/api/combined/{ticker}` | Option density, DCF beliefs, product, mixture, reverse DCF and hull (slow: about 30 s cold) |
 | GET | `/api/health` | Liveness |
+
+Ticker path parameters must match `^[A-Z][A-Z.-]{0,9}$`. Anything else returns 400 before any network call.
 
 ## Tests
 
@@ -63,14 +85,16 @@ Then open `http://127.0.0.1:5002`. On the server it runs as the user service `op
 .venv/bin/python -m pytest -q
 ```
 
-Tests run offline. They cover textbook prices, put-call parity, finite-difference vs closed-form Greeks, binomial convergence to BSM, implied vol round trips, cache behaviour and the API explanation logic.
+Tests run offline. They cover textbook prices, put-call parity, finite-difference vs closed-form Greeks, binomial convergence to BSM, implied vol round trips and refusals, quote acceptance, surface filtering, ticker validation, cache bounds, the option density (lognormal recovery and diagnostics), the DCF arithmetic against a hand computation, WACC feasibility, the correlation priors, and quantile-profile correlation slicing.
 
 ## Notes and limits
 
 - Default vol is 30-day realized vol, a rough stand-in for implied vol.
 - Risk-free rate comes from `^IRX` (13-week bill), converted from percent.
 - Free data can be delayed or incomplete. Missing fields show up as notes on the page.
-- The surface uses out-of-the-money mids and interpolates between them. Blank regions are outside the data.
+- The surface uses out-of-the-money two-sided mids and interpolates between them. Blank regions are outside the data.
+- Dividend yield is not sourced. `q` defaults to 0 silently across the surface, price and combined views (issue #14).
+- The application has no authentication or rate limiting in code. Deployment is expected to sit behind Cloudflare Access. That configuration is outside this repository and has not been verified here. Compute endpoints are capped only by the ticker pattern and a bounded cache.
 - A Bloomberg data source can be added later by implementing `MarketDataProvider`.
 ## Roadmap
 

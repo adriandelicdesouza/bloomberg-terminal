@@ -1,0 +1,76 @@
+# Methodology and known limits
+
+This describes what the code computes, what each number means, and where the method is weak. It is the reference for the `/combined` view and for the option-side pricing pages. Issue numbers in brackets refer to the open issue list.
+
+## 1. Option-implied (risk-neutral) density
+
+Source: `src/nd_geometry/option_combine.py`, `option_density`.
+
+1. Quotes are converted to call prices. Calls at or above spot are used directly. Puts below spot are converted with put-call parity.
+2. Each call price is inverted to an implied vol by bisection. Strikes whose vol falls outside 5% to 250% are dropped.
+3. A quadratic in log-moneyness is fitted to the implied vols. One robust pass drops quotes more than three robust standard deviations from the first fit.
+4. The fitted call curve is evaluated on a grid from 0.5 times the lowest usable strike to 1.5 times the highest. The density is the discounted second derivative with respect to strike: `e^{rT} d2C/dK2` (Breeden-Litzenberger).
+5. The signed integral of that density is recorded as the **raw mass**. A consistent, arbitrage-free smile gives a raw mass of 1. Negative values are clipped to zero and the result is normalised.
+
+Diagnostics returned with every density, with the tolerance that triggers a warning:
+
+| Diagnostic | Meaning | Warning when |
+|---|---|---|
+| `raw_mass` | Signed integral before clipping. Deviation from 1 means the smile is not arbitrage-consistent. | off 1 by more than 0.01 |
+| `negative_mass_share` | Negative part as a share of positive part. | above 0.5% |
+| `mean_forward_error` | Mean of the returned density over the forward, minus 1. This catches discounting errors that the normalisation hides. | beyond 1% |
+| `mass_below_quotes`, `mass_above_quotes` | Normalised probability outside the usable quoted strikes. It is model extrapolation, not market data. | beyond 5% in total |
+
+Results outside a tolerance are still returned, but carry warnings in the payload and on the page. They are not presented as clean probabilities [#1, #2].
+
+Golden checks: a flat-vol lognormal is recovered with an L1 error below 1e-3, and its quantiles agree within 0.1% (`tests/test_nd_option_density.py`).
+
+**Interpretation.** These are risk-neutral quantities. They are not forecasts of realised prices. Drift and skew are part of the market's view of the distribution, not of the stock's expected return [#12].
+
+## 2. Quote acceptance
+
+Source: `src/options_platform/data/quotes.py`. One rule is shared by the market table, the volatility surface and the density.
+
+A mid is used only when the quote is two-sided, uncrossed (bid not above ask), has a spread of at most 50% of the mid, and the mid is not below intrinsic value. A last trade is never substituted for a mid. It is shown as a separate, labelled field [#4].
+
+The surface additionally keeps only strikes within 0.6 to 1.6 times spot, mids of at least 0.05, and solved vols between 2% and 200%. Every drop is counted by reason on the page [#5].
+
+Implied vol solves are refused when the price is insensitive to vol (|vega| below 1e-4) or when the root does not reproduce the market price to 1e-8. A spurious vol is never returned in place of an error [#3].
+
+## 3. DCF belief density
+
+Source: `src/nd_geometry/dcf.py`, `filings.py`, `correlation.py`, `density.py`.
+
+**Cash flows.** Revenue is built top-down (growth that fades linearly to a long-run rate) or from segments. Each forecast year has EBIT margin, tax, capex, D&A, working capital and other reinvestment. Mid-year discounting is used, tax applies only to positive EBIT, and the terminal value is discounted with the final-year timing.
+
+**Ranges.** Each driver's low, base and high come from filed history where it is available (`make_range`). Otherwise a documented default applies. The source of every range (filings, default or override) is recorded with it.
+
+**WACC.** WACC is either a single input or built from risk-free rate, equity beta, equity risk premium, cost of debt and debt weight. With a built WACC, the lowest reachable WACC is computed exactly over the corners of the part ranges and checked against the terminal growth range before any sampling. An infeasible setup fails with the drivers named [#10].
+
+**Dependence.** Drivers are sampled through a Gaussian copula. Each driver keeps its own marginal belief. Priors are assigned by explicit driver class: demand drivers correlate with each other and with the margin, margin inputs correlate within a year (for example capex with D&A), and the rate prior applies to the risk-free rate (or to WACC when it is a single input). WACC building blocks are otherwise independent of revenue drivers [#6]. These are priors, not estimates. `historical_correlation` shrinks them toward the filed history.
+
+**Output.** The belief density is the sampled distribution of implied price per share. Percentiles and P(at or above market) are read from it. The reverse-DCF view reports which input shifts would make the market price consistent with the model.
+
+## 4. Combined view
+
+Source: `src/nd_geometry/option_combine.py`, `combine`; `src/options_platform/combined.py`.
+
+Both densities are put on today's scale. The option density is multiplied by `e^{-(r-q)T}`. This is an assumption: it treats the option market's price at expiry as a spot-equivalent value today.
+
+Three objects are reported:
+
+- **Product** `p_dcf * p_opt`, normalised. It is a heuristic agreement score. It multiplies a risk-neutral density by a subjective belief, so its probabilities have no defined estimand [#13].
+- **Mixture** `0.5 p_dcf + 0.5 p_opt`. It is always defined and is reported alongside the product.
+- **Overlap.** The scale-free coefficient `∫pq / sqrt(∫p² ∫q²)` lies in [0, 1]. Below 0.01 the product is not normalised. Below 0.10 it is normalised and flagged as a thin overlap. The raw integral is not used for thresholds, because it scales with the spread of the densities [#13].
+
+## 5. Known limits
+
+These are open. Each is tracked as an issue.
+
+- **Backtest calibration [#8].** On the NFLX fixture the 80% belief band contains about 44% of realised outcomes. The recommended width multiplier is not supported by the repository's evidence, and the calibration sample overlaps the evaluation sample. Treat belief bands as too narrow until this is resolved.
+- **Dividends [#14].** The data layer carries no dividend yield, so `q` defaults to 0 silently across the surface, price and combined views. For dividend payers, implied vols and the density are biased.
+- **Multi-output hull [#16].** The corner-image hull of a monotone model is exact for each single output. For two or more outputs it is an inner approximation.
+- **Latency [#17].** The combined endpoint runs synchronously. A default request takes about 34 seconds offline, including SEC downloads.
+- **Binomial default [#9].** The default of 300 steps has errors of up to about 0.009 against BSM for European options, and convergence is not monotone. The page reports a rough tree-error estimate. It is a guide, not a bound.
+- **Access control [#15].** The application has no authentication or rate limiting in code. The site is expected to sit behind Cloudflare Access. That configuration is outside this repository and has not been verified here.
+- **Sample size.** Results are computed for one ticker at a time. No cross-sectional claims about the method's accuracy are made.
