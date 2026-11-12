@@ -159,7 +159,8 @@ def main(argv=None) -> int:
     p.add_argument("--wacc-build", action="store_true", help="build WACC from rf, beta, ERP, cost of debt, debt weight")
     p.add_argument("--per-year", action="store_true", help="one input per forecast year for margin, tax, capex, D&A, NWC")
     p.add_argument("--range-width", type=float, default=1.0,
-                   help="widen every filing-based range by this factor; the 25-company backtest suggests about 3")
+                   help="widen every filing-based range by this factor. No width is validated: on the NFLX fixture even 3x "
+                        "reaches only about 54%% coverage of an 80%% band (issue #8)")
     p.add_argument("--draws", type=int, default=20_000)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--correlation", choices=("none", "prior", "historical"), default="prior")

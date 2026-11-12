@@ -180,7 +180,11 @@ class WidthPoint:
 
 
 def calibrate_width(raw: dict, widths: Sequence[float] = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0), **kwargs) -> list[WidthPoint]:
-    """Backtest at several belief widths (a multiplier on each driver's half-range) to see what width is calibrated."""
+    """Backtest at several belief widths (a multiplier on each driver's half-range).
+
+    This is an in-sample sweep on one company's own filings. It shows how coverage responds to width; it does not
+    select a calibrated width, because no held-out sample exists yet (issue #8).
+    """
     points = []
     for w in widths:
         result = backtest_company(raw, range_width=w, **kwargs)
