@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import math
 import time
+import re
+import urllib.parse
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -31,18 +33,36 @@ from options_platform.pricing.signals import mispricing
 STATIC_DIR = Path(__file__).parent / "static"
 BLOOMBERG_QUOTE_URL = "http://127.0.0.1:8080/api/stock/{ticker}"
 CACHE_TTL = 900
+# Ticker symbols: a letter, then up to nine letters, dots or dashes (BRK.B, BF-B).
+# Anything else is rejected before it can reach an internal URL or a cache key (#15).
+TICKER_PATTERN = re.compile(r"^[A-Z][A-Z.\-]{0,9}$")
+CACHE_MAX_ENTRIES = 512
 
 app = FastAPI(title="Options pricing PoC")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _cache: dict[str, tuple[float, object]] = {}
 
 
+def _clean_ticker(raw: str) -> str:
+    """Uppercase and validate a ticker path parameter. Returns 400 for anything malformed."""
+    ticker = raw.strip().upper()
+    if not TICKER_PATTERN.fullmatch(ticker):
+        raise HTTPException(400, "ticker must be 1 to 10 letters, dots or dashes")
+    return ticker
+
+
 def _cached(key: str, fn):
+    """Return a cached value younger than CACHE_TTL, evicting expired and oldest entries."""
     now = time.time()
     hit = _cache.get(key)
     if hit and now - hit[0] < CACHE_TTL:
         return hit[1]
     value = fn()
+    if len(_cache) >= CACHE_MAX_ENTRIES:
+        for stale_key in [k for k, (ts, _) in _cache.items() if now - ts >= CACHE_TTL]:
+            del _cache[stale_key]
+        while len(_cache) >= CACHE_MAX_ENTRIES:
+            del _cache[min(_cache, key=lambda k: _cache[k][0])]
     _cache[key] = (now, value)
     return value
 
@@ -60,7 +80,8 @@ def _intrinsic(spot: float, strike: float, ot: OptionType) -> float:
 def _quote_from_terminal(ticker: str) -> dict | None:
     """Reuse the Bloomberg-style terminal backend on this box. None if it is down."""
     try:
-        with urllib.request.urlopen(BLOOMBERG_QUOTE_URL.format(ticker=ticker), timeout=8) as r:
+        url = BLOOMBERG_QUOTE_URL.format(ticker=urllib.parse.quote(ticker, safe=""))
+        with urllib.request.urlopen(url, timeout=8) as r:
             data = json.loads(r.read())
     except Exception:
         return None
@@ -85,7 +106,7 @@ def _quote_from_yfinance(ticker: str) -> dict:
 
 @app.get("/api/quote/{ticker}")
 def quote(ticker: str):
-    ticker = ticker.upper()
+    ticker = _clean_ticker(ticker)
 
     def load():
         q = _quote_from_terminal(ticker)
@@ -113,7 +134,7 @@ def quote(ticker: str):
 
 @app.get("/api/expiries/{ticker}")
 def expiries(ticker: str):
-    ticker = ticker.upper()
+    ticker = _clean_ticker(ticker)
 
     def load():
         import yfinance as yf
@@ -132,7 +153,7 @@ def expiries(ticker: str):
 
 @app.get("/api/market/{ticker}")
 def market(ticker: str, expiry: date | None = None):
-    ticker = ticker.upper()
+    ticker = _clean_ticker(ticker)
     snap = YFinanceAdapter().fetch(ticker, expiry)
     rows = [
         {
@@ -418,7 +439,7 @@ def surface(
     rate: float | None = None,
     q: float = 0.0,
 ):
-    ticker = ticker.upper()
+    ticker = _clean_ticker(ticker)
     data = _cached(f"surface:{ticker}:{n_expiries}:{rate}:{q}", lambda: _build_surface_points(ticker, n_expiries, rate, q))
     pts = data["points"]
     if len(pts) < 4:
@@ -570,8 +591,9 @@ def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, g
              wacc_build: bool = True, per_year: bool = True, years: int = Query(5, ge=1, le=10)):
     from options_platform.combined import combined_payload
 
-    key = f"combined|{ticker.upper()}|{expiry}|{draws}|{wacc_build}|{per_year}|{years}"
-    payload = _cached(key, lambda: combined_payload(ticker.upper(), expiry, draws=draws, wacc_build=wacc_build,
+    ticker = _clean_ticker(ticker)
+    key = f"combined|{ticker}|{expiry}|{draws}|{wacc_build}|{per_year}|{years}"
+    payload = _cached(key, lambda: combined_payload(ticker, expiry, draws=draws, wacc_build=wacc_build,
                                                     per_year=per_year, years=years))
     return JSONResponse(payload)
 
