@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import json
 import math
-import time
 import re
+import time
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -22,9 +22,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from scipy.interpolate import griddata
 
-from options_platform.data.market_data import YFinanceAdapter, rate_from_irx_percent, trailing_dividend_yield
+from options_platform.data.market_data import (
+    YFinanceAdapter,
+    rate_from_irx_percent,
+    trailing_dividend_yield,
+)
 from options_platform.data.quotes import (
     MIN_MID_PRICE as SURFACE_MIN_MID,
+)
+from options_platform.data.quotes import (
     SURFACE_IV_RANGE,
     SURFACE_MONEYNESS_BAND,
     checked_mid,
@@ -120,7 +126,7 @@ def quote(ticker: str):
             try:
                 q = _quote_from_yfinance(ticker)
             except Exception as exc:
-                raise HTTPException(503, f"no quote for {ticker}: {exc}")
+                raise HTTPException(503, f"no quote for {ticker}: {exc}") from exc
         return q
 
     q = dict(_cached(f"quote:{ticker}", load))
@@ -148,7 +154,7 @@ def expiries(ticker: str):
         try:
             return sorted(yf.Ticker(ticker).options or ())
         except Exception as exc:
-            raise HTTPException(503, str(exc))
+            raise HTTPException(503, str(exc)) from exc
 
     return {
         "ticker": ticker,
@@ -500,7 +506,7 @@ def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: f
                     dropped["mid below minimum"] = dropped.get("mid below minimum", 0) + 1
                     continue
                 try:
-                    iv = solve_implied_vol(mid, lambda v: bsm_price(spot, k, t, r_rate, v, ot, q))
+                    iv = solve_implied_vol(mid, lambda v, k=k, t=t, ot=ot: bsm_price(spot, k, t, r_rate, v, ot, q))
                 except ValueError:
                     dropped["no identified vol"] = dropped.get("no identified vol", 0) + 1
                     continue
@@ -676,8 +682,6 @@ def index():
 def health():
     return JSONResponse({"status": "ok", "time": time.time()})
 
-from fastapi.responses import JSONResponse as _JSONResponse
-
 
 @app.get("/combined")
 def combined_page():
@@ -698,4 +702,4 @@ def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, g
 
 @app.exception_handler(ValueError)
 async def _value_error_handler(request, exc):
-    return _JSONResponse(status_code=400, content={"detail": str(exc)})
+    return JSONResponse(status_code=400, content={"detail": str(exc)})

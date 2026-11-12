@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from .sensitivity import SensitivityData
 from .slicing import Geometry
-from dataclasses import dataclass
-
 
 
 def response_grid_data(

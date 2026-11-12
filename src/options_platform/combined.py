@@ -39,7 +39,12 @@ def combined_payload(ticker: str, expiry: date | None = None, *, draws: int = 30
                      dividend: float | None = None) -> dict:
     _ensure_nd_path()
     from nd_geometry.company import analyse_company
-    from nd_geometry.option_combine import chain_from_snapshot, combine, option_density, otm_call_quotes
+    from nd_geometry.option_combine import (
+        chain_from_snapshot,
+        combine,
+        option_density,
+        otm_call_quotes,
+    )
 
     snap = YFinanceAdapter().fetch(ticker, expiry)
     if snap.spot is None or snap.expiry is None:

@@ -16,9 +16,9 @@ from scipy.stats import gaussian_kde, triang, truncnorm
 
 from .analysis import evaluate_rows
 from .correlation import Correlation, copula_uniforms
-from .support import support_polytope
 from .model import Model
 from .output_polytope import OutputPolytope, output_polytope
+from .support import support_polytope
 
 
 @dataclass(frozen=True)

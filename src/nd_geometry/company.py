@@ -19,13 +19,21 @@ from .backtest import BacktestResult, backtest_company
 from .correlation import Correlation, default_dcf_correlation, historical_correlation
 from .dcf import company_model
 from .density import DensityResult, belief_density
-from .filings import (DEFAULT_CACHE_DIR, SEC_FACTS_URL, CompanyInputs, Fetch, cached_get, company_from_facts,
-                      http_get, resolve_company)
+from .filings import (
+    DEFAULT_CACHE_DIR,
+    SEC_FACTS_URL,
+    CompanyInputs,
+    Fetch,
+    cached_get,
+    company_from_facts,
+    http_get,
+    resolve_company,
+)
 from .hull_report import HullReport, hull_report
 from .model import Model
 from .prices import PriceHistory, fetch_prices
-from .reverse import ReverseDCF, reverse_dcf
 from .revenue_build import RevenueBuild, SegmentBuild
+from .reverse import ReverseDCF, reverse_dcf
 from .story import Story, cheapest_story
 from .support import support_polytope
 

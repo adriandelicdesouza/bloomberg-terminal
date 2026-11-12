@@ -16,13 +16,11 @@ mixture (0.5 p_dcf + 0.5 p_opt) is reported alongside, since a product becomes e
 from __future__ import annotations
 
 import math
-from datetime import date
 from dataclasses import dataclass
-
+from datetime import date
 
 import numpy as np
 from scipy.stats import gaussian_kde, norm
-
 
 CALL, PUT = "call", "put"
 

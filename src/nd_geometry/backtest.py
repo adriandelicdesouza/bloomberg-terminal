@@ -21,8 +21,23 @@ from scipy.stats import kstest, spearmanr
 from .correlation import default_dcf_correlation
 from .dcf import company_model, project
 from .density import sample_beliefs
-from .filings import (ANNUAL_FORMS, CAPEX, DA, EBIT, PRETAX, REVENUE, SEC_FACTS_URL, TAX, Facts, Fetch, _day,
-                      cached_get, company_from_facts, http_get, resolve_company)
+from .filings import (
+    ANNUAL_FORMS,
+    CAPEX,
+    DA,
+    EBIT,
+    PRETAX,
+    REVENUE,
+    SEC_FACTS_URL,
+    TAX,
+    Facts,
+    Fetch,
+    _day,
+    cached_get,
+    company_from_facts,
+    http_get,
+    resolve_company,
+)
 from .prices import PriceHistory
 
 METRICS = ("revenue", "ebit", "cash_flow_proxy")
@@ -124,7 +139,9 @@ def _forecast_draws(company, horizon: int, draws: int, seed: int, correlated: bo
 
 
 def _realized(series: dict[str, dict[date, object]], end: date) -> dict[str, float] | None:
-    get = lambda name: _near(series[name], end)
+    def get(name: str):
+        return _near(series[name], end)
+
     revenue, ebit = get("revenue"), get("ebit")
     if revenue is None or ebit is None:
         return None

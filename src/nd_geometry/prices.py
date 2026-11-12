@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from bisect import bisect_right
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from .filings import Fetch, cached_get, http_get
 
@@ -38,7 +38,7 @@ class PriceHistory:
 
 
 def _utc_date(stamp: int) -> date:
-    return datetime.fromtimestamp(stamp, tz=timezone.utc).date()
+    return datetime.fromtimestamp(stamp, tz=UTC).date()
 
 
 def parse_chart(payload: bytes | str, symbol: str = "") -> PriceHistory:

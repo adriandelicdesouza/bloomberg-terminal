@@ -42,7 +42,7 @@ class RiskEvent:
         probability: float,
         severities: tuple[float, ...],
         quiet: float = 0.0,
-    ) -> "RiskEvent":
+    ) -> RiskEvent:
         """Build an event whose severity is resampled from observed sizes."""
         return cls(
             input_name=input_name,
