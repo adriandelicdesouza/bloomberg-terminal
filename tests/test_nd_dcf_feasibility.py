@@ -1,9 +1,9 @@
 """WACC versus terminal-growth feasibility is checked before sampling (issue #10)."""
 
 import pytest
+from nd_fixtures import company_stub
 
 from nd_geometry.dcf import built_wacc_range, company_model
-from nd_fixtures import company_stub
 
 
 def test_built_wacc_range_matches_hand_computed_extremes():

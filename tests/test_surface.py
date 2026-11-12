@@ -8,8 +8,8 @@ import pytest
 import yfinance
 
 from options_platform.data.quotes import SURFACE_IV_RANGE, SURFACE_MONEYNESS_BAND
-from options_platform.pricing.bsm import bsm_price
 from options_platform.domain import OptionType
+from options_platform.pricing.bsm import bsm_price
 from options_platform.web import app as web
 
 SPOT = 100.0
@@ -70,7 +70,7 @@ def test_surface_points_stay_in_band_and_vol_range(fake_yf):
 
 def test_surface_round_trips_the_flat_vol_inside_the_band(fake_yf):
     data = web._build_surface_points("FAKE", n_expiries=1, rate=RATE, q=0.0)
-    for strike, _, iv in data["points"]:
+    for _, _, iv in data["points"]:
         assert iv == pytest.approx(VOL, abs=1e-4)
 
 

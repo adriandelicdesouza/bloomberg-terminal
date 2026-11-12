@@ -1,8 +1,8 @@
 """Default DCF correlation priors are applied by explicit driver class (issue #6)."""
 
 import pytest
-
 from nd_fixtures import company_stub
+
 from nd_geometry.correlation import DRIVER_CLASS, default_dcf_correlation, driver_class
 from nd_geometry.dcf import WACC_PARTS, company_model
 
