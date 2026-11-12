@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from scipy.interpolate import griddata
 
-from options_platform.data.market_data import YFinanceAdapter, rate_from_irx_percent
+from options_platform.data.market_data import YFinanceAdapter, rate_from_irx_percent, trailing_dividend_yield
 from options_platform.data.quotes import (
     MIN_MID_PRICE as SURFACE_MIN_MID,
     SURFACE_IV_RANGE,
@@ -181,6 +181,14 @@ def market(ticker: str, expiry: date | None = None):
         notes.append(_note("Vol missing", "Not enough history for realized vol. Type a vol by hand.", "warn"))
     if not rows:
         notes.append(_note("No chain", "No option rows came back for this expiry. Market comparison is off.", "warn"))
+    if snap.dividend_yield is None:
+        notes.append(_note("Dividend yield missing", "No dividend history came back. Pricing uses q = 0 unless you type one.", "warn"))
+    else:
+        notes.append(_note(
+            "Dividend yield",
+            f"q = {snap.dividend_yield:.4%} from {snap.dividend_source}. Loaded into the q field; "
+            "change it by hand if you have a better figure.",
+        ))
     for n in snap.notes:
         notes.append(_note("Data note", n, "warn"))
     notes.append(
@@ -194,11 +202,31 @@ def market(ticker: str, expiry: date | None = None):
         "ticker": snap.ticker,
         "spot": snap.spot,
         "risk_free_rate": snap.risk_free_rate,
+        "dividend_yield": snap.dividend_yield,
+        "dividend_source": snap.dividend_source,
         "realized_vol": snap.realized_vol,
         "expiry": snap.expiry.isoformat() if snap.expiry else None,
         "rows": rows,
         "explanations": notes,
     }
+
+# ---------------- dividends (#14) ----------------
+
+def _resolve_q(q: float | None) -> tuple[float, str]:
+    """Dividend yield used for a request, and where it came from. Never silently zero."""
+    if q is None:
+        return 0.0, "assumed 0: no dividend yield was supplied"
+    return q, "as supplied with the request"
+
+
+def _q_note(q: float, source: str) -> dict:
+    return _note(
+        "Dividend yield used",
+        f"q = {q:.4%} ({source}). Dividends shift the forward and the early-exercise decision. "
+        "Use the yield from the market panel for a dividend payer.",
+        "warn" if source.startswith("assumed") else "info",
+    )
+
 
 # ---------------- pricing ----------------
 
@@ -208,7 +236,7 @@ class PriceRequest(BaseModel):
     t: float = Field(gt=0, description="years to expiry")
     rate: float
     vol: float = Field(gt=0)
-    q: float = 0.0
+    q: float | None = Field(None, description="continuous dividend yield as a decimal; omitted means 0 and is said so")
     option_type: Literal["call", "put"]
     exercise: Literal["european", "american"] = "european"
     steps: int = Field(300, ge=20, le=2000)
@@ -218,22 +246,23 @@ class PriceRequest(BaseModel):
 @app.post("/api/price")
 def price(req: PriceRequest):
     ot = OptionType(req.option_type)
+    q, q_source = _resolve_q(req.q)
     ex = ExerciseStyle(req.exercise)
     intrinsic = _intrinsic(req.spot, req.strike, ot)
     bsm_ref = None
 
     if ex is ExerciseStyle.EUROPEAN:
-        value = bsm_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, req.q)
-        greeks = bsm_greeks(req.spot, req.strike, req.t, req.rate, req.vol, ot, req.q)
+        value = bsm_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, q)
+        greeks = bsm_greeks(req.spot, req.strike, req.t, req.rate, req.vol, ot, q)
         method = "BSM closed form"
     else:
-        value = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, req.q, req.steps)
+        value = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps)
         greeks = fd_greeks(
-            lambda s, t, r, v: crr_price(s, req.strike, t, r, v, ot, ex, req.q, req.steps),
+            lambda s, t, r, v: crr_price(s, req.strike, t, r, v, ot, ex, q, req.steps),
             req.spot, req.t, req.rate, req.vol,
         )
         method = f"CRR binomial, {req.steps} steps, finite-difference Greeks"
-        bsm_ref = bsm_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, req.q)
+        bsm_ref = bsm_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, q)
 
     time_value = value - intrinsic
     expl = [
@@ -248,7 +277,7 @@ def price(req: PriceRequest):
         # Rough tree error estimate: the change in price when the step count doubles (issue #9). It is a
         # guide, not a bound, because the tree oscillates with step count and the change can understate
         # the error. The early exercise premium should be well clear of it before it is read as signal.
-        finer = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, req.q, min(2 * req.steps, 4000))
+        finer = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, min(2 * req.steps, 4000))
         tree_error = abs(finer - value)
         expl.append(
             _note(
@@ -284,6 +313,7 @@ def price(req: PriceRequest):
             )
     else:
         expl.append(_note("European exercise", "Priced with Black-Scholes-Merton. Exercise only at expiry."))
+    expl.append(_q_note(q, q_source))
     if intrinsic > 0 and time_value < 1e-6:
         expl.append(
             _note(
@@ -374,18 +404,19 @@ class IVRequest(BaseModel):
     strike: float = Field(gt=0)
     t: float = Field(gt=0)
     rate: float
-    q: float = 0.0
+    q: float | None = Field(None, description="continuous dividend yield as a decimal; omitted means 0 and is said so")
     option_type: Literal["call", "put"]
 
 
 @app.post("/api/iv")
 def implied_vol(req: IVRequest):
     ot = OptionType(req.option_type)
+    q, q_source = _resolve_q(req.q)
     intrinsic = _intrinsic(req.spot, req.strike, ot)
     try:
         iv = solve_implied_vol(
             req.market_price,
-            lambda v: bsm_price(req.spot, req.strike, req.t, req.rate, v, ot, req.q),
+            lambda v: bsm_price(req.spot, req.strike, req.t, req.rate, v, ot, q),
         )
     except ValueError as exc:
         return {
@@ -401,6 +432,7 @@ def implied_vol(req: IVRequest):
                     "Price below intrinsic, a stale quote, a crossed bid-ask, or a deep in-the-money option "
                     "where vol barely changes the price.",
                 ),
+                _q_note(q, q_source),
             ],
         }
     return {
@@ -408,17 +440,31 @@ def implied_vol(req: IVRequest):
         "explanations": [
             _note("Implied vol", f"The vol that makes BSM price equal your price: {iv * 100:.2f}%."),
             _note("Model assumption", "Solved with European BSM. American IV can differ a little."),
+            _q_note(q, q_source),
         ],
     }
 
 # ---------------- volatility surface ----------------
 
-def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: float) -> dict:
+def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: float | None) -> dict:
     import yfinance as yf
 
     today = date.today()
     tk = yf.Ticker(ticker)
     spot = float(tk.fast_info.last_price)
+    if q is not None:
+        q_used, q_source = q, "as supplied with the request"
+    else:
+        q_used, q_source = 0.0, "assumed 0: no dividend yield was supplied"
+        try:
+            divs = [(idx.date(), float(v)) for idx, v in tk.dividends.items()]
+            derived = trailing_dividend_yield(divs, spot, today)
+            if derived is not None:
+                q_used = derived
+                q_source = "trailing 12-month cash dividends / spot (yfinance dividend history)"
+        except Exception:
+            pass
+    q = q_used
     r_rate = rate
     if r_rate is None:
         try:
@@ -465,7 +511,7 @@ def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: f
         failed = sum(n for reason, n in dropped.items() if reason != "outside moneyness band")
         slices.append({"expiry": exp, "dte": dte, "points": used, "skipped": failed,
                        "dropped": dropped})
-    return {"spot": spot, "rate": r_rate, "points": points, "slices": slices}
+    return {"spot": spot, "rate": r_rate, "q": q_used, "q_source": q_source, "points": points, "slices": slices}
 
 
 @app.get("/api/surface/{ticker}")
@@ -473,7 +519,7 @@ def surface(
     ticker: str,
     n_expiries: int = Query(6, ge=2, le=12),
     rate: float | None = None,
-    q: float = 0.0,
+    q: float | None = None,
 ):
     ticker = _clean_ticker(ticker)
     data = _cached(f"surface:{ticker}:{n_expiries}:{rate}:{q}", lambda: _build_surface_points(ticker, n_expiries, rate, q))
@@ -493,6 +539,7 @@ def surface(
     thin = [s["expiry"] for s in data["slices"] if s["points"] < 3]
     skipped_total = sum(s["skipped"] for s in data["slices"])
     expl = [
+        _q_note(data["q"], data["q_source"]),
         _note(
             "What this is",
             "Implied vol by strike (x) and days to expiry (y). Built from out-of-the-money mid prices, "
@@ -604,6 +651,8 @@ def surface(
         "ticker": ticker,
         "spot": data["spot"],
         "rate": data["rate"],
+        "dividend_yield": data["q"],
+        "dividend_source": data["q_source"],
         "per_expiry": per_expiry,
         "read": read,
         "x_strikes": [float(v) for v in gx],

@@ -55,6 +55,9 @@ class Snapshot:
     expiry: date | None
     rows: tuple[OptionRow, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
+    # Continuous dividend yield q as a decimal, with where it came from (#14). None means unknown.
+    dividend_yield: float | None = None
+    dividend_source: str | None = None
 
 
 class MarketDataProvider(ABC):
@@ -70,6 +73,19 @@ def realized_vol(closes: list[float]) -> float | None:
     mean = sum(rets) / len(rets)
     var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
     return math.sqrt(var) * math.sqrt(TRADING_DAYS)
+
+
+def trailing_dividend_yield(dividends: list[tuple[date, float]], spot: float | None, as_of: date) -> float | None:
+    """Continuous-yield proxy: cash dividends paid in the 365 days to as_of, divided by spot.
+
+    Returns None when the dividend history or spot is unknown. A stock with no dividend in the window
+    returns 0.0, which is a real value and not a missing one.
+    """
+    if spot is None or spot <= 0:
+        return None
+    start = date.fromordinal(as_of.toordinal() - 365)
+    total = sum(amount for when, amount in dividends if start < when <= as_of and amount > 0)
+    return total / spot
 
 
 def rate_from_irx_percent(quote: float | None) -> float | None:
@@ -122,6 +138,14 @@ class YFinanceAdapter(MarketDataProvider):
         except Exception as exc:
             notes.append(f"rate fetch failed: {exc}")
 
+        dividend_yield, dividend_source = None, None
+        try:
+            divs = [(idx.date(), float(v)) for idx, v in tk.dividends.items()]
+            dividend_yield = trailing_dividend_yield(divs, spot, date.today())
+            dividend_source = "trailing 12-month cash dividends / spot (yfinance dividend history)"
+        except Exception as exc:
+            notes.append(f"dividend history failed: {exc}")
+
         expiries = tk.options or ()
         chosen = None
         rows: list[OptionRow] = []
@@ -144,6 +168,8 @@ class YFinanceAdapter(MarketDataProvider):
             expiry=chosen,
             rows=tuple(rows),
             notes=tuple(notes),
+            dividend_yield=dividend_yield,
+            dividend_source=dividend_source,
         )
 
     # --- cache ---
@@ -177,6 +203,8 @@ class YFinanceAdapter(MarketDataProvider):
             expiry=date.fromisoformat(data["expiry"]) if data["expiry"] else None,
             rows=rows,
             notes=tuple(data["notes"]),
+            dividend_yield=data.get("dividend_yield"),
+            dividend_source=data.get("dividend_source"),
         )
 
     def _write_cache(self, key: str, snap: Snapshot) -> None:

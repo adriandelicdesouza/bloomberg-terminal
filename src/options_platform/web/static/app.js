@@ -69,6 +69,7 @@ async function loadMarket(ticker, expiry) {
   if (snap.spot) $("spot").value = snap.spot.toFixed(2);
   if (snap.risk_free_rate !== null) $("rate").value = snap.risk_free_rate.toFixed(4);
   if (snap.realized_vol !== null) $("vol").value = snap.realized_vol.toFixed(4);
+  if (snap.dividend_yield !== null && snap.dividend_yield !== undefined) $("q").value = snap.dividend_yield.toFixed(4);
   if (snap.expiry) $("expiry").value = snap.expiry;
   $("strike").value = Math.round(snap.spot || 100);
   renderNotes($("explain"), snap.explanations);

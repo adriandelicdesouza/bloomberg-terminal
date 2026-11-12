@@ -36,7 +36,7 @@ def _down(x, y, n: int = 240):
 
 def combined_payload(ticker: str, expiry: date | None = None, *, draws: int = 3000, wacc_build: bool = True,
                      per_year: bool = True, years: int = 5, range_width: float = 1.0,
-                     dividend: float = 0.0) -> dict:
+                     dividend: float | None = None) -> dict:
     _ensure_nd_path()
     from nd_geometry.company import analyse_company
     from nd_geometry.option_combine import chain_from_snapshot, combine, option_density, otm_call_quotes
@@ -53,13 +53,21 @@ def combined_payload(ticker: str, expiry: date | None = None, *, draws: int = 30
 
     analysis = analyse_company(ticker, years=years, wacc_build=wacc_build, per_year=per_year,
                                range_width=range_width, draws=draws, backtest=False, market_price=spot)
-    strikes, calls = otm_call_quotes(chain_from_snapshot(snap, spot), spot, rate, t, dividend)
-    opt = option_density(strikes, calls, spot, rate, t, dividend)
+    # The dividend yield comes from the snapshot unless the caller overrides it (#14). It is never silently zero.
+    if dividend is not None:
+        q, q_source = float(dividend), "as supplied by the caller"
+    elif snap.dividend_yield is not None:
+        q, q_source = float(snap.dividend_yield), snap.dividend_source
+    else:
+        q, q_source = 0.0, "assumed 0: no dividend history was available"
+    strikes, calls = otm_call_quotes(chain_from_snapshot(snap, spot), spot, rate, t, q)
+    opt = option_density(strikes, calls, spot, rate, t, q)
     dcf = analysis.result.column("implied_price")
     combo = combine(dcf, opt, spot)
-    return _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf)
+    return _assemble(ticker, snap, t, spot, rate, (q, q_source), analysis, opt, combo, dcf)
 
 def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) -> dict:
+    q, q_source = dividend
     grid, dcf_curve = _down(combo.grid, combo.dcf)
     _, opt_curve = _down(combo.grid, combo.option)
     _, mix_curve = _down(combo.grid, combo.mixture)
@@ -74,7 +82,8 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
         "days": round(t * 365),
         "spot": spot,
         "rate": rate,
-        "dividend": dividend,
+        "dividend": q,
+        "dividend_source": q_source,
         "chart": {"grid": grid, "dcf": dcf_curve, "option": opt_curve, "mixture": mix_curve, "product": prod_curve},
         "option": {
             "strikes_used": opt.points,
@@ -123,6 +132,7 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "The product mixes a risk-neutral density with a subjective belief. Treat its probabilities as a heuristic "
             "agreement score, not as probabilities of an outcome.",
             *([f"Overlap warning: {combo.overlap_warning}."] if combo.overlap_warning else []),
+            f"Dividend yield q = {q:.4%} ({q_source}). It sets the forward used for the option density.",
             "The option density is brought to today with the forward factor e^(-(r-q)T), an assumption.",
             *[f"Option density warning: {w}." for w in opt.warnings],
         ],
