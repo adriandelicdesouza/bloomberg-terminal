@@ -85,7 +85,9 @@ Ticker path parameters must match `^[A-Z][A-Z.-]{0,9}$`. Anything else returns 4
 .venv/bin/python -m pytest -q
 ```
 
-Tests run offline. They cover textbook prices, put-call parity, finite-difference vs closed-form Greeks, binomial convergence to BSM, implied vol round trips and refusals, quote acceptance, surface filtering, ticker validation, cache bounds, the option density (lognormal recovery and diagnostics), the DCF arithmetic against a hand computation, WACC feasibility, the correlation priors, and quantile-profile correlation slicing.
+Tests run offline. Coverage of the package, measured with `pytest --cov`: `nd_geometry` 40% of statements, `options_platform` 70%. The modules `baseline`, `dashboard`, `history`, `refine` and `topology` in `nd_geometry` have no importers in this repository and are not exercised by the tests; they are standalone helpers, not entry points.
+
+They cover textbook prices, put-call parity, finite-difference vs closed-form Greeks, binomial convergence to BSM, implied vol round trips and refusals, quote acceptance, surface filtering, ticker validation, cache bounds, the option density (lognormal recovery and diagnostics), the DCF arithmetic against a hand computation, WACC feasibility, the correlation priors, and quantile-profile correlation slicing.
 
 ## Notes and limits
 
@@ -93,9 +95,13 @@ Tests run offline. They cover textbook prices, put-call parity, finite-differenc
 - Risk-free rate comes from `^IRX` (13-week bill), converted from percent.
 - Free data can be delayed or incomplete. Missing fields show up as notes on the page.
 - The surface uses out-of-the-money two-sided mids and interpolates between them. Blank regions are outside the data.
-- Dividend yield is not sourced. `q` defaults to 0 silently across the surface, price and combined views (issue #14).
+- Dividend yield `q` is the trailing 12-month cash dividend divided by spot, from yfinance history. The market panel loads it into the q field. Every price, IV, surface and combined response states the q it used and whether it was supplied or assumed. q is assumed to be 0 only when no dividend history came back. The yield is a proxy: it ignores special dividends and forward changes (issue #14).
+- The NFLX belief backtest covers 44% of outcomes within an 80% band (issue #8). No width is validated.
+- Latency: `/api/combined` takes about 30 s cold, synchronously, in the request thread (issue #17).
 - The application has no authentication or rate limiting in code. Deployment is expected to sit behind Cloudflare Access. That configuration is outside this repository and has not been verified here. Compute endpoints are capped only by the ticker pattern and a bounded cache.
 - A Bloomberg data source can be added later by implementing `MarketDataProvider`.
+- The NFLX cache location is `.cache/` in the repository, or `ND_CACHE_DIR` if set. It is not relative to the working directory. Tracked cache files in git still need removing (issue #21).
+
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md).
