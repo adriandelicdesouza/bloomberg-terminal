@@ -201,6 +201,9 @@ def quantile_profile(
     """
     spec = model.inputs[model.input_names.index(vary_input)]
     values = np.linspace(spec.low, spec.high, points)
+    # The correlation must be sliced against the full event list, before the varied
+    # input's event is removed, so that indices still refer to the caller's matrix.
+    sub_correlation = _drop_event_correlation(correlation, events, vary_input)
     # The profile sets this input directly, so any event driving it is removed.
     events = tuple(event for event in events if event.input_name != vary_input)
     profile: dict[str, list[float]] = {"value": [float(v) for v in values]}
@@ -214,7 +217,7 @@ def quantile_profile(
             draws=draws,
             seed=seed,
             fixed={vary_input: float(value)},
-            correlation=_drop_event_correlation(correlation, events, vary_input),
+            correlation=sub_correlation,
         )
         for q in quantiles:
             profile[f"p{round(q * 100)}"].append(result.quantiles(output, (q,))[q])
