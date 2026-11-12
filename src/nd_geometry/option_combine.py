@@ -32,6 +32,14 @@ MASS_TOLERANCE = 0.01  # |raw integral - 1| of e^{rT} d2C/dK2 before normalising
 NEGATIVE_SHARE_TOLERANCE = 0.005  # negative mass as a share of the positive mass
 MEAN_FORWARD_TOLERANCE = 0.01  # |mean of the normalised density / forward - 1|
 EXTRAPOLATION_TOLERANCE = 0.05  # normalised mass outside the usable quoted strikes
+# Overlap of the two densities (issue #13), measured by the scale-free coefficient
+#   integral(p q) / sqrt(integral(p^2) integral(q^2)),   which is 1 for identical densities and 0 for disjoint ones.
+# The raw integral of p q scales with 1 / spread, so it cannot carry a fixed threshold. For two normal densities
+# with the same spread s the coefficient is exp(-d^2 / 4 s^2), where d is the gap between the means, so 0.10
+# corresponds to a gap of about 3.0 spreads and 0.01 to about 4.3. Below OVERLAP_REFUSE the product is not
+# normalised, because dividing by a near-zero mass amplifies noise. Below OVERLAP_WARN it is normalised and flagged.
+OVERLAP_REFUSE = 0.01
+OVERLAP_WARN = 0.10
 
 
 def _bsm_call(spot, strike, t, rate, vol, q):
@@ -188,8 +196,10 @@ class Combined:
     option: np.ndarray
     product: np.ndarray | None  # normalised p_dcf * p_opt; None if the two densities do not overlap
     mixture: np.ndarray
-    overlap: float  # mass of the unnormalised product: near 0 means the DCF and the market disagree
+    overlap: float  # integral of the unnormalised product: its scale depends on the spread of the densities
     market_price: float
+    overlap_warning: str | None = None  # set when the overlap coefficient is below OVERLAP_WARN
+    overlap_coefficient: float = 0.0  # scale-free overlap in [0, 1]; the thresholds apply to this
 
     def summary(self, density: np.ndarray | None) -> dict[str, float]:
         if density is None:
@@ -214,9 +224,14 @@ def combine(dcf_draws, opt: OptionDensity, market_price: float, points: int = 15
     option = option / np.trapezoid(option, x)
     raw = dcf * option
     overlap = float(np.trapezoid(raw, x))
-    product = raw / overlap if overlap > 1e-12 else None
+    coefficient = overlap / math.sqrt(float(np.trapezoid(dcf ** 2, x)) * float(np.trapezoid(option ** 2, x)))
+    product = raw / overlap if coefficient >= OVERLAP_REFUSE and overlap > 0 else None
+    warning = None
+    if coefficient < OVERLAP_WARN:
+        warning = (f"the DCF and option densities overlap by a coefficient of {coefficient:.3f}"
+                   + ("; the product is not normalised" if product is None else "; the product is normalised from a thin overlap"))
     mixture = 0.5 * dcf + 0.5 * option
-    return Combined(x, dcf, option, product, mixture, overlap, float(market_price))
+    return Combined(x, dcf, option, product, mixture, overlap, float(market_price), warning, float(coefficient))
 
 
 def chain_from_snapshot(snapshot, spot: float | None = None, band: tuple[float, float] = (0.6, 1.6)):

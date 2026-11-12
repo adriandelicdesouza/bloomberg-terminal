@@ -98,6 +98,9 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "dcf_alone": combo.summary(combo.dcf),
             "option_alone": combo.summary(combo.option),
             "overlap": combo.overlap,
+            "overlap_warning": combo.overlap_warning,
+            "product_meaning": "A heuristic agreement score. It multiplies a risk-neutral density by a subjective "
+                               "belief, so its probabilities have no defined estimand.",
         },
         "reverse": {
             "story": analysis.story.lines() if analysis.story is not None else [],
@@ -113,6 +116,9 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "Option density: the market's risk-neutral view of the price at expiry, from the smile across strikes.",
             "DCF beliefs: fair value per share from the filings-based ranges.",
             "Combined: the product of the two (both must agree) and a 50/50 mixture. Near-zero overlap means they disagree.",
+            "The product mixes a risk-neutral density with a subjective belief. Treat its probabilities as a heuristic "
+            "agreement score, not as probabilities of an outcome.",
+            *([f"Overlap warning: {combo.overlap_warning}."] if combo.overlap_warning else []),
             "The option density is brought to today with the forward factor e^(-(r-q)T), an assumption.",
             *[f"Option density warning: {w}." for w in opt.warnings],
         ],
