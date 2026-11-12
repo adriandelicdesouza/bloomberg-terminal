@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 
+from options_platform.data.quotes import two_sided_mid
 from options_platform.domain import OptionType
 
 TRADING_DAYS = 252
@@ -30,8 +31,17 @@ class OptionRow:
 
     @property
     def mid(self) -> float | None:
-        if self.bid is not None and self.ask is not None and self.bid > 0 and self.ask > 0:
-            return (self.bid + self.ask) / 2
+        """Two-sided, uncrossed mid, or None. The last trade is never used as a mid (#4)."""
+        return two_sided_mid(self.bid, self.ask)[0]
+
+    @property
+    def quote_issue(self) -> str | None:
+        """Why this row has no usable mid, or None when it has one."""
+        return two_sided_mid(self.bid, self.ask)[1]
+
+    @property
+    def last_trade(self) -> float | None:
+        """The last traded price, for reference only. It is not a price for the option today."""
         return self.last
 
 

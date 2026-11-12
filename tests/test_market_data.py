@@ -36,8 +36,38 @@ def test_rate_conversion():
 def test_mid_prefers_bid_ask():
     row = OptionRow(100, OptionType.CALL, bid=1.0, ask=1.2, last=0.9, market_iv=0.2)
     assert row.mid == pytest.approx(1.1)
+    # Issue #4: a last trade is never used as a mid. It is kept only as a labelled field.
     row2 = OptionRow(100, OptionType.CALL, bid=None, ask=None, last=0.9, market_iv=None)
-    assert row2.mid == pytest.approx(0.9)
+    assert row2.mid is None
+    assert row2.last_trade == pytest.approx(0.9)
+    assert row2.quote_issue == "missing bid or ask"
+
+
+def test_stale_last_trade_is_not_a_mid_for_zero_bid():
+    # Issue #4 example: bid 0, ask 0.05, last 2.40 -> no mid.
+    row = OptionRow(100, OptionType.CALL, bid=0.0, ask=0.05, last=2.40, market_iv=None)
+    assert row.mid is None
+    assert row.quote_issue == "zero bid or ask"
+
+
+def test_crossed_market_has_no_mid():
+    # Issue #4 example: bid 3.0, ask 2.0.
+    row = OptionRow(100, OptionType.CALL, bid=3.0, ask=2.0, last=None, market_iv=None)
+    assert row.mid is None
+    assert row.quote_issue.startswith("crossed")
+
+
+def test_wide_quote_has_no_mid():
+    # Issue #4 example: bid 0.50, ask 0.99 is a 66% spread on the mid, above the 50% limit.
+    row = OptionRow(100, OptionType.CALL, bid=0.50, ask=0.99, last=None, market_iv=None)
+    assert row.mid is None
+
+
+def test_shared_rule_rejects_mid_below_intrinsic():
+    from options_platform.data.quotes import checked_mid
+
+    mid, reason = checked_mid(bid=9.0, ask=9.4, spot=100.0, strike=90.0, option_type=OptionType.CALL)
+    assert mid is None and reason == "mid below intrinsic value"
 
 
 def test_cache_round_trip(tmp_path):

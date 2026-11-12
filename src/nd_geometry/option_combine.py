@@ -219,22 +219,22 @@ def combine(dcf_draws, opt: OptionDensity, market_price: float, points: int = 15
     return Combined(x, dcf, option, product, mixture, overlap, float(market_price))
 
 
-def chain_from_snapshot(snapshot, spot: float | None = None, max_spread: float = 1.0,
-                        band: tuple[float, float] = (0.6, 1.6)):
+def chain_from_snapshot(snapshot, spot: float | None = None, band: tuple[float, float] = (0.6, 1.6)):
     """Turn an options_platform Snapshot's rows into (strike, type, mid) quotes, keeping only usable ones.
 
-    A quote is kept when both bid and ask are positive, the spread is at most `max_spread` of the mid, and the
-    strike lies within `band` times spot. Stale zero-bid rows and far-away strikes otherwise swamp the smile.
+    A quote is kept only when it passes the shared quote rule (two-sided, uncrossed, spread within
+    MAX_RELATIVE_SPREAD of mid, mid not below intrinsic) and its strike lies within `band` times spot.
+    Stale zero-bid rows and far-away strikes otherwise swamp the smile.
     """
+    from options_platform.data.quotes import checked_mid
+
     spot = snapshot.spot if spot is None else spot
     quotes = []
     for r in snapshot.rows:
-        if r.bid is None or r.ask is None or r.bid <= 0 or r.ask <= 0:
-            continue
-        mid = (r.bid + r.ask) / 2
-        if (r.ask - r.bid) / mid > max_spread:
-            continue
         if not (band[0] * spot <= float(r.strike) <= band[1] * spot):
+            continue
+        mid, _ = checked_mid(r.bid, r.ask, spot, float(r.strike), r.option_type)
+        if mid is None:
             continue
         kind = CALL if str(r.option_type).lower().endswith("call") else PUT
         quotes.append((float(r.strike), kind, mid))

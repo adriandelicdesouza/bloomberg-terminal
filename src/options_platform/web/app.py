@@ -23,6 +23,12 @@ from pydantic import BaseModel, Field
 from scipy.interpolate import griddata
 
 from options_platform.data.market_data import YFinanceAdapter, rate_from_irx_percent
+from options_platform.data.quotes import (
+    MIN_MID_PRICE as SURFACE_MIN_MID,
+    SURFACE_IV_RANGE,
+    SURFACE_MONEYNESS_BAND,
+    checked_mid,
+)
 from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import crr_price
 from options_platform.pricing.bsm import bsm_greeks, bsm_price
@@ -161,8 +167,9 @@ def market(ticker: str, expiry: date | None = None):
             "type": r.option_type.value,
             "bid": r.bid,
             "ask": r.ask,
-            "last": r.last,
+            "last": r.last_trade,
             "mid": r.mid,
+            "quote_issue": r.quote_issue,
             "market_iv": r.market_iv,
         }
         for r in snap.rows
@@ -380,18 +387,6 @@ def implied_vol(req: IVRequest):
 
 # ---------------- volatility surface ----------------
 
-def _mid_from_row(row) -> float | None:
-    bid, ask, last = row.get("bid"), row.get("ask"), row.get("lastPrice")
-    try:
-        if bid and ask and float(bid) > 0 and float(ask) > 0:
-            return (float(bid) + float(ask)) / 2
-        if last and float(last) > 0:
-            return float(last)
-    except (TypeError, ValueError):
-        return None
-    return None
-
-
 def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: float) -> dict:
     import yfinance as yf
 
@@ -412,24 +407,38 @@ def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: f
         dte = (date.fromisoformat(exp) - today).days
         t = dte / 365.0
         chain = tk.option_chain(exp)
-        used = skipped = 0
+        used = 0
+        dropped: dict[str, int] = {}
+        band_lo, band_hi = SURFACE_MONEYNESS_BAND[0] * spot, SURFACE_MONEYNESS_BAND[1] * spot
         for typ, df in (("call", chain.calls), ("put", chain.puts)):
             ot = OptionType(typ)
             for _, x in df.iterrows():
                 k = float(x["strike"])
                 if not ((ot is OptionType.CALL and k >= spot) or (ot is OptionType.PUT and k < spot)):
                     continue
-                mid = _mid_from_row(x)
-                if not mid:
+                if not (band_lo <= k <= band_hi):
+                    dropped["outside moneyness band"] = dropped.get("outside moneyness band", 0) + 1
+                    continue
+                mid, reason = checked_mid(x.get("bid"), x.get("ask"), spot, k, ot)
+                if mid is None:
+                    dropped[reason] = dropped.get(reason, 0) + 1
+                    continue
+                if mid < SURFACE_MIN_MID:
+                    dropped["mid below minimum"] = dropped.get("mid below minimum", 0) + 1
                     continue
                 try:
                     iv = solve_implied_vol(mid, lambda v: bsm_price(spot, k, t, r_rate, v, ot, q))
                 except ValueError:
-                    skipped += 1
+                    dropped["no identified vol"] = dropped.get("no identified vol", 0) + 1
+                    continue
+                if not (SURFACE_IV_RANGE[0] <= iv <= SURFACE_IV_RANGE[1]):
+                    dropped["vol outside range"] = dropped.get("vol outside range", 0) + 1
                     continue
                 points.append((k, dte, iv))
                 used += 1
-        slices.append({"expiry": exp, "dte": dte, "points": used, "skipped": skipped})
+        failed = sum(n for reason, n in dropped.items() if reason != "outside moneyness band")
+        slices.append({"expiry": exp, "dte": dte, "points": used, "skipped": failed,
+                       "dropped": dropped})
     return {"spot": spot, "rate": r_rate, "points": points, "slices": slices}
 
 
@@ -480,7 +489,18 @@ def surface(
         ),
     ]
     if skipped_total:
-        expl.append(_note("Quotes thrown out", f"{skipped_total} quotes had no solvable vol and are left out, not filled in.", "warn"))
+        reasons: dict[str, int] = {}
+        for s in data["slices"]:
+            for reason, n in s.get("dropped", {}).items():
+                reasons[reason] = reasons.get(reason, 0) + n
+        detail = "; ".join(f"{n} {reason}" for reason, n in sorted(reasons.items(), key=lambda kv: -kv[1]))
+        expl.append(_note(
+            "Quotes thrown out",
+            f"{skipped_total} quotes are left out, not filled in: {detail}. Only two-sided, uncrossed quotes "
+            f"within {SURFACE_MONEYNESS_BAND[0]:g} to {SURFACE_MONEYNESS_BAND[1]:g} times spot, with a vol "
+            f"between {SURFACE_IV_RANGE[0]:.0%} and {SURFACE_IV_RANGE[1]:.0%}, are shown.",
+            "warn",
+        ))
     if thin:
         expl.append(_note("Thin expiries", f"Fewer than 3 usable quotes for {', '.join(thin)}. Those slices are weak.", "warn"))
 
