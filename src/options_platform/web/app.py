@@ -243,7 +243,13 @@ def price(req: PriceRequest):
             "Time value is what you pay for the chance the option moves further in the money.",
         )
     ]
+    tree_error = None
     if ex is ExerciseStyle.AMERICAN:
+        # Rough tree error estimate: the change in price when the step count doubles (issue #9). It is a
+        # guide, not a bound, because the tree oscillates with step count and the change can understate
+        # the error. The early exercise premium should be well clear of it before it is read as signal.
+        finer = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, req.q, min(2 * req.steps, 4000))
+        tree_error = abs(finer - value)
         expl.append(
             _note(
                 "American exercise",
@@ -257,6 +263,25 @@ def price(req: PriceRequest):
                 f"Same inputs under BSM give {bsm_ref:.4f}. The gap {value - bsm_ref:+.4f} is the early exercise premium.",
             )
         )
+        premium = value - bsm_ref
+        if abs(premium) <= 2 * tree_error:
+            expl.append(
+                _note(
+                    "Premium within tree error",
+                    f"The tree moves {tree_error:.4f} when the steps double ({req.steps} to {min(2 * req.steps, 4000)}). "
+                    f"The premium of {premium:+.4f} is not clearly larger than that, so treat it as noise. "
+                    "This is a rough guide, since the tree error can be larger than the step doubling shows.",
+                    "warn",
+                )
+            )
+        else:
+            expl.append(
+                _note(
+                    "Tree error",
+                    f"The tree moves {tree_error:.4f} when the steps double ({req.steps} to {min(2 * req.steps, 4000)}). "
+                    "The premium is well above that.",
+                )
+            )
     else:
         expl.append(_note("European exercise", "Priced with Black-Scholes-Merton. Exercise only at expiry."))
     if intrinsic > 0 and time_value < 1e-6:
@@ -335,6 +360,7 @@ def price(req: PriceRequest):
             "rho_per_rate_point": greeks.rho / 100,
         },
         "bsm_reference": bsm_ref,
+        "tree_error_estimate": tree_error,
         "comparison": comparison,
         "explanations": expl,
     }

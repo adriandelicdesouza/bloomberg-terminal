@@ -36,3 +36,10 @@ def test_american_put_known_value():
 
 def test_expiry_returns_intrinsic():
     assert crr_price(120, 100, 0, 0.05, 0.2, CALL) == pytest.approx(20)
+
+def test_default_steps_are_close_to_high_step_reference_american_put():
+    # Issue #9: S=K=100, r=5%, vol 20%, T=1. Reference from a 3000-step tree is about 6.0901.
+    default = crr_price(100, 100, 1.0, 0.05, 0.20, PUT, AM, steps=300)
+    reference = crr_price(100, 100, 1.0, 0.05, 0.20, PUT, AM, steps=3000)
+    assert default == pytest.approx(reference, abs=0.01)
+

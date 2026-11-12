@@ -33,3 +33,10 @@ def test_iv_failure_returns_none_with_reason():
 def test_iv_success_round_trip():
     r = implied_vol(IVRequest(market_price=4.7594, spot=42, strike=40, t=0.5, rate=0.1, option_type="call"))
     assert r["iv"] == __import__("pytest").approx(0.20, abs=1e-3)
+
+def test_american_price_reports_tree_error_and_premium_check():
+    # Issue #9: the American page reports a tree error estimate and says when the premium is noise.
+    r = price(PriceRequest(spot=100, strike=100, t=1.0, rate=0.05, vol=0.20, option_type="put", exercise="american", steps=300))
+    assert r["tree_error_estimate"] is not None
+    titles = _titles(r)
+    assert "Tree error" in titles or "Premium within tree error" in titles
