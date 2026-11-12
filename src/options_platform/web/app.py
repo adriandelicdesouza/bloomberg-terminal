@@ -390,6 +390,7 @@ def price(req: PriceRequest):
             "rho_per_rate_point": greeks.rho / 100,
         },
         "bsm_reference": bsm_ref,
+        "tree_steps": req.steps if ex is ExerciseStyle.AMERICAN else None,
         "tree_error_estimate": tree_error,
         "comparison": comparison,
         "explanations": expl,

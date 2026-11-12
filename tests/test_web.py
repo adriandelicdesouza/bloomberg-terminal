@@ -40,3 +40,15 @@ def test_american_price_reports_tree_error_and_premium_check():
     assert r["tree_error_estimate"] is not None
     titles = _titles(r)
     assert "Tree error" in titles or "Premium within tree error" in titles
+
+
+def test_american_price_reports_steps_and_tree_error():
+    # Issue #9: the step count and a rough tree error are part of the response, not only the premium.
+    r = price(PriceRequest(spot=50, strike=50, t=5 / 12, rate=0.10, vol=0.40, option_type="put", exercise="american", steps=300))
+    assert r["tree_steps"] == 300
+    assert r["tree_error_estimate"] is not None and r["tree_error_estimate"] >= 0
+
+
+def test_european_price_has_no_tree_fields():
+    r = price(PriceRequest(spot=42, strike=40, t=0.5, rate=0.1, vol=0.2, option_type="call"))
+    assert r["tree_steps"] is None and r["tree_error_estimate"] is None

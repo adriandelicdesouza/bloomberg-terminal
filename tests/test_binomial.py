@@ -43,3 +43,26 @@ def test_default_steps_are_close_to_high_step_reference_american_put():
     reference = crr_price(100, 100, 1.0, 0.05, 0.20, PUT, AM, steps=3000)
     assert default == pytest.approx(reference, abs=0.01)
 
+
+
+@pytest.mark.parametrize("strike", [80, 100, 120])
+@pytest.mark.parametrize("t", [1 / 12, 1.0, 2.0])
+def test_default_steps_european_error_bound(strike, t):
+    # Issue #9: at the default 300 steps the error against BSM is oscillatory and at most about 0.0115 on this
+    # grid (vol 25%, r 5%; the worst case is K=100, T=2). The tolerance is stated here so a change of default
+    # is caught. It is a measured bound, not a guarantee for other inputs.
+    default = crr_price(100, strike, t, 0.05, 0.25, CALL, EU)
+    assert default == pytest.approx(bsm_price(100, strike, t, 0.05, 0.25, CALL), abs=0.0125)
+
+
+def test_default_steps_american_call_without_dividend_matches_bsm():
+    # Issue #9 acceptance: at the default steps an American call with q=0 equals the European BSM price.
+    am = crr_price(100, 100, 1.0, 0.05, 0.25, CALL, AM)
+    assert am == pytest.approx(bsm_price(100, 100, 1.0, 0.05, 0.25, CALL), abs=0.01)
+
+
+def test_default_steps_strike_95_with_dividend_is_within_stated_tolerance():
+    # Issue #9 example: strike 95, T=1, r=5%, vol 25%, q=2%. The 2000-step value is the reference.
+    default = crr_price(100, 95, 1.0, 0.05, 0.25, PUT, EU, q=0.02)
+    reference = crr_price(100, 95, 1.0, 0.05, 0.25, PUT, EU, q=0.02, steps=2000)
+    assert default == pytest.approx(reference, abs=0.01)
