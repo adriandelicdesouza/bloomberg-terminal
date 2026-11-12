@@ -8,6 +8,7 @@ final-year timing. `other_reinvest_pct` is the cash-conversion gap measured from
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Mapping, Sequence
 
 from .filings import CompanyInputs
@@ -79,6 +80,46 @@ def dcf_value(v: Mapping[str, float], revenues: Sequence[float], *, shares: floa
     }
 
 
+WACC_BUILD_DRIVERS = tuple(item.name for item in WACC_PARTS) + ("tax_rate",)
+
+
+def built_wacc_range(company: CompanyInputs) -> tuple[float, float]:
+    """Smallest and largest WACC reachable when WACC is built from its parts over their ranges.
+
+    WACC is affine in each part separately (and tax enters the same way), so its extremes lie
+    at corners of the box of part ranges. Enumerating the corners is therefore exact.
+    """
+    ranges = {item.name: (item.low, item.high) for item in WACC_PARTS}
+    ranges["tax_rate"] = (company.drivers["tax_rate"].low, company.drivers["tax_rate"].high)
+    names = tuple(WACC_BUILD_DRIVERS)
+    values = [wacc_of(dict(zip(names, corner))) for corner in itertools.product(*(ranges[n] for n in names))]
+    return min(values), max(values)
+
+
+def check_wacc_growth_feasibility(company: CompanyInputs, wacc_build: bool) -> None:
+    """Fail at setup time when some reachable WACC is at or below some reachable terminal growth.
+
+    With wacc_build the WACC comes from its parts, so the default WACC range in the filings
+    check does not bound it. The message names the drivers involved (issue #10).
+    """
+    tg = company.drivers["terminal_growth"]
+    if wacc_build:
+        wacc_low, _ = built_wacc_range(company)
+        if wacc_low <= tg.high:
+            raise ValueError(
+                f"{company.ticker or company.name}: built WACC can fall to {wacc_low:.4f} "
+                f"(from {', '.join(WACC_BUILD_DRIVERS)}), which is at or below terminal_growth "
+                f"up to {tg.high:.4f}. Lower terminal_growth or narrow the WACC part ranges."
+            )
+    else:
+        wacc = company.drivers["wacc"]
+        if wacc.low <= tg.high:
+            raise ValueError(
+                f"{company.ticker or company.name}: wacc can fall to {wacc.low:.4f}, at or below "
+                f"terminal_growth up to {tg.high:.4f}. Lower terminal_growth or raise wacc."
+            )
+
+
 def company_model(company: CompanyInputs, build: RevenueBuild | None = None, years: int = 5,
                   mid_year: bool = True, wacc_build: bool = False,
                   per_year: bool = False) -> tuple[Model, RevenueBuild]:
@@ -92,6 +133,7 @@ def company_model(company: CompanyInputs, build: RevenueBuild | None = None, yea
         build = TopDownBuild(company.base_revenue, years, (g.low, g.base, g.high), (f.low, f.base, f.high))
     if not company.shares == company.shares:  # NaN: the filings gave no share count
         raise ValueError(f"{company.ticker}: no share count in the filings, so a per-share DCF cannot be built")
+    check_wacc_growth_feasibility(company, wacc_build)
     names = tuple(n for n in FINANCIAL_DRIVERS if not (wacc_build and n == "wacc"))
     if per_year:
         horizon = len(build.revenues({i.name: i.base for i in build.inputs()})) - 1
