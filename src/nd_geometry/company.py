@@ -19,8 +19,8 @@ from .backtest import BacktestResult, backtest_company
 from .correlation import Correlation, default_dcf_correlation, historical_correlation
 from .dcf import company_model
 from .density import DensityResult, belief_density
-from .filings import (SEC_FACTS_URL, CompanyInputs, Fetch, cached_get, company_from_facts, http_get,
-                      resolve_company)
+from .filings import (DEFAULT_CACHE_DIR, SEC_FACTS_URL, CompanyInputs, Fetch, cached_get, company_from_facts,
+                      http_get, resolve_company)
 from .hull_report import HullReport, hull_report
 from .model import Model
 from .prices import PriceHistory, fetch_prices
@@ -66,7 +66,7 @@ class CompanyAnalysis:
 
 def analyse_company(identifier: str, *, build: RevenueBuild | None = None, overrides=None, years: int = 10, wacc_build: bool = False, per_year: bool = False, range_width: float = 1.0,
                     draws: int = 20_000, seed: int = 0, correlation: str = "prior", backtest: bool = True,
-                    fetch: Fetch = http_get, cache_dir=".cache", market_price: float | None = None,
+                    fetch: Fetch = http_get, cache_dir=DEFAULT_CACHE_DIR, market_price: float | None = None,
                     raw: dict | None = None, prices: PriceHistory | None = None) -> CompanyAnalysis:
     """Full workflow for one company. `raw` (XBRL company facts) and `prices` can be supplied to run offline."""
     if raw is None:
@@ -166,7 +166,7 @@ def main(argv=None) -> int:
     p.add_argument("--no-backtest", action="store_true")
     p.add_argument("--market-price", type=float, help="use this price instead of fetching one")
     p.add_argument("--facts-file", help="XBRL company facts JSON to use instead of downloading")
-    p.add_argument("--cache-dir", default=".cache")
+    p.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR), help="SEC and price cache (env ND_CACHE_DIR)")
     p.add_argument("--out", help="write an HTML report here")
     args = p.parse_args(argv)
     if args.market_price is not None:

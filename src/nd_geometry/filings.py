@@ -59,6 +59,10 @@ def http_get(url: str, timeout: float = 60.0, user_agent: str | None = None) -> 
         return response.read()
 
 
+# Absolute, so the cache does not depend on the process working directory (#21). ND_CACHE_DIR overrides it.
+DEFAULT_CACHE_DIR = Path(os.environ.get("ND_CACHE_DIR") or Path(__file__).resolve().parents[2] / ".cache")
+
+
 def cached_get(url: str, fetch: Fetch = http_get, cache_dir: str | Path | None = None, max_age_hours: float = 24.0) -> bytes:
     """Fetch a URL, keeping the body in `cache_dir` for `max_age_hours` when a directory is given."""
     if cache_dir is None:
