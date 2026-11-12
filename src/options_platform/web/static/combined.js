@@ -72,18 +72,34 @@
     renderText(d);
   }
 
+  // The server answers 202 while the view is computed in the background, and the result once it is ready.
+  async function fetchCombined(url) {
+    const started = Date.now();
+    for (;;) {
+      const r = await fetch(url);
+      const body = await r.json();
+      if (r.status === 202) {
+        const secs = Math.round((Date.now() - started) / 1000);
+        $("c-status").textContent = `running for ${secs} s (cold runs take about 30 s; it is cached after that)...`;
+        if (secs > 300) throw new Error("gave up after 5 minutes");
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        continue;
+      }
+      if (!r.ok) throw new Error(body.detail || r.statusText);
+      return body;
+    }
+  }
+
   async function run() {
     const ticker = $("c-ticker").value.trim().toUpperCase();
     const expiry = $("c-expiry").value.trim();
     const draws = $("c-draws").value.trim() || "3000";
-    $("c-status").textContent = "running (30 to 60 seconds: pulls filings and the option chain)...";
+    $("c-status").textContent = "starting (cold runs take about 30 s: they pull filings and the option chain)...";
     $("c-run").disabled = true;
     try {
       const q = new URLSearchParams({ draws });
       if (expiry) q.set("expiry", expiry);
-      const r = await fetch(`/api/combined/${encodeURIComponent(ticker)}?${q}`);
-      const body = await r.json();
-      if (!r.ok) throw new Error(body.detail || r.statusText);
+      const body = await fetchCombined(`/api/combined/${encodeURIComponent(ticker)}?${q}`);
       render(body);
       $("c-status").textContent = `done for ${ticker}`;
     } catch (e) {

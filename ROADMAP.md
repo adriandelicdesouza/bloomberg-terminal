@@ -20,10 +20,10 @@
 ## Open issues (see the GitHub issue list)
 
 - Calibration of the belief bands (backtest basis committed, width recommendation derived from held-out data).
-- Dividend yield sourcing and disclosure.
-- Background jobs for the combined endpoint (about 34 s cold).
-- Smoothed binomial scheme for American premia.
-- Lint gate and removal of unused modules.
+- Smoothed binomial scheme for American premia (the step-doubling error estimate is in place).
+- Lint gate: E501 and B905 are excluded and still need fixing.
+- Untracking the SEC cache binaries and egg-info from git (needs owner approval).
+- Cold `/api/combined` runs about 30 s in a background job; the page polls, but the job is not persisted across restarts.
 
 ## Next
 

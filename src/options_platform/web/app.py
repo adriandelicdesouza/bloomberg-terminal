@@ -8,9 +8,11 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -63,19 +65,32 @@ def _clean_ticker(raw: str) -> str:
     return ticker
 
 
-def _cached(key: str, fn):
-    """Return a cached value younger than CACHE_TTL, evicting expired and oldest entries."""
-    now = time.time()
+def _cache_lookup(key: str):
+    """A cached value younger than CACHE_TTL, or None."""
     hit = _cache.get(key)
-    if hit and now - hit[0] < CACHE_TTL:
+    if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
-    value = fn()
+    return None
+
+
+def _cache_store(key: str, value) -> None:
+    """Store a value, evicting expired and then oldest entries when the cache is full."""
+    now = time.time()
     if len(_cache) >= CACHE_MAX_ENTRIES:
         for stale_key in [k for k, (ts, _) in _cache.items() if now - ts >= CACHE_TTL]:
             del _cache[stale_key]
         while len(_cache) >= CACHE_MAX_ENTRIES:
             del _cache[min(_cache, key=lambda k: _cache[k][0])]
     _cache[key] = (now, value)
+
+
+def _cached(key: str, fn):
+    """Return a cached value younger than CACHE_TTL, evicting expired and oldest entries."""
+    hit = _cache_lookup(key)
+    if hit is not None:
+        return hit
+    value = fn()
+    _cache_store(key, value)
     return value
 
 
@@ -688,6 +703,20 @@ def combined_page():
     return FileResponse(STATIC_DIR / "combined.html")
 
 
+# The combined view takes about 30 s cold (issue #17). It runs on a small worker pool, not in the request thread.
+# A request that finds its job still running gets 202 and polls again; a finished job is returned and cached.
+COMBINED_WORKERS = 2
+COMBINED_MAX_PENDING = 8
+_combined_pool = ThreadPoolExecutor(max_workers=COMBINED_WORKERS, thread_name_prefix="combined")
+_combined_jobs: dict[str, Future] = {}
+_jobs_lock = threading.Lock()
+
+
+def _prune_done_jobs() -> None:
+    for job_key in [k for k, f in _combined_jobs.items() if f.done()]:
+        del _combined_jobs[job_key]
+
+
 @app.get("/api/combined/{ticker}")
 def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, ge=500, le=20000),
              wacc_build: bool = True, per_year: bool = True, years: int = Query(5, ge=1, le=10)):
@@ -695,9 +724,32 @@ def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, g
 
     ticker = _clean_ticker(ticker)
     key = f"combined|{ticker}|{expiry}|{draws}|{wacc_build}|{per_year}|{years}"
-    payload = _cached(key, lambda: combined_payload(ticker, expiry, draws=draws, wacc_build=wacc_build,
-                                                    per_year=per_year, years=years))
-    return JSONResponse(payload)
+
+    def compute():
+        payload = combined_payload(ticker, expiry, draws=draws, wacc_build=wacc_build, per_year=per_year, years=years)
+        _cache_store(key, payload)
+        return payload
+
+    with _jobs_lock:
+        hit = _cache_lookup(key)
+        if hit is not None:
+            _combined_jobs.pop(key, None)
+            return JSONResponse(hit)
+        job = _combined_jobs.get(key)
+        if job is None:
+            _prune_done_jobs()
+            if len(_combined_jobs) >= COMBINED_MAX_PENDING:
+                raise HTTPException(429, "Too many combined views are being computed. Try again in a minute.")
+            job = _combined_pool.submit(compute)
+            _combined_jobs[key] = job
+    if not job.done():
+        return JSONResponse(
+            status_code=202,
+            content={"status": "running", "detail": "Computing the combined view. Poll this URL again.", "key": key},
+        )
+    with _jobs_lock:
+        _combined_jobs.pop(key, None)
+    return JSONResponse(job.result())  # re-raises the job's error: ValueError becomes HTTP 400
 
 
 @app.exception_handler(ValueError)

@@ -74,7 +74,7 @@ Then open `http://127.0.0.1:5002`. On the server it runs as the user service `op
 | POST | `/api/price` | Price, Greeks, comparison, explanations |
 | POST | `/api/iv` | Implied vol from a market price |
 | GET | `/api/surface/{ticker}?n_expiries=6` | Implied vol grid across strike and expiry |
-| GET | `/api/combined/{ticker}` | Option density, DCF beliefs, product, mixture, reverse DCF and hull (slow: about 30 s cold) |
+| GET | `/api/combined/{ticker}` | Option density, DCF beliefs, product, mixture, reverse DCF and hull. About 30 s cold: returns 202 while it computes, so poll the same URL until it returns 200 |
 | GET | `/api/health` | Liveness |
 
 Ticker path parameters must match `^[A-Z][A-Z.-]{0,9}$`. Anything else returns 400 before any network call.
@@ -97,7 +97,7 @@ They cover textbook prices, put-call parity, finite-difference vs closed-form Gr
 - The surface uses out-of-the-money two-sided mids and interpolates between them. Blank regions are outside the data.
 - Dividend yield `q` is the trailing 12-month cash dividend divided by spot, from yfinance history. The market panel loads it into the q field. Every price, IV, surface and combined response states the q it used and whether it was supplied or assumed. q is assumed to be 0 only when no dividend history came back. The yield is a proxy: it ignores special dividends and forward changes (issue #14).
 - The NFLX belief backtest covers 44% of outcomes within an 80% band (issue #8). No width is validated.
-- Latency: `/api/combined` takes about 30 s cold, synchronously, in the request thread (issue #17).
+- Latency: `/api/combined` takes about 30 s cold. It runs on a two-worker background pool, at most eight pending; jobs are not persisted across restarts (issue #17).
 - The application has no authentication or rate limiting in code. Deployment is expected to sit behind Cloudflare Access. That configuration is outside this repository and has not been verified here. Compute endpoints are capped only by the ticker pattern and a bounded cache.
 - A Bloomberg data source can be added later by implementing `MarketDataProvider`.
 - The NFLX cache location is `.cache/` in the repository, or `ND_CACHE_DIR` if set. It is not relative to the working directory. Tracked cache files in git still need removing (issue #21).
