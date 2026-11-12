@@ -7,6 +7,7 @@ through its driver's inverse belief CDF, so every marginal is preserved exactly.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -24,7 +25,48 @@ DCF_PRIORS: dict[tuple[str, str], float] = {
 }
 BUILD_TO_BUILD = 0.25  # revenue-build drivers share one demand environment
 BUILD_TO_MARGIN = 0.25  # operating leverage: faster growth lifts the margin
-FINANCIAL = {"ebit_margin", "tax_rate", "capex_pct", "da_pct", "nwc_pct", "other_reinvest_pct", "wacc", "terminal_growth"}
+
+# Each DCF input is classified explicitly, by its base name. Year-specific names such as
+# `capex_pct_y3` take the class of their base name. Inputs not listed here are revenue-build
+# inputs and count as demand drivers. Name membership alone is not enough, because the priors
+# were written for specific names and must not attach to WACC parts or to other drivers (#6).
+DRIVER_CLASS: dict[str, str] = {
+    "revenue_growth": "demand",
+    "growth_fade_to": "demand",
+    "ebit_margin": "margin",
+    "tax_rate": "margin",
+    "capex_pct": "margin",
+    "da_pct": "margin",
+    "nwc_pct": "margin",
+    "other_reinvest_pct": "margin",
+    "wacc": "rate",
+    "terminal_growth": "rate",
+    "rf": "rate",
+    "equity_beta": "rate",
+    "erp": "rate",
+    "cost_of_debt": "rate",
+    "debt_weight": "rate",
+}
+# With WACC built from parts there is no `wacc` input. The rate-environment prior then applies to
+# the risk-free rate, which is the part that moves with the rate environment.
+RATE_PRIOR_PROXY = {"rf": "wacc"}
+_YEAR_SUFFIX = re.compile(r"_y\d+$")
+
+
+def base_driver(name: str) -> str:
+    """The base name of an input: `capex_pct_y3` -> `capex_pct`."""
+    return _YEAR_SUFFIX.sub("", name)
+
+
+def year_suffix(name: str) -> str:
+    """The year suffix of an input, or '' for a single input: `capex_pct_y3` -> `_y3`."""
+    match = _YEAR_SUFFIX.search(name)
+    return match.group(0) if match else ""
+
+
+def driver_class(name: str) -> str:
+    """'demand', 'margin' or 'rate' for an input name."""
+    return DRIVER_CLASS.get(base_driver(name), "demand")
 
 
 @dataclass(frozen=True)
@@ -100,15 +142,36 @@ def copula_uniforms(matrix: np.ndarray, draws: int, rng: np.random.Generator) ->
 
 
 def default_dcf_correlation(names: Iterable[str]) -> Correlation:
-    """Prior correlations for a DCF model's inputs (revenue-build drivers are every input that is not a financial driver)."""
+    """Prior correlations for a DCF model's inputs, applied by explicit driver class.
+
+    - Named priors in DCF_PRIORS apply to the inputs they name, matched on base name and year, so the
+      same-year capex/margin prior reaches `capex_pct_y2` and `ebit_margin_y2`.
+    - The rate-environment prior reaches the risk-free rate when WACC is built from its parts.
+    - Demand drivers share BUILD_TO_BUILD with each other and BUILD_TO_MARGIN with the margin.
+    - WACC building blocks other than the rate proxy get no prior, so they stay independent.
+    """
     names = tuple(names)
-    build = [n for n in names if n not in FINANCIAL]
-    pairs = {p: r for p, r in DCF_PRIORS.items() if p[0] in names and p[1] in names}
-    for i, a in enumerate(build):
-        for b in build[i + 1:]:
-            pairs[(a, b)] = BUILD_TO_BUILD
-        if "ebit_margin" in names:
-            pairs[(a, "ebit_margin")] = BUILD_TO_MARGIN
+    pairs: dict[tuple[str, str], float] = {}
+    prior_for = {frozenset(key): rho for key, rho in DCF_PRIORS.items()}
+
+    def base_for_prior(name: str) -> str:
+        base = base_driver(name)
+        if base in RATE_PRIOR_PROXY and RATE_PRIOR_PROXY[base] not in {base_driver(n) for n in names}:
+            return RATE_PRIOR_PROXY[base]
+        return base
+
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if year_suffix(a) and year_suffix(b) and year_suffix(a) != year_suffix(b):
+                continue  # two year-specific inputs relate only within the same year
+            ca, cb = driver_class(a), driver_class(b)
+            rho = prior_for.get(frozenset({base_for_prior(a), base_for_prior(b)}))
+            if rho is not None:
+                pairs[(a, b)] = rho
+            elif ca == "demand" and cb == "demand":
+                pairs[(a, b)] = BUILD_TO_BUILD
+            elif {ca, cb} == {"demand", "margin"} and {base_driver(a), base_driver(b)} & {"ebit_margin"}:
+                pairs[(a, b)] = BUILD_TO_MARGIN
     return Correlation.from_pairs(names, pairs)
 
 
