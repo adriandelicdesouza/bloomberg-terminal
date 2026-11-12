@@ -59,3 +59,14 @@ def test_cache_is_bounded(monkeypatch):
         web._cached(f"k{i}", lambda i=i: i)
     assert len(web._cache) <= 5
     assert web._cached("k49", lambda: "recomputed") == 49  # most recent entry survives
+
+
+def test_expected_move_note_is_risk_neutral_not_a_frequency():
+    # Issue #12: the note must say the band is model-implied and must not claim outcome frequencies.
+    from options_platform.web.app import PriceRequest, price
+
+    r = price(PriceRequest(spot=42, strike=40, t=0.5, rate=0.1, vol=0.2, option_type="call"))
+    notes = {e["title"]: e["text"] for e in r["explanations"]}
+    text = notes["Expected move"]
+    assert "risk-neutral" in text
+    assert "outcomes should land" not in text

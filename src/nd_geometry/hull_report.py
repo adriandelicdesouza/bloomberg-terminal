@@ -28,7 +28,8 @@ class HullReport:
         out = [f"output polytope: {self.dimensions} outputs, {self.vertices} vertices, {self.facets} facets, "
                f"volume {self.volume:.4g}",
                f"{self.evaluations} model runs, {self.infeasible} infeasible input combinations skipped "
-               "(vertices are support points: exact for models monotone in each input, an inner bound otherwise)"]
+               "(vertices are support points: exact bounds on each single output for models monotone in each input; "
+               "the multi-output hull is an inner approximation, not the exact image)"]
         for name, (lo, hi) in self.bounds.items():
             out.append(f"  {name}: {lo:.4g} .. {hi:.4g}")
         if self.roles:

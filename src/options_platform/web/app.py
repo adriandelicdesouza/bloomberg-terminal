@@ -306,9 +306,10 @@ def price(req: PriceRequest):
     expl.append(
         _note(
             "Expected move",
-            f"At this vol the market prices a typical move of about +/-{one_sd:.2f} "
-            f"({one_sd / req.spot * 100:.1f}%) by expiry. That is one standard deviation: "
-            "roughly 2 in 3 outcomes should land inside it if the vol is right.",
+            f"At this vol the risk-neutral model gives a typical move of about +/-{one_sd:.2f} "
+            f"({one_sd / req.spot * 100:.1f}%) by expiry. That is one standard deviation of the "
+            "model-implied lognormal distribution under this vol, with drift and skew ignored. It is not a "
+            "forecast of how often the price will land in that band.",
         )
     )
 
@@ -542,8 +543,9 @@ def surface(
             ))
         read.append(_note(
             "Expected move",
-            f"For {near['expiry']} the market prices about +/-{near['expected_move_pct']}% by expiry "
-            "(one standard deviation).",
+            f"For {near['expiry']} the risk-neutral model implies about +/-{near['expected_move_pct']}% by "
+            "expiry (one standard deviation of the model-implied distribution). This is model-implied, "
+            "not a probability of outcomes.",
         ))
     read.append(_note(
         "What this means for the stock",

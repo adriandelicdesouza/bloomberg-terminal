@@ -144,7 +144,9 @@ def belief_density(
     The polytope is the hull of the model at every corner of the box when the box has
     at most `corner_limit` inputs (2**n corners). Past that it is the hull of support points
     (see support.py: `directions` directions, cost grows with the number of inputs, not 2**n)
-    together with the belief draws. Both are exact for models monotone in each input.
+    together with the belief draws. For a single output, the corner bounds are exact for models monotone in
+    each input. For two or more outputs the hull of corner images is not the image of the box, even for
+    monotone models, so the multi-output hull is an inner approximation unless the support search is used.
     """
     beliefs = beliefs or {}
     inputs = sample_beliefs(model, beliefs, draws, seed, correlation)
