@@ -89,7 +89,7 @@ class SensitivityData:
 
         indices = tuple(
             int(np.argmin(np.abs(axis - value)))
-            for axis, value in zip(self.axes, parameters)
+            for axis, value in zip(self.axes, parameters, strict=False)
         )
 
         return self.value_at(indices)

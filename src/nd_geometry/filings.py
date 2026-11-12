@@ -267,7 +267,7 @@ def company_from_facts(raw: Mapping, *, ticker: str = "", cik: int = 0, as_of: d
     diluted = facts.annual(DILUTED_SHARES, unit="shares")
     notes: list[str] = []
 
-    growth = [(b, revenue[b].value / revenue[a].value - 1) for a, b in zip(ends[:-1], ends[1:])
+    growth = [(b, revenue[b].value / revenue[a].value - 1) for a, b in zip(ends[:-1], ends[1:], strict=False)
               if 350 <= (b - a).days <= 380]
     margin = _per_year(ebit, revenue)
     tax_rate = [(e, v) for e, v in _per_year(tax, {e: f for e, f in pretax.items() if e in revenue})

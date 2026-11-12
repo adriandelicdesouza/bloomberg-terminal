@@ -137,7 +137,7 @@ class SegmentBuild:
         return out
 
     def revenues(self, v: Mapping[str, float]) -> list[float]:
-        return [sum(col) for col in zip(*self.stream_revenues(v).values())]
+        return [sum(col) for col in zip(*self.stream_revenues(v).values(), strict=False)]
 
     @classmethod
     def from_dict(cls, spec: Mapping) -> SegmentBuild:

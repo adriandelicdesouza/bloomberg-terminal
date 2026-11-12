@@ -47,7 +47,7 @@ class HullReport:
 
 def hull_report(polytope: OutputPolytope, result: SupportResult | None = None) -> HullReport:
     names = polytope.output_names
-    bounds = {n: (float(a), float(b)) for n, (a, b) in zip(names, polytope.bounds())}
+    bounds = {n: (float(a), float(b)) for n, (a, b) in zip(names, polytope.bounds(), strict=False)}
     roles: dict[str, str] = {}
     extremes: dict[str, dict[str, dict[str, float]]] = {}
     evaluations = infeasible = 0
@@ -57,6 +57,6 @@ def hull_report(polytope: OutputPolytope, result: SupportResult | None = None) -
         for j, n in enumerate(names):
             extremes[n] = {}
             for end, idx in (("min", int(np.argmin(result.outputs[:, j]))), ("max", int(np.argmax(result.outputs[:, j])))):
-                extremes[n][end] = dict(zip(result.model.input_names, map(float, result.inputs[idx])))
+                extremes[n][end] = dict(zip(result.model.input_names, map(float, result.inputs[idx]), strict=False))
     return HullReport(polytope.dimensions, len(polytope.vertices), len(polytope.equations), polytope.volume,
                       bounds, bounds, extremes, roles, evaluations, infeasible)

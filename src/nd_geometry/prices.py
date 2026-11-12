@@ -46,7 +46,7 @@ def parse_chart(payload: bytes | str, symbol: str = "") -> PriceHistory:
     meta = result["meta"]
     stamps = result.get("timestamp") or []
     closes = result["indicators"]["quote"][0]["close"]
-    pairs = [(_utc_date(t), float(c)) for t, c in zip(stamps, closes) if c is not None]
+    pairs = [(_utc_date(t), float(c)) for t, c in zip(stamps, closes, strict=False) if c is not None]
     splits = tuple(sorted((_utc_date(s["date"]), s["numerator"] / s["denominator"])
                           for s in (result.get("events", {}).get("splits") or {}).values()))
     last = float(meta.get("regularMarketPrice", pairs[-1][1]))

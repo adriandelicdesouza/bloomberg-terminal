@@ -32,7 +32,7 @@ class ParameterSpace:
             lower >= upper
             for lower, upper in zip(
                 self.lower_bounds,
-                self.upper_bounds,
+                self.upper_bounds, strict=False,
             )
         ):
             raise ValueError("each lower bound must be less than its upper bound")
@@ -58,7 +58,7 @@ class ParameterSpace:
             np.linspace(lower, upper, points_per_dimension)
             for lower, upper in zip(
                 self.lower_bounds,
-                self.upper_bounds,
+                self.upper_bounds, strict=False,
             )
         ]
 

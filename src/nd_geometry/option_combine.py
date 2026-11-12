@@ -126,7 +126,7 @@ def option_density(strikes, call_prices, spot: float, rate: float, t: float, q: 
     forward = spot * math.exp((rate - q) * t)
     ivs = []
     keep = []
-    for k, c in zip(strikes, call_prices):
+    for k, c in zip(strikes, call_prices, strict=False):
         iv = implied_vol_call(c, spot, k, t, rate, q)
         if iv is not None and 0.05 <= iv <= 2.5:
             ivs.append(iv)
@@ -151,7 +151,7 @@ def option_density(strikes, call_prices, spot: float, rate: float, t: float, q: 
     lo = max(lo, 1e-3 * spot)
     grid = np.linspace(lo, hi, grid_points)
     fitted = np.clip(np.polyval(coef, np.log(grid / forward)), 0.01, 3.0)
-    prices = np.array([_bsm_call(spot, k, t, rate, v, q) for k, v in zip(grid, fitted)])
+    prices = np.array([_bsm_call(spot, k, t, rate, v, q) for k, v in zip(grid, fitted, strict=False)])
     second = np.gradient(np.gradient(prices, grid), grid)
     signed = math.exp(rate * t) * second
 

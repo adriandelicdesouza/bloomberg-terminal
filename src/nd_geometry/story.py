@@ -44,11 +44,11 @@ def cheapest_story(model: Model, output: str, target: float, tolerance: float = 
 
     def value(z: np.ndarray) -> float:
         try:
-            return model.evaluate(dict(zip(names, base + z * half)))[output]
+            return model.evaluate(dict(zip(names, base + z * half, strict=False)))[output]
         except ValueError:
             return float("nan")
 
-    bounds = [((lo - b) / h, (hi - b) / h) for lo, hi, b, h in zip(lows, highs, base, half)]
+    bounds = [((lo - b) / h, (hi - b) / h) for lo, hi, b, h in zip(lows, highs, base, half, strict=False)]
     z0 = np.zeros(len(names))
     scale = max(abs(target), abs(value(z0)), 1.0)
     res = minimize(lambda z: float(z @ z), z0, method="SLSQP", bounds=bounds,
@@ -61,5 +61,5 @@ def cheapest_story(model: Model, output: str, target: float, tolerance: float = 
         far = minimize(lambda z: ((value(z) - target) / scale) ** 2 if np.isfinite(value(z)) else 1e6, z0,
                        method="SLSQP", bounds=bounds)
         z, achieved = far.x, value(far.x)
-    values = dict(zip(names, map(float, base + z * half)))
-    return Story(target, output, reachable, float(achieved), float(z @ z), dict(zip(names, map(float, z))), values)
+    values = dict(zip(names, map(float, base + z * half), strict=False))
+    return Story(target, output, reachable, float(achieved), float(z @ z), dict(zip(names, map(float, z), strict=False)), values)

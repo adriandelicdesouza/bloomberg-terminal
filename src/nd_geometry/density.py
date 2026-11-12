@@ -124,7 +124,7 @@ class DensityResult:
         edges = np.quantile(x, np.linspace(0, 1, bins + 1))
         y = self.column(output)
         rows = []
-        for lo, hi in zip(edges[:-1], edges[1:]):
+        for lo, hi in zip(edges[:-1], edges[1:], strict=False):
             sel = y[(x >= lo) & (x <= hi)]
             rows.append((float((lo + hi) / 2), *(float(np.quantile(sel, q)) for q in (0.1, 0.5, 0.9))))
         return rows

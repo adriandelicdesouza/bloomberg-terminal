@@ -45,7 +45,7 @@ def wacc_of(v: Mapping[str, float]) -> float:
 def project(v: Mapping[str, float], revenues: Sequence[float]) -> dict[str, list[float]]:
     """Yearly revenue, EBIT, EBITDA and unlevered free cash flow (index 0 of revenue is the base year)."""
     out: dict[str, list[float]] = {"revenue": list(revenues), "ebit": [], "ebitda": [], "fcf": []}
-    for t, (prev, rev) in enumerate(zip(revenues[:-1], revenues[1:]), 1):
+    for t, (prev, rev) in enumerate(zip(revenues[:-1], revenues[1:], strict=False), 1):
         margin, tax = _at(v, "ebit_margin", t), _at(v, "tax_rate", t)
         capex, da, nwc = _at(v, "capex_pct", t), _at(v, "da_pct", t), _at(v, "nwc_pct", t)
         other = _at(v, "other_reinvest_pct", t, 0.0)
@@ -92,7 +92,7 @@ def built_wacc_range(company: CompanyInputs) -> tuple[float, float]:
     ranges = {item.name: (item.low, item.high) for item in WACC_PARTS}
     ranges["tax_rate"] = (company.drivers["tax_rate"].low, company.drivers["tax_rate"].high)
     names = tuple(WACC_BUILD_DRIVERS)
-    values = [wacc_of(dict(zip(names, corner))) for corner in itertools.product(*(ranges[n] for n in names))]
+    values = [wacc_of(dict(zip(names, corner, strict=False))) for corner in itertools.product(*(ranges[n] for n in names))]
     return min(values), max(values)
 
 

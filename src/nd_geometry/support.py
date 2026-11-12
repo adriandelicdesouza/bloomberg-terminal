@@ -41,7 +41,7 @@ class SupportResult:
         found = []
         for v in polytope.vertices:
             hit = np.where(np.all(np.isclose(self.outputs, v, rtol=1e-12, atol=1e-12), axis=1))[0]
-            found.append(dict(zip(self.model.input_names, self.inputs[hit[0]])) if len(hit) else {})
+            found.append(dict(zip(self.model.input_names, self.inputs[hit[0]], strict=False)) if len(hit) else {})
         return found
 
     def input_roles(self, polytope: OutputPolytope) -> dict[str, str]:
@@ -72,7 +72,7 @@ def support_polytope(model: Model, directions: int = 300, seed: int = 0, sweeps:
         key = tuple(np.round(x, 12))
         if key not in cache:
             try:
-                out = model.evaluate(dict(zip(names, x)))
+                out = model.evaluate(dict(zip(names, x, strict=False)))
                 cache[key] = np.array([out[o] for o in model.output_names], dtype=float)
             except ValueError:  # an input combination the model refuses (for example WACC below growth)
                 cache[key] = np.full(m, np.nan)

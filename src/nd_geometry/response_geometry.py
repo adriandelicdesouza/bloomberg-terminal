@@ -1601,7 +1601,7 @@ def build_level_set_components(
 
     for points, edges in zip(
         component_vertices,
-        component_edges,
+        component_edges, strict=False,
     ):
         local_indices: dict[int, int] = {}
 

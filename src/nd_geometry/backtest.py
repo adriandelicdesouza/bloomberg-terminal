@@ -127,7 +127,7 @@ def _forecast_draws(company, horizon: int, draws: int, seed: int, correlated: bo
     x = sample_beliefs(model, {}, draws, seed, corr)
     out = {m: np.empty((draws, horizon)) for m in METRICS}
     for i, row in enumerate(x):
-        v = dict(zip(model.input_names, row))
+        v = dict(zip(model.input_names, row, strict=False))
         revs = build.revenues(v)
         path = project(v, revs)
         r = np.asarray(revs[1:])
@@ -265,7 +265,7 @@ def price_check(raw: dict, prices: PriceHistory, ticker: str = "", draws: int = 
         company = replace(company, shares=company.shares * prices.split_factor_after(as_of))
         model, _ = company_model(company, years=years)
         x = sample_beliefs(model, {}, draws, seed + origin.year)
-        d = np.array([model.function(dict(zip(model.input_names, row)))["implied_price"] for row in x])
+        d = np.array([model.function(dict(zip(model.input_names, row, strict=False)))["implied_price"] for row in x])
         market = prices.price_on(as_of)
         later = prices.price_on(as_of + timedelta(days=365)) if as_of + timedelta(days=365) <= prices.last_date else None
         rows.append(PriceRow(ticker, origin, as_of, market, *(float(q) for q in np.quantile(d, [0.1, 0.5, 0.9])),
@@ -278,4 +278,4 @@ def price_rank_correlation(rows: Sequence[PriceRow]) -> tuple[float, int]:
     pairs = [(r.pit, r.forward_return) for r in rows if r.forward_return is not None]
     if len(pairs) < 5:
         return float("nan"), len(pairs)
-    return float(spearmanr(*zip(*pairs))[0]), len(pairs)
+    return float(spearmanr(*zip(*pairs, strict=False))[0]), len(pairs)

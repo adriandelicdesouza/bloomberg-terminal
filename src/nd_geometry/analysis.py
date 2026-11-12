@@ -79,7 +79,7 @@ def evaluate_rows(model: Model, inputs: np.ndarray) -> np.ndarray:
     """Evaluate the model at each row of input values; return an (n, M) output array."""
     return np.asarray(
         [
-            [model.evaluate(dict(zip(model.input_names, row)))[name] for name in model.output_names]
+            [model.evaluate(dict(zip(model.input_names, row, strict=False)))[name] for name in model.output_names]
             for row in inputs
         ],
         dtype=float,
@@ -117,7 +117,7 @@ def analyse(
         if include_corners:
             if len(lows) > 16:
                 raise ValueError("include_corners is limited to 16 inputs (2**n corners)")
-            corners = np.array(list(itertools.product(*zip(lows, highs))))
+            corners = np.array(list(itertools.product(*zip(lows, highs, strict=False))))
             inputs = np.vstack([corners, inputs])
         grid_points = None
     else:

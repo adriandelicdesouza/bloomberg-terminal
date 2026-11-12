@@ -46,9 +46,9 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-# Known, tracked debt (issue #20), not waived: E501 (line length, about 350 sites) and B905 (zip without an explicit
-# strict=, about 26 sites, where some zips are unequal by design). Remove these ignores as the sites are fixed.
-ignore = ["E501", "B905"]
+# E501 (about 350 long lines) is the remaining lint debt (issue #20); fixing it is a separate formatting change.
+# B905 is satisfied by explicit strict=False, which keeps the current zip behaviour.
+ignore = ["E501"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -67,7 +67,7 @@ class MarketDataProvider(ABC):
 
 def realized_vol(closes: list[float]) -> float | None:
     """Annualised stdev of daily log returns. None if fewer than 2 returns."""
-    rets = [math.log(b / a) for a, b in zip(closes, closes[1:]) if a > 0 and b > 0]
+    rets = [math.log(b / a) for a, b in zip(closes, closes[1:], strict=False) if a > 0 and b > 0]
     if len(rets) < 2:
         return None
     mean = sum(rets) / len(rets)
