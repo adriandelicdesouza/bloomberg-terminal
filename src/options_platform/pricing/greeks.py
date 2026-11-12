@@ -16,7 +16,8 @@ def fd_greeks(price: PriceFn, spot: float, t: float, rate: float, vol: float, bu
         raise ValueError("time to expiry must be positive")
     bump_t = min(bump_t, t / 4)  # short expiries: shrink the theta bump so it never exceeds time left
     h_s = spot * 0.001
-    h_v = 0.0005
+    # Bump is capped at half the vol so the down-bump stays positive for very small vols.
+    h_v = min(0.0005, vol / 2)
     h_r = 0.0005
 
     p_up = price(spot + h_s, t, rate, vol)

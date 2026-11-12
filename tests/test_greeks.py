@@ -26,3 +26,11 @@ def test_fd_greeks_american_put_sign():
     assert -1 < g.delta < 0
     assert g.gamma > 0
     assert g.vega > 0
+
+@pytest.mark.parametrize("vol", [1e-4, 1e-3])
+def test_fd_greeks_finite_for_tiny_positive_vol(vol):
+    # Issue #19: the old fixed 0.0005 bump made the down-bump non-positive and raised.
+    closed = bsm_greeks(100, 100, 0.5, 0.03, vol, CALL)
+    fd = fd_greeks(lambda s_, t_, r_, v_: bsm_price(s_, 100, t_, r_, v_, CALL), 100, 0.5, 0.03, vol)
+    assert fd.vega == pytest.approx(closed.vega, abs=1e-2)
+    assert fd.delta == pytest.approx(closed.delta, abs=1e-4)

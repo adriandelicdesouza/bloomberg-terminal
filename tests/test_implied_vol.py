@@ -32,7 +32,7 @@ def test_mispricing_gaps():
     s = mispricing(model_price=5.0, market_price=4.0, model_vol=0.20, market_iv=0.25)
     assert s.price_gap == pytest.approx(1.0)
     assert s.price_gap_pct == pytest.approx(0.25)
-    assert s.iv_gap == pytest.approx(0.05)
+    assert s.iv_gap == pytest.approx(-0.05)
 
 
 def test_mispricing_without_iv():
@@ -53,3 +53,29 @@ def test_smile_flat_vol_and_sorted():
 def test_smile_marks_unsolvable_points_none():
     pts = smile([(100, CALL, 0.0)], 100, 0.25, 0.02)
     assert pts[0].implied_vol is None
+
+def test_iv_refuses_root_where_price_ignores_vol():
+    # Issue #3: deep ITM, one hour to expiry, true vol 1%. Vega is zero, so the old solver
+    # returned the 1e-4 lower bound silently. It must now refuse.
+    price = bsm_price(100, 50, 1 / 8760, -0.01, 0.01, CALL)
+    with pytest.raises(ValueError):
+        bsm_implied_vol(price, 100, 50, 1 / 8760, -0.01, CALL)
+
+
+def test_iv_refuses_interior_root_with_near_zero_vega():
+    # Issue #3: deep ITM call, two years, true vol 1%, returned 0.00999 with vega near 1e-10.
+    price = bsm_price(100, 100, 2.0, 0.05, 0.01, CALL)
+    with pytest.raises(ValueError):
+        bsm_implied_vol(price, 100, 100, 2.0, 0.05, CALL)
+
+
+def test_iv_normal_vega_round_trip_unchanged():
+    price = bsm_price(100, 100, 0.25, 0.02, 0.35, CALL)
+    assert bsm_implied_vol(price, 100, 100, 0.25, 0.02, CALL) == pytest.approx(0.35, abs=1e-6)
+
+
+def test_mispricing_iv_gap_is_model_minus_market_when_model_is_lower():
+    # Issue #18: same convention as price_gap (model minus market), so the sign flips with the side.
+    s = mispricing(model_price=4.0, market_price=5.0, model_vol=0.25, market_iv=0.20)
+    assert s.price_gap == pytest.approx(-1.0)
+    assert s.iv_gap == pytest.approx(0.05)
