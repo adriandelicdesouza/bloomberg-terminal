@@ -66,3 +66,28 @@ def test_default_steps_strike_95_with_dividend_is_within_stated_tolerance():
     default = crr_price(100, 95, 1.0, 0.05, 0.25, PUT, EU, q=0.02)
     reference = crr_price(100, 95, 1.0, 0.05, 0.25, PUT, EU, q=0.02, steps=2000)
     assert default == pytest.approx(reference, abs=0.01)
+
+
+@pytest.mark.parametrize("strike", [80, 100, 120])
+@pytest.mark.parametrize("t", [1 / 12, 1.0, 2.0])
+def test_leisen_reimer_european_matches_bsm_closely_at_101_steps(strike, t):
+    # Issue #9: the smoothed scheme removes the CRR oscillation. Measured max error on this grid: about 7e-5.
+    from options_platform.pricing.binomial import leisen_reimer_price
+
+    lr = leisen_reimer_price(100, strike, t, 0.05, 0.25, CALL, EU, steps=101)
+    assert lr == pytest.approx(bsm_price(100, strike, t, 0.05, 0.25, CALL), abs=1e-3)
+
+
+def test_leisen_reimer_american_put_is_close_to_high_step_reference():
+    from options_platform.pricing.binomial import leisen_reimer_price
+
+    # Same case as the issue: S=K=100, r=5%, vol 20%, T=1. The 3000-step CRR value is the reference (about 6.0901).
+    assert leisen_reimer_price(100, 100, 1.0, 0.05, 0.20, PUT, AM, steps=101) == pytest.approx(6.0901, abs=0.005)
+
+
+def test_leisen_reimer_even_steps_are_raised_to_odd():
+    from options_platform.pricing.binomial import leisen_reimer_price
+
+    assert leisen_reimer_price(100, 100, 1.0, 0.05, 0.2, PUT, AM, steps=100) == leisen_reimer_price(
+        100, 100, 1.0, 0.05, 0.2, PUT, AM, steps=101
+    )

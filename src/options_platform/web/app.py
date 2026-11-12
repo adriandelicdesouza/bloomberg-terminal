@@ -38,7 +38,7 @@ from options_platform.data.quotes import (
     checked_mid,
 )
 from options_platform.domain import ExerciseStyle, OptionType
-from options_platform.pricing.binomial import crr_price
+from options_platform.pricing.binomial import crr_price, leisen_reimer_price
 from options_platform.pricing.bsm import bsm_greeks, bsm_price
 from options_platform.pricing.greeks import fd_greeks
 from options_platform.pricing.implied_vol import solve_implied_vol
@@ -314,6 +314,18 @@ def price(req: PriceRequest):
             )
         )
         premium = value - bsm_ref
+        # Smoothed reference (#9): Leisen-Reimer at an odd step count near the requested one. Shown beside the CRR
+        # premium so a reader can see whether the two trees agree on its sign and size.
+        smoothed = leisen_reimer_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps)
+        smoothed_premium = smoothed - bsm_ref
+        expl.append(
+            _note(
+                "Smoothed tree check",
+                f"Leisen-Reimer at about {req.steps} steps gives {smoothed:.4f}, an early exercise premium of "
+                f"{smoothed_premium:+.4f} against BSM. CRR gives {premium:+.4f}. Large disagreement means the premium "
+                "is tree noise.",
+            )
+        )
         if abs(premium) <= 2 * tree_error:
             expl.append(
                 _note(
@@ -412,6 +424,7 @@ def price(req: PriceRequest):
         },
         "bsm_reference": bsm_ref,
         "tree_steps": req.steps if ex is ExerciseStyle.AMERICAN else None,
+        "leisen_reimer_price": smoothed if ex is ExerciseStyle.AMERICAN else None,
         "tree_error_estimate": tree_error,
         "comparison": comparison,
         "explanations": expl,
