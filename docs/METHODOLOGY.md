@@ -68,9 +68,9 @@ Three objects are reported:
 These are open. Each is tracked as an issue.
 
 - **Backtest calibration [#8].** On the NFLX fixture the 80% belief band contains about 44% of realised outcomes. The recommended width multiplier is not supported by the repository's evidence, and the calibration sample overlaps the evaluation sample. Treat belief bands as too narrow until this is resolved.
-- **Dividends [#14].** The data layer carries no dividend yield, so `q` defaults to 0 silently across the surface, price and combined views. For dividend payers, implied vols and the density are biased.
+- **Dividends [#14].** `q` is the trailing 12-month cash dividend divided by spot, from yfinance history, and is stated in every response with its source. It is a proxy: it misses special dividends and changes in the payout. `q` is assumed to be 0 only when no dividend history is available, and the response says so.
 - **Multi-output hull [#16].** The corner-image hull of a monotone model is exact for each single output. For two or more outputs it is an inner approximation.
-- **Latency [#17].** The combined endpoint runs synchronously. A default request takes about 34 seconds offline, including SEC downloads.
-- **Binomial default [#9].** The default of 300 steps has errors of up to about 0.009 against BSM for European options, and convergence is not monotone. The page reports a rough tree-error estimate. It is a guide, not a bound.
+- **Latency [#17].** A cold combined request takes about 34 seconds offline, including SEC downloads. It runs on a background pool: the endpoint returns 202 while it computes and the page polls. Jobs are held in memory and are lost on restart.
+- **Binomial default [#9].** The default of 300 CRR steps has errors of up to about 0.0115 against BSM for European calls on the test grid, and convergence is not monotone. The page reports a rough tree-error estimate from doubling the steps, a guide and not a bound, and a Leisen-Reimer value as a smoother check on the early-exercise premium.
 - **Access control [#15].** The application has no authentication or rate limiting in code. The site is expected to sit behind Cloudflare Access. That configuration is outside this repository and has not been verified here.
 - **Sample size.** Results are computed for one ticker at a time. No cross-sectional claims about the method's accuracy are made.
