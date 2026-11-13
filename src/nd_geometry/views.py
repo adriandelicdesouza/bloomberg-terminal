@@ -45,12 +45,21 @@ def input_surface(
             trial = {**values, x_input: float(x_value), y_input: float(y_value)}
             z[row, col] = model.evaluate(trial)[output]
 
-    return {"x": x_values, "y": y_values, "z": z, "x_input": x_input, "y_input": y_input, "output": output}
+    return {
+        "x": x_values,
+        "y": y_values,
+        "z": z,
+        "x_input": x_input,
+        "y_input": y_input,
+        "output": output,
+    }
 
 
 def surface_figure(surface: dict, title: str | None = None) -> go.Figure:
     """Build an interactive 3D surface figure from `input_surface` output."""
-    figure = go.Figure(go.Surface(x=surface["x"], y=surface["y"], z=surface["z"], colorscale="Viridis"))
+    figure = go.Figure(
+        go.Surface(x=surface["x"], y=surface["y"], z=surface["z"], colorscale="Viridis")
+    )
     figure.update_layout(
         title=title or f"{surface['output']} over {surface['x_input']} and {surface['y_input']}",
         scene={
@@ -75,13 +84,36 @@ def envelope_projection(result: AnalysisResult, x_output: str, y_output: str) ->
 
     base = result.base_outputs
     figure = go.Figure()
-    figure.add_trace(go.Scatter(x=points[:, 0], y=points[:, 1], mode="markers",
-                                marker={"size": 4, "opacity": 0.4}, name="samples"))
-    figure.add_trace(go.Scatter(x=points[outline, 0], y=points[outline, 1], mode="lines",
-                                line={"width": 2}, name="envelope"))
-    figure.add_trace(go.Scatter(x=[base[x_output]], y=[base[y_output]], mode="markers",
-                                marker={"size": 12, "symbol": "star"}, name="base case"))
-    figure.update_layout(title="Output envelope projection", xaxis_title=x_output, yaxis_title=y_output)
+    figure.add_trace(
+        go.Scatter(
+            x=points[:, 0],
+            y=points[:, 1],
+            mode="markers",
+            marker={"size": 4, "opacity": 0.4},
+            name="samples",
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=points[outline, 0],
+            y=points[outline, 1],
+            mode="lines",
+            line={"width": 2},
+            name="envelope",
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=[base[x_output]],
+            y=[base[y_output]],
+            mode="markers",
+            marker={"size": 12, "symbol": "star"},
+            name="base case",
+        )
+    )
+    figure.update_layout(
+        title="Output envelope projection", xaxis_title=x_output, yaxis_title=y_output
+    )
     return figure
 
 

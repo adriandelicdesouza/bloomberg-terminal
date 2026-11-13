@@ -1,4 +1,5 @@
-"""Full n-dimensional report of an output polytope: size, shape, extremes, and what builds each vertex."""
+"""Full n-dimensional report of an output polytope: size, shape, extremes, and what builds each
+vertex."""
 
 from __future__ import annotations
 
@@ -17,7 +18,9 @@ class HullReport:
     facets: int
     volume: float
     bounds: dict[str, tuple[float, float]]
-    support: dict[str, tuple[float, float]]  # (min, max) of each output with the input values that reach it
+    support: dict[
+        str, tuple[float, float]
+    ]  # (min, max) of each output with the input values that reach it
     extremes: dict[str, dict[str, dict[str, float]]]
     roles: dict[str, str]
     evaluations: int
@@ -25,11 +28,17 @@ class HullReport:
     exact_for_monotone_models: bool = True
 
     def lines(self, top: int = 6) -> list[str]:
-        out = [f"output polytope: {self.dimensions} outputs, {self.vertices} vertices, {self.facets} facets, "
-               f"volume {self.volume:.4g}",
-               f"{self.evaluations} model runs, {self.infeasible} infeasible input combinations skipped "
-               "(vertices are support points: exact bounds on each single output for models monotone in each input; "
-               "the multi-output hull is an inner approximation, not the exact image)"]
+        out = [
+            f"output polytope: {self.dimensions} outputs, {self.vertices} vertices, "
+            f"{self.facets} facets, "
+            f"volume {self.volume:.4g}",
+            f"{self.evaluations} model runs, "
+            f"{self.infeasible} infeasible input combinations skipped "
+            "(vertices are support points: exact bounds on each single output for models monotone "
+            "in "
+            "each input; "
+            "the multi-output hull is an inner approximation, not the exact image)",
+        ]
         for name, (lo, hi) in self.bounds.items():
             out.append(f"  {name}: {lo:.4g} .. {hi:.4g}")
         if self.roles:
@@ -37,11 +46,17 @@ class HullReport:
             for k, r in self.roles.items():
                 groups.setdefault(r, []).append(k)
             for r, ks in groups.items():
-                out.append(f"  {r} inputs ({len(ks)}): " + ", ".join(ks[:top]) + (" ..." if len(ks) > top else ""))
+                out.append(
+                    f"  {r} inputs ({len(ks)}): "
+                    + ", ".join(ks[:top])
+                    + (" ..." if len(ks) > top else "")
+                )
         for name, ends in self.extremes.items():
             for end, x in ends.items():
                 moved = sorted(x.items(), key=lambda kv: -abs(kv[1]))[:top]
-                out.append(f"  {name} {end} reached with " + ", ".join(f"{k}={v:.4g}" for k, v in moved))
+                out.append(
+                    f"  {name} {end} reached with " + ", ".join(f"{k}={v:.4g}" for k, v in moved)
+                )
         return out
 
 
@@ -56,7 +71,22 @@ def hull_report(polytope: OutputPolytope, result: SupportResult | None = None) -
         evaluations, infeasible = result.evaluations, result.infeasible
         for j, n in enumerate(names):
             extremes[n] = {}
-            for end, idx in (("min", int(np.argmin(result.outputs[:, j]))), ("max", int(np.argmax(result.outputs[:, j])))):
-                extremes[n][end] = dict(zip(result.model.input_names, map(float, result.inputs[idx]), strict=False))
-    return HullReport(polytope.dimensions, len(polytope.vertices), len(polytope.equations), polytope.volume,
-                      bounds, bounds, extremes, roles, evaluations, infeasible)
+            for end, idx in (
+                ("min", int(np.argmin(result.outputs[:, j]))),
+                ("max", int(np.argmax(result.outputs[:, j]))),
+            ):
+                extremes[n][end] = dict(
+                    zip(result.model.input_names, map(float, result.inputs[idx]), strict=False)
+                )
+    return HullReport(
+        polytope.dimensions,
+        len(polytope.vertices),
+        len(polytope.equations),
+        polytope.volume,
+        bounds,
+        bounds,
+        extremes,
+        roles,
+        evaluations,
+        infeasible,
+    )

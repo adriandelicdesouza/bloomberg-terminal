@@ -15,7 +15,8 @@ from datetime import date
 import numpy as np
 from scipy.stats import norm
 
-# Assumed co-movement between DCF drivers (Gaussian-copula correlation). These are priors, not estimates:
+# Assumed co-movement between DCF drivers (Gaussian-copula correlation). These are priors, not
+# estimates:
 # `historical_correlation` shrinks them toward what the filings show.
 DCF_PRIORS: dict[tuple[str, str], float] = {
     ("wacc", "terminal_growth"): 0.30,  # both follow the rate environment
@@ -89,19 +90,26 @@ class Correlation:
             raise ValueError("correlation matrix needs a unit diagonal and entries within [-1, 1]")
         smallest = float(np.linalg.eigvalsh(m).min()) if n else 0.0
         if smallest < -1e-8:
-            raise ValueError(f"correlation matrix is not positive semi-definite (smallest eigenvalue {smallest:.3f}); "
-                             "the requested pairwise correlations cannot all hold together")
+            raise ValueError(
+                f"correlation matrix is not positive semi-definite "
+                f"(smallest eigenvalue {smallest:.3f}); "
+                "the requested pairwise correlations cannot all hold together"
+            )
         object.__setattr__(self, "matrix", m)
 
     @classmethod
-    def from_pairs(cls, names: Sequence[str], pairs: Mapping[tuple[str, str], float]) -> Correlation:
+    def from_pairs(
+        cls, names: Sequence[str], pairs: Mapping[tuple[str, str], float]
+    ) -> Correlation:
         index = {n: i for i, n in enumerate(names)}
         m = np.eye(len(names))
         for (a, b), rho in pairs.items():
             if a not in index or b not in index:
                 raise ValueError(f"unknown driver in pair ({a!r}, {b!r})")
             if a == b or not -1 < rho < 1:
-                raise ValueError(f"pair ({a!r}, {b!r}): need two different drivers and |rho| < 1, got {rho}")
+                raise ValueError(
+                    f"pair ({a!r}, {b!r}): need two different drivers and |rho| < 1, got {rho}"
+                )
             m[index[a], index[b]] = m[index[b], index[a]] = rho
         return cls(tuple(names), m)
 
@@ -113,7 +121,8 @@ class Correlation:
         return float(self.matrix[self.names.index(a), self.names.index(b)])
 
     def aligned(self, names: Sequence[str]) -> np.ndarray:
-        """The matrix over `names` (a model's inputs), with drivers this object does not list independent."""
+        """The matrix over `names` (a model's inputs), with drivers this object does not list
+        independent."""
         extra = set(self.names) - set(names)
         if extra:
             raise ValueError(f"correlation lists drivers the model does not have: {sorted(extra)}")
@@ -124,7 +133,8 @@ class Correlation:
 
 
 def nearest_correlation(matrix: np.ndarray) -> np.ndarray:
-    """Clip negative eigenvalues and rescale to a unit diagonal: the closest valid correlation matrix, in practice."""
+    """Clip negative eigenvalues and rescale to a unit diagonal: the closest valid correlation
+    matrix, in practice."""
     m = (np.asarray(matrix, float) + np.asarray(matrix, float).T) / 2
     w, v = np.linalg.eigh(m)
     m = (v * np.clip(w, 1e-8, None)) @ v.T
@@ -144,7 +154,8 @@ def copula_uniforms(matrix: np.ndarray, draws: int, rng: np.random.Generator) ->
 def default_dcf_correlation(names: Iterable[str]) -> Correlation:
     """Prior correlations for a DCF model's inputs, applied by explicit driver class.
 
-    - Named priors in DCF_PRIORS apply to the inputs they name, matched on base name and year, so the
+    - Named priors in DCF_PRIORS apply to the inputs they name, matched on base name and year,
+      so the
       same-year capex/margin prior reaches `capex_pct_y2` and `ebit_margin_y2`.
     - The rate-environment prior reaches the risk-free rate when WACC is built from its parts.
     - Demand drivers share BUILD_TO_BUILD with each other and BUILD_TO_MARGIN with the margin.
@@ -156,12 +167,14 @@ def default_dcf_correlation(names: Iterable[str]) -> Correlation:
 
     def base_for_prior(name: str) -> str:
         base = base_driver(name)
-        if base in RATE_PRIOR_PROXY and RATE_PRIOR_PROXY[base] not in {base_driver(n) for n in names}:
+        if base in RATE_PRIOR_PROXY and RATE_PRIOR_PROXY[base] not in {
+            base_driver(n) for n in names
+        }:
             return RATE_PRIOR_PROXY[base]
         return base
 
     for i, a in enumerate(names):
-        for b in names[i + 1:]:
+        for b in names[i + 1 :]:
             if year_suffix(a) and year_suffix(b) and year_suffix(a) != year_suffix(b):
                 continue  # two year-specific inputs relate only within the same year
             ca, cb = driver_class(a), driver_class(b)
@@ -170,18 +183,25 @@ def default_dcf_correlation(names: Iterable[str]) -> Correlation:
                 pairs[(a, b)] = rho
             elif ca == "demand" and cb == "demand":
                 pairs[(a, b)] = BUILD_TO_BUILD
-            elif {ca, cb} == {"demand", "margin"} and {base_driver(a), base_driver(b)} & {"ebit_margin"}:
+            elif {ca, cb} == {"demand", "margin"} and {base_driver(a), base_driver(b)} & {
+                "ebit_margin"
+            }:
                 pairs[(a, b)] = BUILD_TO_MARGIN
     return Correlation.from_pairs(names, pairs)
 
 
-def historical_correlation(series: Mapping[str, Sequence[tuple[date, float]]], names: Sequence[str],
-                           prior: Correlation | None = None, prior_weight: float = 0.7,
-                           min_obs: int = 5) -> Correlation:
+def historical_correlation(
+    series: Mapping[str, Sequence[tuple[date, float]]],
+    names: Sequence[str],
+    prior: Correlation | None = None,
+    prior_weight: float = 0.7,
+    min_obs: int = 5,
+) -> Correlation:
     """Shrink prior correlations toward the sample correlation of the drivers' filed history.
 
-    Annual history is short, so the sample estimate gets weight `1 - prior_weight` and is used only for
-    pairs with at least `min_obs` shared fiscal years. The blend is repaired to a valid correlation matrix.
+    Annual history is short, so the sample estimate gets weight `1 - prior_weight` and is used only
+    for pairs with at least `min_obs` shared fiscal years. The blend is repaired to a valid
+    correlation matrix.
     """
     names = tuple(names)
     prior = prior or Correlation.independent(names)

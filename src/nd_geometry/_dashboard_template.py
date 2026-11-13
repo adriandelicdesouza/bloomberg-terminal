@@ -1,24 +1,33 @@
 TEMPLATE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>__TITLE__</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+  rel="stylesheet">
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <style>
-:root{--bg:#0a0b0d;--bg-1:#0f1115;--bg-2:#141619;--bg-3:#1c1f24;--border:#252830;--text:#c8cdd6;--dim:#5c6370;--accent:#f0a500;--mono:'IBM Plex Mono',monospace}
+:root{--bg:#0a0b0d;--bg-1:#0f1115;--bg-2:#141619;--bg-3:#1c1f24;--border:#252830;
+--text:#c8cdd6;--dim:#5c6370;--accent:#f0a500;--mono:'IBM Plex Mono',monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px;height:100vh;overflow:hidden}
-header{height:44px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--bg-1);border-bottom:1px solid var(--border)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px;
+height:100vh;overflow:hidden}
+header{height:44px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--bg-1);
+border-bottom:1px solid var(--border)}
 .title{color:var(--accent);font-weight:600;letter-spacing:.04em}
 .meta{color:var(--dim)}
 main{display:grid;grid-template-columns:290px 1fr;height:calc(100vh - 44px)}
 aside{background:var(--bg-2);border-right:1px solid var(--border);overflow-y:auto;padding:12px}
-.section{color:var(--accent);text-transform:uppercase;font-size:10px;letter-spacing:.08em;margin:14px 0 6px}
+.section{color:var(--accent);text-transform:uppercase;font-size:10px;
+letter-spacing:.08em;margin:14px 0 6px}
 label{display:block;color:var(--dim);margin:6px 0 2px}
-select,input{width:100%;background:var(--bg-3);color:var(--text);border:1px solid var(--border);padding:4px;font-family:var(--mono);font-size:12px}
+select,input{width:100%;background:var(--bg-3);color:var(--text);border:1px solid var(--border);
+padding:4px;font-family:var(--mono);font-size:12px}
 .range{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-button{margin-top:12px;width:100%;background:var(--bg-3);color:var(--accent);border:1px solid var(--accent);padding:6px;cursor:pointer;font-family:var(--mono)}
+button{margin-top:12px;width:100%;background:var(--bg-3);color:var(--accent);
+border:1px solid var(--accent);padding:6px;cursor:pointer;font-family:var(--mono)}
 .content{display:flex;flex-direction:column;min-height:0}
-.readout{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px;background:var(--bg-2);border-bottom:1px solid var(--border)}
+.readout{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px;
+background:var(--bg-2);
+border-bottom:1px solid var(--border)}
 .stat{background:var(--bg-3);padding:8px;border-left:2px solid var(--accent);color:var(--dim)}
 .stat b{display:block;color:var(--text);font-size:12px;margin-top:4px;font-weight:500}
 #heat{flex:1;min-height:260px}
@@ -58,7 +67,8 @@ const eventCols = cols.filter(c => c.startsWith("occurred:"));
 const axisNames = cols.filter(c => !c.startsWith("occurred:"));
 
 document.getElementById("meta").textContent =
-  `${D.model} | ${D.draws.toLocaleString()} draws | seed ${D.seed} | probabilities are illustrative`;
+  `${D.model} | ${D.draws.toLocaleString()} draws | seed ${D.seed} | ` +
+  `probabilities are illustrative`;
 
 function fill(sel, names, selected) {
   sel.innerHTML = "";
@@ -86,7 +96,8 @@ eventCols.forEach(c => {
   const wrap = document.createElement("div");
   wrap.innerHTML = `<label>${name} event</label>`;
   const s = document.createElement("select");
-  s.innerHTML = '<option value="any">any</option><option value="1">occurred</option><option value="0">did not occur</option>';
+  s.innerHTML = '<option value="any">any</option><option value="1">occurred</option>' +
+  '<option value="0">did not occur</option>';
   s.onchange = update;
   wrap.appendChild(s);
   scen.appendChild(wrap);
@@ -101,7 +112,8 @@ inputNames.forEach((n, i) => {
   rows.forEach(r => { mn = Math.min(mn, r[col]); mx = Math.max(mx, r[col]); });
   range[n] = { lo: mn, hi: mx, minAll: mn, maxAll: mx };
   const wrap = document.createElement("div");
-  wrap.innerHTML = `<label>${n} (${D.inputs[i].unit})</label><div class="range"><input type="number" step="any"><input type="number" step="any"></div>`;
+  wrap.innerHTML = `<label>${n} (${D.inputs[i].unit})</label>` +
+  `<div class="range"><input type="number" step="any"><input type="number" step="any"></div>`;
   const [a, b] = wrap.querySelectorAll("input");
   a.value = mn; b.value = mx;
   a.oninput = b.oninput = () => { range[n].lo = +a.value; range[n].hi = +b.value; update(); };
@@ -171,7 +183,8 @@ function ext(arr) {
 }
 
 function stat(name, arr) {
-  return `<div class="stat">${name}<b>P10 ${fmt(quant(arr, 0.1))} | P50 ${fmt(quant(arr, 0.5))} | P90 ${fmt(quant(arr, 0.9))}</b></div>`;
+  return `<div class="stat">${name}<b>P10 ${fmt(quant(arr, 0.1))} | ` +
+  `P50 ${fmt(quant(arr, 0.5))} | P90 ${fmt(quant(arr, 0.9))}</b></div>`;
 }
 
 function layout(title, xt, yt) {
@@ -187,7 +200,8 @@ function layout(title, xt, yt) {
 }
 
 const AMBER = [[0, "#0f1115"], [0.5, "#a07200"], [1, "#f0a500"]];
-const EMPTY = { title: { text: "Not enough draws in view", font: { color: "#5c6370" } }, paper_bgcolor: "#0f1115", plot_bgcolor: "#0f1115" };
+const EMPTY = { title: { text: "Not enough draws in view", font: { color: "#5c6370" } },
+  paper_bgcolor: "#0f1115", plot_bgcolor: "#0f1115" };
 
 function update() {
   const sel = selected();
@@ -196,7 +210,8 @@ function update() {
   const xs = sel.map(r => r[xi]), ys = sel.map(r => r[yi]);
 
   document.getElementById("readout").innerHTML =
-    `<div class="stat">Draws in view<b>${sel.length.toLocaleString()} of ${rows.length.toLocaleString()}</b></div>` +
+    `<div class="stat">Draws in view<b>${sel.length.toLocaleString()} ` +
+    `of ${rows.length.toLocaleString()}</b></div>` +
     stat(xName, xs) + stat(yName, ys) +
     `<div class="stat">Correlation (X, Y)<b>${fmt(corr(xs, ys), 2)}</b></div>`;
 
@@ -213,7 +228,8 @@ function update() {
     const z = H.map(row => row.map(c => c / (sel.length * dx * dy)));
     const xc = Array.from({ length: bins }, (_, i) => x0 + (i + 0.5) * dx);
     const yc = Array.from({ length: bins }, (_, j) => y0 + (j + 0.5) * dy);
-    Plotly.react("heat", [{ type: "heatmap", x: xc, y: yc, z, colorscale: AMBER, colorbar: { title: "density" } }],
+    Plotly.react("heat", [{ type: "heatmap", x: xc, y: yc, z,
+      colorscale: AMBER, colorbar: { title: "density" } }],
       layout(`Joint density: ${yName} vs ${xName}`, xName, yName));
     Plotly.react("hist", [{ type: "histogram", x: ys, nbinsx: 40, marker: { color: "#f0a500" } }],
       layout(`Distribution of ${yName}`, yName, "draws"));
