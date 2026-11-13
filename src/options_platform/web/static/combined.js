@@ -59,7 +59,7 @@
     $("c-story").textContent = (d.reverse.story || []).join("\n") || "no story computed";
     const h = d.hull;
     $("c-hull").textContent = h
-      ? [`${h.dimensions} outputs, ${h.vertices} vertices, ${h.facets} facets, volume ${Number(h.volume).toPrecision(3)}`,
+      ? [`${h.dimensions} outputs, ${h.vertices} vertices, ${h.facets} facets`,
          `${h.evaluations} model runs, ${h.infeasible} infeasible combinations skipped`,
          "bounds: " + Object.entries(h.bounds).map(([k, v]) =>
            `${k} ${Number(v[0]).toPrecision(3)} to ${Number(v[1]).toPrecision(3)}`).join("; ")].join("\n")

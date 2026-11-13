@@ -215,7 +215,10 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "dimensions": hull.dimensions,
             "vertices": hull.vertices,
             "facets": hull.facets,
-            "volume": hull.volume,
+            # Not reported as a number: the inner-approximation volume moves with the direction
+            # count (issue #41), so no single value is a result.
+            "volume": None,
+            "volume_note": "not reported: hull volume is not stable across direction counts (#41)",
             "bounds": {k: list(v) for k, v in hull.bounds.items()},
             "roles": hull.roles,
             "infeasible": hull.infeasible,
