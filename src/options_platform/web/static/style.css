@@ -84,3 +84,16 @@ table.greeks td.why { color: var(--dim); font-size: 13px; }
 .guide { border-color: var(--line); }
 .chart { min-height: 300px; }
 @media (max-width: 900px) { .intro .steps, .glossary dl { grid-template-columns: 1fr; } }
+
+/* market-vs-DCF section */
+  .combo-controls { display:flex; gap:.6rem; flex-wrap:wrap; align-items:end; margin-bottom:.8rem; }
+  .combo-controls label { display:flex; flex-direction:column; font-size:.85rem; }
+  .combo-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:.6rem; margin:.6rem 0; }
+  .combo-card { border:1px solid #2a2d33; border-radius:6px; padding:.6rem .8rem; }
+  .combo-card b { display:block; font-size:1.1rem; }
+  .combo-table { border-collapse:collapse; width:100%; font-size:.9rem; }
+  .combo-table td, .combo-table th { border-bottom:1px solid #2a2d33; padding:.3rem .5rem; text-align:left; }
+  .combo-warn { color:#f0a500; }
+  .combo-list { font-family:ui-monospace,monospace; font-size:.82rem; white-space:pre-wrap; }
+  .combo-two { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:.8rem; }
+  #combo-chart { height:460px; }

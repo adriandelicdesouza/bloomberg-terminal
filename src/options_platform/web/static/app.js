@@ -99,7 +99,7 @@ async function loadMarket(ticker, expiry) {
 async function loadExpiries(ticker) {
   const data = await api(`/api/expiries/${ticker}`);
   const today = new Date().toISOString().slice(0, 10);
-  const list = data.expiries.filter((d) => d >= today);
+  const list = data.expiries.filter((d) => d > today)  // today's expiry is already settled after the close;
   $("expiry").innerHTML = list.map((d) => `<option value="${d}">${d}</option>`).join("");
   return list;
 }
@@ -118,16 +118,29 @@ async function fetchTicker() {
   const ticker = $("ticker").value.trim().toUpperCase();
   if (!ticker) return;
   setStatus("Fetching " + ticker + "...");
+  const gen = (state.gen = (state.gen || 0) + 1);  // a newer Analyze supersedes this one
   try {
     await loadQuote(ticker);
     const expiries = await loadExpiries(ticker);
+    if (gen !== state.gen) return;
     await loadMarket(ticker, expiries[0]);
+    if (gen !== state.gen) return;
     setStatus(`Loaded ${ticker}. ${state.snap.rows.length} option rows.`);
     drawSmile();
     await calculate();
   } catch (e) {
     setStatus("Fetch failed: " + e.message);
+    return;
   }
+  if (gen !== state.gen) return;
+  await runInsights();
+}
+
+// Every section reads the same inputs; each fails on its own without blocking the others.
+async function runInsights() {
+  const jobs = [solveIV(), showImplied(), buildSurface()];
+  if (window.runCombined) jobs.push(window.runCombined());
+  await Promise.allSettled(jobs);
 }
 async function calculate() {
   const v = inputsFromForm();
@@ -234,7 +247,7 @@ async function buildSurface() {
 }
 // ---------- wiring ----------
 ["spot", "vol", "rate", "q", "strike", "opt-type", "exercise", "steps", "expiry"].forEach((id) => {
-  $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate); else calculate(); });
+  $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate).then(runInsights); else calculate(); });
 });
 $("spot").addEventListener("input", () => { $("spot").dataset.touched = "1"; });
 $("q").addEventListener("input", () => { state.qSource = null; renderQNote(); });

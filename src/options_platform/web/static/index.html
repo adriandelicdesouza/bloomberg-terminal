@@ -4,12 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marketlab</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{v}}">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">Marketlab</div>
-  <a href="/combined" style="color:inherit">market vs DCF</a>
   <div class="quote" id="quote">
     <span class="q-ticker" id="q-ticker">--</span>
     <span class="q-price" id="q-price">--</span>
@@ -23,20 +22,20 @@
     <h2>What is this?</h2>
     <p>An <b>option</b> is a contract. A <b>call</b> gives you the right to <i>buy</i> a stock at a fixed price (the <b>strike</b>) before a date (the <b>expiry</b>). A <b>put</b> gives you the right to <i>sell</i>. This page works out what such a contract should cost, and what the market is pricing in for the stock's future moves.</p>
     <ol class="steps">
-      <li><b>Fetch</b> a ticker. Spot price, rate and volatility fill in from the data.</li>
-      <li><b>Pick</b> an expiry, strike and call or put.</li>
-      <li><b>Compare</b> the model price with the market mid. Read the explanations.</li>
-      <li><b>Scroll down</b> to the volatility surface to see what the market expects the stock to do.</li>
+      <li><b>Enter</b> a ticker and press Analyze. Spot price, rate and volatility fill in from the data.</li>
+      <li><b>Optionally change</b> the expiry, strike or call/put. Everything below updates from those same inputs.</li>
+      <li><b>Scroll down</b>: contract price and greeks, smile, implied share price, volatility surface and
+      market against DCF. No input is asked for twice.</li>
     </ol>
   </section>
 </div>
 <main class="layout">
 
   <section class="panel controls">
-    <h2>1. Ticker</h2>
+    <h2>1. Ticker (one input drives the whole page)</h2>
     <div class="row">
       <input id="ticker" value="AAPL" maxlength="12" autocomplete="off" title="Stock symbol, e.g. AAPL, MSFT, SPY">
-      <button id="btn-fetch" class="primary">Fetch</button>
+      <button id="btn-fetch" class="primary">Analyze</button>
     </div>
     <div id="fetch-status" class="status"></div>
 
@@ -121,7 +120,7 @@
     <div class="panel">
       <h2>What the options say about the price <i class="q" title="The share price at expiry implied by today's option prices. Risk-neutral: it is what the market is pricing, not a forecast.">?</i></h2>
       <p class="hint">Turns the smile above into a distribution of the share price on the expiry you picked. Uses the expiry from step 2.</p>
-      <div class="row"><button id="btn-implied">Show implied price</button></div>
+      <div class="row"><button id="btn-implied">Refresh</button></div>
       <div id="implied-status" class="status"></div>
       <div class="cards" id="implied-cards"></div>
       <div id="implied-chart" class="chart"></div>
@@ -152,6 +151,38 @@
       <div id="surface-explain" class="explain"></div>
     </div>
 
+    <div class="panel" id="combined-panel">
+      <h2>Market price against the DCF</h2>
+      <p class="hint">Two densities for one stock: what the option market implies for the price at expiry, and what a
+      filings-based DCF says fair value is. Uses the ticker and expiry above. Cold runs take about 30 s.</p>
+      <p class="hint">Estimands: the option density is risk-neutral (implied by option prices, with any expected move
+      risk-neutral, not a forecast of outcome frequencies). The DCF density is a subjective belief. The product and
+      mixture have no defined estimand; read them as heuristic agreement scores.</p>
+      <div class="row">
+        <label class="inline">Draws <input id="c-draws" value="3000" size="7"></label>
+        <button id="c-run">Re-run</button>
+        <span id="c-status"></span>
+      </div>
+      <div id="c-out" hidden>
+        <div class="combo-cards" id="c-cards"></div>
+        <div id="combo-chart"></div>
+        <div class="combo-two">
+          <div>
+            <h3>Percentiles of fair value per share</h3>
+            <table class="combo-table" id="c-table"></table>
+          </div>
+          <div>
+            <h3>What the market price implies</h3>
+            <div class="combo-list" id="c-story"></div>
+            <h3>Output polytope</h3>
+            <div class="combo-list" id="c-hull"></div>
+          </div>
+        </div>
+        <h3>How to read this</h3>
+        <ul id="c-expl"></ul>
+      </div>
+    </div>
+
     <div class="panel glossary">
       <h2>Glossary</h2>
       <dl>
@@ -167,7 +198,8 @@
   </section>
 </main>
 
-<script src="/static/plotly.min.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/plotly.min.js?v={{v}}"></script>
+<script src="/static/app.js?v={{v}}"></script>
+<script src="/static/combined.js?v={{v}}"></script>
 </body>
 </html>

@@ -94,8 +94,8 @@
   }
 
   async function run() {
-    const ticker = $("c-ticker").value.trim().toUpperCase();
-    const expiry = $("c-expiry").value.trim();
+    const ticker = $("ticker").value.trim().toUpperCase();
+    const expiry = $("expiry").value;
     const draws = $("c-draws").value.trim() || "3000";
     $("c-status").textContent = "starting (cold runs take about 30 s: they pull filings and the option chain)...";
     $("c-run").disabled = true;
@@ -113,4 +113,5 @@
   }
 
   $("c-run").addEventListener("click", run);
+  window.runCombined = run;
 })();

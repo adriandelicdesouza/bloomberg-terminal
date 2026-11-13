@@ -101,8 +101,8 @@ def test_app_js_expected_move_line_is_risk_neutral():
     assert "Expected move about" not in js
 
 
-def test_combined_page_states_estimands():
-    html = _lower((STATIC / "combined.html").read_text(encoding="utf-8"))
+def test_one_page_states_estimands():
+    html = _lower((STATIC / "index.html").read_text(encoding="utf-8"))
     assert "estimands" in html
     assert "risk-neutral" in html
     assert "subjective belief" in html

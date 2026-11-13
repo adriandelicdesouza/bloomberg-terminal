@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from scipy.interpolate import griddata
@@ -92,8 +92,30 @@ RATE_LIMIT_MAX_CLIENTS = (
     4096  # bounds memory: at the cap, the client with the oldest hit is forgotten
 )
 
+
+class _RevalidatingStatic(StaticFiles):
+    """Static files that browsers and Cloudflare must revalidate, so a deploy is never served from
+    a stale cached copy (an old app.js against a new page left a button doing nothing)."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+def _asset_version() -> str:
+    """Changes when a static file changes; appended to asset URLs so each deploy busts caches."""
+    newest = max(f.stat().st_mtime_ns for f in STATIC_DIR.iterdir() if f.is_file())
+    return str(newest // 1_000_000_000)
+
+
+def _page(name: str) -> HTMLResponse:
+    html = (STATIC_DIR / name).read_text(encoding="utf-8").replace("{{v}}", _asset_version())
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
 app = FastAPI(title="Options pricing PoC")
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", _RevalidatingStatic(directory=STATIC_DIR), name="static")
 _cache: dict[str, tuple[float, object]] = {}
 _rate_hits: dict[str, deque[float]] = {}
 _rate_lock = threading.Lock()
@@ -1084,7 +1106,7 @@ def implied(ticker: str, expiry: date | None = None):
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC_DIR / "index.html")
+    return _page("index.html")
 
 
 @app.get("/api/health")
@@ -1094,7 +1116,7 @@ def health():
 
 @app.get("/combined")
 def combined_page():
-    return FileResponse(STATIC_DIR / "combined.html")
+    return RedirectResponse("/", status_code=307)  # combined view now lives on the one page
 
 
 # The combined view takes about 30 s cold (issue #17). It runs on a small worker pool, not in the
