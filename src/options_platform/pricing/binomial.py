@@ -4,6 +4,7 @@ q."""
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -20,6 +21,35 @@ DEFAULT_TREE_STEPS = 1001
 EUROPEAN_TREE_TOLERANCE = 0.01
 # Step count of the Leisen-Reimer reference used to report the American tree error (issue #9).
 REFERENCE_TREE_STEPS = 2001
+# Vol floor for the tree (issue #34). When the requested vol is too small for the tree to give a
+# risk-neutral probability in (0, 1) at this step count, the tree is run at this vol instead (or at
+# |rate - q| * sqrt(dt) if that is larger), and the result is flagged as floored. Requests that the
+# tree handles at their own vol are not changed. A floored price is the price at the floor vol,
+# not at the requested vol. The floor is 1% vol: at 0.1% the tree fails at both 300 and 1001 steps.
+AMERICAN_VOL_FLOOR = 0.01
+
+
+@dataclass(frozen=True)
+class TreeResult:
+    price: float
+    vol_used: float  # the vol the tree actually ran at; equals the requested vol unless floored
+    floored: bool  # True when AMERICAN_VOL_FLOOR (or the rate-based minimum) replaced the vol
+
+
+def _risk_neutral_prob(rate: float, q: float, vol: float, dt: float) -> float:
+    up = math.exp(vol * math.sqrt(dt))
+    return (math.exp((rate - q) * dt) - 1.0 / up) / (up - 1.0 / up)
+
+
+def tree_vol(t: float, rate: float, q: float, vol: float, steps: int) -> tuple[float, bool]:
+    """(vol the CRR tree runs at, whether the vol floor was applied) for these inputs."""
+    if t <= 0:
+        return vol, False
+    dt = t / steps
+    if 0.0 < _risk_neutral_prob(rate, q, vol, dt) < 1.0:
+        return vol, False
+    minimum = abs(rate - q) * math.sqrt(dt) * 1.01  # the probability needs vol > |r - q| sqrt(dt)
+    return max(AMERICAN_VOL_FLOOR, minimum), True
 
 
 def crr_price(
@@ -33,17 +63,33 @@ def crr_price(
     q: float = 0.0,
     steps: int = DEFAULT_TREE_STEPS,
 ) -> float:
+    return crr_price_detail(spot, strike, t, rate, vol, option_type, exercise, q, steps).price
+
+
+def crr_price_detail(
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    vol: float,
+    option_type: OptionType,
+    exercise: ExerciseStyle = ExerciseStyle.AMERICAN,
+    q: float = 0.0,
+    steps: int = DEFAULT_TREE_STEPS,
+) -> TreeResult:
+    """CRR price plus the vol it ran at. Issue #34: a vol too small for the tree is floored, not
+    rejected; see AMERICAN_VOL_FLOOR."""
     if spot <= 0 or strike <= 0 or vol <= 0:
         raise ValueError("spot, strike and vol must be positive")
     if steps < 1:
         raise ValueError("steps must be >= 1")
     if t <= 0:
-        return _payoff(spot, strike, option_type)
+        return TreeResult(_payoff(spot, strike, option_type), vol, False)
 
+    vol_used, floored = tree_vol(t, rate, q, vol, steps)
     dt = t / steps
-    up = math.exp(vol * math.sqrt(dt))
-    down = 1.0 / up
-    prob = (math.exp((rate - q) * dt) - down) / (up - down)
+    up = math.exp(vol_used * math.sqrt(dt))
+    prob = _risk_neutral_prob(rate, q, vol_used, dt)
     if not 0.0 < prob < 1.0:
         raise ValueError("risk-neutral probability outside (0, 1); increase steps")
     disc = math.exp(-rate * dt)
@@ -60,7 +106,7 @@ def crr_price(
         if exercise is ExerciseStyle.AMERICAN:
             values = np.maximum(values, _payoff_array(prices, strike, option_type))
 
-    return float(values[0])
+    return TreeResult(float(values[0]), vol_used, floored)
 
 
 def _peizer_pratt(z: float, n: int) -> float:
