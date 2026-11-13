@@ -971,6 +971,114 @@ def surface(
     }
 
 
+def _implied_curve(result, fd) -> list[list[float]]:
+    """Density points for the chart, trimmed to the 0.3% to 99.7% range and thinned to ~200."""
+    if fd is not None:
+        k = np.array(fd.strikes)
+        d = np.array(fd.density)
+    else:
+        k = np.array([p[0] for p in result.density])
+        d = np.clip(np.array([p[1] for p in result.density]), 0.0, None)
+        d = d / max(float(np.trapezoid(d, k)), 1e-12)
+    cdf = np.concatenate(([0.0], np.cumsum((d[1:] + d[:-1]) / 2 * np.diff(k))))
+    cdf = cdf / cdf[-1]
+    lo, hi = np.searchsorted(cdf, 0.003), min(np.searchsorted(cdf, 0.997), len(k) - 1)
+    idx = np.unique(np.linspace(lo, hi, 200).astype(int))
+    return [[float(k[i]), float(d[i])] for i in idx]
+
+
+def _build_implied(ticker: str, expiry: date | None) -> dict:
+    from datetime import datetime
+
+    from options_platform.analytics.implied_price import implied_price
+    from options_platform.analytics.smile import SmileConfig, analyse, build_chain
+    from options_platform.analytics.smile_density import fitted_density
+
+    snap = YFinanceAdapter().fetch(ticker, expiry)
+    if snap.spot is None or snap.expiry is None or not snap.rows:
+        raise HTTPException(422, "No option chain came back for this ticker and expiry.")
+    by_strike: dict[float, dict] = {}
+    for r in snap.rows:
+        side = "call" if r.option_type is OptionType.CALL else "put"
+        row = by_strike.setdefault(r.strike, {"strike": r.strike})
+        row[f"{side}_bid"], row[f"{side}_ask"] = r.bid, r.ask
+    notes = []
+    rate = snap.risk_free_rate
+    if rate is None:
+        rate = 0.04
+        notes.append(_note("Rate assumed", "Could not read ^IRX; used 4.00%.", "warn"))
+    q = snap.dividend_yield or 0.0
+    q_source = snap.dividend_source or "assumed 0: no dividend yield was sourced"
+    notes.append(_q_note(q, q_source))
+    try:
+        chain = build_chain(
+            list(by_strike.values()),
+            quote_date=datetime.now().isoformat(timespec="seconds"),
+            expiry=snap.expiry.isoformat(),
+            spot=snap.spot,
+            risk_free_rate=rate,
+            dividend_yield=q,
+        )
+        result = analyse(chain, SmileConfig())
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    usable = sum(1 for r in result.rows if r.usable)
+    ip = implied_price(result)
+    if ip is None:
+        raise HTTPException(
+            422,
+            f"Only {usable} strikes passed the quote checks, too few to read a price "
+            "distribution. Try a more liquid expiry.",
+        )
+    fd = fitted_density(result)
+    for text in ip.notes:
+        notes.append(_note("Check this", text, "warn"))
+    notes.append(
+        _note(
+            "What this is",
+            "The share price at expiry that today's option prices imply. It is risk-neutral: it "
+            "includes the premium people pay for protection, so read it as what the market is "
+            "pricing, not as a forecast.",
+        )
+    )
+    notes.append(
+        _note(
+            "How to read it",
+            "Half the probability sits below the median and half above. The 25th to 75th range "
+            "is the middle half of outcomes; the 5th to 95th is the wide range. The peak is the "
+            "single most likely level. A mean above the median means the market leaves more room "
+            "to the upside than the downside.",
+        )
+    )
+    return {
+        "ticker": ticker,
+        "expiry": snap.expiry.isoformat(),
+        "days": (snap.expiry - date.today()).days,
+        "spot": ip.spot,
+        "forward": ip.forward,
+        "mean": ip.mean,
+        "median": ip.median,
+        "mode": ip.mode,
+        "percentiles": {str(k): v for k, v in ip.percentiles.items()},
+        "prob_above_spot": ip.prob_above_spot,
+        "prob_below_spot": ip.prob_below_spot,
+        "method": ip.method,
+        "mass_in_quoted": ip.coverage,
+        "quoted_range": [fd.quoted_low, fd.quoted_high] if fd else None,
+        "usable_strikes": usable,
+        "atm_vol": result.summary.atm_vol,
+        "curve": _implied_curve(result, fd),
+        "explanations": notes,
+    }
+
+
+@app.get("/api/implied/{ticker}")
+def implied(ticker: str, expiry: date | None = None):
+    """What the option prices imply for the share price at expiry (risk-neutral)."""
+    ticker = _clean_ticker(ticker)
+    return _cached(f"implied:{ticker}:{expiry}", lambda: _build_implied(ticker, expiry))
+
+
 # ---------------- frontend ----------------
 
 

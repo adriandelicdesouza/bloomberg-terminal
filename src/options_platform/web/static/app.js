@@ -246,3 +246,41 @@ $("btn-surface").addEventListener("click", buildSurface);
 $("ticker").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchTicker(); });
 
 fetchTicker();
+
+async function showImplied() {
+  const ticker = $("ticker").value.trim().toUpperCase();
+  const expiry = $("expiry").value;
+  if (!ticker) return;
+  $("implied-status").textContent = "Reading the chain...";
+  $("implied-cards").innerHTML = "";
+  try {
+    const d = await api(`/api/implied/${encodeURIComponent(ticker)}` + (expiry ? `?expiry=${expiry}` : ""));
+    $("implied-status").textContent = `${d.ticker}, expires ${d.expiry} (${d.days} days). ${d.usable_strikes} strikes passed the quote checks.`;
+    const move = (p) => ((p / d.spot - 1) * 100).toFixed(1) + "% vs spot";
+    const p = d.percentiles;
+    const card = (label, value, sub, big) =>
+      `<div class="card${big ? " big" : ""}"><div class="label">${label}</div><div class="value small">${value}</div><div class="sub">${sub || ""}</div></div>`;
+    $("implied-cards").innerHTML =
+      card("Median price", fmt(d.median, 2), move(d.median), true) +
+      card("Middle half (25th to 75th)", `${fmt(p["25"], 2)} to ${fmt(p["75"], 2)}`, "half of outcomes land here") +
+      card("Wide range (5th to 95th)", `${fmt(p["5"], 2)} to ${fmt(p["95"], 2)}`, "nine in ten outcomes") +
+      card("Chance above spot", d.prob_above_spot === null ? "--" : pct(d.prob_above_spot, 1), d.prob_below_spot === null ? "" : `below: ${pct(d.prob_below_spot, 1)}`);
+    const ymax = Math.max(...d.curve.map((c) => c[1]));
+    const line = (x, color, dash, name) => ({ x: [x, x], y: [0, ymax], mode: "lines", name, line: { color, dash } });
+    const traces = [
+      { x: d.curve.map((c) => c[0]), y: d.curve.map((c) => c[1]), mode: "lines", name: "implied density", fill: "tozeroy", line: { color: "#4da3ff" } },
+      line(d.spot, "#8a94a6", "dot", `spot ${fmt(d.spot, 2)}`),
+      line(d.median, "#ffd166", "solid", `median ${fmt(d.median, 2)}`),
+      line(d.mode, "#06d6a0", "dash", `peak ${fmt(d.mode, 2)}`),
+    ];
+    Plotly.newPlot("implied-chart", traces, {
+      paper_bgcolor: "#171b21", plot_bgcolor: "#0c0f13", font: { color: "#e6e9ef" },
+      xaxis: { title: `Share price on ${d.expiry}` }, yaxis: { title: "Probability density", showticklabels: false },
+      margin: { t: 20, r: 20, b: 50, l: 40 },
+    }, { responsive: true, displaylogo: false });
+    renderNotes($("implied-explain"), d.explanations);
+  } catch (e) {
+    $("implied-status").textContent = "Could not read implied price: " + e.message;
+  }
+}
+$("btn-implied").addEventListener("click", showImplied);

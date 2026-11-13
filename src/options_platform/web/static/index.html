@@ -119,6 +119,15 @@
     </div>
 
     <div class="panel">
+      <h2>What the options say about the price <i class="q" title="The share price at expiry implied by today's option prices. Risk-neutral: it is what the market is pricing, not a forecast.">?</i></h2>
+      <p class="hint">Turns the smile above into a distribution of the share price on the expiry you picked. Uses the expiry from step 2.</p>
+      <div class="row"><button id="btn-implied">Show implied price</button></div>
+      <div id="implied-status" class="status"></div>
+      <div class="cards" id="implied-cards"></div>
+      <div id="implied-chart" class="chart"></div>
+      <div id="implied-explain" class="explain"></div>
+    </div>
+    <div class="panel">
       <h2>Volatility surface</h2>
       <div class="guide">
         <b>How to read it</b>
