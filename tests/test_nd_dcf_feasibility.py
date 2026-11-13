@@ -34,3 +34,42 @@ def test_feasible_built_wacc_builds_model():
 def test_top_down_wacc_guard_still_fires():
     with pytest.raises(ValueError, match="wacc"):
         company_model(company_stub(tg=(0.01, 0.09, 0.09)), wacc_build=False)
+
+
+def test_top_down_boundary_wacc_equal_to_growth_is_rejected():
+    # WACC may not equal terminal growth: at wacc.low == tg.high some draw would divide by zero.
+    with pytest.raises(ValueError, match="terminal_growth"):
+        company_model(
+            company_stub(tg=(0.01, 0.02, 0.08), wacc=(0.08, 0.10, 0.12)), wacc_build=False
+        )
+    model, _ = company_model(
+        company_stub(tg=(0.01, 0.02, 0.0799), wacc=(0.08, 0.10, 0.12)), wacc_build=False
+    )
+    assert "wacc" in model.input_names
+
+
+def test_built_wacc_boundary_is_exact():
+    low, _ = built_wacc_range(company_stub())
+    with pytest.raises(ValueError, match="built WACC"):
+        company_model(company_stub(tg=(0.01, 0.02, low)), wacc_build=True)
+    model, _ = company_model(company_stub(tg=(0.01, 0.02, low - 1e-6)), wacc_build=True)
+    assert "rf" in model.input_names
+
+
+def test_infeasible_config_is_rejected_before_any_sampling(monkeypatch):
+    # The whole analysis entry point must fail before a single belief draw is made.
+    import nd_geometry.company as company_module
+
+    def no_sampling(*args, **kwargs):
+        raise AssertionError("belief_density ran before the feasibility check")
+
+    monkeypatch.setattr(
+        company_module,
+        "company_from_facts",
+        lambda raw, **kwargs: company_stub(tg=(0.01, 0.02, 0.09)),
+    )
+    monkeypatch.setattr(company_module, "belief_density", no_sampling)
+    with pytest.raises(ValueError, match="terminal_growth"):
+        company_module.analyse_company(
+            "TEST", raw={}, market_price=10.0, backtest=False, correlation="none"
+        )

@@ -30,6 +30,14 @@ def _calls():
         rows.append({"strike": k, "bid": m * 0.98, "ask": m * 1.02})
     # Zero-bid quote inside the band: the quote rule rejects it (the last trade is never a mid).
     rows.append({"strike": 115.0, "bid": 0.0, "ask": 0.14})
+    # In-band call with a 40% spread on the mid: above the 25% limit, rejected.
+    rows.append(
+        {
+            "strike": 130.0,
+            "bid": 0.8 * _mid(130.0, OptionType.CALL),
+            "ask": 1.2 * _mid(130.0, OptionType.CALL),
+        }
+    )
     # Penny quote far above spot, as in the NFLX 2027-01-15 chain: outside the band.
     rows.append({"strike": 2340.0, "bid": 0.0, "ask": 0.14})
     return pd.DataFrame(rows)
@@ -74,9 +82,40 @@ def test_surface_round_trips_the_flat_vol_inside_the_band(fake_yf):
         assert iv == pytest.approx(VOL, abs=1e-4)
 
 
+def _single_call_ticker(strike, price):
+    """A ticker whose only call is at `strike` with a 2% wide market around `price`."""
+    calls = pd.DataFrame([{"strike": strike, "bid": price * 0.99, "ask": price * 1.01}])
+
+    class _Ticker(_FakeTicker):
+        def option_chain(self, expiry):
+            return SimpleNamespace(calls=calls, puts=_puts().iloc[:0])
+
+    return _Ticker
+
+
+def test_vol_above_range_is_dropped_and_counted(monkeypatch):
+    # ATM call priced at 250% vol: solvable, but above SURFACE_IV_RANGE, so it must not be plotted.
+    price = bsm_price(SPOT, 100.0, 1.0, RATE, 2.5, OptionType.CALL, 0.0)
+    monkeypatch.setattr(yfinance, "Ticker", _single_call_ticker(100.0, price))
+    data = web._build_surface_points("FAKE", n_expiries=1, rate=RATE, q=0.0)
+    assert data["points"] == []
+    assert data["slices"][0]["dropped"] == {"vol outside range": 1}
+
+
+def test_vol_below_range_is_dropped_and_counted(monkeypatch):
+    # ATM call priced at 1% vol: solvable, but below SURFACE_IV_RANGE, so it must not be plotted.
+    price = bsm_price(SPOT, 100.0, 1.0, RATE, 0.01, OptionType.CALL, 0.0)
+    monkeypatch.setattr(yfinance, "Ticker", _single_call_ticker(100.0, price))
+    data = web._build_surface_points("FAKE", n_expiries=1, rate=RATE, q=0.0)
+    assert data["points"] == []
+    assert data["slices"][0]["dropped"] == {"vol outside range": 1}
+
+
 def test_dropped_quotes_are_counted_by_reason(fake_yf):
     data = web._build_surface_points("FAKE", n_expiries=1, rate=RATE, q=0.0)
     dropped = data["slices"][0]["dropped"]
     assert dropped.get("zero bid or ask", 0) >= 1  # the in-band zero-bid call at 115
-    assert dropped.get("spread wider than 50% of mid", 0) >= 1  # the wide in-band put at 65
+    assert (
+        dropped.get("spread wider than 25% of mid", 0) >= 2
+    )  # the wide in-band put at 65 and the call at 130
     assert dropped.get("outside moneyness band", 0) >= 1  # the 200 call and the 2340 call

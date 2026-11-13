@@ -36,10 +36,14 @@ def test_flat_vol_recovers_lognormal_density():
     opt = option_density(strikes, calls, S, R, T)
     mu = math.log(FORWARD) - 0.5 * VOL * VOL * T
     sd = VOL * math.sqrt(T)
-    truth = np.exp(-(np.log(opt.grid) - mu) ** 2 / (2 * sd * sd)) / (opt.grid * sd * math.sqrt(2 * math.pi))
+    truth = np.exp(-((np.log(opt.grid) - mu) ** 2) / (2 * sd * sd)) / (
+        opt.grid * sd * math.sqrt(2 * math.pi)
+    )
     assert np.trapezoid(np.abs(opt.density - truth), opt.grid) < 1e-3
     for p in (0.05, 0.5, 0.95):
-        assert opt.quantiles((p,))[p] == pytest.approx(lognorm.ppf(p, sd, scale=math.exp(mu)), rel=1e-3)
+        assert opt.quantiles((p,))[p] == pytest.approx(
+            lognorm.ppf(p, sd, scale=math.exp(mu)), rel=1e-3
+        )
 
 
 def test_flat_vol_has_clean_diagnostics():
@@ -64,7 +68,11 @@ def test_mean_error_and_raw_mass_are_reported_numbers():
     strikes, calls = _chain(_curved(0.6))
     opt = option_density(strikes, calls, S, R, T)
     assert opt.raw_mass == pytest.approx(1.116, abs=0.01)
-    assert opt.mean_forward_error == pytest.approx(0.949 - 1, abs=0.01)
+    # The lower wing is over the 5% cap, so the returned density is cut back to the quoted strikes
+    # before the mean is taken. The pre-cap mean/forward was 0.949; the returned density now gives
+    # 1.008 (issue #2).
+    assert opt.capped_wings == ("lower",)
+    assert opt.mean_forward_error == pytest.approx(1.008 - 1, abs=0.002)
 
 
 def test_mass_outside_quotes_matches_integral_of_returned_density():

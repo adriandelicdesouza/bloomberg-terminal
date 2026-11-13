@@ -63,3 +63,39 @@ def test_year_suffix_classification():
     assert driver_class("rf") == "rate"
     assert driver_class("revenue_growth") == "demand"
     assert {p.name for p in WACC_PARTS} <= set(DRIVER_CLASS)
+
+
+def test_combined_defaults_match_the_documented_priors():
+    """The /api/combined defaults (WACC built, per-year inputs, 5 years) give exactly the documented
+    pairs.
+
+    The expected table is written out from docs/METHODOLOGY.md, not read from the module constants,
+    so a
+    change to DCF_PRIORS or the class rules fails here until the methodology is updated with it.
+    """
+    corr = default_dcf_correlation(_names(per_year=True, wacc_build=True))
+    expected: dict[frozenset, float] = {}
+    for t in range(1, 6):
+        expected[frozenset({f"capex_pct_y{t}", f"da_pct_y{t}"})] = (
+            0.60  # margin inputs within a year
+        )
+        expected[frozenset({f"ebit_margin_y{t}", f"capex_pct_y{t}"})] = -0.20
+        expected[frozenset({f"ebit_margin_y{t}", f"other_reinvest_pct_y{t}"})] = -0.20
+        expected[frozenset({"revenue_growth", f"ebit_margin_y{t}"})] = 0.25  # demand with margin
+        expected[frozenset({"growth_fade_to", f"ebit_margin_y{t}"})] = 0.25
+    expected[frozenset({"rf", "terminal_growth"})] = 0.30  # rate prior on the risk-free rate
+    expected[frozenset({"revenue_growth", "growth_fade_to"})] = 0.25  # demand with demand
+
+    actual: dict[frozenset, float] = {}
+    names = corr.names
+    for i, a in enumerate(names):
+        for b in names[i + 1 :]:
+            rho = _rho(corr, a, b)
+            if rho != 0.0:
+                actual[frozenset({a, b})] = rho
+
+    assert set(actual) == set(expected), sorted(map(sorted, set(actual) ^ set(expected)))
+    for pair, rho in expected.items():
+        assert actual[pair] == pytest.approx(rho), sorted(pair)
+    assert len(actual) == 27
+    assert len({round(r, 6) for r in actual.values()}) > 1  # not a single flat prior

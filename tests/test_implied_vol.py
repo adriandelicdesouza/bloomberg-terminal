@@ -1,3 +1,5 @@
+import itertools
+
 import pytest
 
 from options_platform.domain import OptionType
@@ -67,6 +69,37 @@ def test_iv_refuses_interior_root_with_near_zero_vega():
     price = bsm_price(100, 100, 2.0, 0.05, 0.01, CALL)
     with pytest.raises(ValueError):
         bsm_implied_vol(price, 100, 100, 2.0, 0.05, CALL)
+
+
+def test_iv_refusal_names_the_vega_reason():
+    # Issue #3: the refusal must say why, so callers can show "no implied vol" with a cause.
+    price = bsm_price(100, 100, 2.0, 0.05, 0.01, CALL)
+    with pytest.raises(ValueError, match="vega"):
+        bsm_implied_vol(price, 100, 100, 2.0, 0.05, CALL)
+
+
+def test_iv_grid_never_returns_a_silently_wrong_vol():
+    # Issue #3: over a grid of BSM prices the solver either recovers the true vol or raises.
+    # Before the vega guard, about 1 in 5 of the near-zero-vega cases returned a wrong vol.
+    solved = refused = 0
+    grid = itertools.product(
+        [0.01, 0.05, 0.2, 0.8],   # true vol
+        [50.0, 100.0, 150.0],     # strike
+        [1 / 365, 0.25, 2.0],     # years to expiry
+        [0.0, 0.05],              # rate
+        [CALL, PUT],
+    )
+    for vol, k, t, r, ot in grid:
+        price = bsm_price(100, k, t, r, vol, ot, 0.0)
+        try:
+            iv = bsm_implied_vol(price, 100, k, t, r, ot, 0.0)
+        except ValueError:
+            refused += 1
+            continue
+        assert iv == pytest.approx(vol, abs=1e-4), (vol, k, t, r, ot)
+        solved += 1
+    assert solved > 0
+    assert refused > 0
 
 
 def test_iv_normal_vega_round_trip_unchanged():

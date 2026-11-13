@@ -8,9 +8,21 @@ from nd_geometry.option_combine import OVERLAP_REFUSE, OVERLAP_WARN, OptionDensi
 def _option_on(grid, centre, width):
     density = np.exp(-0.5 * ((grid - centre) / width) ** 2)
     density /= np.trapezoid(density, grid)
-    return OptionDensity(grid, density, forward=centre, rate=0.0, q=0.0, t=1.0, fit_rmse_vol=0.0, points=10,
-                         raw_mass=1.0, negative_mass_share=0.0, mean_forward_error=0.0,
-                         mass_below_quotes=0.0, mass_above_quotes=0.0)
+    return OptionDensity(
+        grid,
+        density,
+        forward=centre,
+        rate=0.0,
+        q=0.0,
+        t=1.0,
+        fit_rmse_vol=0.0,
+        points=10,
+        raw_mass=1.0,
+        negative_mass_share=0.0,
+        mean_forward_error=0.0,
+        mass_below_quotes=0.0,
+        mass_above_quotes=0.0,
+    )
 
 
 def test_overlapping_densities_give_a_product_without_warning():

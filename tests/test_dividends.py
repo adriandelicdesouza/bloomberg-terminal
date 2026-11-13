@@ -40,20 +40,26 @@ def test_dividend_payer_round_trip_differs_from_q_zero():
     s, k, t, r, vol, q = 100.0, 100.0, 0.5, 0.04, 0.25, 0.03
     price = bsm_price(s, k, t, r, vol, OptionType.CALL, q)
     iv_with_q = solve_implied_vol(price, lambda v: bsm_price(s, k, t, r, v, OptionType.CALL, q))
-    iv_without_q = solve_implied_vol(price, lambda v: bsm_price(s, k, t, r, v, OptionType.CALL, 0.0))
+    iv_without_q = solve_implied_vol(
+        price, lambda v: bsm_price(s, k, t, r, v, OptionType.CALL, 0.0)
+    )
     assert iv_with_q == pytest.approx(vol, abs=1e-6)
     assert abs(iv_without_q - vol) > 0.005
 
 
 def test_iv_endpoint_says_q_was_assumed_when_omitted():
-    r = implied_vol(IVRequest(market_price=4.0, spot=42, strike=40, t=0.5, rate=0.1, option_type="call"))
+    r = implied_vol(
+        IVRequest(market_price=4.0, spot=42, strike=40, t=0.5, rate=0.1, option_type="call")
+    )
     notes = [e for e in r["explanations"] if e["title"] == "Dividend yield used"]
     assert notes and notes[0]["level"] == "warn"
     assert "assumed 0" in notes[0]["text"]
 
 
 def test_iv_endpoint_says_q_as_supplied():
-    r = implied_vol(IVRequest(market_price=4.0, spot=42, strike=40, t=0.5, rate=0.1, q=0.02, option_type="call"))
+    r = implied_vol(
+        IVRequest(market_price=4.0, spot=42, strike=40, t=0.5, rate=0.1, q=0.02, option_type="call")
+    )
     notes = [e for e in r["explanations"] if e["title"] == "Dividend yield used"]
     assert notes and "as supplied" in notes[0]["text"] and "2.0000%" in notes[0]["text"]
 
@@ -61,8 +67,14 @@ def test_iv_endpoint_says_q_as_supplied():
 def test_old_cache_entries_without_dividend_fields_still_load(tmp_path):
     adapter = YFinanceAdapter(cache_dir=tmp_path, ttl_seconds=3600)
     payload = {
-        "ticker": "OLD", "fetched_at": time.time(), "spot": 10.0, "risk_free_rate": 0.04,
-        "realized_vol": 0.2, "expiry": None, "rows": [], "notes": [],
+        "ticker": "OLD",
+        "fetched_at": time.time(),
+        "spot": 10.0,
+        "risk_free_rate": 0.04,
+        "realized_vol": 0.2,
+        "expiry": None,
+        "rows": [],
+        "notes": [],
     }
     (tmp_path / "OLD_nearest.json").write_text(json.dumps(payload))
     snap = adapter._read_cache("OLD_nearest")
@@ -72,9 +84,15 @@ def test_old_cache_entries_without_dividend_fields_still_load(tmp_path):
 def test_snapshot_dividend_fields_round_trip(tmp_path):
     adapter = YFinanceAdapter(cache_dir=tmp_path, ttl_seconds=3600)
     snap = Snapshot(
-        ticker="PAY", fetched_at=time.time(), spot=50.0, risk_free_rate=0.04, realized_vol=0.2,
-        expiry=None, rows=(OptionRow(50, OptionType.CALL, 1.0, 1.1, None, None),),
-        dividend_yield=0.012, dividend_source="test",
+        ticker="PAY",
+        fetched_at=time.time(),
+        spot=50.0,
+        risk_free_rate=0.04,
+        realized_vol=0.2,
+        expiry=None,
+        rows=(OptionRow(50, OptionType.CALL, 1.0, 1.1, None, None),),
+        dividend_yield=0.012,
+        dividend_source="test",
     )
     adapter._write_cache("PAY_nearest", snap)
     back = adapter._read_cache("PAY_nearest")
