@@ -23,7 +23,7 @@ data/raw/
 data/processed/
 data/cache/
 
-# SEC filing cache and packaging metadata (tracked copies are removed separately, with approval)
+# SEC filing cache and packaging metadata (generated; not tracked)
 .cache/
 *.egg-info/
 
