@@ -80,9 +80,25 @@ result, and the 202-and-poll path covers the latency. Revisit if the service gai
 Hull volume is not reported (its value depends on the direction count). Reinstate only with a fixed
 seed set and a spread across seeds.
 
-## Still blocked: #8, #28, #36, #45
+## Historical option chains
 
-Belief calibration and signal validation need daily closes and SEC filings for a basket of tickers.
-The fetch needs an SEC contact string in `ND_SEC_USER_AGENT`, which is the owner's personal contact
-and is not supplied. Signal validation also needs historical option chains, which a price-only series
-cannot provide. Protocol: `docs/CALIBRATION_PROTOCOL.md`.
+No free, bulk, historical chain source was usable. The `philippdubach/options-data` dataset (104 tickers from 2008)
+is no longer served (every file returns 404). Vendor samples (ORATS, HistoricalOptionData) are single days. Theta
+Data's free tier and Alpha Vantage need an account created in the owner's name and acceptance of their terms, which
+was not done on the owner's behalf. The paid sources (ORATS, iVolatility, FirstRate, HistoricalOptionData) were not
+purchased. Decision: collect going forward with `scripts/snapshot_chains.py`, one gzipped CSV per ticker per trading
+day in `data/raw/chains/` (gitignored), scheduled weekdays at 21:30 UTC (after the close, in winter and summer).
+Backtesting the option density needs months of history, so it stays future work.
+
+## Price data granularity (found while running #45)
+
+`fetch_prices` defaulted to `range=max`, for which Yahoo returns 3-month bars whatever the interval. That made
+`price_on()` up to a quarter stale in every price comparison. The default is now 20 years of daily bars and the
+function raises if Yahoo returns a different bar size.
+
+## Resolved: #8, #28, #36, #45 (data fetched, findings recorded)
+
+The pre-registered protocol was run with the owner's approved SEC contact. Held-out coverage of the 80% belief band
+is 0.65 (95% interval 0.55 to 0.74) at the widest setting, and the DCF signal shows no out-of-sample edge (all
+intervals include zero; 74 of 83 signals are short). Details: `docs/CALIBRATION_PROTOCOL.md`. The earlier note that
+signal validation needs option chains was wrong: the pre-registered signal is price-based.

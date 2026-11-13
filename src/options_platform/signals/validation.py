@@ -15,7 +15,8 @@ Conventions
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
+import random
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -98,6 +99,86 @@ def score_signal(
             hit_rate=(sum(r > 0 for r in gross) / len(gross)) if gross else None,
             mean_return=mean_gross,
             cost_adjusted_return=None if mean_gross is None else mean_gross - round_trip,
+            round_trip_cost=round_trip,
+        )
+    return results
+
+
+@dataclass(frozen=True)
+class EventResult:
+    horizon: int
+    n_trades: int
+    n_companies: int
+    hit_rate: float | None
+    mean_return: float | None  # mean gross return per trade
+    cost_adjusted_return: float | None
+    ci95_cost_adjusted: tuple[float, float] | None  # company-clustered bootstrap
+    round_trip_cost: float
+
+
+def score_events(
+    prices: Sequence[DailyCloses],
+    signals: Mapping[str, Mapping[date, float]],
+    *,
+    oos_start: date,
+    horizons: Sequence[int] = DEFAULT_HORIZONS,
+    cost_bps: float = 10.0,
+    bootstrap: int = 2000,
+    seed: int = 0,
+) -> dict[int, EventResult]:
+    """Score sparse event signals (for example one per filing).
+
+    A signal dated d is known by the end of d, so the trade enters at the first close strictly
+    after d (an after-hours filing is never traded on its own day) and exits `horizon` trading
+    days later.
+    Only signals dated on or after `oos_start` are scored. Zero or NaN signals are not traded. The
+    interval resamples companies, because trades within one company are not independent.
+    """
+    if any(h < 1 for h in horizons):
+        raise ValueError("horizons must be positive trading-day counts")
+    if cost_bps < 0:
+        raise ValueError("cost_bps must be non-negative")
+    round_trip = 2 * cost_bps / 10_000
+    by_ticker = {p.ticker: p for p in prices}
+    unknown = set(signals) - set(by_ticker)
+    if unknown:
+        raise KeyError(f"signals without price history: {sorted(unknown)}")
+
+    results: dict[int, EventResult] = {}
+    for h in horizons:
+        per_company: dict[str, list[float]] = {}
+        for ticker, sig in signals.items():
+            series = by_ticker[ticker]
+            for day, value in sig.items():
+                if day < oos_start or value is None or math.isnan(value) or value == 0:
+                    continue
+                i = bisect_right(series.dates, day)
+                if i + h >= len(series.dates):
+                    continue
+                direction = 1.0 if value > 0 else -1.0
+                gross = direction * (series.closes[i + h] / series.closes[i] - 1.0)
+                per_company.setdefault(ticker, []).append(gross)
+
+        flat = [g for gs in per_company.values() for g in gs]
+        mean_gross = _mean(flat)
+        ci = None
+        if len(per_company) >= 2 and flat:
+            rng = random.Random(seed + h)
+            names = list(per_company)
+            means = []
+            for _ in range(bootstrap):
+                pick = [g for n in rng.choices(names, k=len(names)) for g in per_company[n]]
+                means.append(sum(pick) / len(pick) - round_trip)
+            means.sort()
+            ci = (means[int(0.025 * bootstrap)], means[int(0.975 * bootstrap) - 1])
+        results[h] = EventResult(
+            horizon=h,
+            n_trades=len(flat),
+            n_companies=len(per_company),
+            hit_rate=(sum(g > 0 for g in flat) / len(flat)) if flat else None,
+            mean_return=mean_gross,
+            cost_adjusted_return=None if mean_gross is None else mean_gross - round_trip,
+            ci95_cost_adjusted=ci,
             round_trip_cost=round_trip,
         )
     return results

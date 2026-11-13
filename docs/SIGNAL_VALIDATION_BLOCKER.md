@@ -58,3 +58,10 @@ No composite score was created.
 ## Update
 
 The pre-registered protocol for this blocker is in [docs/CALIBRATION_PROTOCOL.md](CALIBRATION_PROTOCOL.md). The data fetch is still pending: it needs an SEC contact in `ND_SEC_USER_AGENT`, which the owner must supply.
+
+## Resolved 2026-11-13
+
+No longer blocked. The owner approved using their email as the SEC contact, the pre-registered protocol was run
+unchanged, and the results are in [docs/CALIBRATION_PROTOCOL.md](CALIBRATION_PROTOCOL.md). The belief bands remain
+under-covering (held-out 0.65 against 0.80) and the DCF signal shows no out-of-sample edge. Those are findings, not
+blockers; the issues stay open for the follow-up work they imply (recalibrated beliefs, a less one-sided signal).

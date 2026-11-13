@@ -25,6 +25,7 @@ class PriceHistory:
     dates: tuple[date, ...]
     closes: tuple[float, ...]  # split-adjusted to today's share count
     splits: tuple[tuple[date, float], ...]  # (date, new shares per old share)
+    granularity: str = "1d"  # bar size Yahoo actually returned (range=max returns coarse bars)
 
     def price_on(self, when: date) -> float | None:
         """Close on the last trading day on or before `when`."""
@@ -68,16 +69,25 @@ def parse_chart(payload: bytes | str, symbol: str = "") -> PriceHistory:
         tuple(d for d, _ in pairs),
         tuple(c for _, c in pairs),
         splits,
+        str(meta.get("dataGranularity", "1d")),
     )
 
 
 def fetch_prices(
     symbol: str,
-    range_: str = "max",
+    range_: str = "20y",
     interval: str = "1d",
     fetch: Fetch | None = None,
     cache_dir=None,
 ) -> PriceHistory:
     getter = fetch or (lambda url: http_get(url, user_agent=BROWSER_UA))
     url = CHART_URL.format(symbol=symbol.upper().replace(".", "-"), range=range_, interval=interval)
-    return parse_chart(cached_get(url, getter, cache_dir, 6), symbol.upper())
+    history = parse_chart(cached_get(url, getter, cache_dir, 6), symbol.upper())
+    if history.granularity != interval:
+        # Yahoo returns 3-month bars for range=max whatever interval is asked, which would make
+        # price_on() up to a quarter stale. Refuse rather than return coarse prices.
+        raise ValueError(
+            f"{symbol}: asked for {interval} bars but Yahoo returned {history.granularity}; "
+            "use a bounded range such as 20y"
+        )
+    return history

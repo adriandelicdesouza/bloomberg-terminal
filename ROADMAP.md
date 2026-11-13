@@ -29,8 +29,10 @@
 
 Each item below is blocked on data or an owner decision. Nothing else from the open issue list is outstanding.
 
-- Belief-band calibration: the NFLX backtest covers about 44% of outcomes in an 80% band, and no width is validated. Needs a committed basket and a held-out split (issues #8, #28, #36; see `docs/CALIBRATION_BLOCKER.md`).
-- Signal validation (roadmap item 19): needs daily closes for at least two tickers (issue #45; see `docs/SIGNAL_VALIDATION_BLOCKER.md`).
+- Belief bands under-cover: held-out coverage of the 80% band is 0.65 at the widest width tested (3.0); see
+  `docs/CALIBRATION_PROTOCOL.md` (issues #8, #28, #36). Next: recalibrate the belief distributions, not just the width.
+- Signal validation (#45) ran: no out-of-sample edge, and 74 of 83 signals are short. Next: a less one-sided signal.
+- Historical option chains: none available free; `scripts/snapshot_chains.py` archives them daily from now on.
 - Hull volume is not stable across direction counts for the multi-output hull (issue #41).
 - Background job persistence: combined results are held in memory and are lost on restart (issue #17).
 - Options data provenance: volume, open interest and per-quote timestamps are not supplied by yfinance, so they stay unknown. The contract multiplier defaults to a labelled convention (issues #42, #43).
