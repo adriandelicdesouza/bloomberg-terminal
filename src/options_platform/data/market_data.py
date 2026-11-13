@@ -38,6 +38,10 @@ class OptionRow:
     open_interest_provenance: Provenance = Provenance.UNKNOWN
     quote_timestamp: datetime | None = None
     quote_timestamp_provenance: Provenance = Provenance.UNKNOWN
+    # Time of the last trade (yfinance lastTradeDate). It is NOT a quote time and is never used
+    # as one; it is kept separately so flow analytics can use real trade times (#42).
+    last_trade_time: datetime | None = None
+    last_trade_time_provenance: Provenance = Provenance.UNKNOWN
     contract_multiplier: int | None = None
     contract_multiplier_provenance: Provenance = Provenance.UNKNOWN
 
@@ -45,6 +49,7 @@ class OptionRow:
         check_provenance("volume", self.volume, self.volume_provenance)
         check_provenance("open_interest", self.open_interest, self.open_interest_provenance)
         check_provenance("quote_timestamp", self.quote_timestamp, self.quote_timestamp_provenance)
+        check_provenance("last_trade_time", self.last_trade_time, self.last_trade_time_provenance)
         check_provenance(
             "contract_multiplier", self.contract_multiplier, self.contract_multiplier_provenance
         )
@@ -250,6 +255,7 @@ def _rows_from_chain(df, option_type: OptionType) -> list[OptionRow]:
         # yfinance's contractSize is a label such as "REGULAR", not a number, so the multiplier is
         # usually unknown. It is never defaulted to 100 here.
         multiplier = _int(r.get("contractSize"), minimum=1)
+        last_trade = _time_or_none(r.get("lastTradeDate"))
         out.append(
             OptionRow(
                 strike=float(r["strike"]),
@@ -266,6 +272,8 @@ def _rows_from_chain(df, option_type: OptionType) -> list[OptionRow]:
                 # quote timestamp is recorded.
                 quote_timestamp=None,
                 quote_timestamp_provenance=Provenance.UNKNOWN,
+                last_trade_time=last_trade,
+                last_trade_time_provenance=_provenance_for(last_trade),
                 contract_multiplier=multiplier,
                 contract_multiplier_provenance=_provenance_for(multiplier),
             )
@@ -277,6 +285,18 @@ def _provenance_for(value) -> Provenance:
     return Provenance.UNKNOWN if value is None else Provenance.YFINANCE
 
 
+def _time_or_none(value) -> datetime | None:
+    """A timestamp from the source, or None when it is absent or unreadable (NaN, NaT, text)."""
+    if value is None or value != value:  # NaN and NaT are not equal to themselves
+        return None
+    try:
+        if hasattr(value, "to_pydatetime"):
+            return value.to_pydatetime()
+        return datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def _row_to_cache(r: OptionRow) -> dict:
     return {
         **asdict(r),
@@ -285,6 +305,8 @@ def _row_to_cache(r: OptionRow) -> dict:
         "open_interest_provenance": r.open_interest_provenance.value,
         "quote_timestamp": r.quote_timestamp.isoformat() if r.quote_timestamp else None,
         "quote_timestamp_provenance": r.quote_timestamp_provenance.value,
+        "last_trade_time": r.last_trade_time.isoformat() if r.last_trade_time else None,
+        "last_trade_time_provenance": r.last_trade_time_provenance.value,
         "contract_multiplier_provenance": r.contract_multiplier_provenance.value,
     }
 
@@ -293,6 +315,7 @@ def _row_from_cache(r: dict) -> OptionRow:
     # Cache files written before these fields existed have no such keys; they read back as
     # missing with UNKNOWN provenance.
     ts = r.get("quote_timestamp")
+    lt = r.get("last_trade_time")
     return OptionRow(
         strike=r["strike"],
         option_type=OptionType(r["option_type"]),
@@ -309,6 +332,10 @@ def _row_from_cache(r: dict) -> OptionRow:
         quote_timestamp=datetime.fromisoformat(ts) if ts else None,
         quote_timestamp_provenance=Provenance(
             r.get("quote_timestamp_provenance", Provenance.UNKNOWN.value)
+        ),
+        last_trade_time=datetime.fromisoformat(lt) if lt else None,
+        last_trade_time_provenance=Provenance(
+            r.get("last_trade_time_provenance", Provenance.UNKNOWN.value)
         ),
         contract_multiplier=r.get("contract_multiplier"),
         contract_multiplier_provenance=Provenance(

@@ -19,6 +19,9 @@ class Provenance(StrEnum):
     """Where a market-data field came from. UNKNOWN means the source did not supply it."""
 
     YFINANCE = "yfinance"
+    # A documented convention, not read from a source (for example the 100-share US equity option
+    # multiplier). It has a value, and the value is labelled as assumed (#43).
+    CONVENTION = "convention"
     UNKNOWN = "unknown"
 
 
@@ -46,12 +49,22 @@ class OptionContract(BaseModel):
     strike: Decimal = Field(gt=0)
     option_type: OptionType
     exercise_style: ExerciseStyle = ExerciseStyle.AMERICAN
+    # Default is the US listed equity option convention (100 shares), labelled as a convention
+    # rather than a value read from a source (#43).
     contract_multiplier: int = Field(default=100, gt=0)
+    contract_multiplier_provenance: Provenance = Provenance.CONVENTION
 
     @model_validator(mode="after")
     def validate_expiration(self):
         if self.expiration < date.today():
             raise ValueError("Option expiration cannot be in the past")
+        return self
+
+    @model_validator(mode="after")
+    def validate_multiplier_provenance(self):
+        check_provenance(
+            "contract_multiplier", self.contract_multiplier, self.contract_multiplier_provenance
+        )
         return self
 
 
