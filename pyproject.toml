@@ -31,6 +31,9 @@ dev = [
     "ruff"
 ]
 
+# nd_geometry and options_platform ship in this one distribution. nd_geometry.option_combine imports the
+# Black-Scholes price and implied-vol solver from options_platform.pricing, and options_platform.combined imports
+# nd_geometry, so both must be importable: install with `pip install -e .` (no sys.path changes in code).
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -46,9 +49,6 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-# E501 (about 350 long lines) is the remaining lint debt (issue #20); fixing it is a separate formatting change.
-# B905 is satisfied by explicit strict=False, which keeps the current zip behaviour.
-ignore = ["E501"]
 
 [tool.ruff.format]
 quote-style = "double"

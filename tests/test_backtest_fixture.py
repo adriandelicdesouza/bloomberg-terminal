@@ -1,6 +1,7 @@
 """Issue #8: the backtest on the committed NFLX facts reproduces the coverage the issue reports.
 
-The facts file is read by its cache key. It is a local, git-tracked copy; the test is skipped if it is absent.
+The facts file is read by its cache key. It is a local, git-tracked copy; the test is skipped if it
+is absent.
 """
 
 from pathlib import Path
@@ -9,7 +10,9 @@ import pytest
 
 from nd_geometry.backtest import backtest_company
 
-FACTS = Path(__file__).resolve().parents[1] / ".cache" / "33f715f3ea6d35be66e091c52e3b6cc76d712394.bin"
+FACTS = (
+    Path(__file__).resolve().parents[1] / ".cache" / "33f715f3ea6d35be66e091c52e3b6cc76d712394.bin"
+)
 
 
 @pytest.fixture(scope="module")

@@ -1,4 +1,5 @@
-"""The nd_geometry cache location is absolute and does not follow the working directory (issue #21)."""
+"""The nd_geometry cache location is absolute and does not follow the working directory
+(issue #21)."""
 
 from pathlib import Path
 

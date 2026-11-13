@@ -9,7 +9,9 @@ from fastapi import HTTPException
 from options_platform.web import app as web
 
 
-@pytest.mark.parametrize("bad", ["?x=1", "..", "../../other", "A B", "", "1ABC", "AAPL/..", "A" * 11])
+@pytest.mark.parametrize(
+    "bad", ["?x=1", "..", "../../other", "A B", "", "1ABC", "AAPL/..", "A" * 11]
+)
 def test_invalid_ticker_rejected_before_any_network_call(bad):
     with mock.patch.object(urllib.request, "urlopen") as urlopen:
         with pytest.raises(HTTPException) as exc:

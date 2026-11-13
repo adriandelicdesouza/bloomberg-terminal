@@ -27,7 +27,13 @@ def load_model(spec_path: str | Path) -> Model:
         raise ValueError("function must look like 'module:attribute'")
     function = getattr(importlib.import_module(module_name), attribute)
     inputs = tuple(
-        Input(item["name"], item.get("unit", ""), float(item["low"]), float(item["high"]), float(item["base"]))
+        Input(
+            item["name"],
+            item.get("unit", ""),
+            float(item["low"]),
+            float(item["high"]),
+            float(item["base"]),
+        )
         for item in spec["inputs"]
     )
     outputs = tuple(Output(item["name"], item.get("unit", "")) for item in spec["outputs"])

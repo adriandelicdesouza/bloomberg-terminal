@@ -1,4 +1,5 @@
-"""Issue #16: corner images are exact bounds for one output, but their hull is not the image of the box."""
+"""Issue #16: corner images are exact bounds for one output, but their hull is not the image of the
+box."""
 
 import itertools
 
@@ -17,7 +18,8 @@ def test_corner_hull_misses_image_points_for_a_monotone_two_output_model():
     samples = _model(rng.uniform(1, 2, 20_000), rng.uniform(1, 2, 20_000))
     inside = Delaunay(corners).find_simplex(samples) >= 0
     outside = int((~inside).sum())
-    # The issue reports about 3,685 of 20,000 outside. The exact number depends on the seed, so only assert
+    # The issue reports about 3,685 of 20,000 outside. The exact number depends on the seed, so only
+    # assert
     # that the approximation is material and visible.
     assert outside > 1_000
 
@@ -27,4 +29,3 @@ def test_single_output_corner_bounds_are_exact_for_monotone_model():
     rng = np.random.default_rng(1)
     y1 = rng.uniform(1, 2, 20_000) * rng.uniform(1, 2, 20_000)
     assert min(corners_y1) <= y1.min() + 1e-12 and y1.max() <= max(corners_y1) + 1e-12
-

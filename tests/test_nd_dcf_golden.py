@@ -7,7 +7,8 @@ from nd_geometry.dcf import dcf_value
 # Hand computation, two forecast years, mid-year discounting, WACC 10%, terminal growth 2%.
 #   revenue: 100 (base), 110, 121
 #   year 1: EBIT 22.0, tax 5.5 -> NOPAT 16.5; + D&A 4.4 - capex 5.5 - NWC 0.1 * 10 = 1.0 -> FCF 14.4
-#   year 2: EBIT 24.2, tax 6.05 -> NOPAT 18.15; + D&A 4.84 - capex 6.05 - NWC 0.1 * 11 = 1.1 -> FCF 15.84
+#   year 2: EBIT 24.2, tax 6.05 -> NOPAT 18.15; + D&A 4.84 - capex 6.05 - NWC 0.1 * 11 = 1.1
+#   -> FCF 15.84
 #   terminal value at the end of year 2: 15.84 * 1.02 / (0.10 - 0.02)
 #   PV of FCF with mid-year timing: 14.4 / 1.1^0.5 + 15.84 / 1.1^1.5
 #   PV of terminal value discounted with the final-year timing: TV / 1.1^1.5

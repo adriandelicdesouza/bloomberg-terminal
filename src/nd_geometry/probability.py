@@ -65,7 +65,9 @@ class MonteCarloResult:
     occurred: np.ndarray
     seed: int
 
-    def quantiles(self, output: str, quantiles: tuple[float, ...] = (0.1, 0.5, 0.9)) -> dict[float, float]:
+    def quantiles(
+        self, output: str, quantiles: tuple[float, ...] = (0.1, 0.5, 0.9)
+    ) -> dict[float, float]:
         """Return quantiles of one output across all draws."""
         column = self.outputs[:, self.model.output_names.index(output)]
         return {q: float(np.quantile(column, q)) for q in quantiles}

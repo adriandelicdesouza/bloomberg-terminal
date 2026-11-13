@@ -1,7 +1,8 @@
 """Filings parser on a small committed XBRL fixture (issue #7).
 
-tests/fixtures/facts_small.json has seven fiscal years (2018 to 2024), revenue growing exactly 10% a year from
-$1bn, EBIT margin 20%, tax 25% of pretax, D&A 5%, capex 6% and 100m diluted shares. Every driver the parser reads
+tests/fixtures/facts_small.json has seven fiscal years (2018 to 2024), revenue growing exactly 10% a
+year from $1bn, EBIT margin 20%, tax 25% of pretax, D&A 5%, capex 6% and 100m diluted shares. Every
+driver the parser reads
 from filings should therefore come back at a known value.
 """
 
@@ -24,7 +25,9 @@ def raw():
 def test_fiscal_year_and_base_revenue_in_millions(raw):
     c = company_from_facts(raw, ticker="FIX")
     assert c.fiscal_year_end == date(2024, 12, 31)
-    assert c.base_revenue == pytest.approx(1000 * 1.1**6, rel=1e-6)  # $1bn grown 10% for six years, in $m
+    assert c.base_revenue == pytest.approx(
+        1000 * 1.1**6, rel=1e-6
+    )  # $1bn grown 10% for six years, in $m
     assert c.shares == pytest.approx(100.0)
 
 

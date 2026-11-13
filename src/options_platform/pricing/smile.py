@@ -30,5 +30,7 @@ def smile(
             iv = bsm_implied_vol(mid, spot, strike, t, rate, option_type, q)
         except ValueError:
             iv = None
-        points.append(SmilePoint(strike=strike, option_type=option_type, mid_price=mid, implied_vol=iv))
+        points.append(
+            SmilePoint(strike=strike, option_type=option_type, mid_price=mid, implied_vol=iv)
+        )
     return sorted(points, key=lambda p: p.strike)

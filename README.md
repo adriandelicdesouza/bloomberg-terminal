@@ -35,12 +35,18 @@ src/options_platform/
   pricing/binomial.py       CRR tree
   pricing/greeks.py         finite-difference Greeks
   pricing/implied_vol.py    IV solver
+  combined.py               combined view: option density, DCF beliefs, product, mixture, reverse DCF
   pricing/signals.py        mispricing signals
-  pricing/smile.py          single-expiry smile
+  pricing/smile.py          single-expiry smile (pricing side)
+  analytics/smile.py        single-expiry smile from a chain: CSV or manual input, diagnostics
+  ui/smile_app.py           Streamlit panel for the single-expiry smile
   web/app.py                FastAPI JSON API + static file serving
   web/static/               index.html, style.css, app.js, plotly.min.js
 src/nd_geometry/            DCF beliefs, option density, combined view, reverse DCF, backtest
   option_combine.py         option-implied density and its diagnostics; product and mixture
+  reverse.py, story.py      reverse DCF on belief draws; minimal-surprise input moves
+  backtest.py               out-of-sample coverage of the belief bands (PIT, coverage tables)
+  response_geometry.py      response-surface helpers re-exported by the package __init__
   dcf.py, filings.py        cash flows, driver ranges from SEC XBRL facts, WACC feasibility
   correlation.py            driver classes and Gaussian-copula priors
   density.py, analysis.py   belief sampling and output envelopes
@@ -90,17 +96,18 @@ PYTHONPATH=src .venv/bin/streamlit run src/options_platform/ui/smile_app.py
 | GET | `/api/combined/{ticker}` | Option density, DCF beliefs, product, mixture, reverse DCF and hull. About 30 s cold: returns 202 while it computes, so poll the same URL until it returns 200 |
 | GET | `/api/health` | Liveness |
 
-Ticker path parameters must match `^[A-Z][A-Z.-]{0,9}$`. Anything else returns 400 before any network call.
+Ticker path parameters are upper-cased, then must match `^[A-Z][A-Z0-9.\-]{0,9}$` (the same pattern is applied with `fullmatch`). Anything else returns 400 before any network call.
 
-## Tests
+## Tests and lint
 
 ```
 .venv/bin/python -m pytest -q
+.venv/bin/ruff check src tests
 ```
 
-Tests run offline. Coverage of the package, measured with `pytest --cov`: `nd_geometry` 40% of statements, `options_platform` 70%. The modules `baseline`, `dashboard`, `history`, `refine` and `topology` in `nd_geometry` have no importers in this repository and are not exercised by the tests; they are standalone helpers, not entry points.
+Tests run offline. The ruff gate covers the `E`, `F`, `I`, `UP` and `B` rule sets with no rules excluded.
 
-They cover textbook prices, put-call parity, finite-difference vs closed-form Greeks, binomial convergence to BSM, implied vol round trips and refusals, quote acceptance, surface filtering, ticker validation, cache bounds, the option density (lognormal recovery and diagnostics), the DCF arithmetic against a hand computation, WACC feasibility, the correlation priors, and quantile-profile correlation slicing.
+The tests cover textbook prices, put-call parity, finite-difference vs closed-form Greeks, binomial convergence to BSM, implied vol round trips and refusals, quote acceptance, surface filtering, ticker validation, cache bounds, the option density (lognormal recovery and diagnostics), the DCF arithmetic against a hand computation, WACC feasibility, the correlation priors, and quantile-profile correlation slicing.
 
 ## Notes and limits
 
@@ -111,7 +118,8 @@ They cover textbook prices, put-call parity, finite-difference vs closed-form Gr
 - Dividend yield `q` is the trailing 12-month cash dividend divided by spot, from yfinance history. The market panel loads it into the q field. Every price, IV, surface and combined response states the q it used and whether it was supplied or assumed. q is assumed to be 0 only when no dividend history came back. The yield is a proxy: it ignores special dividends and forward changes (issue #14).
 - The NFLX belief backtest covers 44% of outcomes within an 80% band (issue #8). No width is validated.
 - Latency: `/api/combined` takes about 30 s cold. It runs on a two-worker background pool, at most eight pending; jobs are not persisted across restarts (issue #17).
-- The application has no authentication or rate limiting in code. Deployment is expected to sit behind Cloudflare Access. That configuration is outside this repository and has not been verified here. Compute endpoints are capped only by the ticker pattern and a bounded cache.
+- The application has no authentication in code. Deployment is expected to sit behind Cloudflare Access; that configuration is outside this repository and has not been verified here.
+- Rate limit: 60 API requests per 60 s per client, keyed on the socket peer. Behind a Cloudflare Tunnel the peer is the local connector, so all tunnelled clients share one bucket. The ticker cache holds at most 512 entries.
 - A Bloomberg data source can be added later by implementing `MarketDataProvider`.
 - The NFLX cache location is `.cache/` in the repository, or `ND_CACHE_DIR` if set. It is not relative to the working directory. Tracked cache files in git still need removing (issue #21).
 

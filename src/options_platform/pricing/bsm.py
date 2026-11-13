@@ -33,7 +33,9 @@ def _validate(spot: float, strike: float, vol: float) -> None:
         raise ValueError("vol must be positive")
 
 
-def _d1_d2(spot: float, strike: float, t: float, rate: float, vol: float, q: float) -> tuple[float, float]:
+def _d1_d2(
+    spot: float, strike: float, t: float, rate: float, vol: float, q: float
+) -> tuple[float, float]:
     vol_sqrt_t = vol * math.sqrt(t)
     d1 = (math.log(spot / strike) + (rate - q + 0.5 * vol * vol) * t) / vol_sqrt_t
     return d1, d1 - vol_sqrt_t

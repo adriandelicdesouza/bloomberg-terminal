@@ -48,9 +48,13 @@ def solve_implied_vol(
     if abs(residual) > MAX_RESIDUAL:
         raise ValueError("no vol reproduces the market price (residual too large)")
     h = max(1e-6, 1e-4 * root)
-    vega = (price_at_vol(root + h) - price_at_vol(max(root - h, low))) / (root + h - max(root - h, low))
+    vega = (price_at_vol(root + h) - price_at_vol(max(root - h, low))) / (
+        root + h - max(root - h, low)
+    )
     if abs(vega) < MIN_VEGA:
-        raise ValueError("price is insensitive to vol here (vega near zero), so vol is not identified")
+        raise ValueError(
+            "price is insensitive to vol here (vega near zero), so vol is not identified"
+        )
     return root
 
 
