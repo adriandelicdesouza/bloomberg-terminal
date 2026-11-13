@@ -26,6 +26,45 @@ from options_platform.analytics.smile import (
 
 SAMPLE = Path(__file__).resolve().parents[3] / "data" / "samples" / "smile_synthetic.csv"
 STRIKE_COLUMNS = ["strike", "call_bid", "call_ask", "put_bid", "put_ask"]
+# Issue #32: the manual form's dividend yield has no source. The value is kept (changing it would
+# change the numbers), and the panel says it is assumed.
+MANUAL_DIVIDEND_DEFAULT = 0.01
+
+
+def density_status(result: SmileResult) -> tuple[str, list[str]]:
+    """Status of the Breeden-Litzenberger density in a smile result (issue #25).
+
+    Returns (status, reasons): "invalid" when the density has negative points (a no-arbitrage
+    failure or noisy quotes; the density is then not a probability distribution), "valid" when it
+    is computed and has none, and "not computed" when fewer than three call mids allowed it. The
+    density integrates only over the quoted strikes, so no mass tolerance is applied to it.
+    """
+    if not result.density:
+        return "not computed", ["fewer than three call mids, or the density is switched off"]
+    negative = [strike for strike, value in result.density if value < 0]
+    if negative:
+        return "invalid", [
+            f"{len(negative)} of {len(result.density)} density points are negative "
+            f"(strikes {min(negative):g} to {max(negative):g})"
+        ]
+    return "valid", []
+
+
+def render_density_status(result: SmileResult) -> str:
+    """Show the density status in the panel and return the status it showed (issue #25)."""
+    status, reasons = density_status(result)
+    if status == "invalid":
+        st.error(
+            "Density INVALID: this is not a probability distribution. " + "; ".join(reasons) + "."
+        )
+    elif status == "not computed":
+        st.info("Density not computed: " + "; ".join(reasons) + ".")
+    else:
+        st.caption(
+            "Breeden-Litzenberger density: no negative points over the quoted strikes "
+            "(risk-neutral; not a forecast)."
+        )
+    return status
 
 
 def _sidebar() -> SmileConfig:
@@ -51,7 +90,11 @@ def _manual_chain():
         spot = c3.number_input("spot", min_value=0.0, value=100.0, format="%.4f")
         c4, c5 = st.columns(2)
         rate = c4.number_input("risk_free_rate (decimal)", value=0.04, format="%.4f")
-        div = c5.number_input("dividend_yield (decimal)", value=0.01, format="%.4f")
+        div = c5.number_input(
+            "dividend_yield (decimal; the default is assumed, not sourced)",
+            value=MANUAL_DIVIDEND_DEFAULT,
+            format="%.4f",
+        )
         table = st.data_editor(
             pd.DataFrame({c: [None] * 3 for c in STRIKE_COLUMNS}).astype(float),
             num_rows="dynamic",
@@ -94,9 +137,16 @@ def _chart(result: SmileResult) -> go.Figure:
     return fig
 
 
-def render_panel(result: SmileResult) -> None:
+def render_panel(result: SmileResult, q_origin: str = "", q_assumed: bool = False) -> None:
     s, c = result.summary, result.chain
     st.subheader(f"Expiry {c.expiry.strftime('%Y-%m-%d %H:%M %Z')}, T = {s.t_years:.4f} years")
+    # Issue #32: say where q came from, and that an assumed q is assumed.
+    st.caption(f"Dividend yield q = {c.dividend_yield:.4f} ({q_origin}).")
+    if q_assumed:
+        st.warning(
+            f"q = {c.dividend_yield:.4f} is an assumed default, not a sourced yield. "
+            "Change it in the form if the stock pays a different dividend."
+        )
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Forward F", f"{s.forward:.4f}")
     m2.metric("ATM vol (decimal)", "n/a" if s.atm_vol is None else f"{s.atm_vol:.4f}")
@@ -126,6 +176,7 @@ def render_panel(result: SmileResult) -> None:
             st.write(f"- {w.text()}")
     else:
         st.success("No data-quality warnings.")
+    render_density_status(result)
 
     st.plotly_chart(_chart(result), width="stretch")
     table = pd.DataFrame(
@@ -152,15 +203,21 @@ def main() -> None:
         "Input", ["Sample chain (synthetic)", "Upload CSV", "Manual entry"], horizontal=True
     )
     chain = None
+    q_origin = ""
+    q_assumed = False
     try:
         if source.startswith("Sample"):
             chain = chain_from_csv(SAMPLE)
+            q_origin = "from the synthetic sample file"
         elif source == "Upload CSV":
             upload = st.file_uploader("Option chain CSV (one expiry)", type="csv")
             if upload is not None:
                 chain = chain_from_csv(io.StringIO(upload.getvalue().decode("utf-8")))
+                q_origin = "from the uploaded file's dividend_yield column"
         else:
             chain = _manual_chain()
+            q_origin = "typed in the manual form"
+            q_assumed = chain is not None and chain.dividend_yield == MANUAL_DIVIDEND_DEFAULT
     except ValueError as error:
         st.error(str(error))
         return
@@ -172,7 +229,7 @@ def main() -> None:
     except ValueError as error:
         st.error(str(error))
         return
-    render_panel(result)
+    render_panel(result, q_origin, q_assumed)
 
 
 if __name__ == "__main__":  # Streamlit runs the file as __main__
