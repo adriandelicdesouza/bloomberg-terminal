@@ -11,6 +11,12 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class MispricingSignal:
+    """Both gaps are model minus market (issue #18):
+    price_gap = model_price - market_price (positive: the model prices above the market);
+    iv_gap = model_vol - market_iv (positive: the model vol is above the market IV).
+    price_gap_pct = price_gap / market_price, or None when the market price is not positive.
+    """
+
     model_price: float
     market_price: float
     price_gap: float
