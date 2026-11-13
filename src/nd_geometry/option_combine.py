@@ -426,6 +426,17 @@ def chain_from_snapshot(
     return quotes
 
 
+def dividend_statement(dividend: float | None) -> tuple[float, str]:
+    """(q, line) for the CLI output (issue #32). Omitting --dividend keeps q = 0, as before, but the
+    line says it is assumed, not sourced. Supplying a value states that it was supplied."""
+    if dividend is None:
+        return 0.0, (
+            "dividend yield q = 0.00% ASSUMED: no --dividend given; q = 0 is not sourced "
+            "(pass --dividend to set it)"
+        )
+    return float(dividend), f"dividend yield q = {float(dividend):.2%}, as supplied with --dividend"
+
+
 def fetch_chain(ticker: str, expiry: date | None, options_src: str):
     """Use the options project's market-data adapter (Yahoo via yfinance, disk cached)."""
     import sys
@@ -468,10 +479,16 @@ def main(argv=None) -> int:
     p.add_argument(
         "--rate", type=float, help="risk-free rate as a decimal; default: from the snapshot"
     )
-    p.add_argument("--dividend", type=float, default=0.0, help="continuous dividend yield, decimal")
+    p.add_argument(
+        "--dividend",
+        type=float,
+        default=None,
+        help="continuous dividend yield, decimal; omitted means q = 0, assumed and stated",
+    )
     p.add_argument("--json", help="also write the combined densities to this JSON file")
     args = p.parse_args(argv)
 
+    q, q_line = dividend_statement(args.dividend)
     expiry = date.fromisoformat(args.expiry) if args.expiry else None
     snap = fetch_chain(args.ticker, expiry, args.options_src)
     if snap.expiry is None or snap.spot is None:
@@ -498,8 +515,8 @@ def main(argv=None) -> int:
     )
 
     quotes = chain_from_snapshot(snap, spot)
-    strikes, calls = otm_call_quotes(quotes, spot, rate, t, args.dividend)
-    opt = option_density(strikes, calls, spot, rate, t, args.dividend)
+    strikes, calls = otm_call_quotes(quotes, spot, rate, t, q)
+    opt = option_density(strikes, calls, spot, rate, t, q)
     dcf = analysis.result.column("implied_price")
     out = combine(dcf, opt, market)
 
@@ -507,6 +524,7 @@ def main(argv=None) -> int:
         f"{args.ticker}: option expiry {snap.expiry} ({t * 365:.0f} days), spot ${spot:,.2f}, "
         f"rate {rate:.2%}, market used for comparison ${market:,.2f}"
     )
+    print(q_line)
     print(
         f"option smile: {opt.points} OTM strikes, fit error {opt.fit_rmse_vol * 100:.2f} vol points"
     )
@@ -518,7 +536,7 @@ def main(argv=None) -> int:
     )
     print(
         f"option density mapped to today with the forward factor e^(-(r-q)T) = "
-        f"{math.exp(-(rate - args.dividend) * t):.4f}"
+        f"{math.exp(-(rate - q) * t):.4f}"
     )
     print("")
     for label, dens in (
