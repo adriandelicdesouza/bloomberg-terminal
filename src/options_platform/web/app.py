@@ -5,8 +5,10 @@ Every response carries an `explanations` list so the page can say what each numb
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -41,9 +43,11 @@ from options_platform.data.quotes import (
 )
 from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import (
+    AMERICAN_VOL_FLOOR,
     DEFAULT_TREE_STEPS,
     REFERENCE_TREE_STEPS,
     crr_price,
+    crr_price_detail,
     leisen_reimer_price,
 )
 from options_platform.pricing.bsm import bsm_greeks, bsm_price
@@ -62,12 +66,26 @@ CACHE_TTL = 900
 TICKER_PATTERN = re.compile(r"[A-Z][A-Z0-9.\-]{0,9}")
 CACHE_MAX_ENTRIES = 512
 
-# Rate limit (#15): each client IP may send RATE_LIMIT_REQUESTS requests to /api/* routes per
-# RATE_LIMIT_WINDOW seconds; the next one gets 429 with a Retry-After header. The client is the
-# socket peer
-# address only. X-Forwarded-For and similar headers are not trusted, because any caller can set
-# them. Behind a Cloudflare Tunnel the peer is the local connector, so all tunnelled clients share
-# one bucket.
+# Rate limit (#15, #35): each client may send RATE_LIMIT_REQUESTS requests to /api/* routes per
+# RATE_LIMIT_WINDOW seconds; the next one gets 429 with a Retry-After header.
+#
+# The client key is the socket peer address, except when that peer is a trusted tunnel peer. Only
+# then is the CF-Connecting-IP header read (it is the visitor's address as Cloudflare saw it), and
+# only if it parses as an IP address. Any other header, such as X-Forwarded-For, is ignored, and
+# CF-Connecting-IP from an untrusted peer is ignored too, because any caller can set it.
+#
+# Trusted peers come from the environment variable OPTIONS_TRUSTED_PROXIES: a comma-separated list
+# of IP addresses or CIDR networks, e.g. OPTIONS_TRUSTED_PROXIES=127.0.0.1,::1 when cloudflared runs
+# on this host and connects to the app over loopback. The default is empty: nothing is trusted, so
+# behind a tunnel all clients share the connector's bucket until the variable is set. Set it only
+# when the app cannot be reached except through the tunnel; otherwise a client that reaches the app
+# directly could set CF-Connecting-IP to any address and get a fresh bucket each time.
+TRUSTED_PROXY_ENV = "OPTIONS_TRUSTED_PROXIES"
+TRUSTED_PROXY_NETWORKS = tuple(
+    ipaddress.ip_network(item.strip(), strict=False)
+    for item in os.environ.get(TRUSTED_PROXY_ENV, "").split(",")
+    if item.strip()
+)
 RATE_LIMIT_REQUESTS = 60
 RATE_LIMIT_WINDOW = 60.0
 RATE_LIMIT_MAX_CLIENTS = (
@@ -114,12 +132,31 @@ def _rate_limit_check(client: str, now: float) -> float | None:
         return None
 
 
+def _is_trusted_proxy(peer: str) -> bool:
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return any(address in network for network in TRUSTED_PROXY_NETWORKS)
+
+
+def _client_key(request: Request) -> str:
+    """The address the rate limit is keyed on (#35). See the comment above RATE_LIMIT_REQUESTS."""
+    peer = request.client.host if request.client else "unknown"
+    if _is_trusted_proxy(peer):
+        forwarded = request.headers.get("cf-connecting-ip", "").strip()
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError:
+            pass
+    return peer
+
+
 @app.middleware("http")
 async def _rate_limit_middleware(request: Request, call_next):
     if not request.url.path.startswith("/api/"):
         return await call_next(request)
-    client = request.client.host if request.client else "unknown"
-    wait = _rate_limit_check(client, time.monotonic())
+    wait = _rate_limit_check(_client_key(request), time.monotonic())
     if wait is not None:
         retry_after = str(max(1, math.ceil(wait)))
         return JSONResponse(
@@ -385,16 +422,22 @@ def price(req: PriceRequest):
         greeks = bsm_greeks(req.spot, req.strike, req.t, req.rate, req.vol, ot, q)
         method = "BSM closed form"
     else:
-        value = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps)
+        # Issue #34: a vol too small for the tree is floored (AMERICAN_VOL_FLOOR), not rejected.
+        # Everything American is then computed at the vol the tree used, and the response says so.
+        tree = crr_price_detail(
+            req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps
+        )
+        vol_tree = tree.vol_used
+        value = tree.price
         greeks = fd_greeks(
             lambda s, t, r, v: crr_price(s, req.strike, t, r, v, ot, ex, q, req.steps),
             req.spot,
             req.t,
             req.rate,
-            req.vol,
+            vol_tree,
         )
         method = f"CRR binomial, {req.steps} steps, finite-difference Greeks"
-        bsm_ref = bsm_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, q)
+        bsm_ref = bsm_price(req.spot, req.strike, req.t, req.rate, vol_tree, ot, q)
 
     time_value = value - intrinsic
     expl = [
@@ -406,13 +449,24 @@ def price(req: PriceRequest):
     ]
     tree_error = None
     if ex is ExerciseStyle.AMERICAN:
+        if tree.floored:
+            expl.append(
+                _note(
+                    "Vol floored",
+                    f"Vol {req.vol:.6f} is too small for a {req.steps}-step tree, so the American "
+                    f"price, Greeks and tree checks use vol {vol_tree:.4f} (the floor, "
+                    f"AMERICAN_VOL_FLOOR = {AMERICAN_VOL_FLOOR}, or the rate-based minimum). "
+                    "The figures are for that vol, not the one requested.",
+                    "warn",
+                )
+            )
         # Tree error (issue #9): the distance from the CRR value to a Leisen-Reimer reference at
         # REFERENCE_TREE_STEPS. Leisen-Reimer converges much faster than CRR, so the reference is
         # close to the American price. It is a guide, not a bound. The early exercise premium should
         # be well clear of it
         # before it is read as signal.
         reference = leisen_reimer_price(
-            req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, REFERENCE_TREE_STEPS
+            req.spot, req.strike, req.t, req.rate, vol_tree, ot, ex, q, REFERENCE_TREE_STEPS
         )
         tree_error = abs(value - reference)
         expl.append(
@@ -435,7 +489,7 @@ def price(req: PriceRequest):
         # beside the CRR
         # premium so a reader can see whether the two trees agree on its sign and size.
         smoothed = leisen_reimer_price(
-            req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps
+            req.spot, req.strike, req.t, req.rate, vol_tree, ot, ex, q, req.steps
         )
         smoothed_premium = smoothed - bsm_ref
         expl.append(
@@ -562,6 +616,8 @@ def price(req: PriceRequest):
         "tree_steps": req.steps if ex is ExerciseStyle.AMERICAN else None,
         "leisen_reimer_price": smoothed if ex is ExerciseStyle.AMERICAN else None,
         "tree_error_estimate": tree_error,
+        "tree_vol_used": vol_tree if ex is ExerciseStyle.AMERICAN else None,
+        "tree_vol_floored": tree.floored if ex is ExerciseStyle.AMERICAN else None,
         "comparison": comparison,
         "explanations": expl,
     }

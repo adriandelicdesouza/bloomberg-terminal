@@ -193,3 +193,76 @@ def test_rate_limit_table_is_bounded(monkeypatch):
     assert len(_rate_hits) <= 4
     assert "client-9" in _rate_hits
 
+
+# ---------------- rate limit key: CF-Connecting-IP from a trusted tunnel peer (#35) -------------
+
+import ipaddress  # noqa: E402
+
+from starlette.requests import Request  # noqa: E402
+
+
+def _request(peer: str, headers: list[tuple[bytes, bytes]] | None = None) -> Request:
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/health",
+        "headers": headers or [],
+        "client": (peer, 5555),
+        "server": ("testserver", 80),
+    }
+    return Request(scope)
+
+
+_CF_HEADER = [(b"cf-connecting-ip", b"203.0.113.50")]
+
+
+def test_untrusted_peer_is_keyed_on_socket_peer_even_with_cf_header(monkeypatch):
+    monkeypatch.setattr(web, "TRUSTED_PROXY_NETWORKS", ())
+    assert web._client_key(_request("198.51.100.77", _CF_HEADER)) == "198.51.100.77"
+
+
+def test_trusted_peer_is_keyed_on_cf_connecting_ip(monkeypatch):
+    monkeypatch.setattr(
+        web, "TRUSTED_PROXY_NETWORKS", (ipaddress.ip_network("127.0.0.1/32"),)
+    )
+    assert web._client_key(_request("127.0.0.1", _CF_HEADER)) == "203.0.113.50"
+
+
+def test_trusted_peer_with_an_invalid_cf_header_falls_back_to_the_peer(monkeypatch):
+    monkeypatch.setattr(web, "TRUSTED_PROXY_NETWORKS", (ipaddress.ip_network("127.0.0.1/32"),))
+    bad = [(b"cf-connecting-ip", b"not-an-address")]
+    assert web._client_key(_request("127.0.0.1", bad)) == "127.0.0.1"
+    assert web._client_key(_request("127.0.0.1")) == "127.0.0.1"
+
+
+def test_trusted_peer_cf_header_is_normalised(monkeypatch):
+    monkeypatch.setattr(web, "TRUSTED_PROXY_NETWORKS", (ipaddress.ip_network("::1/128"),))
+    header = [(b"cf-connecting-ip", b"  2001:DB8::1 ")]
+    assert web._client_key(_request("::1", header)) == "2001:db8::1"
+
+
+def test_trusted_network_ranges_match_addresses_inside_them(monkeypatch):
+    monkeypatch.setattr(web, "TRUSTED_PROXY_NETWORKS", (ipaddress.ip_network("10.0.0.0/8"),))
+    assert web._client_key(_request("10.1.2.3", _CF_HEADER)) == "203.0.113.50"
+    assert web._client_key(_request("11.1.2.3", _CF_HEADER)) == "11.1.2.3"
+
+
+def test_tunnelled_clients_get_separate_buckets_when_the_tunnel_peer_is_trusted(monkeypatch):
+    monkeypatch.setattr(web, "RATE_LIMIT_REQUESTS", 2)
+    monkeypatch.setattr(web, "TRUSTED_PROXY_NETWORKS", (ipaddress.ip_network("127.0.0.1/32"),))
+    tunnel = "127.0.0.1"
+    alice = [(b"cf-connecting-ip", b"198.51.100.1")]
+    bob = [(b"cf-connecting-ip", b"198.51.100.2")]
+    _get("/api/health", client=tunnel, headers=alice)
+    _get("/api/health", client=tunnel, headers=alice)
+    assert _get("/api/health", client=tunnel, headers=alice)[0] == 429
+    assert _get("/api/health", client=tunnel, headers=bob)[0] == 200
+
+
+def test_untrusted_direct_client_cannot_buy_a_bucket_with_cf_header(monkeypatch):
+    monkeypatch.setattr(web, "RATE_LIMIT_REQUESTS", 1)
+    monkeypatch.setattr(web, "TRUSTED_PROXY_NETWORKS", (ipaddress.ip_network("127.0.0.1/32"),))
+    _get("/api/health", client="192.0.2.44", headers=[(b"cf-connecting-ip", b"10.9.9.1")])
+    again = [(b"cf-connecting-ip", b"10.9.9.2")]
+    assert _get("/api/health", client="192.0.2.44", headers=again)[0] == 429
+
