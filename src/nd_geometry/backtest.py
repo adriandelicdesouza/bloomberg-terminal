@@ -149,6 +149,9 @@ def _shift_years(end: date, years: int) -> date:
 def _forecast_draws(
     company, horizon: int, draws: int, seed: int, correlated: bool
 ) -> dict[str, np.ndarray]:
+    # Note (#40): this cash-flow proxy is deliberately separate from dcf.project. It omits working
+    # capital and other reinvestment and taxes only positive EBIT, so swapping in dcf.project would
+    # change backtest values. Unify only after the proxy's definition is agreed.
     model, build = company_model(company, years=horizon)
     corr = default_dcf_correlation(model.input_names) if correlated else None
     x = sample_beliefs(model, {}, draws, seed, corr)

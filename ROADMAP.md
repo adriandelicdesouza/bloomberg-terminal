@@ -24,12 +24,15 @@
 
 ## Open
 
-- Calibration of the belief bands: the NFLX backtest covers about 44% of outcomes in an 80% band, and no width is validated (issue #8).
-- Correlation classification for the combined defaults (issue #6).
-- One pricing implementation: `nd_geometry/option_combine.py` still carries its own Black-Scholes and IV code and inserts `src/` into `sys.path`. Both packages should import one implementation from a declared dependency.
-- Background job persistence: combined results are not kept across restarts (issue #17).
-- Untracking the SEC cache files in `.cache/` and the `egg-info` directory from git. This needs owner approval (issue #21).
-- Options data provenance: volume, open interest, per-quote timestamps and contract multiplier, with provenance tags.
+Each item below is blocked on data or an owner decision. Nothing else from the open issue list is outstanding.
+
+- Belief-band calibration: the NFLX backtest covers about 44% of outcomes in an 80% band, and no width is validated. Needs a committed basket and a held-out split (issues #8, #28, #36; see `docs/CALIBRATION_BLOCKER.md`).
+- Signal validation (roadmap item 19): needs daily closes for at least two tickers (issue #45; see `docs/SIGNAL_VALIDATION_BLOCKER.md`).
+- Hull volume is not stable across direction counts for the multi-output hull (issue #41).
+- Background job persistence: combined results are held in memory and are lost on restart (issue #17).
+- Options data provenance: volume, open interest and per-quote timestamps are not supplied by yfinance, so they stay unknown. The contract multiplier defaults to a labelled convention (issues #42, #43).
+
+Done on this branch: the single BSM and IV implementation, the removal of the tracked SEC cache and `egg-info` from git (issue #21), and the dividend, quote-rule, cache-location and rate-limit items.
 
 ## Next
 

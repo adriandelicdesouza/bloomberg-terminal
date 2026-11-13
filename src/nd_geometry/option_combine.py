@@ -56,8 +56,8 @@ EXTRAPOLATION_TOLERANCE = (
 # most this normalised mass in the fitted extrapolation. Within the cap the extrapolated mass is
 # kept and reported. Above it, the density is cut back to the quoted strikes on that wing (no
 # extrapolation beyond them), the density is renormalised, and the removed mass is reported as
-# `mass_removed_by_cap`. 5% per wing is the value chosen
-# here; docs/METHODOLOGY.md states only the 5% total warning threshold above, not a per-wing cap.
+# `mass_removed_by_cap`. 5% is applied per wing (so up to 10% in total before the 5% total
+# warning is exceeded in both wings); docs/METHODOLOGY.md section 1 states this (#31).
 WING_MASS_CAP = 0.05
 # Overlap of the two densities (issue #13), measured by the scale-free coefficient
 #   integral(p q) / sqrt(integral(p^2) integral(q^2)),

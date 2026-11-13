@@ -13,8 +13,11 @@ Conventions (kept deliberately simple; see the limits listed below):
   kinks only at strikes, so the roots are exact: found between strikes by linear interpolation, and
   beyond the outermost strikes by extrapolating the terminal slopes.
 
-Limits: European-style expiry only (no early exercise or assignment), no dividends, no financing or
-transaction costs, no stock legs, and no margin or capital requirement.
+Limits: European-style expiry only (no early exercise or assignment; American early exercise
+is a pricing question for ``options_platform.pricing``, not a payoff question), no dividends, no
+financing or transaction costs, no stock legs, and no margin or capital requirement. The contract
+multiplier is not applied here; see ``OptionContract.contract_multiplier`` (provenance
+``convention`` by default, ``unknown`` when a source gives no number) (#43, #44).
 """
 
 from __future__ import annotations
