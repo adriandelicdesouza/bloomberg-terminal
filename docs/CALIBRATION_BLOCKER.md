@@ -44,3 +44,8 @@ It is unchanged because no out-of-sample coverage has been measured.
 ## Related
 
 - Issue #8 (calibration and recommended width).
+
+
+## Update
+
+The pre-registered protocol for this blocker is in [docs/CALIBRATION_PROTOCOL.md](CALIBRATION_PROTOCOL.md). The data fetch is still pending: it needs an SEC contact in `ND_SEC_USER_AGENT`, which the owner must supply.

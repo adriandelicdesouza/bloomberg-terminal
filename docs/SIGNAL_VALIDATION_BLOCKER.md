@@ -53,3 +53,8 @@ No composite score was created.
 3. Choose `oos_start` and `cost_bps`. The defaults are a 10 bps per side placeholder, not a
    measured cost.
 4. Run `score_signal` on the real series and record the output in this document.
+
+
+## Update
+
+The pre-registered protocol for this blocker is in [docs/CALIBRATION_PROTOCOL.md](CALIBRATION_PROTOCOL.md). The data fetch is still pending: it needs an SEC contact in `ND_SEC_USER_AGENT`, which the owner must supply.
