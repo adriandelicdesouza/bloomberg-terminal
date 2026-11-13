@@ -12,13 +12,15 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -38,7 +40,12 @@ from options_platform.data.quotes import (
     checked_mid,
 )
 from options_platform.domain import ExerciseStyle, OptionType
-from options_platform.pricing.binomial import crr_price, leisen_reimer_price
+from options_platform.pricing.binomial import (
+    DEFAULT_TREE_STEPS,
+    REFERENCE_TREE_STEPS,
+    crr_price,
+    leisen_reimer_price,
+)
 from options_platform.pricing.bsm import bsm_greeks, bsm_price
 from options_platform.pricing.greeks import fd_greeks
 from options_platform.pricing.implied_vol import solve_implied_vol
@@ -47,22 +54,84 @@ from options_platform.pricing.signals import mispricing
 STATIC_DIR = Path(__file__).parent / "static"
 BLOOMBERG_QUOTE_URL = "http://127.0.0.1:8080/api/stock/{ticker}"
 CACHE_TTL = 900
-# Ticker symbols: a letter, then up to nine letters, dots or dashes (BRK.B, BF-B).
+# Ticker symbols: a letter, then up to nine letters, digits, dots or dashes (AAPL, BRK.B, BF-B,
+# BRK2).
 # Anything else is rejected before it can reach an internal URL or a cache key (#15).
-TICKER_PATTERN = re.compile(r"^[A-Z][A-Z.\-]{0,9}$")
+# fullmatch on an uppercased string rules out query strings, slashes, whitespace and traversal
+# segments like "..".
+TICKER_PATTERN = re.compile(r"[A-Z][A-Z0-9.\-]{0,9}")
 CACHE_MAX_ENTRIES = 512
+
+# Rate limit (#15): each client IP may send RATE_LIMIT_REQUESTS requests to /api/* routes per
+# RATE_LIMIT_WINDOW seconds; the next one gets 429 with a Retry-After header. The client is the
+# socket peer
+# address only. X-Forwarded-For and similar headers are not trusted, because any caller can set
+# them. Behind a Cloudflare Tunnel the peer is the local connector, so all tunnelled clients share
+# one bucket.
+RATE_LIMIT_REQUESTS = 60
+RATE_LIMIT_WINDOW = 60.0
+RATE_LIMIT_MAX_CLIENTS = (
+    4096  # bounds memory: at the cap, the client with the oldest hit is forgotten
+)
 
 app = FastAPI(title="Options pricing PoC")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _cache: dict[str, tuple[float, object]] = {}
+_rate_hits: dict[str, deque[float]] = {}
+_rate_lock = threading.Lock()
 
 
 def _clean_ticker(raw: str) -> str:
     """Uppercase and validate a ticker path parameter. Returns 400 for anything malformed."""
     ticker = raw.strip().upper()
     if not TICKER_PATTERN.fullmatch(ticker):
-        raise HTTPException(400, "ticker must be 1 to 10 letters, dots or dashes")
+        raise HTTPException(
+            400, "ticker must start with a letter, then 0 to 9 letters, digits, dots or dashes"
+        )
     return ticker
+
+
+def _rate_limit_check(client: str, now: float) -> float | None:
+    """Record one request from `client`. Returns None if allowed, else seconds until a slot
+    frees."""
+    with _rate_lock:
+        hits = _rate_hits.get(client)
+        if hits is None:
+            if len(_rate_hits) >= RATE_LIMIT_MAX_CLIENTS:
+                for other in list(_rate_hits):
+                    while _rate_hits[other] and now - _rate_hits[other][0] >= RATE_LIMIT_WINDOW:
+                        _rate_hits[other].popleft()
+                    if not _rate_hits[other]:
+                        del _rate_hits[other]
+            if len(_rate_hits) >= RATE_LIMIT_MAX_CLIENTS:
+                del _rate_hits[min(_rate_hits, key=lambda c: _rate_hits[c][-1])]
+            hits = _rate_hits[client] = deque()
+        while hits and now - hits[0] >= RATE_LIMIT_WINDOW:
+            hits.popleft()
+        if len(hits) >= RATE_LIMIT_REQUESTS:
+            return RATE_LIMIT_WINDOW - (now - hits[0])
+        hits.append(now)
+        return None
+
+
+@app.middleware("http")
+async def _rate_limit_middleware(request: Request, call_next):
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    client = request.client.host if request.client else "unknown"
+    wait = _rate_limit_check(client, time.monotonic())
+    if wait is not None:
+        retry_after = str(max(1, math.ceil(wait)))
+        return JSONResponse(
+            status_code=429,
+            content={
+                "detail": f"Rate limit: {RATE_LIMIT_REQUESTS} API requests per "
+                f"{int(RATE_LIMIT_WINDOW)} s per client. "
+                f"Try again in {retry_after} s."
+            },
+            headers={"Retry-After": retry_after},
+        )
+    return await call_next(request)
 
 
 def _cache_lookup(key: str):
@@ -104,6 +173,7 @@ def _intrinsic(spot: float, strike: float, ot: OptionType) -> float:
 
 # ---------------- quote ----------------
 
+
 def _quote_from_terminal(ticker: str) -> dict | None:
     """Reuse the Bloomberg-style terminal backend on this box. None if it is down."""
     try:
@@ -128,7 +198,13 @@ def _quote_from_yfinance(ticker: str) -> dict:
     import yfinance as yf
 
     price = float(yf.Ticker(ticker).fast_info.last_price)
-    return {"ticker": ticker, "name": ticker, "price": price, "change_pct": None, "source": "yfinance"}
+    return {
+        "ticker": ticker,
+        "name": ticker,
+        "price": price,
+        "change_pct": None,
+        "source": "yfinance",
+    }
 
 
 @app.get("/api/quote/{ticker}")
@@ -152,12 +228,15 @@ def quote(ticker: str):
             if q["source"] == "bloomberg-terminal"
             else "Terminal was unreachable, so this came straight from yfinance.",
         ),
-        _note("Delay", "Free market data can lag real time. Treat as indicative, not a trade price."),
+        _note(
+            "Delay", "Free market data can lag real time. Treat as indicative, not a trade price."
+        ),
     ]
     return q
 
 
 # ---------------- market snapshot ----------------
+
 
 @app.get("/api/expiries/{ticker}")
 def expiries(ticker: str):
@@ -174,7 +253,12 @@ def expiries(ticker: str):
     return {
         "ticker": ticker,
         "expiries": _cached(f"expiries:{ticker}", load),
-        "explanations": [_note("Expiries", "Listed expiry dates from the data feed. Past dates are not useful for pricing.")],
+        "explanations": [
+            _note(
+                "Expiries",
+                "Listed expiry dates from the data feed. Past dates are not useful for pricing.",
+            )
+        ],
     }
 
 
@@ -199,17 +283,35 @@ def market(ticker: str, expiry: date | None = None):
     if snap.risk_free_rate is None:
         notes.append(_note("Rate missing", "Could not read ^IRX. Type a rate by hand.", "warn"))
     if snap.realized_vol is None:
-        notes.append(_note("Vol missing", "Not enough history for realized vol. Type a vol by hand.", "warn"))
+        notes.append(
+            _note("Vol missing", "Not enough history for realized vol. Type a vol by hand.", "warn")
+        )
     if not rows:
-        notes.append(_note("No chain", "No option rows came back for this expiry. Market comparison is off.", "warn"))
+        notes.append(
+            _note(
+                "No chain",
+                "No option rows came back for this expiry. Market comparison is off.",
+                "warn",
+            )
+        )
     if snap.dividend_yield is None:
-        notes.append(_note("Dividend yield missing", "No dividend history came back. Pricing uses q = 0 unless you type one.", "warn"))
+        notes.append(
+            _note(
+                "Dividend yield missing",
+                "No dividend history came back. q = 0 is assumed, not sourced, unless you type a "
+                "yield.",
+                "warn",
+            )
+        )
     else:
-        notes.append(_note(
-            "Dividend yield",
-            f"q = {snap.dividend_yield:.4%} from {snap.dividend_source}. Loaded into the q field; "
-            "change it by hand if you have a better figure.",
-        ))
+        notes.append(
+            _note(
+                "Dividend yield",
+                f"q = {snap.dividend_yield:.4%} from {snap.dividend_source}. "
+                "Loaded into the q field; "
+                "change it by hand if you have a better figure.",
+            )
+        )
     for n in snap.notes:
         notes.append(_note("Data note", n, "warn"))
     notes.append(
@@ -225,13 +327,16 @@ def market(ticker: str, expiry: date | None = None):
         "risk_free_rate": snap.risk_free_rate,
         "dividend_yield": snap.dividend_yield,
         "dividend_source": snap.dividend_source,
+        "q_assumed_zero": snap.dividend_yield is None,
         "realized_vol": snap.realized_vol,
         "expiry": snap.expiry.isoformat() if snap.expiry else None,
         "rows": rows,
         "explanations": notes,
     }
 
+
 # ---------------- dividends (#14) ----------------
+
 
 def _resolve_q(q: float | None) -> tuple[float, str]:
     """Dividend yield used for a request, and where it came from. Never silently zero."""
@@ -251,16 +356,19 @@ def _q_note(q: float, source: str) -> dict:
 
 # ---------------- pricing ----------------
 
+
 class PriceRequest(BaseModel):
     spot: float = Field(gt=0)
     strike: float = Field(gt=0)
     t: float = Field(gt=0, description="years to expiry")
     rate: float
     vol: float = Field(gt=0)
-    q: float | None = Field(None, description="continuous dividend yield as a decimal; omitted means 0 and is said so")
+    q: float | None = Field(
+        None, description="continuous dividend yield as a decimal; omitted means 0 and is said so"
+    )
     option_type: Literal["call", "put"]
     exercise: Literal["european", "american"] = "european"
-    steps: int = Field(300, ge=20, le=2000)
+    steps: int = Field(DEFAULT_TREE_STEPS, ge=20, le=2000)
     market_price: float | None = None
 
 
@@ -280,7 +388,10 @@ def price(req: PriceRequest):
         value = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps)
         greeks = fd_greeks(
             lambda s, t, r, v: crr_price(s, req.strike, t, r, v, ot, ex, q, req.steps),
-            req.spot, req.t, req.rate, req.vol,
+            req.spot,
+            req.t,
+            req.rate,
+            req.vol,
         )
         method = f"CRR binomial, {req.steps} steps, finite-difference Greeks"
         bsm_ref = bsm_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, q)
@@ -295,34 +406,45 @@ def price(req: PriceRequest):
     ]
     tree_error = None
     if ex is ExerciseStyle.AMERICAN:
-        # Rough tree error estimate: the change in price when the step count doubles (issue #9). It is a
-        # guide, not a bound, because the tree oscillates with step count and the change can understate
-        # the error. The early exercise premium should be well clear of it before it is read as signal.
-        finer = crr_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, min(2 * req.steps, 4000))
-        tree_error = abs(finer - value)
+        # Tree error (issue #9): the distance from the CRR value to a Leisen-Reimer reference at
+        # REFERENCE_TREE_STEPS. Leisen-Reimer converges much faster than CRR, so the reference is
+        # close to the American price. It is a guide, not a bound. The early exercise premium should
+        # be well clear of it
+        # before it is read as signal.
+        reference = leisen_reimer_price(
+            req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, REFERENCE_TREE_STEPS
+        )
+        tree_error = abs(value - reference)
         expl.append(
             _note(
                 "American exercise",
-                "Priced on a CRR tree that allows early exercise. Early exercise adds value mainly for puts, "
+                "Priced on a CRR tree that allows early exercise. Early exercise adds value mainly "
+                "for puts, "
                 "or for calls on stock that pays dividends.",
             )
         )
         expl.append(
             _note(
                 "American vs European",
-                f"Same inputs under BSM give {bsm_ref:.4f}. The gap {value - bsm_ref:+.4f} is the early exercise premium.",
+                f"Same inputs under BSM give {bsm_ref:.4f}. "
+                f"The gap {value - bsm_ref:+.4f} is the early exercise premium.",
             )
         )
         premium = value - bsm_ref
-        # Smoothed reference (#9): Leisen-Reimer at an odd step count near the requested one. Shown beside the CRR
+        # Smoothed reference (#9): Leisen-Reimer at an odd step count near the requested one. Shown
+        # beside the CRR
         # premium so a reader can see whether the two trees agree on its sign and size.
-        smoothed = leisen_reimer_price(req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps)
+        smoothed = leisen_reimer_price(
+            req.spot, req.strike, req.t, req.rate, req.vol, ot, ex, q, req.steps
+        )
         smoothed_premium = smoothed - bsm_ref
         expl.append(
             _note(
                 "Smoothed tree check",
-                f"Leisen-Reimer at about {req.steps} steps gives {smoothed:.4f}, an early exercise premium of "
-                f"{smoothed_premium:+.4f} against BSM. CRR gives {premium:+.4f}. Large disagreement means the premium "
+                f"Leisen-Reimer at about {req.steps} steps gives {smoothed:.4f}, "
+                "an early exercise premium of "
+                f"{smoothed_premium:+.4f} against BSM. CRR gives {premium:+.4f}. "
+                "Large disagreement means the premium "
                 "is tree noise.",
             )
         )
@@ -330,9 +452,11 @@ def price(req: PriceRequest):
             expl.append(
                 _note(
                     "Premium within tree error",
-                    f"The tree moves {tree_error:.4f} when the steps double ({req.steps} to {min(2 * req.steps, 4000)}). "
-                    f"The premium of {premium:+.4f} is not clearly larger than that, so treat it as noise. "
-                    "This is a rough guide, since the tree error can be larger than the step doubling shows.",
+                    f"The CRR tree at {req.steps} steps is {tree_error:.4f} from a "
+                    f"Leisen-Reimer reference at "
+                    f"{REFERENCE_TREE_STEPS} steps. The premium of {premium:+.4f} is not clearly "
+                    "larger than that, "
+                    "so treat it as noise. This is a guide, not a bound.",
                     "warn",
                 )
             )
@@ -340,18 +464,22 @@ def price(req: PriceRequest):
             expl.append(
                 _note(
                     "Tree error",
-                    f"The tree moves {tree_error:.4f} when the steps double ({req.steps} to {min(2 * req.steps, 4000)}). "
-                    "The premium is well above that.",
+                    f"The CRR tree at {req.steps} steps is {tree_error:.4f} from a "
+                    "Leisen-Reimer reference at "
+                    f"{REFERENCE_TREE_STEPS} steps. The premium is well above that.",
                 )
             )
     else:
-        expl.append(_note("European exercise", "Priced with Black-Scholes-Merton. Exercise only at expiry."))
+        expl.append(
+            _note("European exercise", "Priced with Black-Scholes-Merton. Exercise only at expiry.")
+        )
     expl.append(_q_note(q, q_source))
     if intrinsic > 0 and time_value < 1e-6:
         expl.append(
             _note(
                 "No time value",
-                "Price sits at intrinsic. Happens near expiry, or when vol is so low it barely matters.",
+                "Price sits at intrinsic. Happens near expiry, or when vol is so low it barely "
+                "matters.",
                 "warn",
             )
         )
@@ -376,7 +504,8 @@ def price(req: PriceRequest):
             expl.append(
                 _note(
                     "Model above market",
-                    "Model says the option is worth more than the quote. Either the market is cheap, "
+                    "Model says the option is worth more than the quote. "
+                    "Either the market is cheap, "
                     "or your vol input is too high.",
                 )
             )
@@ -384,7 +513,8 @@ def price(req: PriceRequest):
             expl.append(
                 _note(
                     "Model below market",
-                    "Quote is above model value. Either the market is rich, or your vol input is too low.",
+                    "Quote is above model value. Either the market is rich, or your vol input is "
+                    "too low.",
                 )
             )
         else:
@@ -392,7 +522,8 @@ def price(req: PriceRequest):
         expl.append(
             _note(
                 "A gap is not an edge",
-                "Gaps come from bad inputs, wide bid-ask spreads and stale quotes too. Check the spread first.",
+                "Gaps come from bad inputs, wide bid-ask spreads and stale quotes too. "
+                "Check the spread first.",
                 "warn",
             )
         )
@@ -401,10 +532,12 @@ def price(req: PriceRequest):
     expl.append(
         _note(
             "Expected move",
-            f"At this vol the risk-neutral model gives a typical move of about +/-{one_sd:.2f} "
-            f"({one_sd / req.spot * 100:.1f}%) by expiry. That is one standard deviation of the "
-            "model-implied lognormal distribution under this vol, with drift and skew ignored. It is not a "
-            "forecast of how often the price will land in that band.",
+            f"At this vol the risk-neutral model gives a one-standard-deviation move of about "
+            f"+/-{one_sd:.2f} "
+            f"({one_sd / req.spot * 100:.1f}%) by expiry. It is risk-neutral: the model-implied "
+            "lognormal distribution under this vol, with drift and skew ignored. It is not a "
+            "forecast of outcome frequencies, and it is not a real-world probability that the "
+            "price lands in that band.",
         )
     )
 
@@ -413,6 +546,9 @@ def price(req: PriceRequest):
         "price": value,
         "intrinsic": intrinsic,
         "time_value": time_value,
+        "dividend_yield": q,
+        "dividend_source": q_source,
+        "q_assumed_zero": req.q is None,
         "method": method,
         "greeks": {
             "delta": greeks.delta,
@@ -433,13 +569,16 @@ def price(req: PriceRequest):
 
 # ---------------- implied vol ----------------
 
+
 class IVRequest(BaseModel):
     market_price: float = Field(gt=0)
     spot: float = Field(gt=0)
     strike: float = Field(gt=0)
     t: float = Field(gt=0)
     rate: float
-    q: float | None = Field(None, description="continuous dividend yield as a decimal; omitted means 0 and is said so")
+    q: float | None = Field(
+        None, description="continuous dividend yield as a decimal; omitted means 0 and is said so"
+    )
     option_type: Literal["call", "put"]
 
 
@@ -459,44 +598,61 @@ def implied_vol(req: IVRequest):
             "explanations": [
                 _note(
                     "No implied vol",
-                    f"No vol fits price {req.market_price:.4f} (intrinsic {intrinsic:.4f}). Solver said: {exc}.",
+                    f"No vol fits price {req.market_price:.4f} (intrinsic {intrinsic:.4f}). "
+                    f"Solver said: {exc}.",
                     "warn",
                 ),
                 _note(
                     "Common causes",
-                    "Price below intrinsic, a stale quote, a crossed bid-ask, or a deep in-the-money option "
+                    "Price below intrinsic, a stale quote, a crossed bid-ask, "
+                    "or a deep in-the-money "
+                    "option "
                     "where vol barely changes the price.",
                 ),
                 _q_note(q, q_source),
             ],
+            "dividend_yield": q,
+            "dividend_source": q_source,
+            "q_assumed_zero": req.q is None,
         }
     return {
         "iv": iv,
+        "dividend_yield": q,
+        "dividend_source": q_source,
+        "q_assumed_zero": req.q is None,
         "explanations": [
-            _note("Implied vol", f"The vol that makes BSM price equal your price: {iv * 100:.2f}%."),
+            _note(
+                "Implied vol", f"The vol that makes BSM price equal your price: {iv * 100:.2f}%."
+            ),
             _note("Model assumption", "Solved with European BSM. American IV can differ a little."),
             _q_note(q, q_source),
         ],
     }
 
+
 # ---------------- volatility surface ----------------
 
-def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: float | None) -> dict:
+
+def _build_surface_points(
+    ticker: str, n_expiries: int, rate: float | None, q: float | None
+) -> dict:
     import yfinance as yf
 
     today = date.today()
     tk = yf.Ticker(ticker)
     spot = float(tk.fast_info.last_price)
+    q_assumed_zero = False
     if q is not None:
         q_used, q_source = q, "as supplied with the request"
     else:
-        q_used, q_source = 0.0, "assumed 0: no dividend yield was supplied"
+        q_used, q_source, q_assumed_zero = 0.0, "assumed 0: no dividend yield was supplied", True
         try:
             divs = [(idx.date(), float(v)) for idx, v in tk.dividends.items()]
             derived = trailing_dividend_yield(divs, spot, today)
             if derived is not None:
                 q_used = derived
                 q_source = "trailing 12-month cash dividends / spot (yfinance dividend history)"
+                q_assumed_zero = False
         except Exception:
             pass
     q = q_used
@@ -521,7 +677,9 @@ def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: f
             ot = OptionType(typ)
             for _, x in df.iterrows():
                 k = float(x["strike"])
-                if not ((ot is OptionType.CALL and k >= spot) or (ot is OptionType.PUT and k < spot)):
+                if not (
+                    (ot is OptionType.CALL and k >= spot) or (ot is OptionType.PUT and k < spot)
+                ):
                     continue
                 if not (band_lo <= k <= band_hi):
                     dropped["outside moneyness band"] = dropped.get("outside moneyness band", 0) + 1
@@ -534,7 +692,9 @@ def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: f
                     dropped["mid below minimum"] = dropped.get("mid below minimum", 0) + 1
                     continue
                 try:
-                    iv = solve_implied_vol(mid, lambda v, k=k, t=t, ot=ot: bsm_price(spot, k, t, r_rate, v, ot, q))
+                    iv = solve_implied_vol(
+                        mid, lambda v, k=k, t=t, ot=ot: bsm_price(spot, k, t, r_rate, v, ot, q)
+                    )
                 except ValueError:
                     dropped["no identified vol"] = dropped.get("no identified vol", 0) + 1
                     continue
@@ -544,9 +704,18 @@ def _build_surface_points(ticker: str, n_expiries: int, rate: float | None, q: f
                 points.append((k, dte, iv))
                 used += 1
         failed = sum(n for reason, n in dropped.items() if reason != "outside moneyness band")
-        slices.append({"expiry": exp, "dte": dte, "points": used, "skipped": failed,
-                       "dropped": dropped})
-    return {"spot": spot, "rate": r_rate, "q": q_used, "q_source": q_source, "points": points, "slices": slices}
+        slices.append(
+            {"expiry": exp, "dte": dte, "points": used, "skipped": failed, "dropped": dropped}
+        )
+    return {
+        "spot": spot,
+        "rate": r_rate,
+        "q": q_used,
+        "q_source": q_source,
+        "q_assumed_zero": q_assumed_zero,
+        "points": points,
+        "slices": slices,
+    }
 
 
 @app.get("/api/surface/{ticker}")
@@ -557,7 +726,10 @@ def surface(
     q: float | None = None,
 ):
     ticker = _clean_ticker(ticker)
-    data = _cached(f"surface:{ticker}:{n_expiries}:{rate}:{q}", lambda: _build_surface_points(ticker, n_expiries, rate, q))
+    data = _cached(
+        f"surface:{ticker}:{n_expiries}:{rate}:{q}",
+        lambda: _build_surface_points(ticker, n_expiries, rate, q),
+    )
     pts = data["points"]
     if len(pts) < 4:
         raise HTTPException(422, "Not enough solvable quotes to build a surface.")
@@ -577,17 +749,20 @@ def surface(
         _q_note(data["q"], data["q_source"]),
         _note(
             "What this is",
-            "Implied vol by strike (x) and days to expiry (y). Built from out-of-the-money mid prices, "
+            "Implied vol by strike (x) and days to expiry (y). "
+            "Built from out-of-the-money mid prices, "
             "since those are usually the most reliable quotes.",
         ),
         _note(
             "Smile or skew",
-            "Vol that changes with strike is the smile or skew. Index and single-stock puts often trade "
+            "Vol that changes with strike is the smile or skew. "
+            "Index and single-stock puts often trade "
             "higher vol than calls. A flat surface means one vol fits everything.",
         ),
         _note(
             "Term structure",
-            "Vol that changes with days to expiry is the term structure. Near-dated vol above far-dated vol "
+            "Vol that changes with days to expiry is the term structure. "
+            "Near-dated vol above far-dated vol "
             "often means a near-term event is priced in.",
         ),
         _note(
@@ -601,16 +776,29 @@ def surface(
         for s in data["slices"]:
             for reason, n in s.get("dropped", {}).items():
                 reasons[reason] = reasons.get(reason, 0) + n
-        detail = "; ".join(f"{n} {reason}" for reason, n in sorted(reasons.items(), key=lambda kv: -kv[1]))
-        expl.append(_note(
-            "Quotes thrown out",
-            f"{skipped_total} quotes are left out, not filled in: {detail}. Only two-sided, uncrossed quotes "
-            f"within {SURFACE_MONEYNESS_BAND[0]:g} to {SURFACE_MONEYNESS_BAND[1]:g} times spot, with a vol "
-            f"between {SURFACE_IV_RANGE[0]:.0%} and {SURFACE_IV_RANGE[1]:.0%}, are shown.",
-            "warn",
-        ))
+        detail = "; ".join(
+            f"{n} {reason}" for reason, n in sorted(reasons.items(), key=lambda kv: -kv[1])
+        )
+        expl.append(
+            _note(
+                "Quotes thrown out",
+                f"{skipped_total} quotes are left out, not filled in: {detail}. "
+                "Only two-sided, uncrossed quotes "
+                f"within {SURFACE_MONEYNESS_BAND[0]:g} to "
+                f"{SURFACE_MONEYNESS_BAND[1]:g} times spot, "
+                "with a vol "
+                f"between {SURFACE_IV_RANGE[0]:.0%} and {SURFACE_IV_RANGE[1]:.0%}, are shown.",
+                "warn",
+            )
+        )
     if thin:
-        expl.append(_note("Thin expiries", f"Fewer than 3 usable quotes for {', '.join(thin)}. Those slices are weak.", "warn"))
+        expl.append(
+            _note(
+                "Thin expiries",
+                f"Fewer than 3 usable quotes for {', '.join(thin)}. Those slices are weak.",
+                "warn",
+            )
+        )
 
     spot = data["spot"]
     per_expiry = []
@@ -622,65 +810,92 @@ def surface(
         atm = min(pts_s, key=lambda p: abs(p[0] - spot))
         lo = min(pts_s, key=lambda p: abs(p[0] - 0.95 * spot))
         hi = min(pts_s, key=lambda p: abs(p[0] - 1.05 * spot))
-        per_expiry.append({
-            "expiry": s["expiry"],
-            "dte": dte,
-            "atm_iv_pct": round(atm[2] * 100, 2),
-            "skew_pts": round((lo[2] - hi[2]) * 100, 2),
-            "expected_move_pct": round(atm[2] * math.sqrt(dte / 365) * 100, 2),
-        })
+        per_expiry.append(
+            {
+                "expiry": s["expiry"],
+                "dte": dte,
+                "atm_iv_pct": round(atm[2] * 100, 2),
+                "skew_pts": round((lo[2] - hi[2]) * 100, 2),
+                "expected_move_pct": round(atm[2] * math.sqrt(dte / 365) * 100, 2),
+            }
+        )
 
     read = []
     if per_expiry:
         near, far = per_expiry[0], per_expiry[-1]
         if near["atm_iv_pct"] > far["atm_iv_pct"] + 2:
-            read.append(_note(
-                "Term structure: near is higher",
-                f"Vol for {near['expiry']} is {near['atm_iv_pct']}%, above {far['atm_iv_pct']}% further out. "
-                "The market expects a bigger move soon, often around an event such as earnings. "
-                "This shape is called backwardation.",
-            ))
+            read.append(
+                _note(
+                    "Term structure: near is higher",
+                    f"Vol for {near['expiry']} is {near['atm_iv_pct']}%, "
+                    f"above {far['atm_iv_pct']}% further out. "
+                    "The market expects a bigger move soon, "
+                    "often around an event such as earnings. "
+                    "This shape is called backwardation.",
+                )
+            )
         elif far["atm_iv_pct"] > near["atm_iv_pct"] + 2:
-            read.append(_note(
-                "Term structure: rising with time",
-                f"Vol is {near['atm_iv_pct']}% near term and {far['atm_iv_pct']}% further out. "
-                "Calm now, more uncertainty later. This shape is called contango.",
-            ))
+            read.append(
+                _note(
+                    "Term structure: rising with time",
+                    f"Vol is {near['atm_iv_pct']}% near term and {far['atm_iv_pct']}% further out. "
+                    "Calm now, more uncertainty later. This shape is called contango.",
+                )
+            )
         else:
-            read.append(_note(
-                "Term structure: flat",
-                "Vol is about the same across expiries. No single event dominates the market's view.",
-            ))
+            read.append(
+                _note(
+                    "Term structure: flat",
+                    "Vol is about the same across expiries. "
+                    "No single event dominates the market's view.",
+                )
+            )
         sk = near["skew_pts"]
         if sk > 2:
-            read.append(_note(
-                "Skew: puts richer than calls",
-                f"Downside strikes trade {sk} vol points above upside strikes. Investors pay extra for "
-                "protection against a fall. This is normal for stocks and indexes.",
-            ))
+            read.append(
+                _note(
+                    "Skew: puts richer than calls",
+                    f"Downside strikes trade {sk} vol points above upside strikes. "
+                    "Investors pay extra for "
+                    "protection against a fall. This is normal for stocks and indexes.",
+                )
+            )
         elif sk < -2:
-            read.append(_note(
-                "Skew: calls richer than puts",
-                f"Upside strikes trade {-sk} vol points above downside strikes. Unusual. Could reflect "
-                "demand for upside bets or takeover talk.",
-            ))
+            read.append(
+                _note(
+                    "Skew: calls richer than puts",
+                    f"Upside strikes trade {-sk} vol points above downside strikes. Unusual. "
+                    "Could reflect "
+                    "demand for upside bets or takeover talk.",
+                )
+            )
         else:
-            read.append(_note(
-                "Skew: balanced",
-                "Puts and calls at matching distances from spot trade at similar vol. No strong fear or greed tilt.",
-            ))
-        read.append(_note(
-            "Expected move",
-            f"For {near['expiry']} the risk-neutral model implies about +/-{near['expected_move_pct']}% by "
-            "expiry (one standard deviation of the model-implied distribution). This is model-implied, "
-            "not a probability of outcomes.",
-        ))
-    read.append(_note(
-        "What this means for the stock",
-        "Vol shows how big a move the market expects, not which way the stock will go. A high surface means "
-        "wide swings are priced in. It does not say the stock will rise or fall.",
-        "warn",
-    ))
+            read.append(
+                _note(
+                    "Skew: balanced",
+                    "Puts and calls at matching distances from spot trade at similar vol. "
+                    "No strong fear or greed tilt.",
+                )
+            )
+        read.append(
+            _note(
+                "Expected move",
+                f"For {near['expiry']} the risk-neutral model implies about "
+                f"+/-{near['expected_move_pct']}% by "
+                "expiry (one standard deviation of the model-implied distribution). "
+                "This is model-implied, "
+                "not a probability of outcomes.",
+            )
+        )
+    read.append(
+        _note(
+            "What this means for the stock",
+            "Vol shows how big a move the market expects, not which way the stock will go. "
+            "A high surface means "
+            "wide swings are priced in. It does not say the stock will rise or fall.",
+            "warn",
+        )
+    )
 
     return {
         "ticker": ticker,
@@ -688,6 +903,7 @@ def surface(
         "rate": data["rate"],
         "dividend_yield": data["q"],
         "dividend_source": data["q_source"],
+        "q_assumed_zero": data["q_assumed_zero"],
         "per_expiry": per_expiry,
         "read": read,
         "x_strikes": [float(v) for v in gx],
@@ -700,6 +916,7 @@ def surface(
 
 
 # ---------------- frontend ----------------
+
 
 @app.get("/")
 def index():
@@ -716,10 +933,15 @@ def combined_page():
     return FileResponse(STATIC_DIR / "combined.html")
 
 
-# The combined view takes about 30 s cold (issue #17). It runs on a small worker pool, not in the request thread.
-# A request that finds its job still running gets 202 and polls again; a finished job is returned and cached.
+# The combined view takes about 30 s cold (issue #17). It runs on a small worker pool, not in the
+# request thread. A request that finds its job still running gets 202 and polls again; a finished
+# job is returned and cached.
 COMBINED_WORKERS = 2
 COMBINED_MAX_PENDING = 8
+# A request waits at most this long for its job. Anything slower is answered with 202 and the job
+# keeps running;
+# the page polls the same URL. Cached and fast results come back in the normal 200 shape.
+COMBINED_WAIT_SECONDS = 2.0
 _combined_pool = ThreadPoolExecutor(max_workers=COMBINED_WORKERS, thread_name_prefix="combined")
 _combined_jobs: dict[str, Future] = {}
 _jobs_lock = threading.Lock()
@@ -731,15 +953,31 @@ def _prune_done_jobs() -> None:
 
 
 @app.get("/api/combined/{ticker}")
-def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, ge=500, le=20000),
-             wacc_build: bool = True, per_year: bool = True, years: int = Query(5, ge=1, le=10)):
-    from options_platform.combined import combined_payload
+def combined(
+    ticker: str,
+    expiry: date | None = None,
+    draws: int = Query(3000, ge=500, le=20000),
+    wacc_build: bool = True,
+    per_year: bool = True,
+    years: int = Query(5, ge=1, le=10),
+    directions: Annotated[int | None, Query(ge=20, le=300)] = None,
+):
+    from options_platform.combined import DEFAULT_DIRECTIONS, combined_payload
 
     ticker = _clean_ticker(ticker)
-    key = f"combined|{ticker}|{expiry}|{draws}|{wacc_build}|{per_year}|{years}"
+    directions = DEFAULT_DIRECTIONS if directions is None else directions
+    key = f"combined|{ticker}|{expiry}|{draws}|{wacc_build}|{per_year}|{years}|{directions}"
 
     def compute():
-        payload = combined_payload(ticker, expiry, draws=draws, wacc_build=wacc_build, per_year=per_year, years=years)
+        payload = combined_payload(
+            ticker,
+            expiry,
+            draws=draws,
+            wacc_build=wacc_build,
+            per_year=per_year,
+            years=years,
+            directions=directions,
+        )
         _cache_store(key, payload)
         return payload
 
@@ -752,13 +990,21 @@ def combined(ticker: str, expiry: date | None = None, draws: int = Query(3000, g
         if job is None:
             _prune_done_jobs()
             if len(_combined_jobs) >= COMBINED_MAX_PENDING:
-                raise HTTPException(429, "Too many combined views are being computed. Try again in a minute.")
+                raise HTTPException(
+                    429, "Too many combined views are being computed. Try again in a minute."
+                )
             job = _combined_pool.submit(compute)
             _combined_jobs[key] = job
-    if not job.done():
+    try:
+        job.result(timeout=COMBINED_WAIT_SECONDS)  # re-raises the job's error if it failed in time
+    except FutureTimeout:
         return JSONResponse(
             status_code=202,
-            content={"status": "running", "detail": "Computing the combined view. Poll this URL again.", "key": key},
+            content={
+                "status": "running",
+                "detail": "Computing the combined view. Poll this URL again.",
+                "key": key,
+            },
         )
     with _jobs_lock:
         _combined_jobs.pop(key, None)

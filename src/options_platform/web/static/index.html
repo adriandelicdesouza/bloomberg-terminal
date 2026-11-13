@@ -64,7 +64,8 @@
       <label>Interest rate <i class="q" title="Risk-free rate for the contract's life, as a decimal (0.04 = 4%). Filled from the 13-week Treasury bill.">?</i>
         <input id="rate" type="number" step="0.001" value="0.04"></label>
       <label>Dividend yield <i class="q" title="Yearly dividend as a share of price (0.01 = 1%). Dividends lower call prices and raise put prices a little.">?</i>
-        <input id="q" type="number" step="0.001" value="0"></label>
+        <input id="q" type="number" step="0.001" placeholder="0" value=""></label>
+        <small id="q-note" class="q-note"></small>
     </div>
     <label>Market price (mid) <i class="q" title="The middle of the best bid and ask in the market. This is what you would roughly pay. Filled automatically when the strike exists in the chain. Type your own to compare.">?</i>
       <input id="market" type="number" step="0.01" placeholder="from chain, or type"></label>
@@ -146,7 +147,7 @@
       <h2>Glossary</h2>
       <dl>
         <dt>Implied volatility (IV)</dt><dd>The volatility the market price implies. The main number traders watch.</dd>
-        <dt>Expected move</dt><dd>Roughly how far the stock could move by expiry, one standard deviation. About 2 in 3 outcomes land inside it.</dd>
+        <dt>Expected move</dt><dd>Risk-neutral: the one-standard-deviation move implied by option prices at this vol, by expiry. It is a model-implied band, not a forecast of how often the stock will land inside it.</dd>
         <dt>Intrinsic value</dt><dd>What the option is worth if exercised now. Zero if out of the money.</dd>
         <dt>Time value</dt><dd>Price above intrinsic. Pays for the chance of a better outcome before expiry.</dd>
         <dt>In / at / out of the money</dt><dd>Call is in the money when stock &gt; strike. Put when stock &lt; strike. At the money = stock near the strike.</dd>

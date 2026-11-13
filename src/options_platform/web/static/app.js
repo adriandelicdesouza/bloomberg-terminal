@@ -1,5 +1,17 @@
 const $ = (id) => document.getElementById(id);
-const state = { snap: null, quoteDone: false };
+const state = { snap: null, quoteDone: false, qSource: null };
+
+// Shows where q came from. A blank field means no yield was sourced or typed, so q = 0 is assumed (#14).
+function renderQNote() {
+  const el = $("q-note");
+  if ($("q").value.trim() === "") {
+    el.textContent = "q = 0 assumed: no dividend yield sourced";
+    el.className = "q-note warn";
+  } else {
+    el.textContent = state.qSource ? `q from ${state.qSource}` : "q typed by hand";
+    el.className = "q-note";
+  }
+}
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -35,7 +47,7 @@ function inputsFromForm() {
     days,
     rate: parseFloat($("rate").value),
     vol: parseFloat($("vol").value),
-    q: parseFloat($("q").value) || 0,
+    q: Number.isFinite(parseFloat($("q").value)) ? parseFloat($("q").value) : null,
     option_type: $("opt-type").value,
     exercise: $("exercise").value,
     steps: parseInt($("steps").value, 10) || 300,
@@ -69,7 +81,14 @@ async function loadMarket(ticker, expiry) {
   if (snap.spot) $("spot").value = snap.spot.toFixed(2);
   if (snap.risk_free_rate !== null) $("rate").value = snap.risk_free_rate.toFixed(4);
   if (snap.realized_vol !== null) $("vol").value = snap.realized_vol.toFixed(4);
-  if (snap.dividend_yield !== null && snap.dividend_yield !== undefined) $("q").value = snap.dividend_yield.toFixed(4);
+  if (snap.dividend_yield !== null && snap.dividend_yield !== undefined) {
+    $("q").value = snap.dividend_yield.toFixed(4);
+    state.qSource = snap.dividend_source;
+  } else {
+    $("q").value = "";
+    state.qSource = null;
+  }
+  renderQNote();
   if (snap.expiry) $("expiry").value = snap.expiry;
   $("strike").value = Math.round(snap.spot || 100);
   renderNotes($("explain"), snap.explanations);
@@ -126,7 +145,7 @@ async function calculate() {
     $("r-price").textContent = fmt(r.price, 4);
     $("r-method").textContent = r.method;
     $("r-split").textContent = `${fmt(r.intrinsic, 2)} / ${fmt(r.time_value, 2)}`;
-    $("r-em").textContent = r.expected_move ? `Expected move about ±${fmt(r.expected_move.dollars, 2)} (${fmt(r.expected_move.pct, 1)}%) by expiry` : "";
+    $("r-em").textContent = r.expected_move ? `Risk-neutral expected move about ±${fmt(r.expected_move.dollars, 2)} (${fmt(r.expected_move.pct, 1)}%) by expiry` : "";
     const g = r.greeks;
     const rows = [
       ["Delta", g.delta, "Change in option price per 1 move in spot."],
@@ -218,6 +237,8 @@ async function buildSurface() {
   $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate); else calculate(); });
 });
 $("spot").addEventListener("input", () => { $("spot").dataset.touched = "1"; });
+$("q").addEventListener("input", () => { state.qSource = null; renderQNote(); });
+renderQNote();
 $("btn-fetch").addEventListener("click", fetchTicker);
 $("btn-calc").addEventListener("click", calculate);
 $("btn-iv").addEventListener("click", solveIV);

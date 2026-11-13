@@ -1,4 +1,5 @@
-"""One quote-acceptance rule, shared by the market table, the volatility surface and the risk-neutral density.
+"""One quote-acceptance rule, shared by the market table, the volatility surface and the
+risk-neutral density.
 
 A mid price is only used when it comes from a two-sided, uncrossed quote whose spread is at most
 MAX_RELATIVE_SPREAD of the mid, and whose mid is not below intrinsic value. A last trade is never
@@ -10,8 +11,9 @@ from __future__ import annotations
 
 import math
 
-# Largest accepted (ask - bid) / mid. Quotes wider than half their mid carry little price information.
-MAX_RELATIVE_SPREAD = 0.5
+# Largest accepted (ask - bid) / mid. Matches the default in analytics/smile.py
+# (SmileConfig.max_spread_frac).
+MAX_RELATIVE_SPREAD = 0.25
 # Smallest mid used for a surface point. Below this, one tick is a large share of the price.
 MIN_MID_PRICE = 0.05
 # A surface point is kept only when its strike is inside this band times spot (#5).
@@ -30,7 +32,9 @@ def _finite(value) -> float | None:
     return x if math.isfinite(x) else None
 
 
-def two_sided_mid(bid, ask) -> tuple[float | None, str | None]:
+def two_sided_mid(
+    bid, ask, max_relative_spread: float = MAX_RELATIVE_SPREAD
+) -> tuple[float | None, str | None]:
     """(mid, None) for a usable two-sided quote; (None, reason) otherwise."""
     b, a = _finite(bid), _finite(ask)
     if b is None or a is None:
@@ -40,8 +44,8 @@ def two_sided_mid(bid, ask) -> tuple[float | None, str | None]:
     if b > a:
         return None, "crossed market (bid above ask)"
     mid = (a + b) / 2
-    if (a - b) / mid > MAX_RELATIVE_SPREAD:
-        return None, f"spread wider than {MAX_RELATIVE_SPREAD:.0%} of mid"
+    if (a - b) / mid > max_relative_spread:
+        return None, f"spread wider than {max_relative_spread:.0%} of mid"
     return mid, None
 
 
@@ -53,9 +57,16 @@ def intrinsic_value(spot: float, strike: float, option_type) -> float:
     return max(spot - strike, 0.0) if _is_call(option_type) else max(strike - spot, 0.0)
 
 
-def checked_mid(bid, ask, spot: float, strike: float, option_type) -> tuple[float | None, str | None]:
+def checked_mid(
+    bid,
+    ask,
+    spot: float,
+    strike: float,
+    option_type,
+    max_relative_spread: float = MAX_RELATIVE_SPREAD,
+) -> tuple[float | None, str | None]:
     """Two-sided mid that is also not below intrinsic value. (mid, None) or (None, reason)."""
-    mid, reason = two_sided_mid(bid, ask)
+    mid, reason = two_sided_mid(bid, ask, max_relative_spread)
     if reason is not None:
         return None, reason
     if mid < intrinsic_value(spot, strike, option_type):

@@ -1,4 +1,5 @@
-"""Cox-Ross-Rubinstein binomial tree. Prices American or European options with continuous yield q."""
+"""Cox-Ross-Rubinstein binomial tree. Prices American or European options with continuous yield
+q."""
 
 from __future__ import annotations
 
@@ -7,6 +8,18 @@ import math
 import numpy as np
 
 from options_platform.domain import ExerciseStyle, OptionType
+
+# Default CRR step count (issue #9). Tolerance: for European-equivalent CRR prices, the absolute
+# error against BSM at this step count is at most EUROPEAN_TREE_TOLERANCE on the measured grid:
+# spot 100, strikes 80/100/120, expiries 1/12, 1/2, 1, 2 years, vol 10% to 50%, rate 5%, calls and
+# puts (worst measured 0.0059). The CRR error decays slowly and oscillates, so 300 steps (worst
+# 0.022 on the same grid) does not meet it. The bound does not hold above about 50% vol on this
+# grid (1.0 vol reaches about 0.010 at 1001 steps). It is a measured bound, not
+# a guarantee for other inputs.
+DEFAULT_TREE_STEPS = 1001
+EUROPEAN_TREE_TOLERANCE = 0.01
+# Step count of the Leisen-Reimer reference used to report the American tree error (issue #9).
+REFERENCE_TREE_STEPS = 2001
 
 
 def crr_price(
@@ -18,7 +31,7 @@ def crr_price(
     option_type: OptionType,
     exercise: ExerciseStyle = ExerciseStyle.AMERICAN,
     q: float = 0.0,
-    steps: int = 300,
+    steps: int = DEFAULT_TREE_STEPS,
 ) -> float:
     if spot <= 0 or strike <= 0 or vol <= 0:
         raise ValueError("spot, strike and vol must be positive")
@@ -51,7 +64,8 @@ def crr_price(
 
 
 def _peizer_pratt(z: float, n: int) -> float:
-    """Peizer-Pratt inversion h(z) used by Leisen-Reimer. Maps a normal quantile to a binomial probability."""
+    """Peizer-Pratt inversion h(z) used by Leisen-Reimer. Maps a normal quantile to a binomial
+    probability."""
     inner = (z / (n + 1.0 / 3.0 + 0.1 / (n + 1.0))) ** 2 * (n + 1.0 / 6.0)
     return 0.5 + math.copysign(1.0, z) * math.sqrt(0.25 - 0.25 * math.exp(-inner))
 
@@ -69,8 +83,9 @@ def leisen_reimer_price(
 ) -> float:
     """Leisen-Reimer tree (issue #9): a smoothed alternative to CRR for the early-exercise premium.
 
-    The CRR value oscillates with the step count. Leisen-Reimer places the strike on a node and converges
-    monotonically in practice, so it gives a steadier premium at the same step count. It uses an odd step count;
+    The CRR value oscillates with the step count. Leisen-Reimer places the strike on a node and
+    converges monotonically in practice, so it gives a steadier premium at the same step count. It
+    uses an odd step count;
     an even count is raised by one.
     """
     if spot <= 0 or strike <= 0 or vol <= 0:
