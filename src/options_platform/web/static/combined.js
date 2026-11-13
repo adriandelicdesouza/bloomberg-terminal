@@ -47,9 +47,12 @@
     ])).join("");
     const warn = d.combined.overlap < 1e-3
       ? `<tr><td colspan="4" class="combo-warn">Small overlap: the DCF and the option market disagree strongly.</td></tr>` : "";
+    // Issue #24: an invalid option density (failed mass or negative-share check) is shown as such.
+    const invalid = d.option.valid === false
+      ? `<tr><td colspan="4" class="combo-warn">Option density INVALID, not a probability distribution: ${(d.option.invalid_reasons || []).join("; ")}.</td></tr>` : "";
     $("c-table").innerHTML =
       "<tr><th></th><th>DCF beliefs</th><th>Option market</th><th>Combined</th></tr>" + body +
-      row(["overlap before normalising", d.combined.overlap.toExponential(2), "", ""]) + warn;
+      row(["overlap before normalising", d.combined.overlap.toExponential(2), "", ""]) + warn + invalid;
   }
 
   function renderText(d) {

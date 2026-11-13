@@ -169,6 +169,10 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             "mass_below_quotes": opt.mass_below_quotes,
             "mass_above_quotes": opt.mass_above_quotes,
             "warnings": list(opt.warnings),
+            # Issue #24: the flag from option_density. When valid is False the smile is still
+            # returned, but `density` is not a probability density and must not be presented as one.
+            "valid": bool(opt.valid),
+            "invalid_reasons": list(opt.invalid_reasons),
         },
         "dcf": {
             "draws": int(len(dcf)),
@@ -232,6 +236,15 @@ def _assemble(ticker, snap, t, spot, rate, dividend, analysis, opt, combo, dcf) 
             + "It sets the forward used for the option density.",
             "The option density is brought to today with the forward factor "
             "e^(-(r-q)T), an assumption.",
+            *(
+                [
+                    "Option density INVALID, so it is not a probability distribution: "
+                    + "; ".join(opt.invalid_reasons)
+                    + "."
+                ]
+                if not opt.valid
+                else []
+            ),
             *[f"Option density warning: {w}." for w in opt.warnings],
         ],
     }
