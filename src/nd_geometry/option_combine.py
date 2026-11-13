@@ -354,6 +354,7 @@ class Combined:
     market_price: float
     overlap_warning: str | None = None  # set when the overlap coefficient is below OVERLAP_WARN
     overlap_coefficient: float = 0.0  # scale-free overlap in [0, 1]; the thresholds apply to this
+    option_valid: bool = True  # False when the option density failed its validity checks (#29)
 
     def summary(self, density: np.ndarray | None) -> dict[str, float]:
         if density is None:
@@ -388,7 +389,16 @@ def combine(dcf_draws, opt: OptionDensity, market_price: float, points: int = 15
     )
     product = raw / overlap if coefficient >= OVERLAP_REFUSE and overlap > 0 else None
     warning = None
-    if coefficient < OVERLAP_WARN:
+    if not opt.valid:
+        # Issue #29: an arbitrage-invalid option density is not multiplied into a product. The
+        # option and mixture curves are still returned, labelled by `option_valid`.
+        product = None
+        warning = (
+            "option density is invalid ("
+            + "; ".join(opt.invalid_reasons)
+            + "); no product computed"
+        )
+    if coefficient < OVERLAP_WARN and opt.valid:
         warning = f"the DCF and option densities overlap by a coefficient of {coefficient:.3f}" + (
             "; the product is not normalised"
             if product is None
@@ -396,7 +406,16 @@ def combine(dcf_draws, opt: OptionDensity, market_price: float, points: int = 15
         )
     mixture = 0.5 * dcf + 0.5 * option
     return Combined(
-        x, dcf, option, product, mixture, overlap, float(market_price), warning, float(coefficient)
+        x,
+        dcf,
+        option,
+        product,
+        mixture,
+        overlap,
+        float(market_price),
+        warning,
+        float(coefficient),
+        bool(opt.valid),
     )
 
 

@@ -121,6 +121,19 @@ def profit(legs: list[Leg] | tuple[Leg, ...], prices: ArrayLike) -> NDArray[np.f
     return total
 
 
+def dollar_profit(
+    legs: list[Leg] | tuple[Leg, ...], prices: ArrayLike, multiplier: int
+) -> NDArray[np.float64]:
+    """Expiry profit in dollars per position: per-share profit times the contract multiplier.
+
+    The multiplier has no default on purpose: pass the contract's own value and state where it
+    came from (`OptionContract.contract_multiplier` and its provenance) (#44).
+    """
+    if isinstance(multiplier, bool) or int(multiplier) != multiplier or multiplier <= 0:
+        raise ValueError("multiplier must be a positive integer")
+    return profit(legs, prices) * int(multiplier)
+
+
 def net_premium(legs: list[Leg] | tuple[Leg, ...]) -> float:
     """Net premium paid (positive) or received (negative) per share across the position."""
     legs = _check_legs(legs)

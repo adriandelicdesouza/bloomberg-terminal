@@ -22,6 +22,9 @@
 - Lint gate: `ruff check src tests` passes with E501 and B905 enforced.
 - Dead helpers removed: `nd_geometry` `baseline`, `dashboard`, `history`, `refine` and `topology`.
 
+- Implied share price from a fitted-smile density, with wing and thin-fit disclosure (#46).
+- Decisions on the owner-decision issues are recorded in `docs/DECISIONS.md`.
+
 ## Open
 
 Each item below is blocked on data or an owner decision. Nothing else from the open issue list is outstanding.

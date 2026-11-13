@@ -15,6 +15,7 @@ from options_platform.strategies.builders import (
 from options_platform.strategies.payoff import (
     Leg,
     breakevens,
+    dollar_profit,
     intrinsic_payoff,
     net_premium,
     price_grid,
@@ -25,6 +26,7 @@ __all__ = [
     "Leg",
     "bear_put_spread",
     "breakevens",
+    "dollar_profit",
     "bull_call_spread",
     "intrinsic_payoff",
     "long_call",
