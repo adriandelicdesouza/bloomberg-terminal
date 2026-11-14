@@ -98,7 +98,7 @@
     const expiry = $("expiry").value;
     const draws = $("c-draws").value.trim() || "3000";
     $("c-status").textContent = "starting (cold runs take about 30 s: they pull filings and the option chain)...";
-    $("c-run").disabled = true;
+    
     try {
       const q = new URLSearchParams({ draws });
       if (expiry) q.set("expiry", expiry);
@@ -108,10 +108,9 @@
     } catch (e) {
       $("c-status").textContent = "error: " + e.message;
     } finally {
-      $("c-run").disabled = false;
+      
     }
   }
 
-  $("c-run").addEventListener("click", run);
   window.runCombined = run;
 })();

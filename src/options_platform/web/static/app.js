@@ -90,7 +90,10 @@ async function loadMarket(ticker, expiry) {
   }
   renderQNote();
   if (snap.expiry) $("expiry").value = snap.expiry;
-  $("strike").value = Math.round(snap.spot || 100);
+  const quoted = [...new Set(snap.rows.filter((r) => r.mid).map((r) => r.strike))];
+  $("strike").value = quoted.length
+    ? quoted.reduce((a, b) => (Math.abs(b - snap.spot) < Math.abs(a - snap.spot) ? b : a))
+    : Math.round(snap.spot || 100);
   renderNotes($("explain"), snap.explanations);
   fillMarketFromChain();
   return snap;
@@ -114,6 +117,15 @@ function fillMarketFromChain() {
   $("r-market").textContent = row && row.mid ? fmt(row.mid, 2) : "no quote";
 }
 
+// One input: choose the expiry for the user (about a month out) unless they picked one under Advanced.
+function pickExpiry(ticker, list) {
+  if (state.ticker === ticker && state.userExpiry && list.includes(state.userExpiry)) return state.userExpiry;
+  state.ticker = ticker; state.userExpiry = null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const dte = (d) => Math.round((new Date(d + "T00:00:00") - today) / 86400000);
+  return list.find((d) => dte(d) >= 21) || list[list.length - 1];
+}
+
 async function fetchTicker() {
   const ticker = $("ticker").value.trim().toUpperCase();
   if (!ticker) return;
@@ -123,7 +135,7 @@ async function fetchTicker() {
     await loadQuote(ticker);
     const expiries = await loadExpiries(ticker);
     if (gen !== state.gen) return;
-    await loadMarket(ticker, expiries[0]);
+    await loadMarket(ticker, pickExpiry(ticker, expiries));
     if (gen !== state.gen) return;
     setStatus(`Loaded ${ticker}. ${state.snap.rows.length} option rows.`);
     drawSmile();
@@ -247,16 +259,12 @@ async function buildSurface() {
 }
 // ---------- wiring ----------
 ["spot", "vol", "rate", "q", "strike", "opt-type", "exercise", "steps", "expiry"].forEach((id) => {
-  $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate).then(runInsights); else calculate(); });
+  $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") { state.userExpiry = $("expiry").value; } if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate).then(runInsights); else calculate().then(solveIV); });
 });
 $("spot").addEventListener("input", () => { $("spot").dataset.touched = "1"; });
 $("q").addEventListener("input", () => { state.qSource = null; renderQNote(); });
 renderQNote();
-$("btn-fetch").addEventListener("click", fetchTicker);
-$("btn-calc").addEventListener("click", calculate);
-$("btn-iv").addEventListener("click", solveIV);
-$("btn-surface").addEventListener("click", buildSurface);
-$("ticker").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchTicker(); });
+$("go-form").addEventListener("submit", (e) => { e.preventDefault(); fetchTicker(); });
 
 fetchTicker();
 
@@ -296,4 +304,3 @@ async function showImplied() {
     $("implied-status").textContent = "Could not read implied price: " + e.message;
   }
 }
-$("btn-implied").addEventListener("click", showImplied);

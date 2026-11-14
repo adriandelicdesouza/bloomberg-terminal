@@ -97,3 +97,16 @@ table.greeks td.why { color: var(--dim); font-size: 13px; }
   .combo-list { font-family:ui-monospace,monospace; font-size:.82rem; white-space:pre-wrap; }
   .combo-two { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:.8rem; }
   #combo-chart { height:460px; }
+
+/* one-page redesign */
+body.onepage .hero { text-align:center; padding:2.4rem 1rem 1.2rem; background:linear-gradient(180deg,#171b21,#0c0f13); border-bottom:1px solid #2a2d33; }
+body.onepage .hero h1 { font-size:1.9rem; margin:.4rem 0; }
+body.onepage .hero .brand { letter-spacing:.2em; text-transform:uppercase; color:#8a94a6; font-size:.8rem; }
+body.onepage .lede { max-width:46rem; margin:.3rem auto 1.2rem; color:#b8c0cc; }
+.oneinput { display:flex; gap:.6rem; justify-content:center; }
+.oneinput input { font-size:1.4rem; width:11rem; text-align:center; text-transform:uppercase; padding:.6rem; }
+.oneinput button { font-size:1.2rem; padding:.6rem 1.8rem; }
+body.onepage .hero .quote { justify-content:center; margin-top:.6rem; }
+body.onepage .wrap { max-width:1000px; margin:1rem auto; display:flex; flex-direction:column; gap:1rem; }
+details.advanced summary { cursor:pointer; color:#8a94a6; }
+details.advanced .grid2 { margin-top:.8rem; }
