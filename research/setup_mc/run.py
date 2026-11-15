@@ -62,7 +62,7 @@ parameters, but they were chosen by me from the earlier FVG and order-block work
 <ul>
 <li>Long: an unfilled bullish FVG, and a bullish order block that forms after it and overlaps the gap. Enter at that close.</li>
 <li>Short: the mirror image.</li>
-<li>Exit: opposite break of structure (close beyond the prior {cfg['bos_lookback']} bars), a close through the order block,
+<li>Exit: opposite break of structure (close beyond the prior {cfg.get('exit_bos_lookback', cfg['bos_lookback'])} bars), a close through the order block,
 or {cfg['max_hold_bars']} bars, whichever comes first. Cost {cfg['cost_bps']} bp per trade.</li>
 </ul>
 <h2>Trades</h2>

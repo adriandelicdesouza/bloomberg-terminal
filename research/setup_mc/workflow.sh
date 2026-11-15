@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PY=.venv/bin/python
-CFG=config/setup_mc_stage1.json
+CFG=${1:-config/setup_mc_stage1.json}
 $PY -m research.setup_mc.run freeze --config "$CFG"
 $PY -m research.setup_mc.run score --config "$CFG"
 $PY -m research.setup_mc.run status --config "$CFG"

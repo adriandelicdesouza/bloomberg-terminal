@@ -17,6 +17,7 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
     lc = np.log(cl)
     a = S.atr(df, cfg["atr_len"]).to_numpy(float)
     n, min_atr = cfg["bos_lookback"], cfg["fvg_min_atr"]
+    exit_n = cfg.get("exit_bos_lookback", n)  # stage 2 exits on a shorter break of structure
     gap_life, ob_life = cfg["fvg_lookback"], cfg["ob_lifetime"]
     max_hold, cost = cfg["max_hold_bars"], cfg["cost_bps"] / 1e4
 
@@ -27,7 +28,8 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
     for t in range(2, len(df)):
         if pos is not None:
             d = pos["dir"]
-            bos = t >= n and ((d > 0 and cl[t] < lo[t - n:t].min()) or (d < 0 and cl[t] > hi[t - n:t].max()))
+            bos = t >= exit_n and ((d > 0 and cl[t] < lo[t - exit_n:t].min())
+                                   or (d < 0 and cl[t] > hi[t - exit_n:t].max()))
             inval = (d > 0 and cl[t] < pos["edge"]) or (d < 0 and cl[t] > pos["edge"])
             if bos:
                 reason = "bos_reversal"
