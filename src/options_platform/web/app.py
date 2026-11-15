@@ -26,7 +26,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from scipy.interpolate import PchipInterpolator
+from scipy.interpolate import griddata
 
 from options_platform.data.market_data import (
     YFinanceAdapter,
@@ -799,7 +799,7 @@ def _build_surface_points(
 @app.get("/api/surface/{ticker}")
 def surface(
     ticker: str,
-    n_expiries: int = Query(12, ge=2, le=12),
+    n_expiries: int = Query(6, ge=2, le=12),
     rate: float | None = None,
     q: float | None = None,
 ):
@@ -815,25 +815,11 @@ def surface(
     xs = np.array([p[0] for p in pts], dtype=float)
     ys = np.array([p[1] for p in pts], dtype=float)
     zs = np.array([p[2] for p in pts], dtype=float)
-    # One smooth curve per expiry, fitted in moneyness (strike / spot) through its real quotes.
-    # Pchip does not overshoot, so slopes and wings stay honest. Outside a slice's quotes the
-    # value is None (blank), never extrapolated.
-    spot = data["spot"]
-    gm = np.linspace(SURFACE_MONEYNESS_BAND[0], SURFACE_MONEYNESS_BAND[1], 80)
-    gx = gm * spot
-    gy = np.array(sorted({float(d) for d in ys}))
-    z_list = []
-    for dte in gy:
-        mask = ys == dte
-        mu = xs[mask] / spot
-        vol = zs[mask]
-        uniq, inv = np.unique(mu, return_inverse=True)
-        if len(uniq) < 3:
-            z_list.append([None] * len(gm))
-            continue
-        avg = np.bincount(inv, weights=vol) / np.bincount(inv)
-        row = PchipInterpolator(uniq, avg, extrapolate=False)(gm)
-        z_list.append([None if math.isnan(v) else float(v) for v in row])
+    gx = np.linspace(xs.min(), xs.max(), 40)
+    gy = np.linspace(ys.min(), ys.max(), 30)
+    gX, gY = np.meshgrid(gx, gy)
+    gZ = griddata((xs, ys), zs, (gX, gY), method="linear")
+    z_list = [[None if math.isnan(v) else float(v) for v in row] for row in gZ]
 
     thin = [s["expiry"] for s in data["slices"] if s["points"] < 3]
     skipped_total = sum(s["skipped"] for s in data["slices"])
@@ -859,8 +845,8 @@ def surface(
         ),
         _note(
             "Blank regions",
-            "Each expiry is a curve fitted through its quotes. Blank areas have no usable quote, "
-            "so nothing is filled in there.",
+            "Blank areas sit outside the quoted points. The grid between points is interpolated, "
+            "so edges are less reliable than the dots.",
         ),
     ]
     if skipped_total:
