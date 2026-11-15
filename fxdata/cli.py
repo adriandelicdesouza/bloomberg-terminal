@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -51,16 +52,17 @@ def lock_or_exit():
     return fh
 
 
-def fetch_range(days: list[dt.date], force: bool) -> dict:
+def fetch_range(days: list[dt.date], force: bool, workers: int = 1) -> tuple[dict, list[dt.date]]:
+    """Fetch days (Saturdays skipped: no FX data). Returns (status counts, failed days)."""
+    todo = [d for d in days if d.weekday() != 5]
     counts: dict[str, int] = {}
-    for i, d in enumerate(days, 1):
-        if d.weekday() == 5:  # Saturday: no FX data
-            continue
-        r = dk.fetch_day(d, force=force, log=log)
-        counts[r] = counts.get(r, 0) + 1
-        if i % 50 == 0:
-            log(f"progress {i}/{len(days)} last={d} {counts}")
-    return counts
+    failed: list[dt.date] = []
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        for d, r in zip(todo, ex.map(lambda d: dk.fetch_day(d, force=force, log=log), todo)):
+            counts[r] = counts.get(r, 0) + 1
+            if r == "failed":
+                failed.append(d)
+    return counts, failed
 
 
 def cmd_backfill(a) -> None:
@@ -68,11 +70,19 @@ def cmd_backfill(a) -> None:
     start = dt.date.fromisoformat(a.start)
     end = dt.datetime.now(dt.timezone.utc).date()
     months = sorted({(d.year, d.month) for d in (start + dt.timedelta(days=i) for i in range((end - start).days + 1))}, reverse=True)
+    all_failed: list[dt.date] = []
     for y, m in months:  # newest first so charts work early
         days = [d for d in store.month_days(y, m) if start <= d <= end]
-        counts = fetch_range(days, force=False)
+        counts, failed = fetch_range(days, force=False, workers=a.workers)
         info = store.build_month(y, m, log=log)
         log(f"month {y}-{m:02d} fetched={counts} built={info}")
+        all_failed += failed
+    if all_failed:  # one more pass over failed days
+        log(f"retrying {len(all_failed)} failed days")
+        counts, still = fetch_range(all_failed, force=False, workers=a.workers)
+        for y, m in sorted({(d.year, d.month) for d in all_failed}):
+            store.build_month(y, m, log=log)
+        log(f"retry result {counts}; still failed: {[str(d) for d in still]}")
     log("backfill complete")
 
 
@@ -83,7 +93,9 @@ def cmd_pull(a) -> None:
     _lock = lock_or_exit()
     end = dt.datetime.now(dt.timezone.utc).date()
     days = [end - dt.timedelta(days=i) for i in range(a.days - 1, -1, -1)]
-    counts = fetch_range(days, force=a.force)
+    counts, failed = fetch_range(days, force=a.force, workers=a.workers)
+    if failed:
+        log(f"failed days: {[str(d) for d in failed]}")
     for y, m in sorted({(d.year, d.month) for d in days}):
         info = store.build_month(y, m, log=log)
         log(f"built {info}")
@@ -146,10 +158,12 @@ def main() -> None:
     sp = p.add_subparsers(dest="cmd", required=True)
     b = sp.add_parser("backfill")
     b.add_argument("--start", default="2016-01-01")
+    b.add_argument("--workers", type=int, default=6)
     b.set_defaults(fn=cmd_backfill)
     pl = sp.add_parser("pull")
     pl.add_argument("--days", type=int, default=2)
     pl.add_argument("--force", action="store_true")
+    pl.add_argument("--workers", type=int, default=3)
     pl.add_argument("--if-open", action="store_true")
     pl.set_defaults(fn=cmd_pull)
     sp.add_parser("health").set_defaults(fn=cmd_health)
