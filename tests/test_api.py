@@ -31,6 +31,18 @@ def test_candles_before_pagination_and_lines(tmp_path, monkeypatch):
     assert len(last["candles"]) == 5 and last["more"] is False
 
 
+def test_daily_bars_start_at_17_new_york():
+    # 20:00 UTC is 16:00 EDT (before the FX-day rollover); 22:00 UTC is 18:00 EDT (after it)
+    idx = pd.to_datetime(["2026-10-01 20:00", "2026-10-01 22:00"], utc=True)
+    df = pd.DataFrame({"open": [1.0, 2.0], "high": [1.0, 2.0], "low": [1.0, 2.0], "close": [1.0, 2.0], "volume": [1.0, 1.0]}, index=idx)
+    d = main.fx_daily(df)
+    assert list(d.index.tz_convert("America/New_York")) == [
+        pd.Timestamp("2026-09-30 17:00", tz="America/New_York"),
+        pd.Timestamp("2026-10-01 17:00", tz="America/New_York"),
+    ]
+    assert list(d["open"]) == [1.0, 2.0]
+
+
 def test_validation(tmp_path, monkeypatch):
     make(tmp_path, monkeypatch)
     cl = TestClient(main.app)

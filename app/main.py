@@ -33,14 +33,25 @@ def base() -> pd.DataFrame:
     return _cache["m15"]
 
 
+def fx_daily(df: pd.DataFrame) -> pd.DataFrame:
+    """FX day bars: 17:00 New York to 17:00 New York, labelled by their opening time (UTC index).
+
+    pandas ignores `offset` for day resampling on a tz-aware index, so resample on New York
+    wall-clock time (naive) and localise the 17:00 labels afterwards.
+    """
+    wall = df.tz_convert("America/New_York").tz_localize(None)
+    out = wall.resample("1D", offset="17h").agg(AGG).dropna(subset=["open"])
+    out.index = out.index.tz_localize("America/New_York", nonexistent="shift_forward", ambiguous="NaT")
+    return out[out.index.notna()].tz_convert("UTC")
+
+
 def frame(tf: str) -> pd.DataFrame:
     df = base()
     if tf not in _cache["tf"]:
         if tf == "15m" or df.empty:
             out = df
-        elif tf == "1d":  # FX day: 17:00 New York to 17:00 New York
-            ny = df.tz_convert("America/New_York")
-            out = ny.resample("1D", offset="17h").agg(AGG).dropna(subset=["open"]).tz_convert("UTC")
+        elif tf == "1d":
+            out = fx_daily(df)
         else:
             out = df.resample(TFS[tf]).agg(AGG).dropna(subset=["open"])
         _cache["tf"][tf] = out
