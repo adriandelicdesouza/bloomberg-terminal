@@ -33,6 +33,9 @@ def build_month(y: int, m: int, log=print) -> dict | None:
         return None
     m1 = pd.concat(frames).sort_index()
     m1 = m1[~m1.index.duplicated(keep="last")]
+    m1 = m1[m1["volume"] > 0]  # Dukascopy pads closed-market periods with flat zero-volume bars
+    if m1.empty:
+        return None
     bad = int(((m1["low"] > np.minimum(m1["open"], m1["close"])) | (m1["high"] < np.maximum(m1["open"], m1["close"]))).sum())
     m15 = m1.resample("15min").agg(AGG).dropna(subset=["open"])
     M15.mkdir(parents=True, exist_ok=True)
