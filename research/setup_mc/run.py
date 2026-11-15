@@ -62,6 +62,7 @@ parameters, but they were chosen by me from the earlier FVG and order-block work
 <ul>
 <li>Long: an unfilled bullish FVG, and a bullish order block that forms after it and overlaps the gap. Enter at that close.</li>
 <li>Short: the mirror image.</li>
+{'<li>Filter: only FVGs formed on a close beyond the previous FX day high (long) or low (short).</li>' if cfg.get('prev_day_breakout') else ''}
 <li>Exit: opposite break of structure (close beyond the prior {cfg.get('exit_bos_lookback', cfg['bos_lookback'])} bars), a close through the order block,
 or {cfg['max_hold_bars']} bars, whichever comes first. Cost {cfg['cost_bps']} bp per trade.</li>
 </ul>

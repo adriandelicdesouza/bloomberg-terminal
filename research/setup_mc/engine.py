@@ -12,12 +12,32 @@ import pandas as pd
 from research.fvg_mc import signals as S
 
 
+def prev_fxday_levels(df: pd.DataFrame):
+    """High and low of the previous FX day for each bar. FX days run 17:00 New York to 17:00 New York.
+
+    Causal: during an FX day, the previous FX day is already complete.
+    """
+    ny = df.index.tz_convert("America/New_York") - pd.Timedelta(hours=17)
+    day = pd.Series(ny.normalize().tz_localize(None), index=df.index)
+    g = pd.DataFrame({"h": df["high"].to_numpy(float), "l": df["low"].to_numpy(float),
+                      "d": day.to_numpy()}).groupby("d").agg(h=("h", "max"), l=("l", "min"))
+    prev = g.shift(1)
+    return day.map(prev["h"]).to_numpy(float), day.map(prev["l"]).to_numpy(float)
+
+
+def breaks_level(g: dict, cl, pdh, pdl) -> bool:
+    """The FVG formed on a close beyond the previous FX day's high (bullish) or low (bearish)."""
+    t = g["born"]
+    return bool(cl[t] > pdh[t]) if g["dir"] > 0 else bool(cl[t] < pdl[t])
+
+
 def run(df: pd.DataFrame, cfg: dict) -> dict:
     hi, lo, op, cl = (df[c].to_numpy(float) for c in ("high", "low", "open", "close"))
     lc = np.log(cl)
     a = S.atr(df, cfg["atr_len"]).to_numpy(float)
     n, min_atr = cfg["bos_lookback"], cfg["fvg_min_atr"]
     exit_n = cfg.get("exit_bos_lookback", n)  # stage 2 exits on a shorter break of structure
+    pdh, pdl = prev_fxday_levels(df) if cfg.get("prev_day_breakout") else (None, None)
     gap_life, ob_life = cfg["fvg_lookback"], cfg["ob_lifetime"]
     max_hold, cost = cfg["max_hold_bars"], cfg["cost_bps"] / 1e4
 
@@ -68,7 +88,8 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
         for g in fvgs:
             for b in obs:
                 if (b["dir"] == g["dir"] and b["born"] >= g["born"]
-                        and b["top"] >= g["bot"] and b["bot"] <= g["top"]):
+                        and b["top"] >= g["bot"] and b["bot"] <= g["top"]
+                        and (pdh is None or breaks_level(g, cl, pdh, pdl))):
                     key = (g["id"], b["id"])
                     if key not in seen:
                         seen.add(key)
