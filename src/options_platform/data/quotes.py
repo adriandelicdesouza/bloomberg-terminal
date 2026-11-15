@@ -20,6 +20,9 @@ MIN_MID_PRICE = 0.05
 SURFACE_MONEYNESS_BAND = (0.6, 1.6)
 # A solved implied vol outside this range is treated as unidentified and dropped (#5).
 SURFACE_IV_RANGE = (0.02, 2.0)
+# Smoothing for the per-expiry surface fit. Higher = smoother, less detail. Chosen so the fit
+# follows the quotes to about 1 vol point with roughness far below plain interpolation.
+SURFACE_SMOOTHING = 1e-3
 
 
 def _finite(value) -> float | None:
