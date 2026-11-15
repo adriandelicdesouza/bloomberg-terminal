@@ -5,17 +5,18 @@ Status key: done, in progress, next, later.
 ## Phase 0: Infrastructure (mostly done)
 - done: repo, venv, Dukascopy pipeline, 15m Parquet store, chart app on :8090, systemd timers, health and backup, Cloudflare Access app and DNS record.
 - in progress: historical backfill 2016 to now (resumable, hours; Dukascopy throttles).
-- next: add the forex ingress rule to `/etc/cloudflared/config.yml` and restart cloudflared (needs root); verify https://forex.delicsouza.com shows the Access login, then the chart.
+- done: forex ingress rule in `/etc/cloudflared/config.yml` (owner applied it); tunnel route live.
 - next: data audit once backfill ends: bars per month, gaps, OHLC violations, failed days.
-- next: revoke the Cloudflare API token that was shared in chat.
+- done: Cloudflare API token that was shared in chat revoked.
 
 ## Phase 1: Charts (done)
+- done: 1d candles start at 17:00 New York (fixed; they had started at New York midnight).
 - done: in-house canvas chart (no TradingView or any third-party library): candles, EMA/SMA overlays, 15m/1h/4h/1d, pan, wheel zoom, pinch, crosshair with OHLC legend, older bars load on scroll, backfill progress shown while data is missing.
 - later: volume pane, session shading, indicator parameter presets.
 
 ## Phase 2: Stage 1, EMA/SMA success meters
 - next: finalise the indicator set and freeze `config/stage1.json`, then score runs 2-21 (run 1 is warm-up) once and report against the 14/20 bar.
-- next: success-meter page (per-condition probabilities, reliability diagram, per-run results).
+- done: success-meter page at `/research` (read-only ledger view: bar counts, per-run results, per-condition meters, reliability diagram for the latest scored run).
 - next: the 12 diversity windows as per-window breakdowns, with causal regime tags used for reporting only.
 - later: research timer on 1 Feb and 1 Aug for new blocks.
 

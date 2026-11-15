@@ -12,6 +12,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from fxdata import store
+from research import summary as RS
+from research import ledger as RL
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
@@ -129,6 +131,17 @@ def candles(tf: str = "15m", limit: int = Query(1500, ge=10, le=20000), ema: str
         "sma": {str(n): line(df["close"].rolling(n).mean(), tail.index) for n in periods(sma)},
     }
     return out
+
+
+@app.get("/api/research")
+def research():
+    cfg = json.loads((ROOT / "config" / "stage1.json").read_text())
+    return RS.summarize(cfg, RL.DEFAULT)
+
+
+@app.get("/research")
+def research_page():
+    return FileResponse(STATIC / "research.html")
 
 
 @app.get("/")
