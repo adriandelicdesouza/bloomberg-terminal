@@ -38,6 +38,8 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
     n, min_atr = cfg["bos_lookback"], cfg["fvg_min_atr"]
     exit_n = cfg.get("exit_bos_lookback", n)  # stage 2 exits on a shorter break of structure
     pdh, pdl = prev_fxday_levels(df) if cfg.get("prev_day_breakout") else (None, None)
+    ofrac = cfg.get("ob_overlap_frac", 0.0)  # share of the order block that must overlap the FVG
+    inv_on = cfg.get("exit_on_invalidation", True)
     gap_life, ob_life = cfg["fvg_lookback"], cfg["ob_lifetime"]
     max_hold, cost = cfg["max_hold_bars"], cfg["cost_bps"] / 1e4
 
@@ -50,7 +52,7 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
             d = pos["dir"]
             bos = t >= exit_n and ((d > 0 and cl[t] < lo[t - exit_n:t].min())
                                    or (d < 0 and cl[t] > hi[t - exit_n:t].max()))
-            inval = (d > 0 and cl[t] < pos["edge"]) or (d < 0 and cl[t] > pos["edge"])
+            inval = inv_on and ((d > 0 and cl[t] < pos["edge"]) or (d < 0 and cl[t] > pos["edge"]))
             if bos:
                 reason = "bos_reversal"
             elif inval:
@@ -89,6 +91,8 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
             for b in obs:
                 if (b["dir"] == g["dir"] and b["born"] >= g["born"]
                         and b["top"] >= g["bot"] and b["bot"] <= g["top"]
+                        and min(b["top"], g["top"]) - max(b["bot"], g["bot"])
+                        >= ofrac * max(b["top"] - b["bot"], 1e-12)
                         and (pdh is None or breaks_level(g, cl, pdh, pdl))):
                     key = (g["id"], b["id"])
                     if key not in seen:
@@ -98,8 +102,9 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
             trig_log.append({"t": t, "dir": trig[0][0]["dir"], "n": len(trig)})
             if pos is None:
                 g, b = trig[0]
-                pos = {"dir": g["dir"], "t_in": t, "lc_in": lc[t],
-                       "edge": b["bot"] if g["dir"] > 0 else b["top"], "fvg": g["id"]}
+                d_in = -g["dir"] if cfg.get("invert_entries") else g["dir"]  # stage 4 takes the opposite side
+                pos = {"dir": d_in, "t_in": t, "lc_in": lc[t],
+                       "edge": b["bot"] if d_in > 0 else b["top"], "fvg": g["id"]}
             else:
                 skipped += len(trig)
 
