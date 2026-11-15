@@ -17,7 +17,7 @@ MAX_RELATIVE_SPREAD = 0.25
 # Smallest mid used for a surface point. Below this, one tick is a large share of the price.
 MIN_MID_PRICE = 0.05
 # A surface point is kept only when its strike is inside this band times spot (#5).
-SURFACE_MONEYNESS_BAND = (0.6, 1.6)
+SURFACE_MONEYNESS_BAND = (0.5, 2.0)
 # A solved implied vol outside this range is treated as unidentified and dropped (#5).
 SURFACE_IV_RANGE = (0.02, 2.0)
 

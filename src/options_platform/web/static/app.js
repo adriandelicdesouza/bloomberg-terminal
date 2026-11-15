@@ -229,16 +229,16 @@ function drawSmile() {
 
 async function buildSurface() {
   const ticker = $("ticker").value.trim().toUpperCase();
-  const n = parseInt($("n-exp").value, 10) || 6;
+  const n = parseInt($("n-exp").value, 10) || 12;
   $("surface-explain").innerHTML = '<p class="hint">Building surface. Several expiries take a moment...</p>';
   try {
     const s = await api(`/api/surface/${ticker}?n_expiries=${n}`);
     Plotly.newPlot("surface-chart", [{
       type: "surface", x: s.x_strikes, y: s.y_dte, z: s.z_iv.map((row) => row.map((v) => (v === null ? null : v * 100))),
-      colorscale: "Viridis", colorbar: { title: "IV %" }, connectgaps: false,
+      colorscale: "Viridis", colorbar: { title: "Implied vol (%)" }, connectgaps: false,
     }], {
       paper_bgcolor: "#171b21", font: { color: "#e6e9ef" }, margin: { t: 10, r: 10, b: 10, l: 10 },
-      scene: { xaxis: { title: "Strike" }, yaxis: { title: "Days to expiry" }, zaxis: { title: "IV %" } },
+      scene: { xaxis: { title: "Strike price ($)" }, yaxis: { title: "Days to expiry (calendar days)" }, zaxis: { title: "Implied vol (% annualized)" } },
     }, { responsive: true, displaylogo: false });
     $("surface-explain").innerHTML = "";
     renderNotes($("surface-explain"), s.explanations);

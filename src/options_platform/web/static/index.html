@@ -103,9 +103,9 @@
     <div class="guide">
       <b>How to read it</b>
       <ul>
-        <li><b>Strike (horizontal):</b> the price the option lets you trade at.</li>
-        <li><b>Days to expiry (depth):</b> front rows are near-term, back rows later.</li>
-        <li><b>Height / colour:</b> implied vol, how much movement the market expects.</li>
+        <li><b>Strike (x-axis):</b> the price the option lets you trade at.</li>
+        <li><b>Days to expiry (y-axis):</b> front rows are near-term, back rows later.</li>
+        <li><b>Implied vol (z-axis, height and colour):</b> how much movement the market expects.</li>
         <li><b>Skew:</b> if one side is taller, the market fears moves that way more. Usually the downside.</li>
         <li><b>Term structure:</b> a tall front row means a near-term event is priced in.</li>
       </ul>
@@ -139,7 +139,7 @@
       <label>Interest rate <input id="rate" type="number" step="0.001" value="0.04"></label>
       <label>Dividend yield <input id="q" type="number" step="0.001" placeholder="0" value=""></label>
       <label>Market price (mid) <input id="market" type="number" step="0.01" placeholder="from chain"></label>
-      <label>Surface expiries <input id="n-exp" type="number" value="6" min="2" max="12"></label>
+      <label>Surface expiries <input id="n-exp" type="number" value="12" min="2" max="12"></label>
       <label>DCF draws <input id="c-draws" value="3000"></label>
     </div>
     <small id="q-note" class="q-note"></small>
