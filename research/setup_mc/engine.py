@@ -63,7 +63,8 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
                 reason = None
             if reason:
                 trades.append({"dir": d, "t_in": pos["t_in"], "t_out": t, "ret": float(d * (lc[t] - pos["lc_in"]) - cost),
-                               "reason": reason, "fvg_id": pos["fvg"]})
+                               "reason": reason, "fvg_id": pos["fvg"], "fvg_size": pos["fvg_size"],
+                               "ob_size": pos["ob_size"], "ob_born": pos["ob_born"], "fvg_born": pos["fvg_born"]})
                 pos = None
 
         fvgs = [g for g in fvgs if t - g["born"] <= gap_life
@@ -104,7 +105,9 @@ def run(df: pd.DataFrame, cfg: dict) -> dict:
                 g, b = trig[0]
                 d_in = -g["dir"] if cfg.get("invert_entries") else g["dir"]  # stage 4 takes the opposite side
                 pos = {"dir": d_in, "t_in": t, "lc_in": lc[t],
-                       "edge": b["bot"] if d_in > 0 else b["top"], "fvg": g["id"]}
+                       "edge": b["bot"] if d_in > 0 else b["top"], "fvg": g["id"],
+                       "fvg_size": g["top"] - g["bot"], "ob_size": b["top"] - b["bot"],
+                       "ob_born": b["born"], "fvg_born": g["born"]}
             else:
                 skipped += len(trig)
 

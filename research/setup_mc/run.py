@@ -7,6 +7,7 @@ status  show any open position and recent setups as of the newest bar (not score
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 from collections import Counter
@@ -129,6 +130,11 @@ def _hist_svg(vals, actual, caption, w=460, h=200, pad=26, bins=40) -> str:
     return f"<figure>{svg}<figcaption>{html.escape(caption)} (orange: actual)</figcaption></figure>"
 
 
+def data_fingerprint(dfv: pd.DataFrame) -> str:
+    """Hash of the exact bars fed to the engine, so a score can be tied to its data."""
+    return hashlib.sha256(pd.util.hash_pandas_object(dfv, index=True).values.tobytes()).hexdigest()[:16]
+
+
 def score(cfg: dict, df: pd.DataFrame, cfg_hash: str) -> None:
     if any(r["run"] == cfg["run"] for r in L.scores(cfg["name"])):
         print("run", cfg["run"], "already scored; block is spent. Report:", OUT / "eval_report.html")
@@ -159,7 +165,7 @@ def score(cfg: dict, df: pd.DataFrame, cfg_hash: str) -> None:
         "trades": [{"dir": t["dir"], "t_in": str(idx[t["t_in"]]), "t_out": str(idx[t["t_out"]]),
                     "ret": t["ret"], "reason": t["reason"]} for t in trades],
     }
-    L.record_score(cfg, res)
+    L.record_score(cfg, res, data_hash=data_fingerprint(dfv))
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "eval_report.html"
     path.write_text(eval_page(cfg, res, res["trades"], idx, totals, cfg_hash), encoding="utf-8")

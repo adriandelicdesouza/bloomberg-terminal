@@ -44,9 +44,11 @@ def assert_can_score(cfg: dict, run: int, path: Path = DEFAULT) -> None:
         raise LedgerError(f"run {run} of stage {cfg['name']} already scored: block is spent")
 
 
-def record_score(cfg: dict, result: dict, path: Path = DEFAULT) -> None:
+def record_score(cfg: dict, result: dict, path: Path = DEFAULT, data_hash: str | None = None) -> None:
     assert_can_score(cfg, result["run"], path)
-    _append(path, {"type": "score", "stage": cfg["name"], "hash": config_hash(cfg), "run": result["run"], "result": result, "at": dt.datetime.now(dt.timezone.utc).isoformat()})
+    _append(path, {"type": "score", "stage": cfg["name"], "hash": config_hash(cfg), "run": result["run"],
+                   "data_hash": data_hash, "result": result,
+                   "at": dt.datetime.now(dt.timezone.utc).isoformat()})
 
 
 def scores(stage: str, path: Path = DEFAULT) -> list[dict]:
