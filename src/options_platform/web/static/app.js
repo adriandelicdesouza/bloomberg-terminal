@@ -229,7 +229,7 @@ function drawSmile() {
 
 async function buildSurface() {
   const ticker = $("ticker").value.trim().toUpperCase();
-  const n = parseInt($("n-exp").value, 10) || 12;
+  const n = parseInt($("n-exp").value, 10) || 6;
   $("surface-explain").innerHTML = '<p class="hint">Building surface. Several expiries take a moment...</p>';
   try {
     const s = await api(`/api/surface/${ticker}?n_expiries=${n}`);

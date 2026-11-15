@@ -23,10 +23,10 @@ from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from scipy.interpolate import make_smoothing_spline
+from scipy.interpolate import griddata
 
 from options_platform.data.market_data import (
     YFinanceAdapter,
@@ -39,7 +39,6 @@ from options_platform.data.quotes import (
 from options_platform.data.quotes import (
     SURFACE_IV_RANGE,
     SURFACE_MONEYNESS_BAND,
-    SURFACE_SMOOTHING,
     checked_mid,
 )
 from options_platform.domain import ExerciseStyle, OptionType
@@ -800,7 +799,7 @@ def _build_surface_points(
 @app.get("/api/surface/{ticker}")
 def surface(
     ticker: str,
-    n_expiries: int = Query(12, ge=2, le=12),
+    n_expiries: int = Query(6, ge=2, le=12),
     rate: float | None = None,
     q: float | None = None,
 ):
@@ -816,27 +815,11 @@ def surface(
     xs = np.array([p[0] for p in pts], dtype=float)
     ys = np.array([p[1] for p in pts], dtype=float)
     zs = np.array([p[2] for p in pts], dtype=float)
-    # One smoothing spline per expiry, fitted in moneyness (strike / spot) through its real
-    # quotes. The smoothing (lam) keeps wings from chasing single noisy quotes, so the surface
-    # has fine detail without spikes. Outside a slice's quotes the value is None, never extrapolated.
-    spot = data["spot"]
-    gm = np.linspace(SURFACE_MONEYNESS_BAND[0], SURFACE_MONEYNESS_BAND[1], 80)
-    gx = gm * spot
-    gy = np.array(sorted({float(d) for d in ys}))
-    z_list = []
-    for dte in gy:
-        mask = ys == dte
-        mu = xs[mask] / spot
-        vol = zs[mask]
-        uniq, inv = np.unique(mu, return_inverse=True)
-        # make_smoothing_spline needs at least 5 distinct strikes in a slice.
-        if len(uniq) < 5:
-            z_list.append([None] * len(gm))
-            continue
-        avg = np.bincount(inv, weights=vol) / np.bincount(inv)
-        fit = make_smoothing_spline(uniq, avg, lam=SURFACE_SMOOTHING)
-        row = np.where((gm >= uniq[0]) & (gm <= uniq[-1]), fit(gm), np.nan)
-        z_list.append([None if math.isnan(v) else float(v) for v in row])
+    gx = np.linspace(xs.min(), xs.max(), 40)
+    gy = np.linspace(ys.min(), ys.max(), 30)
+    gX, gY = np.meshgrid(gx, gy)
+    gZ = griddata((xs, ys), zs, (gX, gY), method="linear")
+    z_list = [[None if math.isnan(v) else float(v) for v in row] for row in gZ]
 
     thin = [s["expiry"] for s in data["slices"] if s["points"] < 3]
     skipped_total = sum(s["skipped"] for s in data["slices"])
@@ -862,8 +845,8 @@ def surface(
         ),
         _note(
             "Blank regions",
-            "Each expiry is a smoothed curve through its quotes. Blank areas have no usable quote, "
-            "so nothing is filled in there.",
+            "Blank areas sit outside the quoted points. The grid between points is interpolated, "
+            "so edges are less reliable than the dots.",
         ),
     ]
     if skipped_total:
@@ -1109,86 +1092,6 @@ def _build_implied(ticker: str, expiry: date | None) -> dict:
         "curve": _implied_curve(result, fd),
         "explanations": notes,
     }
-
-
-# ---------------- diagnostic: surface datapoints ----------------
-# Same build and cache as /api/surface, returned as raw data so it can be saved and fed back to a
-# model. JSON carries everything; CSV is a flat table with kind = quote (raw) or fit (grid).
-
-
-@app.get("/api/surface/{ticker}/datapoints")
-def surface_datapoints(
-    ticker: str,
-    n_expiries: int = Query(12, ge=2, le=12),
-    rate: float | None = None,
-    q: float | None = None,
-    format: Literal["json", "csv"] = "json",
-):
-    ticker = _clean_ticker(ticker)
-    fit = surface(ticker, n_expiries, rate, q)
-    if isinstance(fit, JSONResponse):
-        fit = json.loads(fit.body)
-    data = _cached(
-        f"surface:{ticker}:{n_expiries}:{rate}:{q}",
-        lambda: _build_surface_points(ticker, n_expiries, rate, q),
-    )
-    spot = data["spot"]
-    expiry_of = {int(s["dte"]): s["expiry"] for s in data["slices"]}
-    quotes = [
-        {
-            "expiry": expiry_of.get(int(dte)),
-            "dte": int(dte),
-            "strike": round(float(k), 4),
-            "moneyness": round(float(k) / spot, 4),
-            "iv_pct": round(float(iv) * 100, 3),
-        }
-        for k, dte, iv in data["points"]
-    ]
-    fit_iv = [[None if v is None else round(v * 100, 3) for v in row] for row in fit["z_iv"]]
-    fit_grid = {
-        "strike": [round(v, 4) for v in fit["x_strikes"]],
-        "moneyness": [round(v / spot, 4) for v in fit["x_strikes"]],
-        "dte": [int(v) for v in fit["y_dte"]],
-        "iv_pct": fit_iv,
-    }
-    if format == "csv":
-        lines = ["kind,ticker,expiry,dte,strike,moneyness,iv_pct"]
-        lines += [
-            f"quote,{ticker},{pt['expiry'] or ''},{pt['dte']},{pt['strike']},{pt['moneyness']},{pt['iv_pct']}"
-            for pt in quotes
-        ]
-        for dte, row in zip(fit_grid["dte"], fit_iv):
-            for k, m, v in zip(fit_grid["strike"], fit_grid["moneyness"], row):
-                if v is not None:
-                    lines.append(f"fit,{ticker},{expiry_of.get(dte, '')},{dte},{k},{m},{v}")
-        return PlainTextResponse(
-            "\n".join(lines) + "\n",
-            media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{ticker}_surface.csv"'},
-        )
-    return JSONResponse(
-        {
-            "ticker": ticker,
-            "spot": spot,
-            "rate": data["rate"],
-            "q": data["q"],
-            "q_source": data["q_source"],
-            "n_expiries_requested": n_expiries,
-            "moneyness_band": list(SURFACE_MONEYNESS_BAND),
-            "iv_range_pct": [SURFACE_IV_RANGE[0] * 100, SURFACE_IV_RANGE[1] * 100],
-            "slices": [
-                {"expiry": s["expiry"], "dte": s["dte"], "quotes_used": s["points"], "dropped": s["dropped"]}
-                for s in data["slices"]
-            ],
-            "quotes": quotes,
-            "fit_grid": fit_grid,
-        }
-    )
-
-
-@app.get("/diag/surface")
-def diag_surface_page():
-    return _page("diag_surface.html")
 
 
 @app.get("/api/implied/{ticker}")
