@@ -9,7 +9,7 @@ block has been scored yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What is in the repo
 - `fxdata/`: Dukascopy downloader/parser (`dukascopy.py`), monthly 15m Parquet store (`store.py`), CLI (`cli.py`: backfill, pull, health, backup).
-- `app/`: FastAPI web app (`main.py`) and a single-page chart UI (`static/index.html`, TradingView lightweight-charts).
+- `app/`: FastAPI web app (`main.py`) and a single-page chart UI (`static/index.html`, `chart.js` in-house canvas renderer, `app.js`); no third-party frontend code.
 - `research/`: causal features, success meters and confluence model, metrics, walk-forward schedule, ledger, CLI (`run.py`).
 - `config/`: frozen stage configs (`stage1.json`).
 - `tests/`: pytest suite (causality, gap handling, ledger rules, no-skill-on-noise, skill-on-signal, store).

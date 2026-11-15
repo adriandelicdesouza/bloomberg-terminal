@@ -25,3 +25,9 @@ predict EUR/USD price distributions. No P&L, no execution.
 - Freeze rules/params before each test block; spent blocks are logged in ledger/ and never re-tuned.
 - 12 diversity environments (1 week to 12 months, varied regimes) are breakdown windows inside spine test blocks, scored as breakdowns only.
 - Regime tags are for reporting only, never features (unless computed causally from past data).
+
+## Data provenance and dependencies
+- All market data comes from Dukascopy and is stored locally. Nothing is sourced from TradingView or any other charting or data vendor.
+- The chart is an in-house canvas renderer (`app/static/chart.js`). The frontend has zero third-party code: no TradingView library, no CDN, no external requests from the page.
+- Python dependencies only: FastAPI, uvicorn, pandas, numpy, pyarrow, scikit-learn (research), pytest/httpx (tests).
+- The one external runtime dependency is the Dukascopy datafeed, used only by the pull jobs; if it is unavailable, charts and research keep working from the local store.

@@ -1,7 +1,9 @@
 """forex-research web app: EUR/USD candles + EMA/SMA overlays."""
 from __future__ import annotations
 
+import datetime as dt
 import json
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -19,6 +21,8 @@ TFS = {"15m": None, "1h": "1h", "4h": "4h", "1d": "1D"}
 
 app = FastAPI(title="forex-research")
 _cache: dict = {"key": None, "m15": None, "tf": {}}
+_prog: dict = {"at": 0.0, "val": {"done": 0, "total": 0}}
+HISTORY_START = dt.date(2016, 1, 1)
 
 
 def base() -> pd.DataFrame:
@@ -67,12 +71,23 @@ def health():
     return {"ok": True}
 
 
+def progress() -> dict:
+    """Backfill progress: day files fetched (data or confirmed empty) out of expected non-Saturday days."""
+    if time.time() - _prog["at"] > 30:
+        raw = ROOT / "data" / "raw"
+        done = sum(1 for _ in raw.rglob("*.bi5")) + sum(1 for _ in raw.rglob("*.empty")) if raw.exists() else 0
+        today = dt.datetime.now(dt.timezone.utc).date()
+        total = sum(1 for i in range((today - HISTORY_START).days + 1) if (HISTORY_START + dt.timedelta(days=i)).weekday() != 5)
+        _prog.update(at=time.time(), val={"done": done, "total": total})
+    return _prog["val"]
+
+
 @app.get("/api/meta")
 def meta():
     df = base()
     if df.empty:
-        return {"bars": 0}
-    return {"bars": len(df), "first": df.index.min().isoformat(), "last": df.index.max().isoformat()}
+        return {"bars": 0, "progress": progress()}
+    return {"bars": len(df), "first": df.index.min().isoformat(), "last": df.index.max().isoformat(), "progress": progress()}
 
 
 @app.get("/api/status")
@@ -82,15 +97,19 @@ def status():
 
 
 @app.get("/api/candles")
-def candles(tf: str = "15m", limit: int = Query(1500, ge=10, le=20000), ema: str = "", sma: str = ""):
+def candles(tf: str = "15m", limit: int = Query(1500, ge=10, le=20000), ema: str = "", sma: str = "", before: int | None = None):
     if tf not in TFS:
         raise HTTPException(400, f"tf must be one of {list(TFS)}")
     df = frame(tf)
     if df.empty:
         return {"candles": [], "ema": {}, "sma": {}}
-    tail = df.tail(limit)
+    sel = df if before is None else df[df.index < pd.Timestamp(before, unit="s", tz="UTC")]
+    tail = sel.tail(limit)
+    if tail.empty:
+        return {"tf": tf, "candles": [], "ema": {}, "sma": {}, "more": False}
     out = {
         "tf": tf,
+        "more": len(sel) > len(tail),
         "candles": [
             {"time": t, "open": o, "high": h, "low": l, "close": c}
             for t, o, h, l, c in zip(ts(tail.index), tail["open"], tail["high"], tail["low"], tail["close"])

@@ -9,8 +9,9 @@ Status key: done, in progress, next, later.
 - next: data audit once backfill ends: bars per month, gaps, OHLC violations, failed days.
 - next: revoke the Cloudflare API token that was shared in chat.
 
-## Phase 1: Charts (done, polish later)
-- later: load older bars on scroll, volume pane, crosshair legend, session shading, indicator parameter presets.
+## Phase 1: Charts (done)
+- done: in-house canvas chart (no TradingView or any third-party library): candles, EMA/SMA overlays, 15m/1h/4h/1d, pan, wheel zoom, pinch, crosshair with OHLC legend, older bars load on scroll, backfill progress shown while data is missing.
+- later: volume pane, session shading, indicator parameter presets.
 
 ## Phase 2: Stage 1, EMA/SMA success meters
 - next: finalise the indicator set and freeze `config/stage1.json`, then score runs 2-21 (run 1 is warm-up) once and report against the 14/20 bar.

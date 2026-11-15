@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EUR/USD · forex-research</title>
 <style>
-body{margin:0;background:#111;color:#ddd;font:13px system-ui,sans-serif}
+body{margin:0;background:#111;color:#ddd;font:13px system-ui,sans-serif;overflow:hidden}
 #bar{padding:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #333}
 button,select,input{background:#222;color:#ddd;border:1px solid #444;padding:4px 8px;border-radius:3px}
 button.on{background:#2a5;color:#fff}
@@ -16,57 +16,11 @@ input{width:90px}
 <span id="tfs"></span>
 <label>EMA <input id="ema" value="20,50"></label>
 <label>SMA <input id="sma" value="200"></label>
-<label>Bars <select id="limit"><option>500</option><option selected>1500</option><option>5000</option><option>20000</option></select></label>
+<label>Bars <select id="limit"><option>500</option><option selected>1500</option><option>5000</option></select></label>
 <button id="apply">Apply</button>
 <span id="info"></span>
 </div>
 <div id="chart"></div>
-<script src="/static/lwc.js"></script>
-<script>
-let tf = '15m';
-const colors = ['#f5b942','#4aa3ff','#c77dff','#ff7a7a','#7affc9','#ffd27a','#9aa0a6','#ff9fd0'];
-const chart = LightweightCharts.createChart(document.getElementById('chart'), {
-  autoSize: true,
-  layout: {background: {color: '#111'}, textColor: '#ccc'},
-  grid: {vertLines: {color: '#222'}, horzLines: {color: '#222'}},
-  timeScale: {timeVisible: true, secondsVisible: false},
-  rightPriceScale: {borderColor: '#333'}
-});
-const candle = chart.addCandlestickSeries({
-  upColor: '#26a69a', downColor: '#ef5350', borderVisible: false,
-  wickUpColor: '#26a69a', wickDownColor: '#ef5350',
-  priceFormat: {type: 'price', precision: 5, minMove: 0.00001}
-});
-let lines = [];
-const tfBox = document.getElementById('tfs');
-for (const t of ['15m','1h','4h','1d']) {
-  const b = document.createElement('button'); b.textContent = t;
-  b.onclick = () => { tf = t; render(); load(true); };
-  tfBox.appendChild(b);
-}
-function render() { [...tfBox.children].forEach(b => b.classList.toggle('on', b.textContent === tf)); }
-async function load(reset) {
-  const q = new URLSearchParams({tf, limit: limit.value, ema: ema.value, sma: sma.value});
-  const r = await fetch('/api/candles?' + q);
-  if (!r.ok) { info.textContent = 'error: ' + (await r.text()); return; }
-  const d = await r.json();
-  const range = reset ? null : chart.timeScale().getVisibleLogicalRange();
-  candle.setData(d.candles);
-  lines.forEach(s => chart.removeSeries(s)); lines = [];
-  let i = 0;
-  for (const [kind, set] of [['EMA', d.ema], ['SMA', d.sma]]) {
-    for (const [n, data] of Object.entries(set)) {
-      const s = chart.addLineSeries({color: colors[i++ % colors.length], lineWidth: kind === 'SMA' ? 2 : 1, priceLineVisible: false, lastValueVisible: false, title: kind + n});
-      s.setData(data); lines.push(s);
-    }
-  }
-  if (range) chart.timeScale().setVisibleLogicalRange(range);
-  else chart.timeScale().fitContent();
-  const last = d.candles[d.candles.length - 1];
-  info.textContent = last ? `${d.candles.length} bars · last ${new Date(last.time*1000).toISOString().slice(0,16).replace('T',' ')} UTC · close ${last.close}` : 'no data yet';
-}
-document.getElementById('apply').onclick = () => load(false);
-render(); load(true);
-setInterval(() => load(false), 60000);
-</script>
+<script src="/static/chart.js?v=3"></script>
+<script src="/static/app.js?v=3"></script>
 </body></html>

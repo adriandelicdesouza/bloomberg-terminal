@@ -48,7 +48,7 @@ def fetch_day(d: dt.date, force: bool = False, log=print) -> str:
     if not force and final and (p.exists() or empty.exists()):
         return "cached"
     delay = 5.0
-    for _ in range(8):
+    for _ in range(5 if final else 2):  # a failed day is retried in a later pass, not stalled on
         try:
             req = urllib.request.Request(url(d), headers={"User-Agent": "Mozilla/5.0 forex-research"})
             with urllib.request.urlopen(req, timeout=45) as r:
@@ -71,7 +71,7 @@ def fetch_day(d: dt.date, force: bool = False, log=print) -> str:
         except (urllib.error.URLError, TimeoutError, OSError, lzma.LZMAError) as e:
             log(f"{d} {type(e).__name__}: {e}; retry in {delay:.0f}s")
         time.sleep(delay)
-        delay = min(delay * 2, 120)
+        delay = min(delay * 2, 60)
     return "failed"
 
 
