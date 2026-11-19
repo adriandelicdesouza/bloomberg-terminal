@@ -304,3 +304,66 @@ async function showImplied() {
     $("implied-status").textContent = "Could not read implied price: " + e.message;
   }
 }
+
+// ---------- volatility surface diagnostic ----------
+
+function diagParams() {
+  const ticker = $("ticker").value.trim().toUpperCase();
+  const n = parseInt($("n-exp").value, 10) || 6;
+  return { ticker, n };
+}
+
+async function fetchDiagnostic() {
+  const { ticker, n } = diagParams();
+  return api(`/api/diagnostic/${ticker}?n_expiries=${n}`);
+}
+
+async function runDiagnostic() {
+  const { ticker } = diagParams();
+  const out = $("diag-read");
+  if (!ticker) return;
+  out.textContent = "Running diagnostic for " + ticker + "...";
+  try {
+    const d = await fetchDiagnostic();
+    const s = d.summary;
+    const head = document.createElement("p");
+    head.textContent = ticker + ": " + s.status + ". " + s.quotes_kept + " quotes, " + s.iv_solved
+      + " IVs solved, " + s.used_in_surface + " used in the surface.";
+    const checks = document.createElement("p");
+    checks.textContent = "Put-call parity violations: " + d.checks.put_call_parity.violation_count
+      + ". Butterfly: " + d.checks.butterfly.violation_count
+      + ". Calendar: " + d.checks.calendar.violation_count + ".";
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "Flags come from the market data (stale, one-sided or wide quotes). "
+      + "Download the JSON for the full per-quote detail.";
+    out.replaceChildren(head, checks, note);
+  } catch (e) {
+    out.textContent = "Diagnostic failed: " + e.message;
+  }
+}
+
+async function downloadDiagnostic() {
+  const { ticker } = diagParams();
+  const out = $("diag-read");
+  if (!ticker) return;
+  out.textContent = "Preparing JSON for " + ticker + "...";
+  try {
+    const d = await fetchDiagnostic();
+    const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = ticker + "_vol_diagnostic.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    out.textContent = "Downloaded " + a.download + ".";
+  } catch (e) {
+    out.textContent = "Download failed: " + e.message;
+  }
+}
+
+$("btn-diag").addEventListener("click", runDiagnostic);
+$("btn-diag-json").addEventListener("click", downloadDiagnostic);

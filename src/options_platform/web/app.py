@@ -54,6 +54,7 @@ from options_platform.pricing.bsm import bsm_greeks, bsm_price
 from options_platform.pricing.greeks import fd_greeks
 from options_platform.pricing.implied_vol import solve_implied_vol
 from options_platform.pricing.signals import mispricing
+from options_platform.analytics.vol_diagnostic import build_surface as build_vol_diagnostic
 
 STATIC_DIR = Path(__file__).parent / "static"
 BLOOMBERG_QUOTE_URL = "http://127.0.0.1:8080/api/stock/{ticker}"
@@ -1092,6 +1093,65 @@ def _build_implied(ticker: str, expiry: date | None) -> dict:
         "curve": _implied_curve(result, fd),
         "explanations": notes,
     }
+
+
+# ---------------- volatility surface diagnostic ----------------
+
+def _diagnostic_rows(ticker: str, n_expiries: int, today: date) -> tuple[float, list[dict]]:
+    """Every listed quote (ITM and OTM) with bid, ask and last, so the diagnostic sees both sides."""
+    import yfinance as yf
+
+    tk = yf.Ticker(ticker)
+    spot = float(tk.fast_info.last_price)
+    if not math.isfinite(spot) or spot <= 0:
+        raise HTTPException(502, f"No usable spot price for {ticker}.")
+    future = [d for d in sorted(tk.options or ()) if date.fromisoformat(d) > today][:n_expiries]
+    rows: list[dict] = []
+    for exp in future:
+        chain = tk.option_chain(exp)
+        for typ, df in (("call", chain.calls), ("put", chain.puts)):
+            for _, x in df.iterrows():
+                rows.append({
+                    "expiry": date.fromisoformat(exp),
+                    "strike": float(x["strike"]),
+                    "type": typ,
+                    "bid": float(x.get("bid") or 0.0),
+                    "ask": float(x.get("ask") or 0.0),
+                    "last": float(x.get("lastPrice") or 0.0),
+                })
+    return spot, rows
+
+
+def _diagnostic_payload(ticker: str, n_expiries: int, rate: float | None, q: float) -> dict:
+    import yfinance as yf
+
+    today = date.today()
+    spot, rows = _diagnostic_rows(ticker, n_expiries, today)
+    r_rate = rate
+    if r_rate is None:
+        try:
+            irx = yf.Ticker("^IRX").history(period="5d", interval="1d")
+            r_rate = rate_from_irx_percent(float(irx["Close"].dropna().iloc[-1])) or 0.04
+        except Exception:
+            r_rate = 0.04
+    result = build_vol_diagnostic(rows, spot, r_rate, q, today, None)
+    result["input"] = {"source": "yfinance", "ticker": ticker, "rows_read": len(rows),
+                       "as_of": today.isoformat()}
+    result["generated_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return result
+
+
+@app.get("/api/diagnostic/{ticker}")
+def vol_diagnostic(
+    ticker: str,
+    n_expiries: int = Query(6, ge=1, le=12),
+    rate: float | None = None,
+    q: float = 0.0,
+):
+    """JSON volatility surface diagnostic: quote-level IVs, grid, parity, butterfly and calendar checks."""
+    ticker = _clean_ticker(ticker)
+    return _cached(f"diag:{ticker}:{n_expiries}:{rate}:{q}",
+                   lambda: _diagnostic_payload(ticker, n_expiries, rate, q))
 
 
 @app.get("/api/implied/{ticker}")
