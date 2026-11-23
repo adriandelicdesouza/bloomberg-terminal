@@ -13,6 +13,7 @@ import urllib.request
 import urllib.parse
 import uvicorn
 import asyncio
+import math
 import json
 import time
 import logging
@@ -82,6 +83,10 @@ async def security_headers(request: Request, call_next):
 # ── Valuation engine (assumptions, densities, polytope, options) ─────────────
 os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
+    from . import valuation_defaults as vd  # noqa: E402
+except ImportError:
+    import valuation_defaults as vd  # noqa: E402
+try:
     from .engine_api import router as engine_router  # noqa: E402
 except ImportError:
     from engine_api import router as engine_router  # noqa: E402
@@ -231,42 +236,108 @@ def fetch_history(ticker: str, period: str = "1mo") -> list:
             {"date": str(idx.date()), "close": round(float(row["Close"]), 2)}
             for idx, row in hist.iterrows()
         ]
-        cache_set("price_cache", cache_key, result)
-        return result
     except Exception as e:
         log.error(f"History fetch failed for {ticker}: {e}")
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail={"code": "provider_error",
+                                                     "message": f"Price history for {ticker} is unavailable right now."})
+    if not result:
+        raise HTTPException(status_code=404, detail={"code": "no_history",
+                                                     "message": f"No price history found for {ticker}."})
+    cache_set("price_cache", cache_key, result)
+    return result
+
 
 def fetch_stock_detail(ticker: str) -> dict:
+    """Quote plus optional company metadata (#9).
+
+    `Ticker.info` (metadata, P/E, description) fails often upstream; when it does, the price
+    comes from fast_info / recent history and the metadata fields are null. Only a ticker with
+    no price from any source is an error (404).
+    """
     cache_key = f"detail_{ticker}"
     cached = cache_get("price_cache", cache_key, CACHE_TTL["history"])
     if cached:
         return cached
 
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    info: dict = {}
+    warnings = []
     try:
-        import yfinance as yf
-        t = yf.Ticker(ticker)
-        info = t.info  # info dict is cached, no timeout needed for it
-        result = {
-            "ticker": ticker,
-            "name":       info.get("longName", ticker),
-            "price":      info.get("currentPrice") or info.get("regularMarketPrice"),
-            "change_pct": round(((info.get("currentPrice", 0) - info.get("previousClose", 1)) / info.get("previousClose", 1)) * 100, 2) if info.get("previousClose") else 0,
-            "pe_ratio":   info.get("trailingPE"),
-            "market_cap": info.get("marketCap"),
-            "volume":     info.get("volume"),
-            "avg_volume": info.get("averageVolume"),
-            "52w_high":   info.get("fiftyTwoWeekHigh"),
-            "52w_low":    info.get("fiftyTwoWeekLow"),
-            "sector":     info.get("sector"),
-            "industry":   info.get("industry"),
-            "description":info.get("longBusinessSummary", "")[:400],
-        }
+        info = t.info or {}
+    except Exception as e:  # optional metadata: keep going with the quote
+        log.warning(f"Ticker.info failed for {ticker}: {type(e).__name__}: {e}")
+        warnings.append("Company details are unavailable from the data provider right now.")
+
+    price = info.get("currentPrice") or info.get("regularMarketPrice")
+    prev = info.get("previousClose") or info.get("regularMarketPreviousClose")
+    currency = info.get("currency")
+    if price is None or prev is None or currency is None:
+        try:
+            q = fetch_quote(ticker)
+            price = price if price is not None else q.get("price")
+            prev = prev if prev is not None else q.get("prev_close")
+        except HTTPException as e:
+            log.warning(f"Quote fallback failed for {ticker}: {e.detail}")
+        if currency is None:
+            try:
+                currency = t.fast_info["currency"]
+            except Exception:
+                currency = None
+    if price is None:
+        raise HTTPException(status_code=404, detail={"code": "unknown_ticker",
+                                                     "message": f"No market data found for {ticker}."})
+
+    change_pct = round((price - prev) / prev * 100, 2) if price is not None and prev else None
+    result = {
+        "ticker": ticker,
+        "name":       info.get("longName") or info.get("shortName") or ticker,
+        "price":      price,
+        "prev_close": prev,
+        "change_pct": change_pct,
+        "currency":   currency,
+        "pe_ratio":   info.get("trailingPE"),
+        "market_cap": info.get("marketCap"),
+        "volume":     info.get("volume"),
+        "avg_volume": info.get("averageVolume"),
+        "52w_high":   info.get("fiftyTwoWeekHigh"),
+        "52w_low":    info.get("fiftyTwoWeekLow"),
+        "sector":     info.get("sector"),
+        "industry":   info.get("industry"),
+        "description": (info.get("longBusinessSummary") or "")[:400] or None,
+        "dividend_yield": dividend_yield_from_info(info, price),
+        "partial":    bool(warnings),
+        "warnings":   warnings,
+    }
+    if not warnings:  # partial answers are not cached, so the next lookup retries the metadata
         cache_set("price_cache", cache_key, result)
-        return result
-    except Exception as e:
-        log.error(f"Detail fetch failed for {ticker}: {e}")
-        raise HTTPException(status_code=503, detail=str(e))
+    return result
+
+
+def dividend_yield_from_info(info: dict, price: float | None) -> dict | None:
+    """Trailing dividend yield (fraction) with source, from Yahoo info (#29).
+
+    Uses the trailing-12-month cash dividend over price when both exist; Yahoo's own
+    trailingAnnualDividendYield otherwise. Returns None when neither is reported.
+    """
+    rate = info.get("trailingAnnualDividendRate")
+    if rate is not None and price:
+        try:
+            r = float(rate)
+            if math.isfinite(r) and r >= 0:
+                return {"value": r / float(price), "source": "Yahoo trailing 12m dividends / price",
+                        "dividend_per_share": r}
+        except (TypeError, ValueError):
+            pass
+    y = info.get("trailingAnnualDividendYield")
+    if y is not None:
+        try:
+            yv = float(y)
+            if math.isfinite(yv) and 0 <= yv < 1:
+                return {"value": yv, "source": "Yahoo trailingAnnualDividendYield"}
+        except (TypeError, ValueError):
+            pass
+    return None
 
 # ── Macro Data (FRED) ─────────────────────────────────────────────────────────
 FRED_SERIES = {
@@ -542,7 +613,8 @@ def market_history(ticker: str, period: str = "1mo"):
         ]
         return {"ticker": ticker, "period": period, "data": data}
     except Exception as e:
-        raise HTTPException(503, str(e))
+        log.error(f"Market history failed for {ticker}: {e}")
+        raise HTTPException(503, {"code": "provider_error", "message": f"History for {ticker} is unavailable right now."})
 
 @app.get("/api/stock/{ticker}")
 def stock_detail(ticker: str):
@@ -714,9 +786,49 @@ def fetch_sec_company_facts(cik: str) -> dict:
 
 _CIK_MAP: dict | None = None
 
+# Yahoo exchange suffixes for non-US listings. A share-class suffix (BRK.B) is one letter and
+# maps to the SEC's dash form; these are exchanges, whose listings file outside the SEC.
+NON_US_SUFFIXES = {
+    "TO": "Toronto (TSX)", "V": "TSX Venture", "CN": "Canadian Securities Exchange", "NE": "Cboe Canada",
+    "L": "London", "IL": "London (international)", "PA": "Paris", "DE": "Xetra", "F": "Frankfurt",
+    "AS": "Amsterdam", "BR": "Brussels", "MI": "Milan", "MC": "Madrid", "LS": "Lisbon", "SW": "SIX Swiss",
+    "ST": "Stockholm", "OL": "Oslo", "CO": "Copenhagen", "HE": "Helsinki", "IR": "Dublin", "VI": "Vienna",
+    "WA": "Warsaw", "HK": "Hong Kong", "T": "Tokyo", "SS": "Shanghai", "SZ": "Shenzhen", "KS": "Korea",
+    "KQ": "KOSDAQ", "TW": "Taiwan", "NS": "India NSE", "BO": "India BSE", "AX": "ASX", "NZ": "New Zealand",
+    "SI": "Singapore", "JK": "Jakarta", "BK": "Bangkok", "KL": "Kuala Lumpur", "SA": "Sao Paulo",
+    "MX": "Mexico", "JO": "Johannesburg", "TA": "Tel Aviv", "IS": "Istanbul",
+}
+
+
+class SecDataError(Exception):
+    """The classic DCF cannot get SEC annual financials for a ticker; `code` says why."""
+
+    STATUS = {"non_us_listing": 422, "not_sec_registered": 404, "no_sec_financials": 422, "sec_unavailable": 503}
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code, self.message = code, message
+
+    def http(self) -> HTTPException:
+        return HTTPException(self.STATUS.get(self.code, 422), detail={"code": self.code, "message": self.message})
+
+
+def exchange_suffix(ticker: str) -> tuple[str, str] | None:
+    """(suffix, exchange name) when a Yahoo ticker carries a non-US exchange suffix, else None."""
+    base, _, suf = ticker.upper().rpartition(".")
+    if base and suf in NON_US_SUFFIXES:
+        return suf, NON_US_SUFFIXES[suf]
+    return None
+
 
 def lookup_cik(ticker: str) -> str | None:
-    """Map any SEC-listed ticker to its 10-digit CIK. Cached on disk for 7 days."""
+    """Map an SEC-listed ticker to its 10-digit CIK. Cached on disk for 7 days.
+
+    Non-US exchange listings (RY.TO, VOD.L) return None even when the company also has a US
+    listing: the classic DCF does not silently swap a TSX quote for a US filer's statements.
+    """
+    if exchange_suffix(ticker):
+        return None
     global _CIK_MAP
     if _CIK_MAP is None:
         path = DATA_DIR / "sec_company_tickers.json"
@@ -744,16 +856,35 @@ def fetch_sec_historicals(ticker: str) -> dict:
 
     Uses annual 10-K/FY observations and combines multiple valid
     XBRL concepts where necessary to maximize historical coverage.
+
+    Raises SecDataError when the ticker is not an SEC filer or SEC cannot be reached.
     """
+
+    ex = exchange_suffix(ticker)
+    if ex:
+        base = ticker.upper().rpartition(".")[0]
+        raise SecDataError(
+            "non_us_listing",
+            f"{ticker.upper()} is listed on {ex[1]}. The classic DCF needs SEC 10-K filings, so it "
+            f"covers US-registered companies only. If the company also lists in the US, try that "
+            f"ticker (for example {base}).")
 
     cik = lookup_cik(ticker)
 
     if not cik:
         log.warning(f"No SEC CIK mapping for {ticker}")
-        return {}
+        raise SecDataError(
+            "not_sec_registered",
+            f"{ticker.upper()} is not in the SEC ticker list, so there are no 10-K filings to "
+            f"build the classic DCF from.")
 
     try:
         facts = fetch_sec_company_facts(cik)
+    except Exception as e:
+        log.warning(f"SEC company facts fetch failed for {ticker}: {e}")
+        raise SecDataError("sec_unavailable", "SEC EDGAR did not answer; try again in a minute.") from e
+
+    try:
         us_gaap = facts.get("facts", {}).get("us-gaap", {})
 
 
@@ -903,8 +1034,9 @@ def fetch_sec_historicals(ticker: str) -> dict:
         return result
 
     except Exception as e:
-        log.warning(f"SEC historical fetch failed for {ticker}: {e}")
-        return {}
+        log.warning(f"SEC historical parse failed for {ticker}: {e}")
+        raise SecDataError("no_sec_financials",
+                           f"SEC filings for {ticker.upper()} could not be read as annual statements.") from e
 
 
 def calculate_cagr(values, periods=None):
@@ -927,7 +1059,7 @@ def calculate_cagr(values, periods=None):
 
 
 def fetch_dcf_historicals(ticker: str) -> dict:
-    cache_key = f"dcf_v5_{ticker}"
+    cache_key = f"dcf_v6_{ticker}"
     cached = cache_get("price_cache", cache_key, 3600)
     if cached:
         return cached
@@ -935,17 +1067,18 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     try:
         import yfinance as yf
 
-        t = yf.Ticker(ticker)
-        info = t.info
-
-        # SEC is the authoritative source for annual historical financials.
-        # yfinance remains available for current market/balance-sheet data.
+        # SEC is the authoritative source for annual historical financials, and is checked
+        # first so an unsupported ticker fails fast. yfinance supplies market data.
         sec_data = fetch_sec_historicals(ticker)
 
-        if not sec_data:
-            raise RuntimeError(
-                f"No SEC historical financial data available for {ticker}"
-            )
+        if not sec_data or not any(v is not None for v in (sec_data.get("revenue") or {}).values()):
+            raise SecDataError(
+                "no_sec_financials",
+                f"{ticker.upper()} files with the SEC but its filings have no annual us-gaap revenue "
+                f"(foreign filers report IFRS on Form 20-F or 40-F), so the classic DCF cannot run.")
+
+        t = yf.Ticker(ticker)
+        info = t.info
 
         revenue_s = sec_data.get("revenue", {})
         ebit_s    = sec_data.get("ebit", {})
@@ -962,12 +1095,15 @@ def fetch_dcf_historicals(ticker: str) -> dict:
             f"capex={len(capex_s)}"
         )
 
+    except SecDataError as e:
+        log.info(f"DCF unavailable for {ticker}: {e.code}")
+        raise e.http() from e
     except Exception as e:
         log.error(f"DCF fetch failed for {ticker}: {e}")
         raise HTTPException(
             status_code=503,
-            detail=f"Could not fetch DCF data for {ticker}: {e}"
-        )
+            detail={"code": "provider_error", "message": f"Market data for {ticker} is unavailable right now."},
+        ) from e
 
     # Total debt and cash for net debt.
     # These are current market/balance-sheet values from yfinance.
@@ -1001,7 +1137,8 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     if not shares:
         shares = None
         shares_source = "unavailable"
-    beta = info.get("beta") or 1.0
+    beta_raw = info.get("beta")
+    beta, beta_note = vd.blume_beta(beta_raw)
     currency = info.get("currency", "USD")
 
     # Revenue defines the historical DCF timeline.
@@ -1075,7 +1212,7 @@ def fetch_dcf_historicals(ticker: str) -> dict:
 
         # Missing tax rate falls back to 25%; a real 0% rate is kept. Like
         # /api/dcf/calculate, a loss year gets no tax credit.
-        hist_tax = (tax_rate if tax_rate is not None else 25) / 100
+        hist_tax = (tax_rate if tax_rate is not None else vd.DEFAULT_TAX_RATE) / 100
         fcf = (
             ebit - max(ebit, 0.0) * hist_tax
             + (da or 0)
@@ -1167,24 +1304,21 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     tax_rates    = [r["tax_rate"]    for r in chronological_rows]
     revenues     = [r["revenue"]     for r in chronological_rows]
 
-    # risk-free rate from FRED (10Y treasury)
-    try:
-        rf_data = fetch_fred_series("DGS10", limit=1)
-        rf_rate = rf_data[-1]["value"] if rf_data else 4.5
-    except Exception:
-        rf_rate = 4.5
+    # Risk-free rate, ERP, debt spread and beta adjustment are shared with the valuation engine (#17).
+    def _fred_dgs10():
+        data = fetch_fred_series("DGS10", limit=1)
+        return data[-1]["value"] if data else None
 
-    # Equity risk premium: Damodaran's implied premium for the S&P 500 (4.23% at the start of 2026, 4.28% on
-    # 1 Aug 2026). A higher premium than the market implies makes nearly every stock look overvalued.
-    erp   = 4.25
-    # WACC = weighted cost of equity and after-tax cost of debt.
-    ke = rf_rate + beta * erp
-    kd = rf_rate + 1.0  # assumed credit spread over the risk-free rate
-    tax_avg = avg(tax_rates)
-    tax_w = (min(max(tax_avg, 0), 40) if tax_avg is not None else 21) / 100
-    equity_value_mkt = market_cap or (info.get("currentPrice") or 0) * (info.get("sharesOutstanding") or 0)
-    w_e = equity_value_mkt / (equity_value_mkt + total_debt) if (equity_value_mkt + total_debt) > 0 else 1.0
-    wacc  = round(w_e * ke + (1 - w_e) * kd * (1 - tax_w), 2)
+    rf_rate, rf_source = vd.risk_free_rate(fred=_fred_dgs10)
+    erp = vd.ERP
+    # Normalised tax rate (#5): loss years, tax benefits and one-off spikes are left out.
+    tax_norm = vd.normalized_tax_rate([(y, tax_s.get(y), pretax_s.get(y)) for y in all_years_chrono])
+    tax_w = tax_norm["rate"] / 100
+    usable_tax = {y for y in tax_norm["used_years"]}
+    tax_rates = [r["tax_rate"] if r["year"] in usable_tax else None for r in chronological_rows]
+    equity_value_mkt = market_cap or (current_price or 0) * (shares or 0)
+    w = vd.wacc(rf_rate / 100, beta, erp / 100, vd.DEBT_SPREAD / 100, tax_w, equity_value_mkt, total_debt)
+    wacc = round(w["wacc"] * 100, 2)
 
     # Historical revenue-growth assumption periods.
     # Use only years where both revenue and growth are available.
@@ -1259,32 +1393,42 @@ def fetch_dcf_historicals(ticker: str) -> dict:
             "3y":     avg(capex_pcts[-3:]),
         },
         "tax_rate": {
-            "avg":    avg(tax_rates),
-            "median": median(tax_rates),
-            "cagr":   None,
-            "3y":     avg(tax_rates[-3:]),
+            # Averages use only the years the normalisation keeps; "normalized" is the DCF default.
+            "avg":        avg(tax_rates),
+            "median":     median(tax_rates),
+            "cagr":       None,
+            "3y":         avg([t for t in tax_rates if t is not None][-3:]),
+            "normalized": round(tax_norm["rate"], 2),
         },
         "wacc":            wacc,
         "rf_rate":         rf_rate,
-        "terminal_growth": 2.5,
+        "terminal_growth": vd.TERMINAL_GROWTH,
     }
 
     # Years 6-10 fade halfway from the years 1-5 rate to terminal growth.
     # Old code took the older 5-year window, which rose above years 1-5.
-    tgr_default = 2.5
+    tgr_default = vd.TERMINAL_GROWTH
     defaults["history_older_5yr_avg"] = avg(older_5_growth)
     for method in ("avg", "median", "cagr", "3y"):
         g1 = defaults["rev_growth_1_5"].get(method)
         defaults["rev_growth_6_10"][method] = round((g1 + tgr_default) / 2, 2) if g1 is not None else None
     defaults["erp"] = erp
-    defaults["debt_spread"] = 1.0
-    defaults["beta"] = beta
+    defaults["debt_spread"] = vd.DEBT_SPREAD
+    defaults["beta"] = round(beta, 4)
+    defaults["beta_raw"] = beta_raw
+    defaults["beta_note"] = beta_note
+    defaults["rf_source"] = rf_source
+    defaults["tax_normalization"] = tax_norm
     defaults["wacc_detail"] = {
-        "cost_of_equity": round(ke, 2),
-        "cost_of_debt_pre_tax": round(kd, 2),
+        "cost_of_equity": round(w["cost_of_equity"] * 100, 2),
+        "cost_of_debt_pre_tax": round(w["cost_of_debt_pre_tax"] * 100, 2),
+        "cost_of_debt_after_tax": round(w["cost_of_debt_after_tax"] * 100, 2),
         "tax_rate": round(tax_w * 100, 2),
-        "equity_weight": round(w_e, 4),
+        "equity_weight": round(w["equity_weight"], 4),
+        "debt_weight": round(w["debt_weight"], 4),
+        "flags": w["flags"],
     }
+    defaults["net_debt_note"] = vd.NET_DEBT_NOTE
 
     result = {
         "ticker":        ticker,
@@ -1320,69 +1464,133 @@ def dcf_historicals(ticker: str):
         )
 
 
-@app.post("/api/dcf/calculate")
-async def dcf_calculate(request: Request):
-    body = await request.json()
+class AssumptionError(ValueError):
+    """An input to the DCF calculator is missing, non-numeric, non-finite or out of range (#6)."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field, self.message = field, message
+
+
+# Accepted ranges (percent unless noted). Values outside are refused, not clipped.
+DCF_BOUNDS = {
+    "growth": (-99.0, 1000.0),
+    "margin": (-500.0, 100.0),
+    "tax_rate": (0.0, 99.0),
+    "da_pct": (0.0, 500.0),
+    "capex_pct": (0.0, 500.0),
+    "nwc_pct": (-100.0, 100.0),
+    "terminal_growth": vd.TERMINAL_GROWTH_BOUNDS,
+    "wacc": (0.01, 50.0),
+    "rf_rate": (-2.0, 20.0),
+    "beta": (-1.0, 5.0),
+    "erp": (0.0, 20.0),
+    "debt_spread": (0.0, 20.0),
+}
+# Diagnostic thresholds (#7)
+DIAG = {"tv_share_pct": 75.0, "min_spread_pct": 3.0, "growth_pct": 30.0, "margin_high_pct": 50.0,
+        "margin_low_pct": -20.0}
+
+
+def _num(field: str, value, lo: float | None = None, hi: float | None = None, *, required: bool = True,
+         default: float | None = None, lo_open: bool = False) -> float:
+    """A finite float inside [lo, hi] (or (lo, hi] when lo_open), else AssumptionError naming the field."""
+    if value is None or value == "":
+        if required and default is None:
+            raise AssumptionError(field, f"{field} is required")
+        return float(default) if default is not None else None
+    if isinstance(value, bool):
+        raise AssumptionError(field, f"{field} must be a number, not a boolean")
     try:
-        shares = float(body["shares"])
-        net_debt = float(body["net_debt"])
-        current_price = float(body["current_price"])
-        last_revenue = float(body["last_revenue"])
-        a = body["assumptions"]
-    except (KeyError, TypeError, ValueError) as e:
-        raise HTTPException(status_code=400, detail=f"missing or bad input: {e}")
-    if shares <= 0:
-        raise HTTPException(status_code=400, detail="shares must be positive")
+        x = float(value)
+    except (TypeError, ValueError):
+        raise AssumptionError(field, f"{field} must be a number (got {str(value)[:20]!r})") from None
+    if not math.isfinite(x):
+        raise AssumptionError(field, f"{field} must be a finite number")
+    if lo is not None and (x <= lo if lo_open else x < lo):
+        raise AssumptionError(field, f"{field} = {x:g} is below the accepted range ({'>' if lo_open else '>='} {lo:g})")
+    if hi is not None and x > hi:
+        raise AssumptionError(field, f"{field} = {x:g} is above the accepted range (<= {hi:g})")
+    return x
 
-    periods = int(a.get("periods", 10))
+
+def dcf_compute(body: dict) -> dict:
+    """Classic DCF: validated inputs -> projection, value, sensitivity grid and diagnostics.
+
+    End-of-period discounting, Gordon terminal value on the last year's FCF. Rates in the
+    request and the response are percentages. Raises AssumptionError for invalid input.
+    """
+    if not isinstance(body, dict):
+        raise AssumptionError("body", "request body must be a JSON object")
+    shares = _num("shares", body.get("shares"), 0, None, lo_open=True)
+    net_debt = _num("net_debt", body.get("net_debt"))
+    current_price = _num("current_price", body.get("current_price"), 0, None, required=False, default=0.0)
+    last_revenue = _num("last_revenue", body.get("last_revenue"), 0, None, lo_open=True)
+    a = body.get("assumptions")
+    if not isinstance(a, dict):
+        raise AssumptionError("assumptions", "assumptions must be an object")
+
+    raw_periods = a.get("periods", 10)
+    try:
+        periods = int(raw_periods)
+    except (TypeError, ValueError):
+        raise AssumptionError("periods", "periods must be a whole number of years") from None
+    if isinstance(raw_periods, float) and raw_periods != periods:
+        raise AssumptionError("periods", "periods must be a whole number of years")
     if not 1 <= periods <= 10:
-        raise HTTPException(status_code=400, detail="periods must be between 1 and 10")
+        raise AssumptionError("periods", "periods must be between 1 and 10")
 
-    def pct(key, default):
-        v = a.get(key)
-        return float(default) / 100 if v in (None, "") else float(v) / 100
+    def pct(key, default, bound):
+        lo, hi = DCF_BOUNDS[bound]
+        return _num(key, a.get(key), lo, hi, required=False, default=default) / 100
 
-    # Growth: per-year list wins; otherwise years 1-5 and 6-10 use the two rates.
-    g1 = pct("rev_growth_1_5", 5)
-    g2 = pct("rev_growth_6_10", 4)
-    if a.get("growth_by_year") and len(a["growth_by_year"]) >= periods:
-        growth = [float(v) / 100 for v in a["growth_by_year"][:periods]]
-    else:
-        growth = [g1 if i < 5 else g2 for i in range(periods)]
+    def series(key, bound, fallback):
+        vals = a.get(key)
+        if vals in (None, ""):
+            return fallback
+        if not isinstance(vals, list) or len(vals) < periods:
+            raise AssumptionError(key, f"{key} must list at least {periods} values")
+        lo, hi = DCF_BOUNDS[bound]
+        return [_num(f"{key}[{i + 1}]", v, lo, hi) / 100 for i, v in enumerate(vals[:periods])]
 
-    if a.get("margin_by_year") and len(a["margin_by_year"]) >= periods:
-        margins = [float(v) / 100 for v in a["margin_by_year"][:periods]]
-    else:
-        margins = [pct("ebit_margin", 30)] * periods
+    g1 = pct("rev_growth_1_5", 5.0, "growth")
+    g2 = pct("rev_growth_6_10", 4.0, "growth")
+    growth = series("growth_by_year", "growth", [g1 if i < 5 else g2 for i in range(periods)])
+    margins = series("margin_by_year", "margin", [pct("ebit_margin", 30.0, "margin")] * periods)
+    tax = pct("tax_rate", vd.DEFAULT_TAX_RATE, "tax_rate")
+    da_pct = pct("da_pct", 3.0, "da_pct")
+    cx_pct = pct("capex_pct", 3.0, "capex_pct")
+    nwc_pct = pct("nwc_pct", 0.0, "nwc_pct")
+    tgr = pct("terminal_growth", vd.TERMINAL_GROWTH, "terminal_growth")
 
-    tax = pct("tax_rate", 21)
-    da_pct = pct("da_pct", 3)
-    cx_pct = pct("capex_pct", 3)
-    nwc_pct = pct("nwc_pct", 0)
-    tgr = pct("terminal_growth", 2.5)
-
-    # WACC: manual override wins; otherwise CAPM cost of equity blended with after-tax debt.
+    # WACC (#4): manual override wins; otherwise CAPM cost of equity blended with after-tax debt.
     if a.get("wacc") not in (None, ""):
-        wacc = float(a["wacc"]) / 100
+        wacc = pct("wacc", None, "wacc")
         wacc_detail = {"source": "manual override"}
     else:
-        rf = float(a.get("rf_rate", 4.5)) / 100
-        beta = float(a.get("beta", 1.0))
-        erp = float(a.get("erp", 5.5)) / 100
-        spread = float(a.get("debt_spread", 1.0)) / 100
-        mcap = float(a.get("market_cap") or 0)
-        debt = float(a.get("total_debt") or 0)
-        ke = rf + beta * erp
-        kd_after_tax = (rf + spread) * (1 - tax)
-        w_e = mcap / (mcap + debt) if (mcap + debt) > 0 else 1.0
-        wacc = w_e * ke + (1 - w_e) * kd_after_tax
+        rf = pct("rf_rate", vd.RISK_FREE_FALLBACK, "rf_rate")
+        beta = _num("beta", a.get("beta"), *DCF_BOUNDS["beta"], required=False, default=1.0)
+        erp = pct("erp", vd.ERP, "erp")
+        spread = pct("debt_spread", vd.DEBT_SPREAD, "debt_spread")
+        mcap = _num("market_cap", a.get("market_cap"), 0, None, required=False, default=0.0)
+        debt = _num("total_debt", a.get("total_debt"), 0, None, required=False, default=0.0)
+        w = vd.wacc(rf, beta, erp, spread, tax, mcap, debt)
+        wacc = w["wacc"]
         wacc_detail = {
             "source": "CAPM with debt weight",
             "risk_free_pct": round(rf * 100, 2),
-            "cost_of_equity_pct": round(ke * 100, 2),
-            "cost_of_debt_after_tax_pct": round(kd_after_tax * 100, 2),
-            "equity_weight_pct": round(w_e * 100, 1),
+            "cost_of_equity_pct": round(w["cost_of_equity"] * 100, 2),
+            "cost_of_debt_after_tax_pct": round(w["cost_of_debt_after_tax"] * 100, 2),
+            "equity_weight_pct": round(w["equity_weight"] * 100, 1),
         }
+        if w["flags"]:
+            wacc_detail["flags"] = w["flags"]
+    if wacc <= 0:
+        raise AssumptionError("wacc", f"WACC must be positive (got {wacc * 100:.2f}%)")
+    if wacc <= tgr:
+        # Refuse rather than return a value with the terminal value silently set to zero.
+        raise AssumptionError(
+            "wacc", f"WACC ({wacc * 100:.2f}%) must be greater than terminal growth ({tgr * 100:.2f}%)")
 
     # Project free cash flow year by year.
     fcfs, revs, table = [], [], []
@@ -1407,53 +1615,84 @@ async def dcf_calculate(request: Request):
             "fcf": round(fcf),
         })
 
-    warnings = []
-    if wacc <= tgr:
-        # Refuse rather than return a value with the terminal value silently set to zero.
-        raise HTTPException(status_code=400, detail="WACC must be greater than terminal growth.")
     tv = fcfs[-1] * (1 + tgr) / (wacc - tgr)
-    if wacc - tgr < 0.03:
-        warnings.append("WACC is less than 3 points above terminal growth. Small changes swing the value a lot.")
-
     pv_fcfs = [fcf / (1 + wacc) ** i for i, fcf in enumerate(fcfs, 1)]
     pv_tv = tv / (1 + wacc) ** periods
     enterprise_value = sum(pv_fcfs) + pv_tv
     equity_value = enterprise_value - net_debt
     intrinsic_value = equity_value / shares
-    upside = ((intrinsic_value - current_price) / current_price * 100) if current_price else 0
+    upside = ((intrinsic_value - current_price) / current_price * 100) if current_price else None
     tv_share = (pv_tv / enterprise_value * 100) if enterprise_value > 0 else None
-    if tv_share is not None and tv_share > 75:
-        warnings.append(f"Terminal value is {tv_share:.0f}% of enterprise value. Most of the answer depends on years after the forecast.")
-    if any(m > 0.5 for m in margins):
-        warnings.append("A margin above 50% was entered. Check it is intended.")
 
-    if upside > 20:
+    # Diagnostics (#7): they describe the result; they never change it.
+    flags = []
+
+    def flag(code, message):
+        flags.append({"code": code, "message": message})
+
+    if tv_share is not None and tv_share > DIAG["tv_share_pct"]:
+        flag("high_terminal_share", f"Terminal value is {tv_share:.0f}% of enterprise value. Most of the answer "
+                                    "depends on years after the forecast.")
+    if (wacc - tgr) * 100 < DIAG["min_spread_pct"]:
+        flag("thin_spread", f"WACC is only {(wacc - tgr) * 100:.2f} points above terminal growth. Small changes "
+                            "swing the value a lot.")
+    neg = [i + 1 for i, f in enumerate(fcfs) if f < 0]
+    if neg:
+        flag("negative_fcf", f"Projected free cash flow is negative in year(s) {', '.join(map(str, neg))}.")
+    if fcfs[-1] <= 0:
+        flag("negative_terminal_fcf", "The final year's free cash flow is not positive, so the terminal value is "
+                                      "zero or negative and the Gordon formula is not meaningful.")
+    if any(abs(g) * 100 > DIAG["growth_pct"] for g in growth):
+        flag("extreme_growth", f"A revenue growth rate beyond +/-{DIAG['growth_pct']:.0f}% a year was entered.")
+    if any(m * 100 > DIAG["margin_high_pct"] for m in margins):
+        flag("extreme_margin", f"An EBIT margin above {DIAG['margin_high_pct']:.0f}% was entered. Check it is intended.")
+    elif any(m * 100 < DIAG["margin_low_pct"] for m in margins):
+        flag("extreme_margin", f"An EBIT margin below {DIAG['margin_low_pct']:.0f}% was entered.")
+    if equity_value < 0:
+        flag("negative_equity", "Equity value is negative: net debt exceeds enterprise value.")
+
+    if upside is None:
+        signal = "NO PRICE"
+    elif upside > 20:
         signal = "UNDERVALUED"
     elif upside < -20:
         signal = "OVERVALUED"
     else:
         signal = "FAIR VALUE"
 
-    wacc_pct = wacc * 100
-    tgr_pct = tgr * 100
-    # Compute on the unrounded rates so the centre cell equals the headline
-    # value; round only the labels.
+    # Sensitivity (#19): computed on the unrounded rates so the centre cell equals the headline.
+    wacc_pct, tgr_pct = wacc * 100, tgr * 100
     wacc_steps = [wacc_pct + x * 0.5 for x in range(-2, 3)]
     tgr_steps = [tgr_pct + x * 0.5 for x in range(-2, 3)]
-    wacc_range = [round(w, 2) for w in wacc_steps]
-    tgr_range = [round(t, 2) for t in tgr_steps]
+    wacc_range = [round(w_, 2) for w_ in wacc_steps]
+    tgr_range = [round(t_, 2) for t_ in tgr_steps]
     sensitivity = []
-    for w, w_label in zip(wacc_steps, wacc_range):
+    for w_pct, w_label in zip(wacc_steps, wacc_range):
         row_s = []
-        for tg in tgr_steps:
-            w_, tg_ = w / 100, tg / 100
-            if w_ <= tg_:
+        for tg_pct in tgr_steps:
+            w_, tg_ = w_pct / 100, tg_pct / 100
+            if w_ <= tg_ or w_ <= 0:
                 row_s.append(None)
                 continue
             tv_s = fcfs[-1] * (1 + tg_) / (w_ - tg_)
             pv_s = sum(fcf / (1 + w_) ** i for i, fcf in enumerate(fcfs, 1))
             row_s.append(round(((pv_s + tv_s / (1 + w_) ** periods) - net_debt) / shares, 2))
         sensitivity.append({"wacc": w_label, "values": row_s})
+
+    diagnostics = {
+        "pv_explicit_fcf": sum(pv_fcfs),
+        "pv_terminal_value": pv_tv,
+        "terminal_value_pct_ev": tv_share,
+        "enterprise_value": enterprise_value,
+        "net_debt": net_debt,
+        "equity_value": equity_value,
+        "intrinsic_value_per_share": intrinsic_value,
+        "wacc_pct": wacc_pct,
+        "terminal_growth_pct": tgr_pct,
+        "wacc_minus_g_pct": wacc_pct - tgr_pct,
+        "flags": flags,
+        "thresholds": DIAG,
+    }
 
     return {
         "intrinsic_value": round(intrinsic_value, 2),
@@ -1462,10 +1701,11 @@ async def dcf_calculate(request: Request):
         "pv_fcfs": round(sum(pv_fcfs), 0),
         "pv_tv": round(pv_tv, 0),
         "terminal_share_pct": round(tv_share, 1) if tv_share is not None else None,
-        "upside": round(upside, 1),
+        "upside": round(upside, 1) if upside is not None else None,
         "signal": signal,
-        "margin_of_safety": round(upside, 1),
+        "margin_of_safety": round(upside, 1) if upside is not None else None,
         "wacc_used_pct": round(wacc_pct, 2),
+        "terminal_growth_pct": round(tgr_pct, 2),
         "wacc_detail": wacc_detail,
         "fcf_table": table,
         "projected_fcfs": [round(f, 0) for f in fcfs],
@@ -1473,8 +1713,50 @@ async def dcf_calculate(request: Request):
         "sensitivity": sensitivity,
         "wacc_range": wacc_range,
         "tgr_range": tgr_range,
-        "warnings": warnings,
+        "diagnostics": diagnostics,
+        "warnings": [f["message"] for f in flags],
     }
+
+
+@app.post("/api/dcf/calculate")
+async def dcf_calculate(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail={"code": "invalid_json", "field": "body",
+                                                     "message": "request body is not valid JSON"}) from None
+    try:
+        return dcf_compute(body)
+    except AssumptionError as e:
+        raise HTTPException(status_code=400, detail={"code": "invalid_assumption", "field": e.field,
+                                                     "message": e.message}) from None
+
+
+@app.post("/api/dcf/wacc")
+async def dcf_wacc(request: Request):
+    """WACC preview for the classic DCF form, from the same formula the calculator uses (#12)."""
+    try:
+        a = await request.json()
+        if not isinstance(a, dict):
+            raise AssumptionError("body", "request body must be a JSON object")
+        rf = _num("rf_rate", a.get("rf_rate"), *DCF_BOUNDS["rf_rate"], required=False,
+                  default=vd.RISK_FREE_FALLBACK) / 100
+        beta = _num("beta", a.get("beta"), *DCF_BOUNDS["beta"], required=False, default=1.0)
+        erp = _num("erp", a.get("erp"), *DCF_BOUNDS["erp"], required=False, default=vd.ERP) / 100
+        spread = _num("debt_spread", a.get("debt_spread"), *DCF_BOUNDS["debt_spread"], required=False,
+                      default=vd.DEBT_SPREAD) / 100
+        tax = _num("tax_rate", a.get("tax_rate"), *DCF_BOUNDS["tax_rate"], required=False,
+                   default=vd.DEFAULT_TAX_RATE) / 100
+        mcap = _num("market_cap", a.get("market_cap"), 0, None, required=False, default=0.0)
+        debt = _num("total_debt", a.get("total_debt"), 0, None, required=False, default=0.0)
+    except AssumptionError as e:
+        raise HTTPException(status_code=400, detail={"code": "invalid_assumption", "field": e.field,
+                                                     "message": e.message}) from None
+    except Exception:
+        raise HTTPException(status_code=400, detail={"code": "invalid_json", "field": "body",
+                                                     "message": "request body is not valid JSON"}) from None
+    w = vd.wacc(rf, beta, erp, spread, tax, mcap, debt)
+    return {k: (round(v * 100, 4) if isinstance(v, float) else v) for k, v in w.items()}
 
 
 @app.get("/api/news/search")

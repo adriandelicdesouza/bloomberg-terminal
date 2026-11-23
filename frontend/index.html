@@ -640,6 +640,7 @@
 .dcf-actions { display: flex; gap: 8px; margin-top: 12px; }
 .dcf-actions button { flex: 1; }
 .dcf-warn { font-size: 11px; border-left: 3px solid #f0b429; padding: 6px 8px; margin: 6px 0; background: rgba(240,180,41,0.08); }
+.dcf-warn-inline { color: #f0b429; }
 .dcf-table { width: 100%; font-size: 11px; border-collapse: collapse; margin-top: 8px; }
 .dcf-table th, .dcf-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: right; }
 .dcf-table th:first-child, .dcf-table td:first-child { text-align: left; }
@@ -852,7 +853,7 @@
 
         <!-- Search -->
         <div class="stock-search-bar" style="padding:0;">
-          <input class="term-input" id="dcf-ticker-input" aria-label="Ticker for the classic DCF" type="text" placeholder="Enter ticker… e.g. AAPL, RY.TO"
+          <input class="term-input" id="dcf-ticker-input" aria-label="Ticker for the classic DCF" type="text" placeholder="Enter a US ticker… e.g. AAPL, MSFT"
                  onkeydown="if(event.key==='Enter')loadDCF()">
           <button class="term-btn" onclick="loadDCF()">LOAD</button>
         </div>
@@ -944,10 +945,46 @@ function chgClass(v) { return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'; }
 function chgStr(v)   { return v == null ? '—' : (v > 0 ? '+' : '') + fmt(v) + '%'; }
 function tagClass(v) { return v > 0 ? 'tag-up' : v < 0 ? 'tag-down' : 'tag-flat'; }
 
+// Error text from an API response: the server sends {detail: {code, message}} or {detail: "..."}.
+async function apiError(res) {
+  let msg = `${res.status} ${res.statusText}`, code = null;
+  try {
+    const body = await res.json();
+    const d = body.detail ?? body.error;
+    if (d && typeof d === 'object') { msg = d.message || msg; code = d.code || null; }
+    else if (typeof d === 'string') msg = d;
+  } catch (e) { /* not JSON */ }
+  const err = new Error(msg);
+  err.status = res.status; err.code = code;
+  return err;
+}
+
 async function apiFetch(path) {
   const res = await fetch(API + path);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) throw await apiError(res);
   return res.json();
+}
+
+// Shared ticker context (#27): the last ticker used on any page pre-fills the others.
+let currentTicker = (() => { try { return localStorage.getItem('term.ticker') || ''; } catch (e) { return ''; } })();
+const TICKER_INPUTS = ['stock-search-input', 'dcf-ticker-input', 'eng-ticker', 'sg-watch'];
+function setTicker(t, { fill = false } = {}) {
+  if (!t) return;
+  currentTicker = String(t).trim().toUpperCase();
+  try { localStorage.setItem('term.ticker', currentTicker); } catch (e) { /* private mode */ }
+  if (fill) fillTickerInputs();
+  window.dispatchEvent(new CustomEvent('ticker-change', { detail: currentTicker }));
+}
+function fillTickerInputs() {
+  if (!currentTicker) return;
+  for (const id of TICKER_INPUTS) {
+    const el = document.getElementById(id);
+    if (el && el.dataset.userEdited !== '1' && el.value !== currentTicker && id !== 'sg-watch') el.value = currentTicker;
+  }
+}
+
+function currencySymbol(ccy) {
+  return { USD: '$', CAD: 'C$', EUR: '€', GBP: '£', GBp: 'GBp ', JPY: '¥', CHF: 'CHF ', AUD: 'A$', HKD: 'HK$' }[ccy] ?? (ccy ? ccy + ' ' : '$');
 }
 
 // ── Market Overview ───────────────────────────────────────────────────────────
@@ -1051,49 +1088,68 @@ async function loadMainChart(ticker, period) {
 async function lookupStock() {
   const ticker = document.getElementById('stock-search-input').value.trim().toUpperCase();
   if (!ticker) return;
+  setTicker(ticker);
   const c = document.getElementById('stock-content');
   c.innerHTML = '<div class="loading" style="height:200px"><div class="spinner"></div>LOADING…</div>';
 
-  try {
-    const [detail, hist] = await Promise.all([
-      apiFetch(`/api/stock/${ticker}`),
-      apiFetch(`/api/stock/${ticker}/history?period=3mo`)
-    ]);
-
-    c.innerHTML = `
+  // Detail and history load independently: one failing does not blank the page.
+  const [dRes, hRes] = await Promise.allSettled([
+    apiFetch(`/api/stock/${encodeURIComponent(ticker)}`),
+    apiFetch(`/api/stock/${encodeURIComponent(ticker)}/history?period=3mo`),
+  ]);
+  if (dRes.status === 'rejected' && hRes.status === 'rejected') {
+    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${esc(dRes.reason.message)}</div>`;
+    return;
+  }
+  const detail = dRes.status === 'fulfilled' ? dRes.value : null;
+  const hist = hRes.status === 'fulfilled' ? hRes.value : null;
+  const cs = currencySymbol(detail?.currency);
+  const money = (v) => v ? cs + fmt(v) : '—';
+  const notes = [
+    ...(detail?.warnings || []),
+    ...(dRes.status === 'rejected' ? [`Quote and company details unavailable: ${dRes.reason.message}`] : []),
+    ...(hRes.status === 'rejected' ? [`Price history unavailable: ${hRes.reason.message}`] : []),
+  ];
+  const dy = detail?.dividend_yield;
+  const header = detail ? `
       <div class="stock-header-card">
         <div class="stock-name">${esc(detail.name || ticker)}</div>
-        <div class="stock-meta">${esc(detail.sector || '')}${detail.industry ? ' · ' + esc(detail.industry) : ''} · ${esc(ticker)}</div>
+        <div class="stock-meta">${esc(detail.sector || '')}${detail.industry ? ' · ' + esc(detail.industry) : ''} · ${esc(ticker)}${detail.currency ? ' · prices in ' + esc(detail.currency) : ''}</div>
         <div class="stock-price-row">
-          <span class="stock-price ${chgClass(detail.change_pct)}">${detail.price ? '$'+fmt(detail.price) : '—'}</span>
+          <span class="stock-price ${chgClass(detail.change_pct)}">${money(detail.price)}</span>
           <span class="stock-change ${chgClass(detail.change_pct)}">${chgStr(detail.change_pct)}</span>
         </div>
       </div>
 
       <div class="metrics-grid">
         <div class="metric-box"><div class="metric-label">P/E Ratio</div><div class="metric-value">${detail.pe_ratio ? fmt(detail.pe_ratio,1) : '—'}</div></div>
-        <div class="metric-box"><div class="metric-label">Market Cap</div><div class="metric-value">${fmtBig(detail.market_cap)}</div></div>
+        <div class="metric-box"><div class="metric-label">Market Cap</div><div class="metric-value">${detail.market_cap ? cs + fmtBig(detail.market_cap).replace('$', '') : '—'}</div></div>
         <div class="metric-box"><div class="metric-label">Volume</div><div class="metric-value">${detail.volume ? Number(detail.volume).toLocaleString() : '—'}</div></div>
         <div class="metric-box"><div class="metric-label">Avg Volume</div><div class="metric-value">${detail.avg_volume ? Number(detail.avg_volume).toLocaleString() : '—'}</div></div>
-        <div class="metric-box"><div class="metric-label">52W High</div><div class="metric-value">${detail['52w_high'] ? '$'+fmt(detail['52w_high']) : '—'}</div></div>
-        <div class="metric-box"><div class="metric-label">52W Low</div><div class="metric-value">${detail['52w_low'] ? '$'+fmt(detail['52w_low']) : '—'}</div></div>
+        <div class="metric-box"><div class="metric-label">52W High</div><div class="metric-value">${money(detail['52w_high'])}</div></div>
+        <div class="metric-box"><div class="metric-label">52W Low</div><div class="metric-value">${money(detail['52w_low'])}</div></div>
+        <div class="metric-box"><div class="metric-label">Dividend Yield</div><div class="metric-value" title="${esc(dy?.source || 'not reported')}">${dy ? (dy.value * 100).toFixed(2) + '%' : '—'}</div></div>
         <div class="metric-box" style="grid-column:span 2"><div class="metric-label">Description</div><div style="font-size:10px; color:var(--text-dim); line-height:1.6; margin-top:2px">${esc(detail.description || '—')}</div></div>
-      </div>
-
-      <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:16px; margin-bottom:12px;">
+      </div>` : '';
+  c.innerHTML = `
+      ${header}
+      ${notes.map(n => `<div class="dcf-warn" style="margin-bottom:8px">${esc(n)}</div>`).join('')}
+      <div id="stock-fundamentals"></div>
+      ${hist ? `<div style="background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:16px; margin-bottom:12px;">
         <div class="card-header">
-          <span class="card-title">${esc(ticker)} — 3 Month Price History</span>
+          <span class="card-title">${esc(ticker)} — 3 Month Price History${detail?.currency ? ' (' + esc(detail.currency) + ')' : ''}</span>
         </div>
         <div id="stock-chart-container" style="height:240px; position:relative;">
           <canvas id="stock-chart"></canvas>
         </div>
-      </div>
-    `;
-
-    renderStockChart(hist.data, detail.change_pct >= 0);
-  } catch(e) {
-    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${esc(e.message)}</div>`;
+      </div>` : ''}
+  `;
+  if (hist) {
+    const pts = hist.data;
+    const up = detail?.change_pct != null ? detail.change_pct >= 0 : (pts.length > 1 && pts[pts.length - 1].close >= pts[0].close);
+    renderStockChart(pts, up);
   }
+  if (typeof loadFundamentals === 'function') loadFundamentals(ticker);
 }
 
 function renderStockChart(data, isUp) {
@@ -1377,18 +1433,22 @@ async function loadDCF() {
   if (!ticker) return;
   const c = document.getElementById('dcf-content');
   c.innerHTML = '<div class="loading" style="height:300px"><div class="spinner"></div>FETCHING 10Y FINANCIALS…</div>';
+  setTicker(ticker);
   try {
-    dcfData = await apiFetch(`/api/dcf/${ticker}`);
+    dcfData = await apiFetch(`/api/dcf/${encodeURIComponent(ticker)}`);
     renderDCF();
   } catch(e) {
-    c.innerHTML = `<div class="error-msg" style="padding:20px">Error: ${esc(e.message)}</div>`;
+    const title = { non_us_listing: 'Not supported: non-US listing', not_sec_registered: 'Not an SEC filer',
+                    no_sec_financials: 'No usable SEC financials', sec_unavailable: 'SEC is not answering' }[e.code];
+    c.innerHTML = `<div class="error-msg" style="padding:20px">${title ? '<b>' + esc(title) + '.</b> ' : 'Error: '}${esc(e.message)}</div>`;
   }
 }
 
 function getDefault(key) {
   const d = dcfData.defaults[key];
   if (typeof d === 'number') return d;
-  const v = d[dcfMethod];
+  // Methods that do not apply to a field (CAGR for margins, tax) fall back to its normalised or average value.
+  const v = (key === 'tax_rate' ? d.normalized : null) ?? d[dcfMethod] ?? d.normalized ?? d.avg;
   return v != null ? round2(v) : 0;
 }
 
@@ -1749,22 +1809,36 @@ function assumptionPanelHTML() {
   </div>`;
 }
 
+// WACC preview: the server computes it with the calculator's own formula, so the two never disagree.
+let dcfPreviewTimer = null, dcfPreviewSeq = 0;
 function dcfPreview() {
+  clearTimeout(dcfPreviewTimer);
+  dcfPreviewTimer = setTimeout(dcfPreviewNow, 200);
+}
+async function dcfPreviewNow() {
   const el = document.getElementById('dcf-rf');
   if (!el) return;
   const v = (id) => parseFloat(document.getElementById(id).value);
-  const rf = v('dcf-rf') / 100, beta = v('dcf-beta'), erp = v('dcf-erp') / 100;
-  const spread = v('dcf-spread') / 100, tax = v('dcf-tax_rate') / 100;
+  const out = document.getElementById('dcf-wacc-preview');
+  const seq = ++dcfPreviewSeq;
   const mcap = dcfData.market_cap || 0, debt = dcfData.total_debt || 0;
-  const we = mcap + debt > 0 ? mcap / (mcap + debt) : 1;
-  const ke = rf + beta * erp, kd = (rf + spread) * (1 - tax);
-  const auto = (we * ke + (1 - we) * kd) * 100;
   const on = document.getElementById('dcf-wacc-on').checked;
-  const used = on ? v('dcf-wacc') : auto;
-  document.getElementById('dcf-wacc-preview').innerHTML =
-    `Cost of equity ${(ke * 100).toFixed(2)}% · after-tax cost of debt ${(kd * 100).toFixed(2)}% · equity weight ${(we * 100).toFixed(1)}%` +
-    `<br>WACC used: <b>${used.toFixed(2)}%</b> ${on ? '(your override)' : '(calculated)'}` +
-    `<br>Market cap ${fmtBig(mcap)} · total debt ${fmtBig(debt)} (from the data feed)`;
+  try {
+    const res = await fetch(`${API}/api/dcf/wacc`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rf_rate: v('dcf-rf'), beta: v('dcf-beta'), erp: v('dcf-erp'), debt_spread: v('dcf-spread'),
+                             tax_rate: v('dcf-tax_rate'), market_cap: mcap, total_debt: debt }) });
+    if (!res.ok) throw await apiError(res);
+    const w = await res.json();
+    if (seq !== dcfPreviewSeq) return;
+    const used = on ? v('dcf-wacc') : w.wacc;
+    out.innerHTML =
+      `Cost of equity ${w.cost_of_equity.toFixed(2)}% · after-tax cost of debt ${w.cost_of_debt_after_tax.toFixed(2)}% · equity weight ${w.equity_weight.toFixed(1)}%` +
+      (w.flags.includes('high_leverage') ? ` <span class="dcf-warn-inline">(debt weight capped at 50%)</span>` : '') +
+      `<br>WACC used: <b>${used.toFixed(2)}%</b> ${on ? '(your override)' : '(calculated)'}` +
+      `<br>Market cap ${fmtBig(mcap)} · total debt ${fmtBig(debt)} (from the data feed)`;
+  } catch (e) {
+    if (seq === dcfPreviewSeq) out.innerHTML = `<span class="dcf-warn-inline">${esc(e.message)}</span>`;
+  }
 }
 
 function resetDCFInputs() {
@@ -1799,20 +1873,22 @@ async function runDCF() {
   const raw = await fetch(`${API}/api/dcf/calculate`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const result = await raw.json();
   if (!raw.ok) {
-    document.getElementById('dcf-warnings').innerHTML = `<div class="dcf-warn">Model error: ${esc(result.detail || result.error)}</div>`;
+    const err = await apiError(raw);
+    document.getElementById('dcf-warnings').innerHTML = `<div class="dcf-warn">Model error: ${esc(err.message)}</div>`;
     return;
   }
+  const result = await raw.json();
   dcfResult = result;
   renderDCFOutput(result);
-  const w = (result.warnings || []).map(x => `<div class="dcf-warn">⚠ ${x}</div>`).join('');
+  const w = ((result.diagnostics && result.diagnostics.flags) || []).map(f => `<div class="dcf-warn" title="${esc(f.code)}">⚠ ${esc(f.message)}</div>`).join('');
   const det = Object.entries(result.wacc_detail || {}).map(([k, val]) => `${k.replace(/_/g, ' ')}: ${val}`).join(' · ');
   const rows = result.fcf_table.map(x =>
     `<tr><td>Year ${x.year}</td><td>${x.growth_pct}%</td><td>${x.margin_pct}%</td><td>${fmtBig(x.revenue)}</td><td>${fmtBig(x.nopat)}</td><td>${fmtBig(x.fcf)}</td></tr>`
   ).join('');
   document.getElementById('dcf-warnings').innerHTML = `${w}
-    <div class="dcf-hint">WACC ${result.wacc_used_pct}%. ${det}. Terminal value is ${result.terminal_share_pct ?? '--'}% of enterprise value.${dcfData.shares_source === 'market_cap / price' ? ' Share count estimated as market cap / price.' : ''}</div>
+    <div class="dcf-hint">Discount rate (WACC) ${result.wacc_used_pct}% · terminal growth ${result.terminal_growth_pct}% · spread ${result.diagnostics.wacc_minus_g_pct.toFixed(2)} pts. ${det}. Terminal value is ${result.terminal_share_pct ?? '--'}% of enterprise value.${dcfData.shares_source === 'market_cap / price' ? ' Share count estimated as market cap / price.' : ''}</div>
+    <div class="dcf-hint">${esc(dcfData.defaults.net_debt_note || '')} Beta: ${esc(dcfData.defaults.beta_note || '')}. Risk-free: ${esc(dcfData.defaults.rf_source || '')}. Tax: ${esc((dcfData.defaults.tax_normalization || {}).note || '')}.</div>
     <table class="dcf-table"><thead><tr><th>Year</th><th>Growth</th><th>Margin</th><th>Revenue</th><th>NOPAT</th><th>FCF</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 </script>

@@ -22,6 +22,13 @@ VENDOR = str(Path(__file__).resolve().parent / "vendor")
 if VENDOR not in sys.path:
     sys.path.insert(0, VENDOR)
 
+try:  # package import in tests, flat import when run as a script
+    from . import valuation_defaults as vd
+except ImportError:
+    import valuation_defaults as vd
+
+DEBT_SPREAD = vd.DEBT_SPREAD / 100  # shared with the classic DCF (#17)
+
 router = APIRouter(prefix="/api/engine", tags=["engine"])
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -305,9 +312,10 @@ def is_financial(industry: str | None) -> bool:
 def market_inputs(ticker: str) -> dict:
     """Market-based WACC parts and share count, each with its source; empty parts fall back to model defaults.
 
-    rf: US 10-year Treasury yield. Beta: Yahoo 5-year monthly beta, Blume-adjusted (0.67 b + 0.33) toward 1 and
-    held to 0.5..2.0. Debt weight: total debt over debt plus market cap, capped at 50% (above that a flat credit
-    spread is wrong, and the debt is usually a captive finance arm). Cost of debt: rf plus a 1.5% spread.
+    rf: US 10-year Treasury yield (FRED DGS10, then ^TNX). Beta: Yahoo 5-year monthly beta, Blume-adjusted
+    (0.67 b + 0.33) toward 1 and held to 0.5..2.0. Debt weight: total debt over debt plus market cap, capped at
+    50% (above that a flat credit spread is wrong, and the debt is usually a captive finance arm). Cost of debt:
+    rf plus the shared spread. These rules live in valuation_defaults and are shared with the classic DCF.
     Shares: market cap / price (all share classes), else Yahoo shares outstanding.
     """
     key = ticker.upper()
@@ -326,26 +334,24 @@ def market_inputs(ticker: str) -> dict:
         implied = float(cap) / float(px) if cap and px else None
         out.update(shares=implied or info.get("impliedSharesOutstanding") or info.get("sharesOutstanding"),
                    industry=info.get("industry"), sector=info.get("sector"))
-        try:
-            rf = float(yf.Ticker("^TNX").fast_info["lastPrice"]) / 100
-        except Exception:
-            rf = None
+        rf_pct, rf_source = vd.risk_free_rate()
+        rf = rf_pct / 100 if "assumed" not in rf_source else None
         if rf is not None and 0.005 < rf < 0.12:
             parts["rf"] = (rf - 0.0075, rf, rf + 0.0075)
-            parts["cost_of_debt"] = (rf + 0.0075, rf + 0.015, rf + 0.035)
-            sources["rf"] = f"US 10y Treasury {rf:.2%} (^TNX), +/-0.75%"
-            sources["cost_of_debt"] = "rf + 1.5% spread (0.75% to 3.5%)"
+            parts["cost_of_debt"] = (rf + 0.0075, rf + DEBT_SPREAD, rf + 0.035)
+            sources["rf"] = f"{rf_source}, +/-0.75%"
+            sources["cost_of_debt"] = f"rf + {DEBT_SPREAD:.2%} spread (0.75% to 3.5%)"
         beta = info.get("beta")
         if beta is not None and 0 < float(beta) < 4:
-            adj = min(max(0.67 * float(beta) + 0.33, 0.5), 2.0)
+            adj, note = vd.blume_beta(beta)
             parts["equity_beta"] = (max(adj - 0.25, 0.3), adj, adj + 0.25)
-            sources["equity_beta"] = f"Yahoo 5y monthly beta {float(beta):.2f}, Blume-adjusted to {adj:.2f}, +/-0.25"
+            sources["equity_beta"] = f"{note}, +/-0.25"
         mcap, debt = info.get("marketCap"), info.get("totalDebt")
         out["debt"] = float(debt) if debt is not None else None
         if mcap and mcap > 0 and debt is not None:
             raw_w = float(debt) / (float(debt) + float(mcap))
-            w = min(raw_w, 0.5)
-            if raw_w > 0.5:
+            w = min(raw_w, vd.MAX_DEBT_WEIGHT)
+            if raw_w > vd.MAX_DEBT_WEIGHT:
                 out["flags"].append("high_leverage")
             parts["debt_weight"] = (max(w - 0.05, 0.0), w, w + 0.05)
             sources["debt_weight"] = (f"total debt / (debt + market cap) = {raw_w:.1%}"

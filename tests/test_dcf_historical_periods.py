@@ -136,11 +136,14 @@ def test_recent_3_year_revenue_growth_uses_latest_three(dcf_result):
 
 def test_older_5_year_window_unavailable_with_ten_revenue_years(dcf_result):
     # Ten revenue years give nine growth rates: not enough for a five-rate older window.
-    # The years 6-10 assumption fades halfway from the years 1-5 rate toward terminal growth (2.5%).
+    # The years 6-10 assumption fades halfway from the years 1-5 rate toward terminal growth.
+    from backend import valuation_defaults as vd
+
     defaults = dcf_result["defaults"]
     assert defaults["history_older_5yr_avg"] is None
     g1 = defaults["rev_growth_1_5"]["avg"]
-    assert defaults["rev_growth_6_10"]["avg"] == pytest.approx(round((g1 + 2.5) / 2, 2))
+    assert defaults["terminal_growth"] == vd.TERMINAL_GROWTH
+    assert defaults["rev_growth_6_10"]["avg"] == pytest.approx(round((g1 + vd.TERMINAL_GROWTH) / 2, 2))
 
 
 def test_older_5_year_window_uses_five_rates_with_eleven_years(monkeypatch):
