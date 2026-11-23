@@ -19,6 +19,12 @@ def client():
     return TestClient(main.app, raise_server_exceptions=False)
 
 
+@pytest.fixture
+def local_client():
+    """A client straight from loopback, which the write-auth policy trusts (#25)."""
+    return TestClient(main.app, raise_server_exceptions=False, client=("127.0.0.1", 50000))
+
+
 # ── #34 security hygiene ─────────────────────────────────────────────────────
 def test_unknown_api_route_is_json_404(client):
     r = client.get("/api/doesnotexist")
@@ -295,7 +301,8 @@ def test_alert_evaluation(cond, thr, quote, state):
     assert main.evaluate_alert({"condition": cond, "threshold": thr}, quote)["state"] == state
 
 
-def test_alert_check_endpoint_reports_state(client, monkeypatch, tmp_path):
+def test_alert_check_endpoint_reports_state(local_client, monkeypatch, tmp_path):
+    client = local_client
     import sqlite3
 
     db = tmp_path / "t.db"
@@ -325,11 +332,12 @@ def test_alert_check_endpoint_reports_state(client, monkeypatch, tmp_path):
 
 
 # ── #32 legacy portfolio routes are gone ─────────────────────────────────────
-def test_legacy_portfolio_routes_removed(client):
+def test_legacy_portfolio_routes_removed(local_client):
+    client = local_client
     assert client.get("/api/portfolio").status_code == 404
     assert client.post("/api/portfolio?ticker=X&shares=1&avg_cost=1").status_code in (404, 405)
     assert client.delete("/api/portfolio/1").status_code in (404, 405)
-    assert any(getattr(r, "path", "") == "/api/pf/overview" for r in main.app.routes)
+    assert "/api/pf/overview" in main.app.openapi()["paths"]  # the v2 tool is still routed
 
 
 # ── #24 trade currency ───────────────────────────────────────────────────────

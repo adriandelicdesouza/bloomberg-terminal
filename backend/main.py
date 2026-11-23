@@ -71,6 +71,26 @@ CSP = "; ".join([
 ])
 
 
+AUTH_MESSAGES = {
+    "no_token": "Changes from outside the local network need the terminal write token.",
+    "bad_token": "The terminal write token is wrong.",
+    "no_token_configured": "Changes from outside the local network are disabled: no write token is set on the server "
+                           "(TERMINAL_API_TOKEN or data/api_token). Use the terminal from the LAN or Tailscale.",
+}
+
+
+@app.middleware("http")
+async def require_write_auth(request: Request, call_next):
+    """State-changing /api routes need the write token unless they come straight from the LAN (#25)."""
+    ok, reason = write_auth.check(request.method, request.url.path,
+                                  request.client.host if request.client else None, request.headers)
+    if not ok:
+        log.warning(f"write refused ({reason}): {request.method} {request.url.path}")
+        return JSONResponse(status_code=401, content={"detail": {
+            "code": "auth_required", "reason": reason, "message": AUTH_MESSAGES[reason]}})
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -83,9 +103,11 @@ async def security_headers(request: Request, call_next):
 # ── Valuation engine (assumptions, densities, polytope, options) ─────────────
 os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
+    from . import auth as write_auth  # noqa: E402
     from . import dividends  # noqa: E402
     from . import valuation_defaults as vd  # noqa: E402
 except ImportError:
+    import auth as write_auth  # noqa: E402
     import dividends  # noqa: E402
     import valuation_defaults as vd  # noqa: E402
 try:
@@ -1782,10 +1804,16 @@ def serve_frontend(full_path: str):
     return {"error": "Frontend not found"}
 
 
+# Bind address (#25): 0.0.0.0:8080 so LAN and Tailscale clients reach the terminal directly; the Cloudflare tunnel
+# connects over loopback. TERMINAL_HOST=127.0.0.1 limits it to the tunnel and this machine. Changing the default
+# changes network exposure and needs the owner's approval.
+BIND_HOST = os.environ.get("TERMINAL_HOST", "0.0.0.0")
+BIND_PORT = int(os.environ.get("TERMINAL_PORT", "8080"))
+
 if __name__ == "__main__":
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
-        port=8080,
+        host=BIND_HOST,
+        port=BIND_PORT,
         reload=False
     )

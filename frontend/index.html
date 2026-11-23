@@ -648,7 +648,8 @@
 .dcf-gloss b { color: var(--text); }
 @media (max-width: 800px) { .dcf-years { grid-template-columns: repeat(5, 1fr); } .dcf-grid { grid-template-columns: 1fr 1fr; } }
 </style>
-<link rel="stylesheet" href="/static/theme.css?v=20261123c">
+<link rel="stylesheet" href="/static/theme.css?v=20261123d">
+<script src="/static/auth.js?v=20261123d"></script>
 </head>
 <body>
 
@@ -1894,12 +1895,12 @@ async function runDCF() {
 }
 </script>
 <script src="/static/plotly.min.js"></script>
-<script src="/static/engine.js?v=20261123c"></script>
-<script src="/static/portfolio.js?v=20261123c"></script>
-<script src="/static/signals.js?v=20261123c"></script>
-<script src="/static/signals_ui.js?v=20261123c"></script>
-<script src="/static/portfolio_tabs.js?v=20261123c"></script>
-<script src="/static/cmdbar.js?v=20261123c"></script>
+<script src="/static/engine.js?v=20261123d"></script>
+<script src="/static/portfolio.js?v=20261123d"></script>
+<script src="/static/signals.js?v=20261123d"></script>
+<script src="/static/signals_ui.js?v=20261123d"></script>
+<script src="/static/portfolio_tabs.js?v=20261123d"></script>
+<script src="/static/cmdbar.js?v=20261123d"></script>
 <script>
 (() => { const h = location.hash.slice(1); if (h && h !== 'market' && document.getElementById('page-' + h)) showPage(h);
   const cur = document.querySelector('.nav-btn.active'); if (cur) cur.setAttribute('aria-current', 'page'); })();

@@ -209,6 +209,27 @@ The engine's AUDIT tab values the base case three ways (the polytope model, `erp
 marked FAIL when `erp_engine` differs from the polytope model by more than 2%, or `dcf_core` (end-of-period
 discounting) by more than 10%.
 
+## Security and network
+
+- **Bind address.** The server listens on `0.0.0.0:8080` (`TERMINAL_HOST`, `TERMINAL_PORT`) so LAN and Tailscale
+  clients reach it directly; the Cloudflare tunnel connects over loopback. Setting `TERMINAL_HOST=127.0.0.1` limits it
+  to the tunnel and this machine. Changing the default changes network exposure and needs the owner's approval.
+- **Write protection.** `POST`, `PUT` and `DELETE` requests under `/api/` change state or start jobs (portfolio trades,
+  targets, groups and config; alerts; signal and engine jobs). They are refused with `401 auth_required` unless:
+  - the request comes straight from loopback, a private LAN range or Tailscale (100.64.0.0/10) with no proxy
+    headers. Requests through the tunnel carry `CF-Connecting-IP` and are not trusted this way;
+  - or it carries the write token in `X-Terminal-Token` or `Authorization: Bearer`. The token is
+    `TERMINAL_API_TOKEN`, else the contents of `data/api_token` (git-ignored). Create one with
+    `openssl rand -hex 24 > data/api_token && chmod 600 data/api_token`. The page asks for it once and keeps it in
+    the browser;
+  - or `TERMINAL_TRUST_CF_ACCESS=1` is set and Cloudflare Access authenticated the request. Turn this on only after
+    Access protects the hostname.
+
+  `TERMINAL_TRUST_LAN=0` requires the token on the LAN too. Pure computations stay open: `/api/dcf/calculate`,
+  `/api/dcf/wacc`, `/api/options/price`, `/api/options/iv` and `/api/signals/rescore`. So do all `GET` requests.
+- **SEC contact.** SEC asks automated clients to name a contact in the User-Agent. Set `ND_SEC_USER_AGENT`
+  (for example `"Name contact@example.com"`) in the service environment; the default is a generic client name.
+
 ## API notes
 
 - `GET /api/stock/{ticker}`: quote and company details. Company metadata can be missing when the provider fails;
