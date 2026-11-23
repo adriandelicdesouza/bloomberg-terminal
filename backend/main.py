@@ -418,30 +418,53 @@ def fetch_news(limit: int = 150) -> list:
     return items
 
 # ── Alert Engine ──────────────────────────────────────────────────────────────
-def check_alerts():
+# Last evaluation per alert id (in memory; re-evaluated on page load / Check).
+ALERT_STATE: dict[int, dict] = {}
+
+
+def evaluate_alert(alert, quote: dict | None) -> dict:
+    """State of one alert against a quote: armed, triggered or error."""
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    price = (quote or {}).get("price")
+    chg = (quote or {}).get("change_pct")
+    base = {"last_price": price, "last_change_pct": chg, "checked_at": now}
+    if price is None:
+        return {**base, "state": "error", "reason": "no quote"}
+    cond, thr = alert["condition"], alert["threshold"]
+    if cond == "above":
+        hit = price > thr
+    elif cond == "below":
+        hit = price < thr
+    elif cond == "change_pct_above":
+        if chg is None:
+            return {**base, "state": "error", "reason": "no previous close"}
+        hit = abs(chg) > thr
+    else:
+        return {**base, "state": "error", "reason": f"unknown condition {cond}"}
+    return {**base, "state": "triggered" if hit else "armed", "reason": None}
+
+
+def check_alerts() -> list[dict]:
     conn = get_db()
     alerts = conn.execute("SELECT * FROM alerts WHERE active = 1").fetchall()
     conn.close()
+    results = []
     for alert in alerts:
         try:
             q = fetch_quote(alert["ticker"])
-            price = q.get("price")
-            if price is None:
-                continue
-            triggered = False
-            if alert["condition"] == "above" and price > alert["threshold"]:
-                triggered = True
-            elif alert["condition"] == "below" and price < alert["threshold"]:
-                triggered = True
-            elif alert["condition"] == "change_pct_above" and q.get("change_pct") is not None and abs(q["change_pct"]) > alert["threshold"]:
-                triggered = True
-            if triggered:
-                msg = f"ALERT [{alert['ticker']}] {alert['condition']} {alert['threshold']} | price={price}"
-                log.warning(msg)
-                with open(ALERT_LOG, "a") as f:
-                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
-        except Exception:
-            pass
+        except Exception as e:
+            log.warning(f"Alert quote failed for {alert['ticker']}: {e}")
+            q = None
+        ev = evaluate_alert(alert, q)
+        prev = ALERT_STATE.get(alert["id"], {}).get("state")
+        ALERT_STATE[alert["id"]] = ev
+        if ev["state"] == "triggered" and prev != "triggered":
+            msg = f"ALERT [{alert['ticker']}] {alert['condition']} {alert['threshold']} | price={ev['last_price']}"
+            log.warning(msg)
+            with open(ALERT_LOG, "a") as f:
+                f.write(f"{ev['checked_at']} {msg}\n")
+        results.append({**dict(alert), **ev})
+    return results
 
 # ── API Routes ────────────────────────────────────────────────────────────────
 
@@ -600,6 +623,8 @@ def get_alerts():
     conn = get_db()
     alerts = [dict(r) for r in conn.execute("SELECT * FROM alerts").fetchall()]
     conn.close()
+    for a in alerts:
+        a.update(ALERT_STATE.get(a["id"], {"state": "unchecked"}) if a.get("active") else {"state": "inactive"})
     return {"alerts": alerts}
 
 @app.post("/api/alerts")
@@ -615,6 +640,7 @@ def add_alert(ticker: str, condition: str, threshold: float):
 
 @app.delete("/api/alerts/{id}")
 def delete_alert(id: int):
+    ALERT_STATE.pop(id, None)
     conn = get_db()
     conn.execute("DELETE FROM alerts WHERE id = ?", (id,))
     conn.commit()
@@ -622,9 +648,10 @@ def delete_alert(id: int):
     return {"status": "ok"}
 
 @app.post("/api/alerts/check")
-def trigger_alert_check(background_tasks: BackgroundTasks):
-    background_tasks.add_task(check_alerts)
-    return {"status": "checking"}
+def trigger_alert_check():
+    results = check_alerts()
+    return {"status": "checked", "alerts": results,
+            "triggered": [r for r in results if r["state"] == "triggered"]}
 
 # Serve frontend
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "frontend" / "static")), name="static")

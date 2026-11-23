@@ -93,7 +93,7 @@ function draw() {
     ${rows.map((r) => { const dc = r.dcf, gap = dc ? dc.mean / dc.price - 1 : null, ex = dc && (dc.excluded || []).length;
       const dcfCell = dc ? `<span title="base case $${dc.base.toFixed(2)}; market percentile ${(dc.pct * 100).toFixed(0)}%"${ex ? ' style="color:var(--text-dim);text-decoration:line-through"' : ''}>$${dc.mean.toFixed(dc.mean < 100 ? 2 : 0)}</span>`
         : (r.dcf_error ? `<span title="${esc(r.dcf_error)}" style="color:var(--text-dim)">n/a</span>` : '—');
-      return `<tr><td><span style="color:var(--accent);font-weight:500" title="${esc(r.name || '')}">${esc(r.ticker)}</span>${flags(r)}</td><td>${r.weight ? (r.weight * 100).toFixed(1) + '%' : ''}</td>
+      return `<tr><td><span style="color:var(--accent);font-weight:500" title="${esc(r.name || '')}">${esc(r.ticker)}</span>${flags(r)}</td><td>${r.weight ? (r.weight * 100).toFixed(1) + '%' : r.held ? '<span title="No live price, so no market weight" style="color:var(--text-dim)">n/a</span>' : ''}</td>
       <td>${r.price ? '$' + r.price.toFixed(2) : '—'}</td><td>${dcfCell}</td><td class="${ex ? '' : gap > 0 ? 'up' : gap < 0 ? 'down' : ''}">${gap == null ? '—' : pct(gap)}</td>
       <td>${dc && dc.wacc ? (dc.wacc * 100).toFixed(1) + '%' : '—'}</td>
       ${FAM.map(([k]) => zcell(r.fam[k])).join('')}<td style="font-family:var(--mono)">${f2(r.score)}</td><td>${r.agree}/${r.n}</td><td>${badge(r.verdict)}</td>

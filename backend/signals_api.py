@@ -81,6 +81,17 @@ class JobIn(BaseModel):
     run_dcf: bool = True
 
 
+def market_weights(holdings: list[dict]) -> dict[str, float | None]:
+    """Market-value weights over holdings that have a live price.
+
+    Holdings without a live price get None (unavailable) instead of a
+    cost-based stand-in, and are left out of the denominator.
+    """
+    priced = {h["ticker"]: h["mv"] for h in holdings if h.get("priced")}
+    tot = sum(priced.values())
+    return {h["ticker"]: (priced[h["ticker"]] / tot if tot and h["ticker"] in priced else None) for h in holdings}
+
+
 def _run(job_id: str, p: JobIn) -> None:
     J = JOBS[job_id]
     try:
@@ -92,9 +103,8 @@ def _run(job_id: str, p: JobIn) -> None:
         tickers = sorted({t.strip().upper() for t in p.tickers if t.strip()} | set(held))
         weights = {}
         if held:
-            hv = {x["ticker"]: x["mv"] for x in pf.pe.build_holdings(L, {}, {}, {}, {})}
-            tot = sum(hv.values()) or 1
-            weights = {k: v / tot for k, v in hv.items()}
+            # Same live prices as the portfolio overview (#15), not cost.
+            weights = market_weights(pf._compute(state)["holdings"])
         allt = sorted(set(tickers) | set(UNIVERSE))
         sym = {t: pf._sym(state, t)[0] for t in allt}
         J.update(stage="fundamentals", progress=0.05)
@@ -159,7 +169,7 @@ def _run(job_id: str, p: JobIn) -> None:
             xs = {"mom": mz.get(t), "analyst": (float(np.mean([x for x in (uz.get(t), rz.get(t)) if x is not None])) if (t in uz or t in rz) else None)}
             fam = se.families_for(sg, xs)
             conf = se.confluence(fam, se.DEFAULT_WEIGHTS)
-            out.append({"ticker": t, "name": f.get("name"), "sector": f.get("sector"), "weight": weights.get(t),
+            out.append({"ticker": t, "name": f.get("name"), "sector": f.get("sector"), "weight": weights.get(t), "held": t in weights,
                         "price": (d or {}).get("price") or f.get("price"), "dcf": dcf, "dcf_error": (d or {}).get("error"),
                         "families": {k: v["z"] for k, v in fam.items()}, "detail": {k: v["detail"] for k, v in fam.items()},
                         "rv_ann": sg.get("rv_ann"), "beta_mkt": sg.get("beta_mkt"), "street_upside": sg.get("street_upside"), **conf})

@@ -250,3 +250,71 @@ def test_sensitivity_centre_equals_headline(client):
             "assumptions": {"wacc": 9.37, "terminal_growth": 2.5, "ebit_margin": 20}}
     r = client.post("/api/dcf/calculate", json=body).json()
     assert r["sensitivity"][2]["values"][2] == r["intrinsic_value"]
+
+
+# ── #15 signals market weights ───────────────────────────────────────────────
+def test_signals_weights_are_market_weights():
+    from backend import signals_api as sa
+
+    t = [{"id": "1", "date": "2026-01-01", "ticker": "A", "action": "BUY", "quantity": 10, "fill_price": 10},
+         {"id": "2", "date": "2026-01-01", "ticker": "B", "action": "BUY", "quantity": 10, "fill_price": 10}]
+    L = pe.run_ledger(t, 1000)
+    h = pe.build_holdings(L, {"A": 30.0, "B": 10.0}, {}, {}, {})
+    w = sa.market_weights(h)
+    assert w["A"] == pytest.approx(0.75) and w["B"] == pytest.approx(0.25)
+
+
+def test_signals_weight_unavailable_without_price():
+    from backend import signals_api as sa
+
+    t = [{"id": "1", "date": "2026-01-01", "ticker": "A", "action": "BUY", "quantity": 10, "fill_price": 10},
+         {"id": "2", "date": "2026-01-01", "ticker": "B", "action": "BUY", "quantity": 10, "fill_price": 10}]
+    L = pe.run_ledger(t, 1000)
+    h = pe.build_holdings(L, {"A": 30.0}, {}, {}, {})
+    w = sa.market_weights(h)
+    assert w["A"] == pytest.approx(1.0) and w["B"] is None
+
+
+# ── #22 alerts ───────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("cond,thr,quote,state", [
+    ("above", 100, {"price": 101, "change_pct": 1}, "triggered"),
+    ("above", 100, {"price": 99, "change_pct": 1}, "armed"),
+    ("below", 100, {"price": 99, "change_pct": 1}, "triggered"),
+    ("below", 100, {"price": 101, "change_pct": 1}, "armed"),
+    ("change_pct_above", 2, {"price": 50, "change_pct": -3}, "triggered"),
+    ("change_pct_above", 2, {"price": 50, "change_pct": 1}, "armed"),
+    ("change_pct_above", 2, {"price": 50, "change_pct": None}, "error"),
+    ("above", 100, {"price": None}, "error"),
+    ("above", 100, None, "error"),
+])
+def test_alert_evaluation(cond, thr, quote, state):
+    assert main.evaluate_alert({"condition": cond, "threshold": thr}, quote)["state"] == state
+
+
+def test_alert_check_endpoint_reports_state(client, monkeypatch, tmp_path):
+    import sqlite3
+
+    db = tmp_path / "t.db"
+    monkeypatch.setattr(main, "DB_PATH", db)
+    monkeypatch.setattr(main, "ALERT_LOG", tmp_path / "alerts.log")
+    monkeypatch.setattr(main, "ALERT_STATE", {})
+    main.init_db()
+    quotes = {"AAA": {"price": 120.0, "change_pct": 1.0}}
+
+    def fq(t):
+        if t not in quotes:
+            raise RuntimeError("no data")
+        return quotes[t]
+
+    monkeypatch.setattr(main, "fetch_quote", fq)
+    assert client.post("/api/alerts?ticker=aaa&condition=above&threshold=100").status_code == 200
+    assert client.post("/api/alerts?ticker=zzz&condition=below&threshold=5").status_code == 200
+    r = client.post("/api/alerts/check").json()
+    states = {a["ticker"]: a["state"] for a in r["alerts"]}
+    assert states == {"AAA": "triggered", "ZZZ": "error"}
+    assert [a["ticker"] for a in r["triggered"]] == ["AAA"]
+    listed = {a["ticker"]: a for a in client.get("/api/alerts").json()["alerts"]}
+    assert listed["AAA"]["state"] == "triggered" and listed["AAA"]["last_price"] == 120.0
+    assert (tmp_path / "alerts.log").read_text().count("ALERT [AAA]") == 1
+    client.post("/api/alerts/check")  # still triggered: not logged twice
+    assert (tmp_path / "alerts.log").read_text().count("ALERT [AAA]") == 1

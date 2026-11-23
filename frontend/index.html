@@ -1205,85 +1205,6 @@ async function loadMacro() {
   }
 }
 
-// ── Portfolio ─────────────────────────────────────────────────────────────────
-async function _legacyLoadPortfolio() {
-  try {
-    const d = await apiFetch('/api/portfolio');
-
-    document.getElementById('p-total-value').textContent = '$' + fmt(d.total_value);
-    document.getElementById('p-total-cost').textContent  = '$' + fmt(d.total_cost);
-    const pnlEl = document.getElementById('p-pnl');
-    const pnlPctEl = document.getElementById('p-pnl-pct');
-    pnlEl.textContent = (d.total_pnl >= 0 ? '+$' : '-$') + fmt(Math.abs(d.total_pnl));
-    pnlEl.className = 's-value ' + chgClass(d.total_pnl);
-    pnlPctEl.textContent = chgStr(d.total_pnl_pct);
-    pnlPctEl.className = 's-value ' + chgClass(d.total_pnl_pct);
-
-    // Table
-    const tbody = document.getElementById('holdings-body');
-    if (d.holdings.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-dim); text-align:center; padding:20px">No holdings — add one above</td></tr>';
-    } else {
-      tbody.innerHTML = d.holdings.map(h => `
-        <tr>
-          <td style="font-weight:500; color:var(--accent)">${h.ticker}</td>
-          <td>${fmt(h.shares,4)}</td>
-          <td>$${fmt(h.avg_cost)}</td>
-          <td>$${fmt(h.current_price)}</td>
-          <td>$${fmt(h.value)}</td>
-          <td class="${chgClass(h.pnl)}">${h.pnl >= 0 ? '+' : ''}$${fmt(Math.abs(h.pnl))}<br>
-              <span style="font-size:10.5px">${chgStr(h.pnl_pct)}</span></td>
-          <td class="${chgClass(h.change_pct)}">${chgStr(h.change_pct)}</td>
-          <td><button class="del-btn" onclick="deleteHolding(${h.id})">DEL</button></td>
-        </tr>
-      `).join('');
-    }
-
-    // Pie chart
-    if (d.holdings.length > 0) {
-      const labels = d.holdings.map(h => h.ticker);
-      const values = d.holdings.map(h => h.value);
-      const colors = ['#f0a500','#3498db','#2ecc71','#e74c3c','#9b59b6','#1abc9c','#e67e22','#34495e'];
-      if (pieChartInstance) pieChartInstance.destroy();
-      const ctx = document.getElementById('pie-chart').getContext('2d');
-      pieChartInstance = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-          labels,
-          datasets: [{ data: values, backgroundColor: colors.slice(0, labels.length), borderWidth: 0, hoverOffset: 4 }]
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, padding: 12 } } },
-          cutout: '65%',
-        }
-      });
-    }
-
-  } catch(e) {
-    console.error('Portfolio error:', e);
-  }
-}
-
-async function addHolding() {
-  const ticker  = document.getElementById('p-ticker').value.trim().toUpperCase();
-  const shares  = parseFloat(document.getElementById('p-shares').value);
-  const avgCost = parseFloat(document.getElementById('p-cost').value);
-  if (!ticker || isNaN(shares) || isNaN(avgCost)) return alert('Fill in all fields');
-  await fetch(`${API}/api/portfolio?ticker=${ticker}&shares=${shares}&avg_cost=${avgCost}`, {
-    method: 'POST'
-  });
-  document.getElementById('p-ticker').value = '';
-  document.getElementById('p-shares').value = '';
-  document.getElementById('p-cost').value   = '';
-  loadPortfolio();
-}
-
-async function deleteHolding(id) {
-  await fetch(`${API}/api/portfolio/${id}`, { method: 'DELETE' });
-  loadPortfolio();
-}
-
 // ── News ──────────────────────────────────────────────────────────────────────
 async function loadNews() {
   const list = document.getElementById('news-list');
@@ -1338,9 +1259,24 @@ async function searchNews() {
 }
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
-async function loadAlerts() {
+const ALERT_STATE_STYLE = {
+  armed: ['● ARMED', 'var(--green, #2ecc71)'], triggered: ['▲ TRIGGERED', 'var(--amber, #f39c12)'],
+  error: ['✕ ERROR', 'var(--red, #e74c3c)'], unchecked: ['○ NOT CHECKED', 'var(--text-dim)'], inactive: ['○ INACTIVE', 'var(--text-dim)'],
+};
+function alertStateCell(a) {
+  const [label, color] = ALERT_STATE_STYLE[a.state] || ALERT_STATE_STYLE.unchecked;
+  const last = a.last_price != null ? ` · ${fmt(a.last_price)}` : '';
+  const tip = [a.reason, a.checked_at && 'checked ' + a.checked_at].filter(Boolean).join(' · ');
+  return `<td style="color:${color}" title="${esc(tip)}">${label}${last}</td>`;
+}
+
+async function loadAlerts(evaluate = true) {
   try {
-    const d = await apiFetch('/api/alerts');
+    const d = evaluate ? await (async () => {
+      const r = await fetch(`${API}/api/alerts/check`, { method: 'POST' });
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      return apiFetch('/api/alerts');
+    })() : await apiFetch('/api/alerts');
     const tbody = document.getElementById('alerts-body');
     document.getElementById('alert-count').textContent = d.alerts.length;
     if (d.alerts.length === 0) {
@@ -1349,16 +1285,17 @@ async function loadAlerts() {
     }
     tbody.innerHTML = d.alerts.map(a => `
       <tr>
-        <td style="color:var(--accent); font-weight:500">${a.ticker}</td>
-        <td><span class="condition-badge">${a.condition}</span></td>
+        <td style="color:var(--accent); font-weight:500">${esc(a.ticker)}</td>
+        <td><span class="condition-badge">${esc(a.condition)}</span></td>
         <td>${fmt(a.threshold)}</td>
         <td style="color:var(--text-dim)">${a.created_at?.split(' ')[0] || '—'}</td>
-        <td class="alert-active">● ACTIVE</td>
+        ${alertStateCell(a)}
         <td><button class="del-btn" onclick="deleteAlert(${a.id})">DEL</button></td>
       </tr>
     `).join('');
   } catch(e) {
     console.error('Alert load error', e);
+    document.getElementById('alert-log').textContent = `Alert load failed: ${e.message}`;
   }
 }
 
@@ -1367,22 +1304,37 @@ async function addAlert() {
   const condition = document.getElementById('a-condition').value;
   const threshold = parseFloat(document.getElementById('a-threshold').value);
   if (!ticker || isNaN(threshold)) return alert('Fill in all fields');
-  await fetch(`${API}/api/alerts?ticker=${ticker}&condition=${condition}&threshold=${threshold}`, { method: 'POST' });
+  const r = await fetch(`${API}/api/alerts?ticker=${encodeURIComponent(ticker)}&condition=${encodeURIComponent(condition)}&threshold=${threshold}`, { method: 'POST' });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    return alert(`Could not add alert: ${body.detail || r.status + ' ' + r.statusText}`);
+  }
   document.getElementById('a-ticker').value    = '';
   document.getElementById('a-threshold').value = '';
   loadAlerts();
 }
 
 async function deleteAlert(id) {
-  await fetch(`${API}/api/alerts/${id}`, { method: 'DELETE' });
-  loadAlerts();
+  const r = await fetch(`${API}/api/alerts/${id}`, { method: 'DELETE' });
+  if (!r.ok) return alert(`Could not delete alert: ${r.status} ${r.statusText}`);
+  loadAlerts(false);
 }
 
 async function checkAlerts() {
   const logEl = document.getElementById('alert-log');
   logEl.textContent = 'Checking…';
-  await fetch(`${API}/api/alerts/check`, { method: 'POST' });
-  logEl.textContent = `[${new Date().toLocaleTimeString()}] Alert check triggered — see alerts.log on server.`;
+  try {
+    const r = await fetch(`${API}/api/alerts/check`, { method: 'POST' });
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    const d = await r.json();
+    const errs = d.alerts.filter(a => a.state === 'error').length;
+    const trig = d.triggered.map(a => `${a.ticker} ${a.condition} ${fmt(a.threshold)} (now ${fmt(a.last_price)})`);
+    logEl.textContent = `[${new Date().toLocaleTimeString()}] Checked ${d.alerts.length} alert(s): ` +
+      (trig.length ? `TRIGGERED: ${trig.join('; ')}` : 'none triggered') + (errs ? ` · ${errs} could not be priced` : '');
+    loadAlerts(false);
+  } catch (e) {
+    logEl.textContent = `Alert check failed: ${e.message}`;
+  }
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
@@ -1592,48 +1544,6 @@ function refreshAssumptions() {
     const el = document.getElementById('dcf-' + k);
     if (el) el.value = round2(getDefault(k));
   });
-}
-
-async function runDCF() {
-  const assumptions = {
-    rev_growth_1_5:  document.getElementById('dcf-rev_growth_1_5').value,
-    rev_growth_6_10: document.getElementById('dcf-rev_growth_6_10').value,
-    ebit_margin:     document.getElementById('dcf-ebit_margin').value,
-    tax_rate:        document.getElementById('dcf-tax_rate').value,
-    da_pct:          document.getElementById('dcf-da_pct').value,
-    capex_pct:       document.getElementById('dcf-capex_pct').value,
-    wacc:            document.getElementById('dcf-wacc').value,
-    terminal_growth: document.getElementById('dcf-terminal_growth').value,
-    periods:         document.getElementById('dcf-periods').value,
-  };
-
-  const lastRow = dcfData.rows.find(r => r.revenue != null); // rows are newest first
-  if (!lastRow) {
-    alert('No revenue data available to run model');
-    return;
-  }
-
-  const body = {
-    ticker:        dcfData.ticker,
-    shares:        dcfData.shares,
-    net_debt:      dcfData.net_debt,
-    current_price: dcfData.current_price,
-    last_revenue:  lastRow.revenue,
-    assumptions,
-  };
-
-const raw = await fetch(`${API}/api/dcf/calculate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  const text = await raw.text();
-  console.log('DCF response status:', raw.status);
-  console.log('DCF response body:', text);
-
-  const result = JSON.parse(text);
-  renderDCFOutput(result);
 }
 
 function renderDCFOutput(r) {
