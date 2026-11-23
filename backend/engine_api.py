@@ -24,8 +24,10 @@ if VENDOR not in sys.path:
     sys.path.insert(0, VENDOR)
 
 try:  # package import in tests, flat import when run as a script
+    from . import dividends as vd_dividends
     from . import valuation_defaults as vd
 except ImportError:
+    import dividends as vd_dividends
     import valuation_defaults as vd
 
 DEBT_SPREAD = vd.DEBT_SPREAD / 100  # shared with the classic DCF (#17)
@@ -297,20 +299,22 @@ def _options(analysis, market: float, expiry: date | None) -> dict:
     if t <= 0:
         raise ValueError(f"the {snap.expiry} expiry has passed")
     spot, rate = float(snap.spot), float(snap.risk_free_rate)
+    dy = vd_dividends.trailing_dividend_yield(ticker, spot)  # (#29) None when unknown
+    q = float(dy["value"]) if dy else 0.0
     quotes = chain_from_snapshot(snap, spot)
-    strikes, calls = otm_call_quotes(quotes, spot, rate, t)
-    opt = option_density(strikes, calls, spot, rate, t)
+    strikes, calls = otm_call_quotes(quotes, spot, rate, t, q)
+    opt = option_density(strikes, calls, spot, rate, t, q)
     combo = combine(analysis.result.column("implied_price"), opt, spot)
     smile = []
     for k, c in zip(strikes, calls):
-        iv = implied_vol_call(float(c), spot, float(k), t, rate)
+        iv = implied_vol_call(float(c), spot, float(k), t, rate, q)
         if iv is not None:
             smile.append({"strike": float(k), "iv": iv})
     atm = min(smile, key=lambda p: abs(p["strike"] - spot)) if smile else None
     greeks = None
     if atm:
         vol, k = atm["iv"], atm["strike"]
-        greeks = {kind: asdict(bsm_greeks(spot, k, t, rate, vol, ot))
+        greeks = {kind: asdict(bsm_greeks(spot, k, t, rate, vol, ot, q))
                   for kind, ot in (("call", OptionType.CALL), ("put", OptionType.PUT))}
     grid, dcf_c = _thin(combo.grid, combo.dcf)
     _, opt_c = _thin(combo.grid, combo.option)
@@ -326,7 +330,10 @@ def _options(analysis, market: float, expiry: date | None) -> dict:
         "combined": {"product": combo.summary(combo.product), "mixture": combo.summary(combo.mixture),
                      "dcf_alone": combo.summary(combo.dcf), "option_alone": combo.summary(combo.option),
                      "overlap": combo.overlap},
-        "note": "Option density is brought to today with the forward factor e^(-(r-q)T), an assumption.",
+        "dividend_yield": dy, "q": q,
+        "note": ("Option density is brought to today with the forward factor e^(-(r-q)T), an assumption. "
+                 + (f"q = {q:.2%} ({dy['source']}, as of {dy['as_of']})." if dy
+                    else "No dividend data: q assumed 0.")),
     }
 
 

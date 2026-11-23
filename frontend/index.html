@@ -648,7 +648,7 @@
 .dcf-gloss b { color: var(--text); }
 @media (max-width: 800px) { .dcf-years { grid-template-columns: repeat(5, 1fr); } .dcf-grid { grid-template-columns: 1fr 1fr; } }
 </style>
-<link rel="stylesheet" href="/static/theme.css?v=20261123b">
+<link rel="stylesheet" href="/static/theme.css?v=20261123c">
 </head>
 <body>
 
@@ -991,7 +991,7 @@ function currencySymbol(ccy) {
 async function loadMarketOverview() {
   try {
     const d = await apiFetch('/api/market/overview');
-    renderTickerBar(d.data);
+    renderTickerBar(d.strip || []);
     renderMarketCards(d.data);
     loadMainChart('^GSPC', '1mo');
   } catch(e) {
@@ -999,11 +999,12 @@ async function loadMarketOverview() {
   }
 }
 
+// Cross-asset strip (rates, volatility, commodities, FX); the cards below carry the main indices (#36).
 function renderTickerBar(data) {
   const bar = document.getElementById('ticker-bar');
   bar.innerHTML = data.map(d => `
-    <div class="ticker-item" onclick="setMainChart('${d.ticker}', '${d.label}')">
-      <span class="t-label">${d.label}</span>
+    <div class="ticker-item" onclick="setMainChart('${d.ticker}', '${d.label}')" title="${esc(d.ticker)}">
+      <span class="t-label">${esc(d.label)}</span>
       <span class="t-price">${d.price ? fmt(d.price) : '—'}</span>
       <span class="t-chg ${chgClass(d.change_pct)}">${chgStr(d.change_pct)}</span>
     </div>
@@ -1413,7 +1414,7 @@ function connectWS() {
     ws.onopen = () => { wsDelay = 3000; if (dot) { dot.style.opacity = 1; dot.setAttribute('aria-label', 'live prices connected'); } };
     ws.onmessage = e => {
         const d = JSON.parse(e.data);
-        renderTickerBar(d.data);
+        renderTickerBar(d.strip || []);
         renderMarketCards(d.data);
     };
     ws.onclose = () => {  // reconnect with backoff
@@ -1893,12 +1894,12 @@ async function runDCF() {
 }
 </script>
 <script src="/static/plotly.min.js"></script>
-<script src="/static/engine.js?v=20261123b"></script>
-<script src="/static/portfolio.js?v=20261123b"></script>
-<script src="/static/signals.js?v=20261123b"></script>
-<script src="/static/signals_ui.js?v=20261123b"></script>
-<script src="/static/portfolio_tabs.js?v=20261123b"></script>
-<script src="/static/cmdbar.js?v=20261123b"></script>
+<script src="/static/engine.js?v=20261123c"></script>
+<script src="/static/portfolio.js?v=20261123c"></script>
+<script src="/static/signals.js?v=20261123c"></script>
+<script src="/static/signals_ui.js?v=20261123c"></script>
+<script src="/static/portfolio_tabs.js?v=20261123c"></script>
+<script src="/static/cmdbar.js?v=20261123c"></script>
 <script>
 (() => { const h = location.hash.slice(1); if (h && h !== 'market' && document.getElementById('page-' + h)) showPage(h);
   const cur = document.querySelector('.nav-btn.active'); if (cur) cur.setAttribute('aria-current', 'page'); })();

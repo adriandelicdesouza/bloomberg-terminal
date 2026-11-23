@@ -83,8 +83,10 @@ async def security_headers(request: Request, call_next):
 # ── Valuation engine (assumptions, densities, polytope, options) ─────────────
 os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
+    from . import dividends  # noqa: E402
     from . import valuation_defaults as vd  # noqa: E402
 except ImportError:
+    import dividends  # noqa: E402
     import valuation_defaults as vd  # noqa: E402
 try:
     from .engine_api import router as engine_router  # noqa: E402
@@ -315,29 +317,8 @@ def fetch_stock_detail(ticker: str) -> dict:
 
 
 def dividend_yield_from_info(info: dict, price: float | None) -> dict | None:
-    """Trailing dividend yield (fraction) with source, from Yahoo info (#29).
-
-    Uses the trailing-12-month cash dividend over price when both exist; Yahoo's own
-    trailingAnnualDividendYield otherwise. Returns None when neither is reported.
-    """
-    rate = info.get("trailingAnnualDividendRate")
-    if rate is not None and price:
-        try:
-            r = float(rate)
-            if math.isfinite(r) and r >= 0:
-                return {"value": r / float(price), "source": "Yahoo trailing 12m dividends / price",
-                        "dividend_per_share": r}
-        except (TypeError, ValueError):
-            pass
-    y = info.get("trailingAnnualDividendYield")
-    if y is not None:
-        try:
-            yv = float(y)
-            if math.isfinite(yv) and 0 <= yv < 1:
-                return {"value": yv, "source": "Yahoo trailingAnnualDividendYield"}
-        except (TypeError, ValueError):
-            pass
-    return None
+    """Trailing dividend yield from Yahoo info (#29); see dividends.py."""
+    return dividends.from_info(info, price)
 
 # ── Macro Data (FRED) ─────────────────────────────────────────────────────────
 FRED_SERIES = {
@@ -586,18 +567,35 @@ def diagnostics():
     
     return diagnostics_report
 
+# The ticker bar shows a cross-asset strip; the market cards show the WATCHLIST indices with charts.
+# They no longer repeat the same quotes (#36).
+STRIP = [("^DJI", "DOW"), ("^RUT", "RUSSELL 2K"), ("^VIX", "VIX"), ("^TNX", "US 10Y %"), ("GC=F", "GOLD"),
+         ("CL=F", "WTI OIL"), ("CADUSD=X", "CAD/USD"), ("EURUSD=X", "EUR/USD"), ("ETH-USD", "ETH/USD")]
+WATCH_LABELS = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "XIU.TO": "TSX", "BTC-USD": "BTC/USD"}
+
+
+def _quotes(pairs) -> list[dict]:
+    """Quotes for (ticker, label) pairs, fetched in parallel; a failed quote has price None."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    pairs = list(pairs)
+
+    def one(pair):
+        ticker, label = pair
+        try:
+            q = dict(fetch_quote(ticker))
+        except Exception:
+            q = {"ticker": ticker, "price": None, "change_pct": None}
+        q["label"] = label
+        return q
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return list(pool.map(one, pairs))
+
+
 @app.get("/api/market/overview")
 def market_overview():
-    results = []
-    labels = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "XIU.TO": "TSX", "BTC-USD": "BTC/USD"}
-    for ticker in WATCHLIST:
-        try:
-            q = fetch_quote(ticker)
-            q["label"] = labels.get(ticker, ticker)
-            results.append(q)
-        except Exception:
-            results.append({"ticker": ticker, "label": labels.get(ticker, ticker), "price": None, "change_pct": None})
-    return {"data": results}
+    return {"data": _quotes((t, WATCH_LABELS.get(t, t)) for t in WATCHLIST), "strip": _quotes(STRIP)}
 
 @app.get("/api/market/history/{ticker}")
 def market_history(ticker: str, period: str = "1mo"):

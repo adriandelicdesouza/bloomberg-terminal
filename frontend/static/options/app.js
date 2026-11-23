@@ -55,6 +55,12 @@ async function loadQuote(ticker) {
     chgEl.className = "q-chg " + (chg > 0 ? "up" : chg < 0 ? "down" : "");
     $("q-src").textContent = q.source === "bloomberg-terminal" ? "via terminal" : "via yfinance";
     if (!$("spot").dataset.touched) $("spot").value = q.price.toFixed(2);
+    // Dividend yield (#29): pre-fill q from the data feed, or say plainly that 0 is an assumption.
+    const dy = q.dividend_yield;
+    if (!$("q").dataset.touched) {
+      $("q").value = dy ? dy.value.toFixed(4) : "0";
+      $("q-note").textContent = dy ? `${(dy.value * 100).toFixed(2)}% · ${dy.source} · as of ${dy.as_of}` : "assumed 0 (no dividend data)";
+    }
     return q;
   } catch (e) {
     $("q-price").textContent = "n/a";
@@ -263,6 +269,7 @@ async function buildSurface() {
   $(id).addEventListener("change", () => { if (id === "strike" || id === "opt-type") fillMarketFromChain(); if (id === "expiry") loadMarket($("ticker").value.trim().toUpperCase(), $("expiry").value).then(drawSmile).then(calculate); else calculate(); });
 });
 $("spot").addEventListener("input", () => { $("spot").dataset.touched = "1"; });
+$("q").addEventListener("input", () => { $("q").dataset.touched = "1"; $("q-note").textContent = "entered by you"; });
 $("btn-fetch").addEventListener("click", fetchTicker);
 $("btn-calc").addEventListener("click", calculate);
 $("btn-iv").addEventListener("click", solveIV);

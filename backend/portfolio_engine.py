@@ -22,7 +22,9 @@ def run_ledger(trades: list[dict], capital: float) -> dict:
         tk = str(tr.get("ticker") or "").strip().upper()
         act = str(tr.get("action") or "").strip().upper()
         qty = float(tr.get("quantity") or 0)
-        px = float(tr.get("fill_price") or 0)
+        # The ledger runs in USD. A fill with a recorded currency carries its USD price; older fills
+        # without one are taken as USD (#24).
+        px = float(tr.get("fill_price_usd") or tr.get("fill_price") or 0)
         shares, cost = pos.get(tk, [0.0, 0.0])
         note = "OK"
         if not tk:
@@ -60,6 +62,7 @@ def run_ledger(trades: list[dict], capital: float) -> dict:
             "cost_basis_after": cost, "realized": realized, "validation": note,
             "notional": qty * px if act == "BUY" else -qty * px,
             "price_source": tr.get("price_source", "manual"),
+            "currency": tr.get("currency"), "fill_price_local": tr.get("fill_price"), "fx_usd": tr.get("fx_usd"),
         })
     invested = sum(r["quantity"] * r["fill_price"] for r in rows if r["validation"] == "OK" and r["action"] == "BUY")
     return {"rows": rows, "positions": {k: v for k, v in pos.items() if v[0] > 1e-9}, "cash": cash, "invested_total": invested,

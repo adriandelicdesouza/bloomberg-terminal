@@ -58,3 +58,4 @@ table.greeks td.why,.why { color:var(--text-dim); font-size:11px; }
 .glossary dt,.glossary dd { margin:0; padding:6px 0; border-bottom:1px solid var(--border); } .glossary dt { color:var(--text); }
 .glossary dd { color:var(--text-dim); }
 @media (max-width:900px) { .layout { grid-template-columns:1fr; } .cards { grid-template-columns:1fr 1fr; } .controls { position:static; } .intro .steps,.glossary dl { grid-template-columns:1fr; } }
+.q-note { display: block; font-size: 10px; color: var(--text-dim, #8b949e); margin-top: 2px; text-transform: none; letter-spacing: 0; font-weight: 400; }

@@ -54,9 +54,13 @@ def test_no_personal_sec_contact_in_source():
 # ── #36 overview ─────────────────────────────────────────────────────────────
 def test_overview_tsx_label_and_unknown_change(monkeypatch):
     monkeypatch.setattr(main, "fetch_quote", lambda t: {"ticker": t, "price": 1.0, "change_pct": None})
-    data = {d["ticker"]: d for d in main.market_overview()["data"]}
+    out = main.market_overview()
+    data = {d["ticker"]: d for d in out["data"]}
     assert data["XIU.TO"]["label"] == "TSX"
     assert data["XIU.TO"]["change_pct"] is None
+    # The ticker strip and the cards show different instruments (#36).
+    assert not {d["ticker"] for d in out["strip"]} & set(data)
+    assert len(out["strip"]) >= 6
 
 
 # ── #31 macro / news caching ─────────────────────────────────────────────────
@@ -326,3 +330,52 @@ def test_legacy_portfolio_routes_removed(client):
     assert client.post("/api/portfolio?ticker=X&shares=1&avg_cost=1").status_code in (404, 405)
     assert client.delete("/api/portfolio/1").status_code in (404, 405)
     assert any(getattr(r, "path", "") == "/api/pf/overview" for r in main.app.routes)
+
+
+# ── #24 trade currency ───────────────────────────────────────────────────────
+@pytest.fixture
+def cad_state(monkeypatch):
+    state = {"trades": [], "config": {"initial_capital": 10000, "inception": "2026-09-01"},
+             "symbols": {"RY": {"yahoo": "RY.TO", "ccy": "CAD"}}, "groups": {}}
+    saved = {}
+    fx = pd.Series([0.70, 0.72, 0.73], index=pd.to_datetime(["2026-10-01", "2026-10-02", "2026-10-05"]))
+    usd_close = pd.Series([140.0, 144.0, 146.0], index=fx.index)  # RY.TO converted to USD
+    monkeypatch.setattr(pa, "load", lambda: state)
+    monkeypatch.setattr(pa, "save", lambda s: saved.update(s))
+    monkeypatch.setattr(pa, "market", lambda st, tks, start: {"close": pd.DataFrame({"RY": usd_close}), "bench": {},
+                                                              "fx": 0.73, "fx_series": fx})
+    return state
+
+
+def test_cad_fill_is_converted_at_trade_date_rate(cad_state):
+    out = pa.add_trade(pa.TradeIn(date="2026-10-02", ticker="RY", action="BUY", quantity=10, fill_price=200.0))
+    t = out["trade"]
+    assert t["currency"] == "CAD" and t["fill_price"] == 200.0 and t["fx_usd"] == 0.72
+    assert t["fill_price_usd"] == pytest.approx(144.0)
+    L = pe.run_ledger([t], 10000)
+    assert L["positions"]["RY"][1] == pytest.approx(1440.0)  # cost basis in USD
+    h = pe.build_holdings(L, {"RY": 146.0}, {}, {}, {})  # USD market price
+    assert h[0]["unrealized"] == pytest.approx(20.0)  # (146 - 144) x 10, not (146 - 200) x 10
+
+
+def test_market_priced_cad_trade_records_local_and_usd(cad_state):
+    t = pa.add_trade(pa.TradeIn(date="2026-10-04", ticker="RY", action="BUY", quantity=1))["trade"]
+    assert t["fill_price_usd"] == pytest.approx(144.0) and t["fill_price"] == pytest.approx(144.0 / 0.72)
+    assert t["price_source"] == "market"
+
+
+def test_explicit_usd_override_on_cad_listing(cad_state):
+    t = pa.add_trade(pa.TradeIn(date="2026-10-02", ticker="RY", action="BUY", quantity=1, fill_price=150.0,
+                                currency="USD"))["trade"]
+    assert t["currency"] == "USD" and t["fill_price_usd"] == 150.0 and t["fx_usd"] == 1.0
+
+
+def test_unrecorded_currency_is_flagged_not_migrated(cad_state):
+    cad_state["trades"].append({"id": "T001", "date": "2026-10-02", "ticker": "RY", "action": "BUY",
+                                "quantity": 1, "fill_price": 202.0})
+    assert [x["id"] for x in pa.unconfirmed_currency(cad_state)] == ["T001"]
+    L = pe.run_ledger(cad_state["trades"], 10000)
+    assert L["rows"][0]["fill_price"] == 202.0  # still read as USD until the owner confirms
+    out = pa.set_trade_currency("T001", pa.CurrencyIn(currency="CAD"))
+    assert out["trade"]["fill_price_usd"] == pytest.approx(202.0 * 0.72) and out["trade"]["fill_price"] == 202.0
+    assert pa.unconfirmed_currency(cad_state) == []

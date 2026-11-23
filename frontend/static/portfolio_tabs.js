@@ -65,6 +65,7 @@ function tradePanel(ticker, action) {
       <label>Ticker<input class="term-input" id="tp-tk" value="${ticker}" ${ticker ? 'readonly' : ''} placeholder="AAPL" style="width:100px"></label>
       <label>Quantity<input class="term-input" id="tp-qty" type="number" min="0" step="any" style="width:100px"></label>
       <label>Fill price (blank = market)<input class="term-input" id="tp-px" type="number" min="0" step="any" placeholder="${h ? h.price.toFixed(2) : 'market'}" style="width:150px"></label>
+      <label>Currency<select class="term-input" id="tp-ccy" style="width:110px" title="Currency of the fill price. Auto = the listing's currency (CAD for TSX names)."><option value="">auto</option><option>USD</option><option>CAD</option></select></label>
       <label>Date<input class="term-input" id="tp-date" type="date" value="${today}" style="width:140px;text-transform:none"></label>
       <button class="term-btn pf-b" id="tp-q" data-q="0.25" style="background:var(--bg-3);color:var(--text)">25%</button><button class="term-btn pf-b" data-q="0.5" style="background:var(--bg-3);color:var(--text)">50%</button><button class="term-btn pf-b" data-q="1" style="background:var(--bg-3);color:var(--text)">ALL</button>
       <button class="term-btn" id="tp-go">RECORD</button>
@@ -81,8 +82,8 @@ function tradePanel(ticker, action) {
   $('tp-go').onclick = async () => {
     const px = $('tp-px').value;
     try {
-      const r = await api('/trades', { method: 'POST', body: JSON.stringify({ date: $('tp-date').value, ticker: $('tp-tk').value, action: $('tp-act').value, quantity: Number($('tp-qty').value), fill_price: px ? Number(px) : null }) });
-      await window.PF.load(); S.tab = 'hold'; window.PF.render(); toast(`Recorded ${r.trade.action} ${r.trade.quantity} ${r.trade.ticker} @ ${usd(r.trade.fill_price)}${r.trade.price_source === 'market' ? ' (market close ' + r.trade.date + ')' : ''}`);
+      const r = await api('/trades', { method: 'POST', body: JSON.stringify({ date: $('tp-date').value, ticker: $('tp-tk').value, action: $('tp-act').value, quantity: Number($('tp-qty').value), fill_price: px ? Number(px) : null, currency: $('tp-ccy').value || null }) });
+      await window.PF.load(); S.tab = 'hold'; window.PF.render(); toast(`Recorded ${r.trade.action} ${r.trade.quantity} ${r.trade.ticker} @ ${r.trade.currency === 'CAD' ? 'C$' + num(r.trade.fill_price, 2) + ' = ' + usd(r.trade.fill_price_usd) : usd(r.trade.fill_price)}${r.trade.price_source === 'market' ? ' (market close ' + r.trade.date + ')' : ''}`);
     } catch (e) { $('tp-est').innerHTML = `<span class="pf-bad">${e.message}</span>`; }
   };
   box.scrollIntoView({ block: 'nearest' }); $('tp-qty').focus();
@@ -99,12 +100,19 @@ async function trades() {
     <div class="pf-stat"><span>Cash <b>${usd(t.cash)}</b></span><span>Realized <b class="${cls(t.realized)}">${usd(t.realized)}</b></span><span>${rows.length} trades</span></div>
   </div>
   <div class="card" style="padding:0"><div style="overflow:auto;max-height:calc(100vh - 300px)"><table class="pf-tbl"><thead><tr>
-    <th>ID</th><th>Date</th><th>Ticker</th><th>Action</th><th>Qty</th><th>Fill</th><th>Shares after</th><th>Cost basis after</th><th>Realized</th><th>Validation</th><th></th></tr></thead><tbody>
+    <th>ID</th><th>Date</th><th>Ticker</th><th>Action</th><th>Qty</th><th>Fill (USD)</th><th>Currency</th><th>Shares after</th><th>Cost basis after</th><th>Realized</th><th>Validation</th><th></th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td style="color:var(--text-dim)">${r.id}</td><td style="text-align:left">${r.date}</td><td class="tk" style="text-align:left">${r.ticker}</td>
       <td class="${r.action === 'BUY' ? 'up' : 'down'}" style="text-align:left">${r.action}</td><td>${num(r.quantity, r.quantity % 1 ? 2 : 0)}</td><td title="${r.price_source === 'market' ? 'Market close on trade date' : 'Entered manually'}">${usd(r.fill_price)}${r.price_source === 'market' ? ' <span style="color:var(--text-dim)">mkt</span>' : ''}</td>
+      <td>${r.currency_unconfirmed
+        ? `<span class="pf-bad" title="Listed in ${r.listing_currency}; the fill currency was never recorded, so it is treated as USD">? </span><button class="term-btn pf-b" data-ccy="USD" data-tid="${r.id}" title="The fill price ${r.fill_price} was in USD">USD</button><button class="term-btn pf-b" data-ccy="CAD" data-tid="${r.id}" title="The fill price ${r.fill_price} was in CAD: convert at the trade-date rate">CAD</button>`
+        : r.currency && r.currency !== 'USD' ? `${r.currency} ${num(r.fill_price_local, 2)} <span style="color:var(--text-dim)">@ ${num(r.fx_usd, 4)}</span>` : (r.currency || 'USD')}</td>
       <td>${num(r.shares_after, r.shares_after % 1 ? 2 : 0)}</td><td>${usd(r.cost_basis_after)}</td><td class="${cls(r.realized)}">${r.action === 'SELL' ? sgn(r.realized, (x) => usd(x)) : ''}</td>
       <td class="${r.validation === 'OK' ? 'up' : 'pf-bad'}">${r.validation}</td><td><button class="del-btn" data-del="${r.id}">DEL</button></td></tr>`).join('')}
     </tbody></table></div></div>`;
+  document.querySelectorAll('[data-ccy]').forEach((b) => b.onclick = async () => {
+    if (!confirm(`Record trade ${b.dataset.tid}'s fill price as ${b.dataset.ccy}?`)) return;
+    try { await api('/trades/' + b.dataset.tid + '/currency', { method: 'PUT', body: JSON.stringify({ currency: b.dataset.ccy }) }); await window.PF.load(); S.tab = 'trades'; await trades(); toast(`Trade ${b.dataset.tid}: currency recorded as ${b.dataset.ccy}`); } catch (e) { toast(e.message, true); }
+  });
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
     if (!confirm('Delete trade ' + b.dataset.del + '?')) return;
     try { await api('/trades/' + b.dataset.del, { method: 'DELETE' }); await window.PF.load(); S.tab = 'trades'; await trades(); } catch (e) { toast(e.message, true); }

@@ -8,6 +8,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -88,7 +89,8 @@ def market(state: dict, tickers: list[str], start: str) -> dict:
             cols[tk] = c * fx if (ccy == "CAD" and fx is not None) else c
     close = pd.DataFrame(cols)
     bench = {n: px[s] for n, s in BENCH.items() if s in px}
-    out = {"close": close, "bench": bench, "fx": float(fx.dropna().iloc[-1]) if fx is not None and fx.notna().any() else None}
+    out = {"close": close, "bench": bench, "fx": float(fx.dropna().iloc[-1]) if fx is not None and fx.notna().any() else None,
+           "fx_series": fx}
     _mkt["v"] = (key, time.time(), out)
     return out
 
@@ -136,8 +138,13 @@ def _compute(state: dict) -> dict:
     hold = pe.build_holdings(ledger, prices, info, state.get("groups", {}), state.get("targets", {}))
     summ = pe.summarize(ledger, hold, cap)
     dash = pe.dashboard(hold)
-    return {"ledger": ledger, "holdings": hold, "summary": summ, "dashboard": dash, "market": mk,
-            "checks": pe.checks(ledger, hold, summ, dash, cap)}
+    checks = pe.checks(ledger, hold, summ, dash, cap)
+    unc = unconfirmed_currency(state)
+    checks.append({"name": "Trade currency recorded", "ok": not unc,
+                   "detail": "every non-USD listing has a recorded fill currency" if not unc else
+                   "not recorded, treated as USD: " + ", ".join(f"{x['id']} {x['ticker']}" for x in unc)
+                   + " (set it in the TRADES tab)"})
+    return {"ledger": ledger, "holdings": hold, "summary": summ, "dashboard": dash, "market": mk, "checks": checks}
 
 
 @router.get("/overview")
@@ -153,7 +160,10 @@ def overview():
 def trades():
     state = load()
     L = pe.run_ledger(state["trades"], float(state["config"]["initial_capital"]))
-    return {"rows": L["rows"], "cash": L["cash"], "realized": L["realized_total"]}
+    unc = {x["id"] for x in unconfirmed_currency(state)}
+    rows = [{**r, "listing_currency": _sym(state, r["ticker"])[1], "currency_unconfirmed": r["id"] in unc}
+            for r in L["rows"]]
+    return {"rows": rows, "cash": L["cash"], "realized": L["realized_total"]}
 
 
 class TradeIn(BaseModel):
@@ -161,30 +171,62 @@ class TradeIn(BaseModel):
     ticker: str
     action: str
     quantity: float
-    fill_price: float | None = None
+    fill_price: float | None = None  # in the trade currency
+    currency: Literal["USD", "CAD"] | None = None  # default: the symbol's listing currency
+
+
+SUPPORTED_CCY = ("USD", "CAD")
+
+
+def fx_to_usd(state: dict, ccy: str, date: str, mk: dict | None = None) -> float:
+    """USD per unit of `ccy` on `date` (the last CADUSD=X close on or before it). 1.0 for USD."""
+    if ccy == "USD":
+        return 1.0
+    if ccy != "CAD":
+        raise HTTPException(400, f"unsupported currency {ccy}")
+    if mk is None:
+        start = (dt.date.fromisoformat(date) - dt.timedelta(days=10)).isoformat()
+        mk = market(state, [], start)
+    fx = mk.get("fx_series")
+    rate = close_on_or_before(fx, date) if fx is not None else None
+    if not rate:
+        raise HTTPException(503, f"no CAD/USD rate found on or before {date}")
+    return rate
+
+
+def priced_fill(local: float, ccy: str, fx: float) -> dict:
+    """Trade price fields: the fill in its own currency, the FX rate used, and the USD price the ledger uses."""
+    return {"fill_price": local, "currency": ccy, "fx_usd": fx, "fill_price_usd": local * fx}
 
 
 @router.post("/trades")
 def add_trade(t: TradeIn):
     state = load()
     tk = t.ticker.strip().upper()
-    px = t.fill_price
+    ccy = t.currency or _sym(state, tk)[1]
+    try:
+        trade_day = dt.date.fromisoformat(t.date)
+    except ValueError:
+        raise HTTPException(400, "date must be YYYY-MM-DD")
+    # Start a little earlier so a weekend/holiday date can use the prior close.
+    start = (trade_day - dt.timedelta(days=10)).isoformat()
     source = "manual"
-    if px is None:
-        try:
-            trade_day = dt.date.fromisoformat(t.date)
-        except ValueError:
-            raise HTTPException(400, "date must be YYYY-MM-DD")
-        # Start a little earlier so a weekend/holiday date can use the prior close.
-        start = (trade_day - dt.timedelta(days=10)).isoformat()
+    if t.fill_price is None:
         mk = market(state, [tk], start)
-        if tk in mk["close"]:
-            px = close_on_or_before(mk["close"][tk], t.date)
+        usd_px = close_on_or_before(mk["close"][tk], t.date) if tk in mk["close"] else None
+        if not usd_px:
+            raise HTTPException(400, f"no fill price given and no market close found on or before {t.date}")
+        fx = fx_to_usd(state, ccy, t.date, mk)
+        fill = priced_fill(usd_px / fx, ccy, fx)  # market closes are already in USD
         source = "market"
-    if not px:
-        raise HTTPException(400, f"no fill price given and no market close found on or before {t.date}")
+    else:
+        if not t.fill_price or t.fill_price <= 0:
+            raise HTTPException(400, "fill price must be positive")
+        fx = fx_to_usd(state, ccy, t.date, market(state, [], start) if ccy != "USD" else None)
+        fill = priced_fill(float(t.fill_price), ccy, fx)
     nid = "T%03d" % (max([int(x["id"][1:]) for x in state["trades"] if str(x["id"])[1:].isdigit()] + [-1]) + 1)
-    new = {"id": nid, "date": t.date, "ticker": tk, "action": t.action.upper(), "quantity": t.quantity, "fill_price": px, "price_source": source}
+    new = {"id": nid, "date": t.date, "ticker": tk, "action": t.action.upper(), "quantity": t.quantity,
+           **fill, "price_source": source}
     L = pe.run_ledger(state["trades"] + [new], float(state["config"]["initial_capital"]))
     row = next(r for r in L["rows"] if r["id"] == nid)
     if row["validation"].startswith("INVALID"):
@@ -193,6 +235,35 @@ def add_trade(t: TradeIn):
     state.setdefault("groups", {}).setdefault(tk, "Unassigned")
     save(state)
     return {"trade": new, "row": row}
+
+
+class CurrencyIn(BaseModel):
+    currency: Literal["USD", "CAD"]
+
+
+@router.put("/trades/{tid}/currency")
+def set_trade_currency(tid: str, c: CurrencyIn):
+    """Record the currency of an existing fill (#24). The fill price is kept as entered; a CAD fill is
+    converted to USD at the CAD/USD close on its trade date."""
+    state = load()
+    tr = next((x for x in state["trades"] if x["id"] == tid), None)
+    if tr is None:
+        raise HTTPException(404, "no such trade")
+    fx = fx_to_usd(state, c.currency, str(tr["date"]))
+    updated = {**tr, **priced_fill(float(tr["fill_price"]), c.currency, fx)}
+    trial = [updated if x["id"] == tid else x for x in state["trades"]]
+    L = pe.run_ledger(trial, float(state["config"]["initial_capital"]))
+    bad = [r for r in L["rows"] if r["validation"].startswith("INVALID")]
+    if bad:
+        raise HTTPException(400, f"that currency would invalidate {bad[0]['id']} ({bad[0]['validation']})")
+    state["trades"] = trial
+    save(state)
+    return {"trade": updated}
+
+
+def unconfirmed_currency(state: dict) -> list[dict]:
+    """Trades in a non-USD listing whose currency was never recorded (treated as USD until confirmed)."""
+    return [x for x in state["trades"] if "currency" not in x and _sym(state, x["ticker"])[1] != "USD"]
 
 
 @router.delete("/trades/{tid}")

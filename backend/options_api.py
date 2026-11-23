@@ -19,6 +19,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from scipy.interpolate import griddata
 
+try:  # package import in tests, flat import when run as a script
+    from . import dividends
+except ImportError:
+    import dividends
 from options_platform.data.market_data import YFinanceAdapter, rate_from_irx_percent
 from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import crr_price
@@ -73,6 +77,7 @@ def _quote_from_terminal(ticker: str) -> dict | None:
         "price": float(price),
         "change_pct": data.get("change_pct"),
         "source": "bloomberg-terminal",
+        "dividend_yield": data.get("dividend_yield"),
     }
 
 
@@ -97,7 +102,19 @@ def quote(ticker: str):
         return q
 
     q = dict(_cached(f"quote:{ticker}", load))
+    if q.get("dividend_yield") is None:  # the terminal had no info payload: use dividend history
+        q["dividend_yield"] = _cached(f"div:{ticker}", lambda: dividends.trailing_dividend_yield(ticker, q["price"]))
+    dy = q.get("dividend_yield")
     q["explanations"] = [
+        _note(
+            "Dividend yield",
+            f"Trailing 12-month dividend yield {dy['value']:.2%} ({dy['source']}, as of {dy['as_of']}). "
+            "It pre-fills q."
+            if dy else
+            "No dividend data for this ticker, so q is assumed to be 0. For a dividend payer that overprices "
+            "calls and underprices puts.",
+            "info" if dy else "warn",
+        ),
         _note(
             "Quote source",
             "Pulled from the Bloomberg-style terminal on this server."
@@ -231,6 +248,17 @@ def price(req: PriceRequest):
         )
     else:
         expl.append(_note("European exercise", "Priced with Black-Scholes-Merton. Exercise only at expiry."))
+    if req.q == 0:
+        expl.append(
+            _note(
+                "Dividend yield assumed 0",
+                "q = 0 was used. If the stock pays dividends, enter its yield (the quote fills it when the data "
+                "feed has one): ignoring it overprices calls and underprices puts.",
+                "warn",
+            )
+        )
+    else:
+        expl.append(_note("Dividend yield", f"Continuous dividend yield q = {req.q:.4%} is in the price."))
     if intrinsic > 0 and time_value < 1e-6:
         expl.append(
             _note(
