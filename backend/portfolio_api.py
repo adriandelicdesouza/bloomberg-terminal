@@ -339,7 +339,8 @@ def history():
     for d in dates:
         while ti < len(trades) and trades[ti]["date"] <= d:
             t = trades[ti]; ti += 1
-            tk = t["ticker"].strip().upper(); q = float(t["quantity"]); p = float(t["fill_price"])
+            # USD price, the same field the ledger uses (#24)
+            tk = t["ticker"].strip().upper(); q = float(t["quantity"]); p = float(t.get("fill_price_usd") or t["fill_price"])
             last_fill[tk] = p
             if t["action"].upper() == "BUY":
                 sh[tk] = sh.get(tk, 0) + q; cash -= q * p
