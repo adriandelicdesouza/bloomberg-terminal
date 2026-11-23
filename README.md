@@ -227,8 +227,11 @@ discounting) by more than 10%.
 
   `TERMINAL_TRUST_LAN=0` requires the token on the LAN too. Pure computations stay open: `/api/dcf/calculate`,
   `/api/dcf/wacc`, `/api/options/price`, `/api/options/iv` and `/api/signals/rescore`. So do all `GET` requests.
-- **SEC contact.** SEC asks automated clients to name a contact in the User-Agent. Set `ND_SEC_USER_AGENT`
-  (for example `"Name contact@example.com"`) in the service environment; the default is a generic client name.
+- **SEC contact.** SEC asks automated clients to name a contact in the User-Agent: `www.sec.gov` answers 403
+  without one, and the valuation engine will not call SEC without an address. Set `ND_SEC_USER_AGENT` in the service
+  environment, or put the line in the git-ignored file `data/sec_user_agent`
+  (`echo "Your Name you@example.com" > data/sec_user_agent`), then restart. `/api/health` reports
+  `sec_contact_configured`.
 
 ## API notes
 

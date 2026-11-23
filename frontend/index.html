@@ -142,7 +142,7 @@
   .nav-btn:hover { background: var(--bg-3); color: var(--text); }
   .nav-btn.active { background: var(--bg-3); color: var(--accent); }
   .nav-btn svg { width: 16px; height: 16px; }
-  .nav-btn .nav-label { font-size: 9.5px; letter-spacing: 0.5px; text-transform: uppercase; }
+  .nav-btn .nav-label { font-size: 9px; letter-spacing: 0.2px; text-transform: none; white-space: nowrap; }
   .nav-divider { width: 28px; height: 1px; background: var(--border); margin: 4px 0; }
 
   /* ── Main Content ───────────────────────────────────────────── */
@@ -641,6 +641,8 @@
 .dcf-actions button { flex: 1; }
 .dcf-warn { font-size: 11px; border-left: 3px solid #f0b429; padding: 6px 8px; margin: 6px 0; background: rgba(240,180,41,0.08); }
 .dcf-warn-inline { color: #f0b429; }
+.stock-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.stock-actions .term-btn { font-size: 10.5px; padding: 5px 10px; }
 .dcf-table { width: 100%; font-size: 11px; border-collapse: collapse; margin-top: 8px; }
 .dcf-table th, .dcf-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: right; }
 .dcf-table th:first-child, .dcf-table td:first-child { text-align: left; }
@@ -648,8 +650,8 @@
 .dcf-gloss b { color: var(--text); }
 @media (max-width: 800px) { .dcf-years { grid-template-columns: repeat(5, 1fr); } .dcf-grid { grid-template-columns: 1fr 1fr; } }
 </style>
-<link rel="stylesheet" href="/static/theme.css?v=20261123d">
-<script src="/static/auth.js?v=20261123d"></script>
+<link rel="stylesheet" href="/static/theme.css?v=20261123e">
+<script src="/static/auth.js?v=20261123e"></script>
 </head>
 <body>
 
@@ -677,33 +679,33 @@
   <nav id="sidenav" aria-label="Pages">
     <button type="button" class="nav-btn active" data-page="market" onclick="showPage('market',this)" title="Market Overview" aria-label="Market Overview">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      <span class="nav-label">MKT</span>
+      <span class="nav-label">Markets</span>
     </button>
     <button type="button" class="nav-btn" data-page="stock" onclick="showPage('stock',this)" title="Stock Detail" aria-label="Stock Detail">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><rect x="2" y="2" width="9" height="9"/><rect x="13" y="2" width="9" height="9"/><rect x="2" y="13" width="9" height="9"/><rect x="13" y="13" width="9" height="9"/></svg>
-      <span class="nav-label">STK</span>
+      <span class="nav-label">Stock</span>
     </button>
     <div class="nav-divider"></div>
     <button type="button" class="nav-btn" data-page="macro" onclick="showPage('macro',this)" title="Macroeconomics" aria-label="Macroeconomics">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-      <span class="nav-label">MACRO</span>
+      <span class="nav-label">Macro</span>
     </button>
     <button type="button" class="nav-btn" data-page="portfolio" onclick="showPage('portfolio',this)" title="Portfolio" aria-label="Portfolio">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-      <span class="nav-label">PORT</span>
+      <span class="nav-label">Portfolio</span>
     </button>
     <div class="nav-divider"></div>
     <button type="button" class="nav-btn" data-page="news" onclick="showPage('news',this)" title="News Feed" aria-label="News Feed">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6z"/></svg>
-      <span class="nav-label">NEWS</span>
+      <span class="nav-label">News</span>
     </button>
     <button type="button" class="nav-btn" data-page="dcf" onclick="showPage('dcf',this)" title="Valuation: confluence signals, engine, DCF, options" aria-label="Valuation: confluence signals, engine, DCF, options">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-      <span class="nav-label">VAL</span>
+      <span class="nav-label">Valuation</span>
     </button>
     <button type="button" class="nav-btn" data-page="alerts" onclick="showPage('alerts',this)" title="Alerts" aria-label="Alerts">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-      <span class="nav-label">ALRT</span>
+      <span class="nav-label">Alerts</span>
     </button>
   </nav>
 
@@ -842,9 +844,9 @@
     <!-- ── DCF VALUATION ─────────────────────────── -->
     <div id="page-dcf" class="page">
       <div class="panel-tabs">
-        <button type="button" class="panel-tab active" id="dcf-tab-signals" onclick="dcfView('signals')">CONFLUENCE SIGNALS</button>
-        <button type="button" class="panel-tab" id="dcf-tab-engine" onclick="dcfView('engine')">VALUATION ENGINE</button>
-        <button type="button" class="panel-tab" id="dcf-tab-classic" onclick="dcfView('classic')">CLASSIC DCF</button>
+        <button type="button" class="panel-tab active" id="dcf-tab-signals" onclick="dcfView('signals')" title="Score holdings and a watchlist on DCF, relative value, momentum, analyst and reversion signals">CONFLUENCE SIGNALS</button>
+        <button type="button" class="panel-tab" id="dcf-tab-engine" onclick="dcfView('engine')" title="Belief-distribution DCF from SEC filings, with polytope, reverse DCF, options and audit">VALUATION ENGINE</button>
+        <button type="button" class="panel-tab" id="dcf-tab-classic" onclick="dcfView('classic')" title="Single-scenario DCF you can edit line by line; the Valuation Engine gives the range">CLASSIC DCF (SINGLE SCENARIO)</button>
         <button type="button" class="panel-tab" id="dcf-tab-options" onclick="dcfView('options')">OPTIONS LAB</button>
       </div>
       <div class="scroll-y" style="flex:1; padding:12px;" id="sig-root"></div>
@@ -859,6 +861,8 @@
           <button class="term-btn" onclick="loadDCF()">LOAD</button>
         </div>
 
+        <div class="dcf-hint">The classic DCF is a single scenario you edit line by line. The VALUATION ENGINE tab values the same company
+          as a range from its filings; both use the same defaults (see the README), except net debt, explained under the result.</div>
         <div id="dcf-content">
           <div class="loading" style="height:200px"><div class="spinner"></div>ENTER A TICKER TO BEGIN</div>
         </div>
@@ -907,6 +911,7 @@ updateClock();
 // ── Navigation ────────────────────────────────────────────────────────────────
 function showPage(page, btn) {
   if (!document.getElementById('page-' + page)) return;
+  setTimeout(fillTickerInputs, 0);
   btn = btn || document.querySelector('.nav-btn[data-page="' + page + '"]');
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
@@ -927,7 +932,23 @@ function dcfView(v) {
     document.getElementById(id).style.display = k === v ? disp : 'none';
     document.getElementById('dcf-tab-' + k).classList.toggle('active', k === v);
   });
-  if (v === 'options') { const fr = document.getElementById('options-frame'); if (!fr.src) fr.src = fr.dataset.src; }
+  if (v === 'options') {
+    const fr = document.getElementById('options-frame');
+    if (!fr.src) fr.src = fr.dataset.src;  // it reads the shared ticker on load
+    else if (currentTicker) fr.contentWindow.postMessage({ type: 'ticker', ticker: currentTicker }, location.origin);
+  }
+  fillTickerInputs();
+}
+
+// Open a ticker in another tool (#27): stock page action bar, classic DCF compare link.
+function openIn(tool, ticker) {
+  setTicker(ticker, { fill: true });
+  if (tool === 'stock') { showPage('stock'); document.getElementById('stock-search-input').value = ticker; lookupStock(); }
+  else if (tool === 'engine') { showPage('dcf'); dcfView('engine'); const i = document.getElementById('eng-ticker'), b = document.getElementById('eng-load'); if (i && b) { i.value = ticker; b.click(); } }
+  else if (tool === 'classic') { showPage('dcf'); dcfView('classic'); document.getElementById('dcf-ticker-input').value = ticker; loadDCF(); }
+  else if (tool === 'options') { showPage('dcf'); dcfView('options'); }
+  else if (tool === 'buy') { showPage('portfolio'); window.PF && window.PF.trade && window.PF.trade(ticker, 'BUY'); }
+  else if (tool === 'alert') { showPage('alerts'); const a = document.getElementById('a-ticker'); if (a) { a.value = ticker; const th = document.getElementById('a-threshold'); th && th.focus(); } }
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -976,6 +997,8 @@ function setTicker(t, { fill = false } = {}) {
   if (fill) fillTickerInputs();
   window.dispatchEvent(new CustomEvent('ticker-change', { detail: currentTicker }));
 }
+window.setTicker = setTicker;  // the same function, for the engine page and the options frame
+Object.defineProperty(window, 'currentTicker', { get: () => currentTicker, configurable: true });
 function fillTickerInputs() {
   if (!currentTicker) return;
   for (const id of TICKER_INPUTS) {
@@ -1133,8 +1156,16 @@ async function lookupStock() {
         <div class="metric-box"><div class="metric-label">Dividend Yield</div><div class="metric-value" title="${esc(dy?.source || 'not reported')}">${dy ? (dy.value * 100).toFixed(2) + '%' : '—'}</div></div>
         <div class="metric-box" style="grid-column:span 2"><div class="metric-label">Description</div><div style="font-size:10px; color:var(--text-dim); line-height:1.6; margin-top:2px">${esc(detail.description || '—')}</div></div>
       </div>` : '';
+  const t = esc(ticker);
+  const actions = `<div class="stock-actions" role="group" aria-label="Open ${t} in another tool">
+      <button class="term-btn" onclick="openIn('engine','${t}')" title="Range of values from SEC filings">VALUATION ENGINE →</button>
+      <button class="term-btn" onclick="openIn('classic','${t}')" title="Single-scenario DCF">CLASSIC DCF →</button>
+      <button class="term-btn" onclick="openIn('options','${t}')">OPTIONS →</button>
+      <button class="term-btn" onclick="openIn('buy','${t}')">BUY IN PORTFOLIO →</button>
+      <button class="term-btn" onclick="openIn('alert','${t}')">ADD ALERT →</button></div>`;
   c.innerHTML = `
       ${header}
+      ${actions}
       ${notes.map(n => `<div class="dcf-warn" style="margin-bottom:8px">${esc(n)}</div>`).join('')}
       <div id="stock-fundamentals"></div>
       ${hist ? `<div style="background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:16px; margin-bottom:12px;">
@@ -1152,6 +1183,61 @@ async function lookupStock() {
     renderStockChart(pts, up);
   }
   if (typeof loadFundamentals === 'function') loadFundamentals(ticker);
+}
+
+// ── Statements and ratios from SEC filings (#28) ─────────────────────────────
+function abbr(n) {
+  if (n == null || !isFinite(n)) return '—';
+  const a = Math.abs(n), sgn = n < 0 ? '-' : '';
+  return a >= 1e12 ? sgn + (a / 1e12).toFixed(2) + 'T' : a >= 1e9 ? sgn + (a / 1e9).toFixed(2) + 'B'
+    : a >= 1e6 ? sgn + (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? sgn + (a / 1e3).toFixed(1) + 'K' : sgn + a.toFixed(2);
+}
+function metricVal(def, v, ccy) {
+  if (v == null || !isFinite(v)) return '—';
+  if (def.unit === '%') return (v * 100).toFixed(1) + '%';
+  if (def.unit === 'x') return v.toFixed(2) + 'x';
+  return currencySymbol(ccy) + abbr(v);
+}
+let fundData = null, fundTab = 'income';
+async function loadFundamentals(ticker) {
+  const box = document.getElementById('stock-fundamentals');
+  if (!box) return;
+  box.innerHTML = '<div class="loading" style="height:70px"><div class="spinner"></div>LOADING FILINGS…</div>';
+  let f;
+  try { f = await apiFetch(`/api/fundamentals/${encodeURIComponent(ticker)}`); }
+  catch (e) { box.innerHTML = `<div class="dcf-hint" style="margin-bottom:12px">Statements and ratios: ${esc(e.message)}</div>`; return; }
+  if (currentTicker && currentTicker !== ticker) return;  // the user has moved on
+  fundData = f;
+  renderFundamentals();
+}
+function renderFundamentals() {
+  const f = fundData, box = document.getElementById('stock-fundamentals');
+  if (!f || !box) return;
+  const latest = f.latest, r = f.ratios[latest] || {}, m = f.market || {};
+  const cell = (def) => {
+    const v = def.market ? m[def.key] : r[def.key];
+    return `<div class="metric-box" title="${esc(def.formula)}"><div class="metric-label">${esc(def.name)}</div><div class="metric-value">${metricVal(def, v, f.currency)}</div></div>`;
+  };
+  const ops = f.metrics.filter(d => !d.market), mkt = f.metrics.filter(d => d.market);
+  const fy = f.fiscal_year_ends;
+  const rows = (f.statements[fundTab] || []).filter(row => fy.some(e => row.values[e] != null));
+  const fmtLine = (row, v) => v == null ? '—' : row.unit === 'USD/shares' ? '$' + v.toFixed(2) : row.unit === 'shares' ? abbr(v) : '$' + abbr(v);
+  const tab = (k, l) => `<button class="period-btn ${fundTab === k ? 'active' : ''}" onclick="fundTab='${k}'; renderFundamentals()">${l}</button>`;
+  box.innerHTML = `
+    <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:16px; margin-bottom:12px;">
+      <div class="card-header"><span class="card-title">Ratios · fiscal year ended ${esc(latest)} · ${esc(f.currency)}</span>
+        <span style="font-size:10px; color:var(--text-dim)">from SEC 10-K filings; hover a ratio for its formula</span></div>
+      <div class="metrics-grid">${ops.map(cell).join('')}</div>
+      <div class="card-header" style="margin-top:10px"><span class="card-title">Market multiples · price ${f.market_inputs.price != null ? currencySymbol(f.market_inputs.price_currency) + fmt(f.market_inputs.price) : '—'} as of ${esc(f.price_as_of || '')} on FY ${esc(latest)}</span></div>
+      ${f.notes.length ? f.notes.map(n => `<div class="dcf-hint">${esc(n)}</div>`).join('') : `<div class="metrics-grid">${mkt.map(cell).join('')}</div>`}
+    </div>
+    <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:16px; margin-bottom:12px;">
+      <div class="card-header"><span class="card-title">Financial statements (${esc(f.currency)}, fiscal years)</span>
+        <div>${tab('income', 'INCOME')}${tab('balance', 'BALANCE SHEET')}${tab('cashflow', 'CASH FLOW')}</div></div>
+      <div style="overflow-x:auto"><table class="dcf-table"><thead><tr><th style="text-align:left">Line</th>${fy.map(e => `<th>${esc(e)}</th>`).join('')}</tr></thead><tbody>
+        ${rows.map(row => `<tr><td style="text-align:left" title="${esc(row.concept || 'not reported')}">${esc(row.label)}</td>${fy.map(e => `<td>${fmtLine(row, row.values[e])}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${fy.length + 1}">No lines reported.</td></tr>`}
+      </tbody></table></div>
+    </div>`;
 }
 
 function renderStockChart(data, isUp) {
@@ -1888,19 +1974,20 @@ async function runDCF() {
   const rows = result.fcf_table.map(x =>
     `<tr><td>Year ${x.year}</td><td>${x.growth_pct}%</td><td>${x.margin_pct}%</td><td>${fmtBig(x.revenue)}</td><td>${fmtBig(x.nopat)}</td><td>${fmtBig(x.fcf)}</td></tr>`
   ).join('');
-  document.getElementById('dcf-warnings').innerHTML = `${w}
+  const cmp = `<div class="stock-actions" style="margin-top:8px"><button class="term-btn" onclick="openIn('engine','${esc(dcfData.ticker)}')">COMPARE WITH THE VALUATION ENGINE →</button><button class="term-btn" onclick="openIn('stock','${esc(dcfData.ticker)}')">STATEMENTS AND RATIOS →</button></div>`;
+  document.getElementById('dcf-warnings').innerHTML = `${cmp}${w}
     <div class="dcf-hint">Discount rate (WACC) ${result.wacc_used_pct}% · terminal growth ${result.terminal_growth_pct}% · spread ${result.diagnostics.wacc_minus_g_pct.toFixed(2)} pts. ${det}. Terminal value is ${result.terminal_share_pct ?? '--'}% of enterprise value.${dcfData.shares_source === 'market_cap / price' ? ' Share count estimated as market cap / price.' : ''}</div>
     <div class="dcf-hint">${esc(dcfData.defaults.net_debt_note || '')} Beta: ${esc(dcfData.defaults.beta_note || '')}. Risk-free: ${esc(dcfData.defaults.rf_source || '')}. Tax: ${esc((dcfData.defaults.tax_normalization || {}).note || '')}.</div>
     <table class="dcf-table"><thead><tr><th>Year</th><th>Growth</th><th>Margin</th><th>Revenue</th><th>NOPAT</th><th>FCF</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 </script>
 <script src="/static/plotly.min.js"></script>
-<script src="/static/engine.js?v=20261123d"></script>
-<script src="/static/portfolio.js?v=20261123d"></script>
-<script src="/static/signals.js?v=20261123d"></script>
-<script src="/static/signals_ui.js?v=20261123d"></script>
-<script src="/static/portfolio_tabs.js?v=20261123d"></script>
-<script src="/static/cmdbar.js?v=20261123d"></script>
+<script src="/static/engine.js?v=20261123e"></script>
+<script src="/static/portfolio.js?v=20261123e"></script>
+<script src="/static/signals.js?v=20261123e"></script>
+<script src="/static/signals_ui.js?v=20261123e"></script>
+<script src="/static/portfolio_tabs.js?v=20261123e"></script>
+<script src="/static/cmdbar.js?v=20261123e"></script>
 <script>
 (() => { const h = location.hash.slice(1); if (h && h !== 'market' && document.getElementById('page-' + h)) showPage(h);
   const cur = document.querySelector('.nav-btn.active'); if (cur) cur.setAttribute('aria-current', 'page'); })();

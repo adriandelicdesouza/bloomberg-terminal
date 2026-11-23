@@ -21,9 +21,24 @@ import sqlite3
 import os
 from pathlib import Path
 
-# SEC asks for a contact in the User-Agent; set ND_SEC_USER_AGENT in the
-# service environment. No personal default lives in source.
-SEC_USER_AGENT = os.environ.get("ND_SEC_USER_AGENT", "bloomberg-terminal research-client")
+# SEC asks for a contact in the User-Agent ("Name you@example.com"); www.sec.gov answers 403
+# without one, and the vendored engine refuses to call SEC without an "@". It comes from
+# ND_SEC_USER_AGENT or the git-ignored file data/sec_user_agent. No personal default lives in source.
+SEC_UA_FILE = Path(__file__).resolve().parent.parent / "data" / "sec_user_agent"
+
+
+def _sec_user_agent() -> str:
+    ua = os.environ.get("ND_SEC_USER_AGENT", "").strip()
+    if not ua:
+        try:
+            ua = SEC_UA_FILE.read_text().strip()
+        except OSError:
+            ua = ""
+    return ua or "bloomberg-terminal research-client"
+
+
+SEC_USER_AGENT = _sec_user_agent()
+SEC_CONTACT_CONFIGURED = "@" in SEC_USER_AGENT
 SEC_HEADERS = {
     "User-Agent": SEC_USER_AGENT,
     "Accept-Encoding": "identity",
@@ -105,10 +120,12 @@ os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
     from . import auth as write_auth  # noqa: E402
     from . import dividends  # noqa: E402
+    from . import fundamentals  # noqa: E402
     from . import valuation_defaults as vd  # noqa: E402
 except ImportError:
     import auth as write_auth  # noqa: E402
     import dividends  # noqa: E402
+    import fundamentals  # noqa: E402
     import valuation_defaults as vd  # noqa: E402
 try:
     from .engine_api import router as engine_router  # noqa: E402
@@ -550,7 +567,9 @@ def health_check():
     return {
         "status": "ok",
         "timestamp": time.time(),
-        "database": "connected" if DB_PATH.exists() else "missing"
+        "database": "connected" if DB_PATH.exists() else "missing",
+        # False until ND_SEC_USER_AGENT or data/sec_user_agent names a contact; SEC lookups then fail.
+        "sec_contact_configured": SEC_CONTACT_CONFIGURED,
     }
 
 @app.get("/api/diagnostics")
@@ -814,6 +833,53 @@ def lookup_cik(ticker: str) -> str | None:
         _CIK_MAP = {v["ticker"].upper(): str(v["cik_str"]).zfill(10) for v in (raw or {}).values()}
     t = ticker.upper()
     return _CIK_MAP.get(t) or _CIK_MAP.get(t.replace(".", "-"))
+
+
+def sec_cik_or_error(ticker: str) -> str:
+    """CIK for an SEC filer, else SecDataError (non-US listing or not registered)."""
+    ex = exchange_suffix(ticker)
+    if ex:
+        base = ticker.upper().rpartition(".")[0]
+        raise SecDataError(
+            "non_us_listing",
+            f"{ticker.upper()} is listed on {ex[1]}. SEC filings cover US-registered companies only. If the "
+            f"company also lists in the US, try that ticker (for example {base}).")
+    cik = lookup_cik(ticker)
+    if not cik:
+        raise SecDataError("not_sec_registered",
+                           f"{ticker.upper()} is not in the SEC ticker list, so there are no 10-K filings for it.")
+    return cik
+
+
+@app.get("/api/fundamentals/{ticker}")
+def fundamentals_endpoint(ticker: str):
+    """Income statement, balance sheet, cash flow and ratios from SEC filings, with market multiples (#28)."""
+    t = ticker.upper()
+    key = f"fund_v1_{t}"
+    cached = cache_get("price_cache", key, 3600)
+    if cached:
+        return cached
+    try:
+        cik = sec_cik_or_error(t)
+        try:
+            facts = fetch_sec_company_facts(cik)
+        except Exception as e:
+            log.warning(f"SEC company facts fetch failed for {t}: {e}")
+            raise SecDataError("sec_unavailable", "SEC EDGAR did not answer; try again in a minute.") from e
+    except SecDataError as e:
+        raise e.http() from e
+    try:
+        q = fetch_stock_detail(t)
+    except HTTPException:
+        q = {}
+    res = fundamentals.build(facts, q.get("price"), None, q.get("market_cap"), q.get("currency"))
+    if not res["fiscal_year_ends"]:
+        raise SecDataError("no_sec_financials",
+                           f"{t} has no annual us-gaap statements in its SEC filings (foreign filers report IFRS)."
+                           ).http()
+    res = {"ticker": t, "cik": cik, "price_as_of": time.strftime("%Y-%m-%d"), **res}
+    cache_set("price_cache", key, res)
+    return res
 
 
 def fetch_sec_historicals(ticker: str) -> dict:

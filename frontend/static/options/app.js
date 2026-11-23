@@ -104,6 +104,8 @@ function fillMarketFromChain() {
 async function fetchTicker() {
   const ticker = $("ticker").value.trim().toUpperCase();
   if (!ticker) return;
+  try { localStorage.setItem("term.ticker", ticker); } catch (e) { /* private mode */ }
+  try { if (window.parent !== window && window.parent.setTicker) window.parent.setTicker(ticker); } catch (e) { /* not embedded */ }
   setStatus("Fetching " + ticker + "...");
   try {
     await loadQuote(ticker);
@@ -275,5 +277,16 @@ $("btn-calc").addEventListener("click", calculate);
 $("btn-iv").addEventListener("click", solveIV);
 $("btn-surface").addEventListener("click", buildSurface);
 $("ticker").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchTicker(); });
+// Shared ticker with the terminal (#27): pre-fill from it, and report the ticker used here.
+(() => {
+  let shared = "";
+  try { shared = localStorage.getItem("term.ticker") || ""; } catch (e) { /* private mode */ }
+  if (shared && /^[A-Z0-9.\-^=]{1,12}$/.test(shared)) $("ticker").value = shared;
+  window.addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.data && e.data.type === "ticker" && e.data.ticker && e.data.ticker !== $("ticker").value) {
+      $("ticker").value = e.data.ticker; fetchTicker();
+    }
+  });
+})();
 
 fetchTicker();

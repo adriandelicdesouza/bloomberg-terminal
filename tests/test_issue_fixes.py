@@ -387,3 +387,14 @@ def test_unrecorded_currency_is_flagged_not_migrated(cad_state):
     out = pa.set_trade_currency("T001", pa.CurrencyIn(currency="CAD"))
     assert out["trade"]["fill_price_usd"] == pytest.approx(202.0 * 0.72) and out["trade"]["fill_price"] == 202.0
     assert pa.unconfirmed_currency(cad_state) == []
+
+
+def test_sec_user_agent_from_env_then_file(monkeypatch, tmp_path):
+    f = tmp_path / "sec_user_agent"
+    monkeypatch.setattr(main, "SEC_UA_FILE", f)
+    monkeypatch.delenv("ND_SEC_USER_AGENT", raising=False)
+    assert "@" not in main._sec_user_agent()  # generic, never a personal default
+    f.write_text("Research Desk desk@example.org\n")
+    assert main._sec_user_agent() == "Research Desk desk@example.org"
+    monkeypatch.setenv("ND_SEC_USER_AGENT", "Env Name env@example.org")
+    assert main._sec_user_agent() == "Env Name env@example.org"

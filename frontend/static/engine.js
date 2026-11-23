@@ -274,6 +274,10 @@ function init() {
     <div class="eng-main"><div class="eng-assume" id="eng-assume"></div>
       <div class="eng-out"><div class="eng-tabs" id="eng-tabs"></div><div id="eng-body"><div class="eng-pre">Load a ticker, edit the assumptions you disagree with, then run. The valuation produces a probability density for fair value, the polytope of every combination the assumptions allow, what today's price implies, the option market's own density, and a cross-check against two other valuation engines.</div></div></div></div></div>`;
   $('eng-load').addEventListener('click', loadDefaults); $('eng-run').addEventListener('click', runEngine);
+  // Shared ticker (#27): start from the ticker used elsewhere, and share this one when it is loaded.
+  if (window.currentTicker) $('eng-ticker').value = window.currentTicker;
+  $('eng-load').addEventListener('click', () => window.setTicker && window.setTicker($('eng-ticker').value));
+  $('eng-run').addEventListener('click', () => window.setTicker && window.setTicker($('eng-ticker').value));
   $('eng-ticker').addEventListener('keydown', e => { if (e.key === 'Enter') loadDefaults(); });
   ['eng-wacc', 'eng-peryear', 'eng-years'].forEach(id => $(id).addEventListener('change', () => { if (S.defaults) loadDefaults(); }));
   renderAssumptions();

@@ -49,3 +49,4 @@ settings.local.*
 *.bak*
 backend/data/
 /data/
+.coverage

@@ -164,4 +164,11 @@ async function stats() {
   }
 }
 window.PF.tabs = { hold, trades, checks, stats };
+// Open the trade form for a ticker from another page (#27).
+window.PF.trade = async (ticker, action = 'BUY') => {
+  if (!document.getElementById('pf-body')) window.PF.mount();
+  if (!S.ov) await window.PF.load();
+  S.tab = 'hold'; window.PF.render();
+  setTimeout(() => tradePanel(ticker, action), 0);
+};
 })();
