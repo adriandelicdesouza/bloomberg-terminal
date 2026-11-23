@@ -134,13 +134,29 @@ def test_recent_3_year_revenue_growth_uses_latest_three(dcf_result):
     assert assumptions["3y"] == expected
 
 
-def test_older_5_year_revenue_growth_uses_years_6_to_10(dcf_result):
-    # The older window's average is kept for display; the years 6-10 assumption fades halfway from the
-    # years 1-5 rate toward terminal growth (2.5%) instead of reusing old, often higher, growth.
+def test_older_5_year_window_unavailable_with_ten_revenue_years(dcf_result):
+    # Ten revenue years give nine growth rates: not enough for a five-rate older window.
+    # The years 6-10 assumption fades halfway from the years 1-5 rate toward terminal growth (2.5%).
     defaults = dcf_result["defaults"]
-    assert defaults["history_older_5yr_avg"] == pytest.approx((100.0 + 50.0 + 33.3 + 25.0) / 4, rel=1e-6)
+    assert defaults["history_older_5yr_avg"] is None
     g1 = defaults["rev_growth_1_5"]["avg"]
     assert defaults["rev_growth_6_10"]["avg"] == pytest.approx(round((g1 + 2.5) / 2, 2))
+
+
+def test_older_5_year_window_uses_five_rates_with_eleven_years(monkeypatch):
+    data = mock_dcf_data()
+    for key in data:
+        data[key] = {str(int(y) + 1): v for y, v in data[key].items()}
+    data["revenue"]["2016"] = 500  # 11 years: 2016..2026
+    for key in ("ebit", "da", "capex", "pretax", "tax"):
+        data[key]["2016"] = None
+    monkeypatch.setattr(main, "fetch_sec_historicals", lambda ticker: data)
+    monkeypatch.setattr(main, "fetch_fred_series", lambda series, limit=1: [{"value": 4.5}])
+    mock_yfinance(monkeypatch)
+    result = main.fetch_dcf_historicals("TEST11")
+    # Revenues 500, 1000, 2000, ... 10000: rates 6-10 years back are 100, 100, 50, 33.3, 25.
+    expected = (100.0 + 100.0 + 50.0 + 100 / 3 + 25.0) / 5
+    assert result["defaults"]["history_older_5yr_avg"] == pytest.approx(expected, rel=1e-6)
 
 
 @pytest.mark.parametrize(
@@ -281,3 +297,10 @@ def test_cagr_does_not_depend_on_frontend_row_order(dcf_result):
     # SEC revenue is sorted chronologically before CAGR calculation.
     # The frontend rows are independently returned newest first.
     assert assumptions["cagr"] > 0
+
+def test_cagr_trailing_missing_value_uses_valid_span():
+    assert main.calculate_cagr([100, 121, None]) == pytest.approx(21.0, rel=1e-9)
+
+
+def test_cagr_leading_missing_value_uses_valid_span():
+    assert main.calculate_cagr([None, 100, 121]) == pytest.approx(21.0, rel=1e-9)

@@ -647,7 +647,7 @@
 .dcf-gloss b { color: var(--text); }
 @media (max-width: 800px) { .dcf-years { grid-template-columns: repeat(5, 1fr); } .dcf-grid { grid-template-columns: 1fr 1fr; } }
 </style>
-<link rel="stylesheet" href="/static/theme.css?v=20261111b">
+<link rel="stylesheet" href="/static/theme.css?v=20261123a">
 </head>
 <body>
 
@@ -941,7 +941,7 @@ function fmtBig(n) {
   return '$' + fmt(n);
 }
 function chgClass(v) { return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'; }
-function chgStr(v)   { return (v > 0 ? '+' : '') + fmt(v) + '%'; }
+function chgStr(v)   { return v == null ? '—' : (v > 0 ? '+' : '') + fmt(v) + '%'; }
 function tagClass(v) { return v > 0 ? 'tag-up' : v < 0 ? 'tag-down' : 'tag-flat'; }
 
 async function apiFetch(path) {
@@ -1062,8 +1062,8 @@ async function lookupStock() {
 
     c.innerHTML = `
       <div class="stock-header-card">
-        <div class="stock-name">${detail.name || ticker}</div>
-        <div class="stock-meta">${detail.sector || ''}${detail.industry ? ' · ' + detail.industry : ''} · ${ticker}</div>
+        <div class="stock-name">${esc(detail.name || ticker)}</div>
+        <div class="stock-meta">${esc(detail.sector || '')}${detail.industry ? ' · ' + esc(detail.industry) : ''} · ${esc(ticker)}</div>
         <div class="stock-price-row">
           <span class="stock-price ${chgClass(detail.change_pct)}">${detail.price ? '$'+fmt(detail.price) : '—'}</span>
           <span class="stock-change ${chgClass(detail.change_pct)}">${chgStr(detail.change_pct)}</span>
@@ -1077,12 +1077,12 @@ async function lookupStock() {
         <div class="metric-box"><div class="metric-label">Avg Volume</div><div class="metric-value">${detail.avg_volume ? Number(detail.avg_volume).toLocaleString() : '—'}</div></div>
         <div class="metric-box"><div class="metric-label">52W High</div><div class="metric-value">${detail['52w_high'] ? '$'+fmt(detail['52w_high']) : '—'}</div></div>
         <div class="metric-box"><div class="metric-label">52W Low</div><div class="metric-value">${detail['52w_low'] ? '$'+fmt(detail['52w_low']) : '—'}</div></div>
-        <div class="metric-box" style="grid-column:span 2"><div class="metric-label">Description</div><div style="font-size:10px; color:var(--text-dim); line-height:1.6; margin-top:2px">${detail.description || '—'}</div></div>
+        <div class="metric-box" style="grid-column:span 2"><div class="metric-label">Description</div><div style="font-size:10px; color:var(--text-dim); line-height:1.6; margin-top:2px">${esc(detail.description || '—')}</div></div>
       </div>
 
       <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:16px; margin-bottom:12px;">
         <div class="card-header">
-          <span class="card-title">${ticker} — 3 Month Price History</span>
+          <span class="card-title">${esc(ticker)} — 3 Month Price History</span>
         </div>
         <div id="stock-chart-container" style="height:240px; position:relative;">
           <canvas id="stock-chart"></canvas>
@@ -1304,11 +1304,11 @@ function renderNews(items) {
     return;
   }
   list.innerHTML = items.map(n => `
-    <a class="news-item" href="${n.link}" target="_blank" rel="noopener noreferrer">
-      <span class="news-source-tag">${n.source}</span>
+    <a class="news-item" href="${esc(safeHref(n.link))}" target="_blank" rel="noopener noreferrer">
+      <span class="news-source-tag">${esc(n.source)}</span>
       <div>
-        <div class="news-title">${n.title}</div>
-        <div class="news-date">${n.date || ''}</div>
+        <div class="news-title">${esc(n.title)}</div>
+        <div class="news-date">${esc(n.date || '')}</div>
       </div>
     </a>
   `).join('');
@@ -1387,6 +1387,11 @@ async function checkAlerts() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 loadMarketOverview();
+// Only http(s) links from third-party feeds; anything else (javascript:, data:) becomes '#'.
+function safeHref(u) {
+  try { const p = new URL(String(u), location.href); return (p.protocol === 'http:' || p.protocol === 'https:') ? p.href : '#'; }
+  catch (e) { return '#'; }
+}
 function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 // WebSocket live updates
 // Same host and port as the page: wss:// through the Cloudflare tunnel, ws:// on the LAN.
@@ -1445,8 +1450,8 @@ function renderDCF() {
   c.innerHTML = `
     <!-- Section 1: Header -->
     <div class="stock-header-card" style="margin-bottom:0">
-      <div class="stock-name">${d.name}</div>
-      <div class="stock-meta">${d.sector} · ${d.ticker} · ${d.currency}</div>
+      <div class="stock-name">${esc(d.name)}</div>
+      <div class="stock-meta">${esc(d.sector)} · ${esc(d.ticker)} · ${esc(d.currency)}</div>
       <div class="stock-price-row">
         <span class="stock-price">${d.currency === 'CAD' ? 'C$' : '$'}${fmt(d.current_price)}</span>
         <span style="font-size:11px; color:var(--text-dim)">Current Price</span>
@@ -1873,6 +1878,10 @@ async function runDCF() {
     wacc: document.getElementById('dcf-wacc-on').checked ? v('dcf-wacc') : null,
     periods: parseInt(document.getElementById('dcf-periods').value, 10),
   };
+  if (!dcfData.shares) {
+    document.getElementById('dcf-warnings').innerHTML = '<div class="dcf-warn">Share count unavailable for this ticker, so per-share value cannot be computed.</div>';
+    return;
+  }
   const body = {
     ticker: dcfData.ticker, shares: dcfData.shares, net_debt: dcfData.net_debt,
     current_price: dcfData.current_price, last_revenue: lastRow.revenue, assumptions,
@@ -1893,17 +1902,17 @@ async function runDCF() {
     `<tr><td>Year ${x.year}</td><td>${x.growth_pct}%</td><td>${x.margin_pct}%</td><td>${fmtBig(x.revenue)}</td><td>${fmtBig(x.nopat)}</td><td>${fmtBig(x.fcf)}</td></tr>`
   ).join('');
   document.getElementById('dcf-warnings').innerHTML = `${w}
-    <div class="dcf-hint">WACC ${result.wacc_used_pct}%. ${det}. Terminal value is ${result.terminal_share_pct ?? '--'}% of enterprise value.</div>
+    <div class="dcf-hint">WACC ${result.wacc_used_pct}%. ${det}. Terminal value is ${result.terminal_share_pct ?? '--'}% of enterprise value.${dcfData.shares_source === 'market_cap / price' ? ' Share count estimated as market cap / price.' : ''}</div>
     <table class="dcf-table"><thead><tr><th>Year</th><th>Growth</th><th>Margin</th><th>Revenue</th><th>NOPAT</th><th>FCF</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 </script>
 <script src="/static/plotly.min.js"></script>
-<script src="/static/engine.js?v=20261111b"></script>
-<script src="/static/portfolio.js?v=20261111b"></script>
-<script src="/static/signals.js?v=20261111b"></script>
-<script src="/static/signals_ui.js?v=20261111b"></script>
-<script src="/static/portfolio_tabs.js?v=20261111b"></script>
-<script src="/static/cmdbar.js?v=20261111b"></script>
+<script src="/static/engine.js?v=20261123a"></script>
+<script src="/static/portfolio.js?v=20261123a"></script>
+<script src="/static/signals.js?v=20261123a"></script>
+<script src="/static/signals_ui.js?v=20261123a"></script>
+<script src="/static/portfolio_tabs.js?v=20261123a"></script>
+<script src="/static/cmdbar.js?v=20261123a"></script>
 <script>
 (() => { const h = location.hash.slice(1); if (h && h !== 'market' && document.getElementById('page-' + h)) showPage(h);
   const cur = document.querySelector('.nav-btn.active'); if (cur) cur.setAttribute('aria-current', 'page'); })();

@@ -59,8 +59,10 @@ def run_ledger(trades: list[dict], capital: float) -> dict:
             "fill_price": px, "share_change": change, "shares_after": shares,
             "cost_basis_after": cost, "realized": realized, "validation": note,
             "notional": qty * px if act == "BUY" else -qty * px,
+            "price_source": tr.get("price_source", "manual"),
         })
-    return {"rows": rows, "positions": {k: v for k, v in pos.items() if v[0] > 1e-9}, "cash": cash,
+    invested = sum(r["quantity"] * r["fill_price"] for r in rows if r["validation"] == "OK" and r["action"] == "BUY")
+    return {"rows": rows, "positions": {k: v for k, v in pos.items() if v[0] > 1e-9}, "cash": cash, "invested_total": invested,
             "realized_by": dict(realized_by), "realized_total": sum(realized_by.values())}
 
 
@@ -103,11 +105,16 @@ def summarize(ledger: dict, holdings: list[dict], capital: float) -> dict:
     value = cash + mv
     gain = value - capital
     unreal = sum(h["unrealized"] for h in holdings)
+    # Return on invested capital: total gain (realized + unrealized) over the cumulative
+    # cost of every buy. Open-position cost alone would leave closed positions' cost out
+    # of the denominator while their realized gains sit in the numerator.
+    invested = ledger.get("invested_total", 0.0)
     return {
         "initial_capital": capital, "cash": cash, "holdings_mv": mv, "value": value, "gain": gain,
         "total_return": value / capital - 1 if capital else 0.0, "cash_pct": cash / value if value else 0.0,
         "invested_pct": mv / value if value else 0.0, "cost_basis": cost, "unrealized": unreal,
-        "realized": ledger["realized_total"], "return_on_cost": gain / cost if cost else 0.0,
+        "realized": ledger["realized_total"], "invested_total": invested,
+        "return_on_cost": gain / invested if invested else 0.0,
         "gross_exposure": mv / capital if capital else 0.0,
         "largest_position": max((h["weight"] for h in holdings), default=0.0), "n_holdings": len(holdings),
     }
@@ -157,7 +164,7 @@ def checks(ledger: dict, holdings: list[dict], s: dict, dash: dict, capital: flo
     add("Position weight reconciliation", not holdings or abs(sum(h["weight"] for h in holdings) - 1) < 1e-4)
     add("Total return reconciliation", abs(s["total_return"] - s["gain"] / capital) < 1e-4)
     add("Cash % + invested %", abs(s["cash_pct"] + s["invested_pct"] - 1) < 1e-4)
-    add("Return on cost reconciliation", s["cost_basis"] == 0 or abs(s["return_on_cost"] - s["gain"] / s["cost_basis"]) < 1e-4)
+    add("Return on cost reconciliation", buys == 0 or abs(s["return_on_cost"] - s["gain"] / buys) < 1e-4, "gain / cumulative buy cost")
     add("Gross exposure reconciliation", abs(s["gross_exposure"] - s["holdings_mv"] / capital) < 1e-4)
     add("Largest position reconciliation", not holdings or abs(s["largest_position"] - max(h["weight"] for h in holdings)) < 1e-9)
     add("Holdings count reconciliation", s["n_holdings"] == len(open_names))

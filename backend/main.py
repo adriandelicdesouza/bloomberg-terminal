@@ -20,7 +20,9 @@ import sqlite3
 import os
 from pathlib import Path
 
-SEC_USER_AGENT = os.environ.get("ND_SEC_USER_AGENT", "Adrian delicsouza@gmail.com")
+# SEC asks for a contact in the User-Agent; set ND_SEC_USER_AGENT in the
+# service environment. No personal default lives in source.
+SEC_USER_AGENT = os.environ.get("ND_SEC_USER_AGENT", "bloomberg-terminal research-client")
 SEC_HEADERS = {
     "User-Agent": SEC_USER_AGENT,
     "Accept-Encoding": "identity",
@@ -51,8 +53,34 @@ app.add_middleware(
     max_age=3600,
 )
 
+# Content-Security-Policy for HTML pages. The UI relies on inline scripts and
+# onclick handlers, so 'unsafe-inline' stays for now; the policy still blocks
+# scripts from other hosts, plugins, <base> hijacking and framing.
+CSP = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self' ws: wss:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'self'",
+])
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers.setdefault("Content-Security-Policy", CSP)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    return response
+
+
 # ── Valuation engine (assumptions, densities, polytope, options) ─────────────
-os.environ.setdefault("ND_SEC_USER_AGENT", "Adrian delicsouza@gmail.com")
+os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
     from .engine_api import router as engine_router  # noqa: E402
 except ImportError:
@@ -79,10 +107,13 @@ app.add_exception_handler(ValueError, _opt_ve)
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     import traceback
-    log.error(f"Global exception: {exc}\n{traceback.format_exc()}")
+    import uuid
+    request_id = uuid.uuid4().hex[:12]
+    log.error(f"Global exception [{request_id}] {request.method} {request.url.path}: {exc}\n{traceback.format_exc()}")
     return JSONResponse(status_code=500, content={
-        "error": str(exc),
+        "error": "Internal server error",
         "detail": "Internal server error. Check logs for details.",
+        "request_id": request_id,
         "status": 500
     })
 
@@ -171,12 +202,12 @@ def fetch_quote(ticker: str) -> dict:
         if price is None and len(hist) > 0:
             price = float(hist["Close"].iloc[-1])
 
-        change_pct = ((price - prev_close) / prev_close * 100) if price and prev_close else 0.0
+        change_pct = ((price - prev_close) / prev_close * 100) if price and prev_close else None
 
         result = {
             "ticker": ticker,
             "price": round(price, 2) if price else None,
-            "change_pct": round(change_pct, 2),
+            "change_pct": round(change_pct, 2) if change_pct is not None else None,
             "prev_close": round(prev_close, 2) if prev_close else None,
             "market_cap": getattr(info, "market_cap", None),
             "volume": getattr(info, "three_month_average_volume", None),
@@ -265,6 +296,9 @@ EXTRA_FRED_SERIES = {
 }
 
 
+MACRO_FETCH_WORKERS = 6
+
+
 def fetch_fred_series(series_id: str, limit: int = 24) -> list:
     import urllib.request
     import urllib.error
@@ -308,16 +342,26 @@ def get_macro_data() -> dict:
     if cached:
         return cached
 
+    from concurrent.futures import ThreadPoolExecutor
+
+    all_series = {**FRED_SERIES, **EXTRA_FRED_SERIES}
+    with ThreadPoolExecutor(max_workers=MACRO_FETCH_WORKERS) as pool:
+        fetched = dict(zip(all_series, pool.map(
+            lambda sid: fetch_fred_series(sid, limit=24), all_series.values())))
+
     result = {}
-    for key, series_id in {**FRED_SERIES, **EXTRA_FRED_SERIES}.items():
-        data = fetch_fred_series(series_id, limit=24)
+    for key, data in fetched.items():
         result[key] = {
             "series": data,
             "latest": data[-1] if data else None,
+            "error": None if data else "unavailable",
         }
     result["boc_rate"] = {"series": [], "latest": fetch_boc_rate()}
 
-    cache_set("macro_cache", "all_macro", result)
+    # Only cache when at least one series came back; an all-failed result
+    # would otherwise pin blank cards for the full TTL.
+    if any(v["series"] for k, v in result.items() if k != "boc_rate"):
+        cache_set("macro_cache", "all_macro", result)
     return result
 
 # ── News Feed (RSS) ───────────────────────────────────────────────────────────
@@ -369,7 +413,8 @@ def fetch_news(limit: int = 150) -> list:
                     log.warning(f"RSS fetch failed [{source}]: {e}")
 
     items = items[:limit]
-    cache_set("macro_cache", "news_feed", items)
+    if items:  # don't cache a total failure for the full TTL
+        cache_set("macro_cache", "news_feed", items)
     return items
 
 # ── Alert Engine ──────────────────────────────────────────────────────────────
@@ -388,7 +433,7 @@ def check_alerts():
                 triggered = True
             elif alert["condition"] == "below" and price < alert["threshold"]:
                 triggered = True
-            elif alert["condition"] == "change_pct_above" and abs(q.get("change_pct", 0)) > alert["threshold"]:
+            elif alert["condition"] == "change_pct_above" and q.get("change_pct") is not None and abs(q["change_pct"]) > alert["threshold"]:
                 triggered = True
             if triggered:
                 msg = f"ALERT [{alert['ticker']}] {alert['condition']} {alert['threshold']} | price={price}"
@@ -450,14 +495,14 @@ def diagnostics():
 @app.get("/api/market/overview")
 def market_overview():
     results = []
-    labels = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "^XIU.TO": "TSX", "BTC-USD": "BTC/USD"}
+    labels = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "XIU.TO": "TSX", "BTC-USD": "BTC/USD"}
     for ticker in WATCHLIST:
         try:
             q = fetch_quote(ticker)
             q["label"] = labels.get(ticker, ticker)
             results.append(q)
         except Exception:
-            results.append({"ticker": ticker, "label": labels.get(ticker, ticker), "price": None, "change_pct": 0})
+            results.append({"ticker": ticker, "label": labels.get(ticker, ticker), "price": None, "change_pct": None})
     return {"data": results}
 
 @app.get("/api/market/history/{ticker}")
@@ -603,7 +648,7 @@ async def broadcast_prices():
         if not connected_clients:
             continue
         try:
-            data = market_overview()  # reuse existing function
+            data = await asyncio.to_thread(market_overview)  # blocking yfinance I/O off the loop
             msg = json.dumps(data)
             for ws in connected_clients.copy():
                 try:
@@ -837,13 +882,16 @@ def fetch_sec_historicals(ticker: str) -> dict:
 
 def calculate_cagr(values, periods=None):
     """Calculate CAGR from chronological revenue observations."""
-    valid_values = [x for x in values if x is not None]
+    valid_idx = [i for i, x in enumerate(values) if x is not None]
 
-    if len(valid_values) < 2:
+    if len(valid_idx) < 2:
         return None
 
+    valid_values = [values[i] for i in valid_idx]
     if periods is None:
-        periods = len(values) - 1
+        # Span between the first and last valid observation; leading or
+        # trailing gaps are not periods of growth.
+        periods = valid_idx[-1] - valid_idx[0]
 
     if periods <= 0:
         return None
@@ -852,7 +900,7 @@ def calculate_cagr(values, periods=None):
 
 
 def fetch_dcf_historicals(ticker: str) -> dict:
-    cache_key = f"dcf_v4_{ticker}"
+    cache_key = f"dcf_v5_{ticker}"
     cached = cache_get("price_cache", cache_key, 3600)
     if cached:
         return cached
@@ -913,15 +961,19 @@ def fetch_dcf_historicals(ticker: str) -> dict:
             liquid_investments = float(lt)
     except Exception as exc:
         log.warning(f"DCF balance sheet detail unavailable for {ticker}: {exc}")
-    shares = (
-        info.get("sharesOutstanding")
-        or info.get("impliedSharesOutstanding")
-        or 1
-    )
     current_price = (
         info.get("currentPrice")
         or info.get("regularMarketPrice")
     )
+    # Never fall back to 1 share: per-share values would equal total equity value.
+    shares = info.get("sharesOutstanding") or info.get("impliedSharesOutstanding")
+    shares_source = "reported" if shares else None
+    if not shares and market_cap and current_price:
+        shares = market_cap / current_price
+        shares_source = "market_cap / price"
+    if not shares:
+        shares = None
+        shares_source = "unavailable"
     beta = info.get("beta") or 1.0
     currency = info.get("currency", "USD")
 
@@ -994,8 +1046,11 @@ def fetch_dcf_historicals(ticker: str) -> dict:
 
         capex_abs = abs(capex) if capex is not None else None
 
+        # Missing tax rate falls back to 25%; a real 0% rate is kept. Like
+        # /api/dcf/calculate, a loss year gets no tax credit.
+        hist_tax = (tax_rate if tax_rate is not None else 25) / 100
         fcf = (
-            ebit * (1 - (tax_rate or 25) / 100)
+            ebit - max(ebit, 0.0) * hist_tax
             + (da or 0)
             - (capex_abs or 0)
         ) if ebit is not None else None
@@ -1112,12 +1167,21 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     ]
 
     recent_5_rows = valid_growth_rows[-5:]
-    older_5_rows  = valid_growth_rows[-10:-5]
     recent_3_rows = valid_growth_rows[-3:]
 
     recent_5_growth = [r["rev_growth"] for r in recent_5_rows]
-    older_5_growth  = [r["rev_growth"] for r in older_5_rows]
     recent_3_growth = [r["rev_growth"] for r in recent_3_rows]
+
+    # The older window (growth rates 6-10 years back) needs 11 revenue years,
+    # more than the 10-year table holds, so it is built from the full SEC
+    # history. With fewer than five rates it is reported as unavailable.
+    full_years = sorted((y for y, v in revenue_s.items() if v is not None), key=int)
+    full_growth = [
+        (revenue_s[b] - revenue_s[a]) / abs(revenue_s[a]) * 100
+        for a, b in zip(full_years, full_years[1:])
+        if int(b) - int(a) == 1 and revenue_s[a] != 0
+    ]
+    older_5_growth = full_growth[-10:-5] if len(full_growth) >= 10 else []
 
     # CAGR uses SEC revenue history directly so the required
     # beginning-year endpoint is available even though only
@@ -1201,6 +1265,7 @@ def fetch_dcf_historicals(ticker: str) -> dict:
         "current_price": current_price,
         "currency":      currency,
         "shares":        shares,
+        "shares_source": shares_source,
         "net_debt":      total_debt - total_cash - liquid_investments,
         "market_cap":    equity_value_mkt,
         "total_debt":    total_debt,
@@ -1344,12 +1409,16 @@ async def dcf_calculate(request: Request):
 
     wacc_pct = wacc * 100
     tgr_pct = tgr * 100
-    wacc_range = [round(wacc_pct + x * 0.5, 1) for x in range(-2, 3)]
-    tgr_range = [round(tgr_pct + x * 0.5, 1) for x in range(-2, 3)]
+    # Compute on the unrounded rates so the centre cell equals the headline
+    # value; round only the labels.
+    wacc_steps = [wacc_pct + x * 0.5 for x in range(-2, 3)]
+    tgr_steps = [tgr_pct + x * 0.5 for x in range(-2, 3)]
+    wacc_range = [round(w, 2) for w in wacc_steps]
+    tgr_range = [round(t, 2) for t in tgr_steps]
     sensitivity = []
-    for w in wacc_range:
+    for w, w_label in zip(wacc_steps, wacc_range):
         row_s = []
-        for tg in tgr_range:
+        for tg in tgr_steps:
             w_, tg_ = w / 100, tg / 100
             if w_ <= tg_:
                 row_s.append(None)
@@ -1357,7 +1426,7 @@ async def dcf_calculate(request: Request):
             tv_s = fcfs[-1] * (1 + tg_) / (w_ - tg_)
             pv_s = sum(fcf / (1 + w_) ** i for i, fcf in enumerate(fcfs, 1))
             row_s.append(round(((pv_s + tv_s / (1 + w_) ** periods) - net_debt) / shares, 2))
-        sensitivity.append({"wacc": w, "values": row_s})
+        sensitivity.append({"wacc": w_label, "values": row_s})
 
     return {
         "intrinsic_value": round(intrinsic_value, 2),
@@ -1450,6 +1519,8 @@ async def preflight_handler(full_path: str):
 
 @app.get("/{full_path:path}")
 def serve_frontend(full_path: str):
+    if full_path == "api" or full_path.startswith("api/"):
+        return JSONResponse(status_code=404, content={"error": "Not found", "path": f"/{full_path}", "status": 404})
     index = BASE_DIR / "frontend" / "index.html"
 
     if index.exists():

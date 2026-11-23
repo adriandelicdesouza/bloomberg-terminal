@@ -82,7 +82,7 @@ function tradePanel(ticker, action) {
     const px = $('tp-px').value;
     try {
       const r = await api('/trades', { method: 'POST', body: JSON.stringify({ date: $('tp-date').value, ticker: $('tp-tk').value, action: $('tp-act').value, quantity: Number($('tp-qty').value), fill_price: px ? Number(px) : null }) });
-      await window.PF.load(); S.tab = 'hold'; window.PF.render(); toast(`Recorded ${r.trade.action} ${r.trade.quantity} ${r.trade.ticker} @ ${usd(r.trade.fill_price)}`);
+      await window.PF.load(); S.tab = 'hold'; window.PF.render(); toast(`Recorded ${r.trade.action} ${r.trade.quantity} ${r.trade.ticker} @ ${usd(r.trade.fill_price)}${r.trade.price_source === 'market' ? ' (market close ' + r.trade.date + ')' : ''}`);
     } catch (e) { $('tp-est').innerHTML = `<span class="pf-bad">${e.message}</span>`; }
   };
   box.scrollIntoView({ block: 'nearest' }); $('tp-qty').focus();
@@ -101,7 +101,7 @@ async function trades() {
   <div class="card" style="padding:0"><div style="overflow:auto;max-height:calc(100vh - 300px)"><table class="pf-tbl"><thead><tr>
     <th>ID</th><th>Date</th><th>Ticker</th><th>Action</th><th>Qty</th><th>Fill</th><th>Shares after</th><th>Cost basis after</th><th>Realized</th><th>Validation</th><th></th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td style="color:var(--text-dim)">${r.id}</td><td style="text-align:left">${r.date}</td><td class="tk" style="text-align:left">${r.ticker}</td>
-      <td class="${r.action === 'BUY' ? 'up' : 'down'}" style="text-align:left">${r.action}</td><td>${num(r.quantity, r.quantity % 1 ? 2 : 0)}</td><td>${usd(r.fill_price)}</td>
+      <td class="${r.action === 'BUY' ? 'up' : 'down'}" style="text-align:left">${r.action}</td><td>${num(r.quantity, r.quantity % 1 ? 2 : 0)}</td><td title="${r.price_source === 'market' ? 'Market close on trade date' : 'Entered manually'}">${usd(r.fill_price)}${r.price_source === 'market' ? ' <span style="color:var(--text-dim)">mkt</span>' : ''}</td>
       <td>${num(r.shares_after, r.shares_after % 1 ? 2 : 0)}</td><td>${usd(r.cost_basis_after)}</td><td class="${cls(r.realized)}">${r.action === 'SELL' ? sgn(r.realized, (x) => usd(x)) : ''}</td>
       <td class="${r.validation === 'OK' ? 'up' : 'pf-bad'}">${r.validation}</td><td><button class="del-btn" data-del="${r.id}">DEL</button></td></tr>`).join('')}
     </tbody></table></div></div>`;

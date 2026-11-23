@@ -47,6 +47,19 @@ def save(state: dict) -> None:
         tmp.replace(DATA)
 
 
+def close_on_or_before(series, date: str) -> float | None:
+    """Close on `date`, or the last close before it (weekends, holidays)."""
+    import pandas as pd
+
+    s = series.dropna()
+    if s.empty:
+        return None
+    idx = s.index.tz_localize(None) if getattr(s.index, "tz", None) is not None else s.index
+    s = pd.Series(s.values, index=idx)
+    s = s[s.index <= pd.Timestamp(date)]
+    return float(s.iloc[-1]) if len(s) else None
+
+
 def _sym(state: dict, tk: str) -> tuple[str, str]:
     m = state.get("symbols", {}).get(tk)
     return (m["yahoo"], m["ccy"]) if m else (tk.replace(".", "-"), "USD")
@@ -156,14 +169,22 @@ def add_trade(t: TradeIn):
     state = load()
     tk = t.ticker.strip().upper()
     px = t.fill_price
+    source = "manual"
+    if px is None:
+        try:
+            trade_day = dt.date.fromisoformat(t.date)
+        except ValueError:
+            raise HTTPException(400, "date must be YYYY-MM-DD")
+        # Start a little earlier so a weekend/holiday date can use the prior close.
+        start = (trade_day - dt.timedelta(days=10)).isoformat()
+        mk = market(state, [tk], start)
+        if tk in mk["close"]:
+            px = close_on_or_before(mk["close"][tk], t.date)
+        source = "market"
     if not px:
-        mk = market(state, [tk], t.date)
-        if tk in mk["close"] and mk["close"][tk].notna().any():
-            px = float(mk["close"][tk].dropna().iloc[-1])
-    if not px:
-        raise HTTPException(400, "no fill price given and no market price found")
+        raise HTTPException(400, f"no fill price given and no market close found on or before {t.date}")
     nid = "T%03d" % (max([int(x["id"][1:]) for x in state["trades"] if str(x["id"])[1:].isdigit()] + [-1]) + 1)
-    new = {"id": nid, "date": t.date, "ticker": tk, "action": t.action.upper(), "quantity": t.quantity, "fill_price": px}
+    new = {"id": nid, "date": t.date, "ticker": tk, "action": t.action.upper(), "quantity": t.quantity, "fill_price": px, "price_source": source}
     L = pe.run_ledger(state["trades"] + [new], float(state["config"]["initial_capital"]))
     row = next(r for r in L["rows"] if r["id"] == nid)
     if row["validation"].startswith("INVALID"):

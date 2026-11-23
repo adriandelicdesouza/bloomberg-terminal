@@ -1,0 +1,252 @@
+"""Regression tests for the assessment issues fixed on 2026-11-23."""
+import asyncio
+import sys
+import time
+import types
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from backend import main
+from backend import portfolio_api as pa
+from backend import portfolio_engine as pe
+from tests.test_dcf_historical_periods import mock_dcf_data
+
+
+@pytest.fixture
+def client():
+    return TestClient(main.app, raise_server_exceptions=False)
+
+
+# ── #34 security hygiene ─────────────────────────────────────────────────────
+def test_unknown_api_route_is_json_404(client):
+    r = client.get("/api/doesnotexist")
+    assert r.status_code == 404
+    assert r.headers["content-type"].startswith("application/json")
+
+
+def test_spa_route_still_serves_html_with_csp(client):
+    r = client.get("/portfolio")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    csp = r.headers["content-security-policy"]
+    assert "object-src 'none'" in csp and "frame-ancestors 'self'" in csp
+
+
+def test_unhandled_exception_hides_detail(client):
+    @main.app.get("/api/_test_boom")
+    def boom():
+        raise RuntimeError("secret internal path /etc/thing")
+
+    # Catch-all route was registered first; move the test route ahead of it.
+    main.app.router.routes.insert(0, main.app.router.routes.pop())
+    r = client.get("/api/_test_boom")
+    assert r.status_code == 500
+    body = r.json()
+    assert "secret" not in r.text and body["request_id"]
+
+
+def test_no_personal_sec_contact_in_source():
+    src = open(main.__file__).read()
+    assert "@gmail" not in src
+
+
+# ── #36 overview ─────────────────────────────────────────────────────────────
+def test_overview_tsx_label_and_unknown_change(monkeypatch):
+    monkeypatch.setattr(main, "fetch_quote", lambda t: {"ticker": t, "price": 1.0, "change_pct": None})
+    data = {d["ticker"]: d for d in main.market_overview()["data"]}
+    assert data["XIU.TO"]["label"] == "TSX"
+    assert data["XIU.TO"]["change_pct"] is None
+
+
+# ── #31 macro / news caching ─────────────────────────────────────────────────
+def test_all_failed_macro_not_cached(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(main, "cache_get", lambda *a: None)
+    monkeypatch.setattr(main, "cache_set", lambda table, key, val: stored.setdefault(key, val))
+    monkeypatch.setattr(main, "fetch_fred_series", lambda sid, limit=24: [])
+    monkeypatch.setattr(main, "fetch_boc_rate", lambda: {})
+    out = main.get_macro_data()
+    assert "all_macro" not in stored
+    assert all(v["error"] == "unavailable" for k, v in out.items() if k != "boc_rate")
+
+
+def test_macro_fetch_is_concurrent_and_cached_on_success(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(main, "cache_get", lambda *a: None)
+    monkeypatch.setattr(main, "cache_set", lambda table, key, val: stored.setdefault(key, val))
+
+    def slow(sid, limit=24):
+        time.sleep(0.2)
+        return [{"date": "2026-01-01", "value": 1.0}]
+
+    monkeypatch.setattr(main, "fetch_fred_series", slow)
+    monkeypatch.setattr(main, "fetch_boc_rate", lambda: {})
+    n = len({**main.FRED_SERIES, **main.EXTRA_FRED_SERIES})
+    t0 = time.time()
+    main.get_macro_data()
+    assert time.time() - t0 < 0.2 * n / 2  # well under the sequential time
+    assert "all_macro" in stored
+
+
+def test_empty_news_not_cached(monkeypatch):
+    import urllib.request
+
+    stored = {}
+    monkeypatch.setattr(main, "cache_get", lambda *a: None)
+    monkeypatch.setattr(main, "cache_set", lambda table, key, val: stored.setdefault(key, val))
+    monkeypatch.setattr(main.time, "sleep", lambda s: None)
+
+    def fail(*a, **k):
+        raise OSError("down")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    assert main.fetch_news() == []
+    assert "news_feed" not in stored
+
+
+# ── #30 websocket broadcast off the event loop ───────────────────────────────
+def test_broadcast_does_not_block_event_loop(monkeypatch):
+    monkeypatch.setattr(main, "market_overview", lambda: (time.sleep(0.5), {"data": []})[1])
+
+    class WS:
+        async def send_text(self, m):
+            pass
+
+    monkeypatch.setattr(main, "connected_clients", [WS()])
+    real_sleep = asyncio.sleep
+
+    async def fast_sleep(s):
+        await real_sleep(0)
+
+    monkeypatch.setattr(main.asyncio, "sleep", fast_sleep)
+
+    async def run():
+        task = asyncio.create_task(main.broadcast_prices())
+        await real_sleep(0.05)  # broadcast is now inside the slow call
+        t0 = time.perf_counter()
+        await real_sleep(0.01)
+        lag = time.perf_counter() - t0
+        task.cancel()
+        return lag
+
+    assert asyncio.run(run()) < 0.2
+
+
+# ── #13 trade-date pricing ───────────────────────────────────────────────────
+def _series():
+    idx = pd.to_datetime(["2026-09-30", "2026-10-01", "2026-10-02", "2026-10-05", "2026-11-20"])
+    return pd.Series([100.0, 105.0, 110.0, 120.0, 190.0], index=idx)
+
+
+def test_close_on_trade_date():
+    assert pa.close_on_or_before(_series(), "2026-10-02") == 110.0
+
+
+def test_weekend_uses_previous_close():
+    assert pa.close_on_or_before(_series(), "2026-10-04") == 110.0
+
+
+@pytest.fixture
+def pf_state(monkeypatch, tmp_path):
+    state = {"trades": [], "config": {"initial_capital": 10000}, "symbols": {}, "groups": {}}
+    saved = {}
+    monkeypatch.setattr(pa, "load", lambda: state)
+    monkeypatch.setattr(pa, "save", lambda s: saved.update(s))
+    monkeypatch.setattr(pa, "market", lambda st, tks, start: {"close": pd.DataFrame({"AAA": _series()}), "bench": {}, "fx": None})
+    return state
+
+
+def test_backdated_trade_without_price_uses_trade_date_close(pf_state):
+    out = pa.add_trade(pa.TradeIn(date="2026-10-02", ticker="aaa", action="BUY", quantity=1))
+    assert out["trade"]["fill_price"] == 110.0 and out["trade"]["price_source"] == "market"
+    assert out["row"]["price_source"] == "market"
+
+
+def test_explicit_price_is_stored_unchanged(pf_state):
+    out = pa.add_trade(pa.TradeIn(date="2026-10-02", ticker="AAA", action="BUY", quantity=1, fill_price=77.5))
+    assert out["trade"]["fill_price"] == 77.5 and out["trade"]["price_source"] == "manual"
+
+
+# ── #14 return on invested capital ───────────────────────────────────────────
+def test_return_on_invested_example_from_issue():
+    t = [{"id": "1", "date": "2026-01-01", "ticker": "A", "action": "BUY", "quantity": 10, "fill_price": 10},
+         {"id": "2", "date": "2026-01-02", "ticker": "A", "action": "SELL", "quantity": 10, "fill_price": 20},
+         {"id": "3", "date": "2026-01-03", "ticker": "B", "action": "BUY", "quantity": 10, "fill_price": 10}]
+    L = pe.run_ledger(t, 1000)
+    h = pe.build_holdings(L, {"B": 10.0}, {}, {}, {})
+    s = pe.summarize(L, h, 1000)
+    assert s["return_on_cost"] == pytest.approx(0.50)
+    assert s["invested_total"] == 200
+    d = pe.dashboard(h)
+    check = next(c for c in pe.checks(L, h, s, d, 1000) if c["name"] == "Return on cost reconciliation")
+    assert check["ok"]
+
+
+# ── #16 / #18 DCF historicals ────────────────────────────────────────────────
+def _dcf(monkeypatch, info_overrides=None, data=None):
+    from tests.test_dcf_historical_periods import FakeTicker
+
+    class T(FakeTicker):
+        def __init__(self, ticker):
+            super().__init__(ticker)
+            for k, v in (info_overrides or {}).items():
+                if v is None:
+                    self.info.pop(k, None)
+                else:
+                    self.info[k] = v
+
+    mod = types.ModuleType("yfinance")
+    mod.Ticker = T
+    monkeypatch.setitem(sys.modules, "yfinance", mod)
+    monkeypatch.setattr(main, "cache_get", lambda *a: None)
+    monkeypatch.setattr(main, "cache_set", lambda *a: None)
+    monkeypatch.setattr(main, "fetch_sec_historicals", lambda t: data or mock_dcf_data())
+    monkeypatch.setattr(main, "fetch_fred_series", lambda s, limit=1: [{"value": 4.5}])
+    return main.fetch_dcf_historicals("TEST")
+
+
+def test_missing_share_count_is_not_one(monkeypatch):
+    r = _dcf(monkeypatch, {"sharesOutstanding": None, "marketCap": None})
+    assert r["shares"] is None and r["shares_source"] == "unavailable"
+
+
+def test_missing_share_count_falls_back_to_market_cap_over_price(monkeypatch):
+    r = _dcf(monkeypatch, {"sharesOutstanding": None, "marketCap": 5_000_000, "currentPrice": 50})
+    assert r["shares"] == pytest.approx(100_000) and r["shares_source"] == "market_cap / price"
+
+
+def _row(r, year):
+    return next(x for x in r["rows"] if x["year"] == year)
+
+
+def test_zero_tax_year_is_not_taxed_at_25(monkeypatch):
+    data = mock_dcf_data()
+    data["ebit"]["2025"], data["da"]["2025"], data["capex"]["2025"] = 900, 180, 270
+    data["tax"]["2025"], data["pretax"]["2025"] = 0, 900
+    r = _dcf(monkeypatch, data=data)
+    assert _row(r, "2025")["fcf"] == pytest.approx(810, abs=1)
+
+
+def test_loss_year_gets_no_tax_credit(monkeypatch):
+    data = mock_dcf_data()
+    data["ebit"]["2025"], data["da"]["2025"], data["capex"]["2025"] = -500, 0, 0
+    data["tax"]["2025"], data["pretax"]["2025"] = -105, -500
+    r = _dcf(monkeypatch, data=data)
+    assert _row(r, "2025")["fcf"] == pytest.approx(-500, abs=1)
+
+
+def test_missing_tax_field_uses_25_pct(monkeypatch):
+    data = mock_dcf_data()
+    data["ebit"]["2025"], data["da"]["2025"], data["capex"]["2025"] = 1000, 0, 0
+    data["tax"]["2025"] = None
+    r = _dcf(monkeypatch, data=data)
+    assert _row(r, "2025")["fcf"] == pytest.approx(750, abs=1)
+
+
+# ── #19 sensitivity grid centre ──────────────────────────────────────────────
+def test_sensitivity_centre_equals_headline(client):
+    body = {"shares": 1000, "net_debt": 500, "current_price": 20, "last_revenue": 10000,
+            "assumptions": {"wacc": 9.37, "terminal_growth": 2.5, "ebit_margin": 20}}
+    r = client.post("/api/dcf/calculate", json=body).json()
+    assert r["sensitivity"][2]["values"][2] == r["intrinsic_value"]

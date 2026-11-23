@@ -85,7 +85,7 @@ function rDash() {
     ${kpi('Holdings', s.n_holdings, '', usd(s.holdings_mv) + ' market value')}
     ${kpi('Realized', sgn(s.realized, usd), cls(s.realized))}
     ${kpi('Unrealized', sgn(s.unrealized, usd), cls(s.unrealized))}
-    ${kpi('Return on Cost', sgn(s.return_on_cost, pc), cls(s.return_on_cost), usd(s.cost_basis) + ' cost basis')}
+    ${kpi('Return on Invested', sgn(s.return_on_cost, pc), cls(s.return_on_cost), 'total gain / ' + usd(s.invested_total) + ' total bought')}
     ${kpi('Largest Position', pc(s.largest_position), '', 'gross exposure ' + pc(s.gross_exposure, 1))}
   </div>
   <div class="card"><div class="card-header"><span class="card-title">Performance vs benchmarks (rebased to initial capital)</span><span class="card-badge" id="pf-hstat"></span></div>
