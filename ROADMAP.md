@@ -9,6 +9,8 @@
 - Year-by-year FCF table and sensitivity grids for WACC and terminal growth.
 - Cloudflare Access in front of the terminal.
 - Tests for historical period handling.
+- Shared valuation defaults for the classic DCF and the engine; `/api/dcf/calculate` validation, diagnostics and tests (Nov 2026).
+- Classic DCF assumptions and the main API endpoints documented in the README.
 
 - Engine audit (Nov 2026): share counts, net debt, cash-conversion gap, market-based WACC, quality flags.
 - Accessibility pass: keyboard nav, labels, contrast, focus, command bar.
@@ -16,8 +18,5 @@
 
 ## Next
 
-1. Remove `backend/main.py.bak-sec`. A backup of `main.py` is committed alongside it.
-2. Tests for `/api/dcf/calculate` input validation (the 400 paths).
-3. Document the classic DCF page's assumption fields in the README (the engine's are documented).
-4. Known gap: free cash flow does not include a working-capital change in the same way a full model would. State this in the UI until it is resolved.
-5. Document `/api/stock/{ticker}`. The options lab reads quotes from it.
+1. Known gap: free cash flow does not include a working-capital change in the same way a full model would. State this in the UI until it is resolved.
+2. A walk-forward backtest of the signal families and the DCF belief bands (see docs/SIGNALS.md). Until then the calibration is labelled unvalidated.

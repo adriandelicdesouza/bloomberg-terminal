@@ -47,5 +47,5 @@ settings.local.*
 *.backup
 # Local backups and runtime cache
 *.bak*
-backend/data/cache/
+backend/data/
 /data/

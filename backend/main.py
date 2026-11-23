@@ -632,62 +632,8 @@ def macro_data():
 def news_feed(limit: int = 150):
     return {"items": fetch_news(limit)}
 
-# Portfolio endpoints
-@app.get("/api/portfolio")
-def get_portfolio():
-    conn = get_db()
-    holdings = [dict(r) for r in conn.execute("SELECT * FROM portfolio").fetchall()]
-    conn.close()
-
-    enriched = []
-    total_value = 0
-    total_cost  = 0
-    for h in holdings:
-        try:
-            q = fetch_quote(h["ticker"])
-            price = q.get("price") or h["avg_cost"]
-            value = price * h["shares"]
-            cost  = h["avg_cost"] * h["shares"]
-            pnl   = value - cost
-            pnl_pct = (pnl / cost * 100) if cost else 0
-            total_value += value
-            total_cost  += cost
-            enriched.append({
-                **h,
-                "current_price": price,
-                "value": round(value, 2),
-                "pnl": round(pnl, 2),
-                "pnl_pct": round(pnl_pct, 2),
-                "change_pct": q.get("change_pct", 0),
-            })
-        except Exception:
-            enriched.append({**h, "current_price": None, "value": 0.0, "price_error": True, "pnl": 0, "pnl_pct": 0, "change_pct": 0})
-
-    total_pnl = total_value - total_cost
-    return {
-        "holdings": enriched,
-        "total_value": round(total_value, 2),
-        "total_cost": round(total_cost, 2),
-        "total_pnl": round(total_pnl, 2),
-        "total_pnl_pct": round((total_pnl / total_cost * 100) if total_cost else 0, 2),
-    }
-
-@app.post("/api/portfolio")
-def add_holding(ticker: str, shares: float, avg_cost: float):
-    conn = get_db()
-    conn.execute("INSERT INTO portfolio (ticker, shares, avg_cost) VALUES (?, ?, ?)",
-                 (ticker.upper(), shares, avg_cost))
-    conn.commit()
-    conn.close()
-    return {"status": "ok"}
-
-@app.delete("/api/portfolio/{id}")
-def delete_holding(id: int):
-    conn = get_db()
-    conn.execute("DELETE FROM portfolio WHERE id = ?", (id,))
-    conn.commit()
-    conn.close()
-    return {"status": "ok"}
+# The legacy /api/portfolio endpoints were removed (#32); the portfolio tool is /api/pf (portfolio_api.py).
+# The old `portfolio` table stays in terminal.db, untouched (it held no rows when the routes were removed).
 
 # Alert endpoints
 @app.get("/api/alerts")

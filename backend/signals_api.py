@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 try:
     from . import signals_engine as se
@@ -168,22 +168,54 @@ def _run(job_id: str, p: JobIn) -> None:
                     sg["valuation"] = dcf
             xs = {"mom": mz.get(t), "analyst": (float(np.mean([x for x in (uz.get(t), rz.get(t)) if x is not None])) if (t in uz or t in rz) else None)}
             fam = se.families_for(sg, xs)
-            conf = se.confluence(fam, se.DEFAULT_WEIGHTS)
             out.append({"ticker": t, "name": f.get("name"), "sector": f.get("sector"), "weight": weights.get(t), "held": t in weights,
                         "price": (d or {}).get("price") or f.get("price"), "dcf": dcf, "dcf_error": (d or {}).get("error"),
                         "families": {k: v["z"] for k, v in fam.items()}, "detail": {k: v["detail"] for k, v in fam.items()},
-                        "rv_ann": sg.get("rv_ann"), "beta_mkt": sg.get("beta_mkt"), "street_upside": sg.get("street_upside"), **conf})
+                        "rv_ann": sg.get("rv_ann"), "beta_mkt": sg.get("beta_mkt"), "street_upside": sg.get("street_upside")})
         gaps = [math.log(r["dcf"]["mean"] / r["dcf"]["price"]) for r in out
                 if r["dcf"] and not r["dcf"]["excluded"] and r["dcf"]["mean"] > 0 and r["dcf"]["price"] > 0]
         res = {"rows": out, "diag": rel["diag"], "weights": se.DEFAULT_WEIGHTS, "universe_n": len(allt), "asof": time.strftime("%Y-%m-%d %H:%M:%S"),
-               "widen": 2.5, "model_version": MODEL_VERSION,
+               "widen": se.DEFAULT_WIDEN, "model_version": MODEL_VERSION,
                "dcf_bias": float(np.median(gaps)) if len(gaps) >= 5 else None, "dcf_bias_n": len(gaps),
-               "note": "Beliefs from filings were over-confident in backtests (80% band held ~42%), so the DCF z uses a 2.5x widened sd. "
-                       "Banks, insurers, brokers and loss-makers get no DCF score; names with data-quality flags count at half weight."}
+               "note": CALIBRATION_NOTE}
+        res = rescored(res, RescoreIn())
         LATEST.write_text(json.dumps(res))
         J.update(status="done", progress=1.0, stage="done", result=res)
     except Exception as e:
         J.update(status="error", error=f"{type(e).__name__}: {e}")
+
+
+CALIBRATION_NOTE = (
+    "Calibration is hand-set and unvalidated: the family weights, the 2.5x widening of the DCF belief sd, the "
+    "agreement threshold and the mispricing rule are screening choices, and no backtest in this repository tests "
+    "them (see docs/SIGNALS.md). Banks, insurers, brokers and loss-makers get no DCF score; names with "
+    "data-quality flags count at half weight."
+)
+
+
+class RescoreIn(BaseModel):
+    weights: dict[str, float] = Field(default_factory=lambda: dict(se.DEFAULT_WEIGHTS))
+    widen: float = Field(se.DEFAULT_WIDEN, ge=1.0, le=4.0)
+    thr: float = Field(se.DEFAULT_THR, ge=0.25, le=1.5)
+    min_agree: int = Field(se.DEFAULT_MIN_AGREE, ge=2, le=5)
+    center: bool = False
+
+
+def rescored(data: dict, p: RescoreIn) -> dict:
+    """Score every row with one set of parameters, server-side (#12)."""
+    bad = {k: v for k, v in p.weights.items() if k not in se.DEFAULT_WEIGHTS or not 0 <= v <= 1}
+    if bad:
+        raise HTTPException(400, f"unknown family or weight outside 0..1: {sorted(bad)}")
+    rows = [se.score_row(r, p.weights, p.widen, p.thr, p.min_agree, p.center, data.get("dcf_bias")) for r in data["rows"]]
+    return {**data, "rows": rows, "summary": se.summarize_rows(rows), "params": p.model_dump()}
+
+
+@router.post("/rescore")
+def rescore(p: RescoreIn):
+    """Re-score the latest run with new weights, widening, threshold or centring."""
+    if not LATEST.exists():
+        raise HTTPException(404, "no signal run yet")
+    return rescored(json.loads(LATEST.read_text()), p)
 
 
 @router.post("/jobs")
@@ -206,4 +238,5 @@ def latest():
     d = _jload(LATEST)
     if not d:
         raise HTTPException(404, "no signals run yet")
-    return d
+    # Older saved runs carry the retired backtest note and no server scores.
+    return rescored({**d, "note": CALIBRATION_NOTE}, RescoreIn())

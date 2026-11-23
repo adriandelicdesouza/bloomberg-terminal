@@ -318,3 +318,11 @@ def test_alert_check_endpoint_reports_state(client, monkeypatch, tmp_path):
     assert (tmp_path / "alerts.log").read_text().count("ALERT [AAA]") == 1
     client.post("/api/alerts/check")  # still triggered: not logged twice
     assert (tmp_path / "alerts.log").read_text().count("ALERT [AAA]") == 1
+
+
+# ── #32 legacy portfolio routes are gone ─────────────────────────────────────
+def test_legacy_portfolio_routes_removed(client):
+    assert client.get("/api/portfolio").status_code == 404
+    assert client.post("/api/portfolio?ticker=X&shares=1&avg_cost=1").status_code in (404, 405)
+    assert client.delete("/api/portfolio/1").status_code in (404, 405)
+    assert any(getattr(r, "path", "") == "/api/pf/overview" for r in main.app.routes)

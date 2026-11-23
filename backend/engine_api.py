@@ -7,6 +7,7 @@ Runs take 30 to 90 seconds, so work happens in background jobs that the page pol
 
 from __future__ import annotations
 
+import math
 import sys
 import threading
 import time
@@ -185,6 +186,33 @@ def _base_paths(analysis):
     return v, revs, growth, cols, wacc_of(v), v["terminal_growth"]
 
 
+# Largest accepted gap (percent of the polytope model's price) for each cross-check (#12).
+# erp_engine uses the same mid-year convention, so anything above 2% is an implementation
+# disagreement. dcf_core discounts at period end, which lowers the value by a few percent;
+# above 10% the gap is more than convention.
+AUDIT_THRESHOLDS = {"erp_engine": 2.0, "dcf_core": 10.0}
+
+
+def audit_checks(audit: dict, thresholds: dict | None = None) -> dict:
+    """Mark each cross-check ok / fail against its threshold; an engine that errored is 'error'."""
+    thresholds = thresholds or AUDIT_THRESHOLDS
+    base = (audit.get("polytope_model") or {}).get("price")
+    checks = []
+    for name, thr in thresholds.items():
+        x = audit.get(name) or {}
+        price = x.get("price")
+        if base is None or price is None or not math.isfinite(base) or not math.isfinite(price) or base == 0:
+            checks.append({"engine": name, "status": "error", "gap_pct": None, "threshold_pct": thr,
+                           "reason": x.get("error") or "no price to compare"})
+            continue
+        gap = (price - base) / abs(base) * 100
+        checks.append({"engine": name, "status": "fail" if abs(gap) > thr else "ok", "gap_pct": gap,
+                       "threshold_pct": thr, "reason": None})
+    statuses = {c["status"] for c in checks}
+    status = "fail" if "fail" in statuses else "incomplete" if "error" in statuses else "ok"
+    return {"status": status, "checks": checks}
+
+
 def _audit(analysis) -> dict:
     """Two independent valuations of the base case: the research platform's engine and dcf_core."""
     from nd_geometry.dcf import project
@@ -235,7 +263,10 @@ def _audit(analysis) -> dict:
     except Exception as error:
         out["dcf_core"] = {"error": f"{type(error).__name__}: {error}"}
     out["notes"].append("The three differ in conventions (mid-year vs end-of-period, how the first-year working "
-                        "capital base is set, stub handling). A gap of a few percent is convention; a large gap is a bug.")
+                        "capital base is set, stub handling). erp_engine must agree within "
+                        f"{AUDIT_THRESHOLDS['erp_engine']:.0f}% and dcf_core within {AUDIT_THRESHOLDS['dcf_core']:.0f}%; "
+                        "a larger gap is marked as a failure.")
+    out.update(audit_checks(out))
     return out
 
 def _options(analysis, market: float, expiry: date | None) -> dict:
@@ -392,6 +423,7 @@ def run_engine(p: Assumptions, progress=lambda s: None) -> dict:
             "base_revenue_m": analysis.company.base_revenue, "shares_m": analysis.company.shares,
             "net_debt_m": analysis.company.net_debt},
         "industry": mk["industry"], "sector": mk["sector"], "quality": quality,
+        "net_debt_note": vd.NET_DEBT_NOTE,
         "wacc": {"base": wacc_of(analysis.model.base_case()) if p.wacc_build or "wacc" in analysis.model.base_case()
                  else None,
                  "parts": {k: {"low": v[0], "base": v[1], "high": v[2], "source": mk["sources"].get(k, "")}

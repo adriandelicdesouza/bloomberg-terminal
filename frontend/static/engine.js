@@ -233,7 +233,11 @@ function tabAudit(r) {
     return `<tr><td>${name}</td><td>${price == null ? (x && x.error ? 'error' : '—') : usd(price)}</td><td>${price == null ? '' : (price / base - 1 >= 0 ? '+' : '') + pc(price / base - 1, 2)}</td><td style="text-align:left">${x && x.error ? x.error : note}</td></tr>`;
   };
   const e = a.erp_engine || {};
-  $('eng-body').innerHTML = `<div class="eng-pre">The same base-case assumptions valued three independent ways. Agreement to the cent means the implementations match; a gap of a few percent comes from conventions.</div>
+  const chk = Object.fromEntries((a.checks || []).map(c => [c.engine, c]));
+  const stColor = { ok: 'var(--green)', fail: 'var(--red)', error: 'var(--red)', incomplete: 'var(--accent)' };
+  const badge = (st) => st ? `<b style="color:${stColor[st] || 'var(--text-dim)'}">${st.toUpperCase()}</b>` : '';
+  $('eng-body').innerHTML = `<div class="eng-pre">The same base-case assumptions valued three independent ways. Agreement to the cent means the implementations match; a gap of a few percent comes from conventions. Audit status: ${badge(a.status) || '—'}${(a.checks || []).map(c => ` · ${c.engine} ${badge(c.status)} (limit ${c.threshold_pct}%)`).join('')}</div>
+    <div class="eng-pre">${esc(r.net_debt_note || '')}</div>
     <table class="eng-t"><tr><th>engine</th><th>price</th><th>vs polytope model</th><th style="text-align:left">note</th></tr>
     ${row('Polytope model (nd_geometry)', a.polytope_model, a.polytope_model.method)}
     ${row('Research platform engine (erp_engine)', e, e.price != null ? `EV $${num(e.enterprise_value, 0)}m, terminal share ${pc(e.terminal_share)}, engine ${e.engine_version}, input hash ${e.input_hash}` : '')}

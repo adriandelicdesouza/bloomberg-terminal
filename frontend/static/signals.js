@@ -52,7 +52,6 @@ const css = `
 .sg-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-const clip = (x) => Math.max(-3, Math.min(3, x));
 const f2 = (x, d = 2) => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + x.toFixed(d);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function zcell(z) {
@@ -65,27 +64,9 @@ function flags(r) {
   return q.map((k) => { const [lvl, txt] = FLAG[k] || ['info', k]; const c = lvl === 'excluded' ? 'x' : lvl === 'half weight' ? 'h' : '';
     return `<span class="sg-f ${c}" title="${esc(lvl + ': ' + txt)}" aria-label="${esc(lvl + ': ' + txt)}">${esc(k.replace(/_/g, ' '))}</span>`; }).join('');
 }
-function score(r) {
-  const fam = { ...r.families };
-  const d = r.dcf, bias = S.data && S.data.dcf_bias;
-  delete fam.valuation;
-  if (d && d.sd && !(d.excluded || []).length) {
-    const ref = S.center && bias != null ? d.price * Math.exp(bias) : d.price;  // centred: price the model would put on the median name
-    fam.valuation = clip((d.mean - ref) / (d.sd * S.widen)) * (d.conf ?? 1);
-  }
-  const ks = Object.keys(fam), tot = ks.reduce((a, k) => a + (S.w[k] || 0), 0);
-  if (!ks.length || tot <= 0) return { ...r, fam, score: null, verdict: 'NO DATA', agree: 0, n: 0, mis: null, conviction: 0 };
-  const sc = ks.reduce((a, k) => a + (S.w[k] || 0) * fam[k], 0) / tot, sg = sc > 0 ? 1 : -1;
-  const agree = ks.filter((k) => fam[k] * sg > S.thr).length;
-  let v = 'NEUTRAL';
-  if (Math.abs(sc) >= S.thr && agree >= S.minAgree) v = sc > 0 ? 'LONG CANDIDATE' : 'AVOID / TRIM';
-  else if (Math.abs(sc) >= S.thr) v = sc > 0 ? 'LEAN LONG' : 'LEAN SHORT';
-  const { valuation: va, relative: re, momentum: mo } = fam;
-  const mis = va != null && re != null && va * re > 0 && Math.min(Math.abs(va), Math.abs(re)) >= 1 && (mo == null || mo * va > -1) ? (va > 0 ? 'UNDERVALUED' : 'OVERVALUED') : null;
-  return { ...r, fam, score: sc, agree, n: ks.length, verdict: v, mis, conviction: sc * agree / ks.length };
-}
+// Scores come from the server (POST /api/signals/rescore): one implementation for the job and the sliders (#12).
 const VC = { 'LONG CANDIDATE': '52,211,153', 'AVOID / TRIM': '248,113,113', 'LEAN LONG': '52,211,153', 'LEAN SHORT': '248,113,113', 'NEUTRAL': '150,162,180', 'NO DATA': '120,130,145' };
 const badge = (v) => `<span class="sg-b" style="background:rgba(${VC[v]},${v.startsWith('LEAN') || v === 'NEUTRAL' || v === 'NO DATA' ? .14 : .28});color:rgb(${VC[v]})">${v}</span>`;
-const api = async (p, o) => { const r = await fetch(location.origin + '/api/signals' + p, o && { headers: { 'Content-Type': 'application/json' }, ...o }); const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.detail || r.status); return b; };
-window.SIGLIB = { S, FAM, FLAG, score, zcell, flags, badge, f2, esc, api, VC, $ };
+const api = async (p, o) => { const r = await fetch(location.origin + '/api/signals' + p, o && { headers: { 'Content-Type': 'application/json' }, ...o }); const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error((b.detail && (b.detail.message || (typeof b.detail === 'string' ? b.detail : JSON.stringify(b.detail)))) || r.status); return b; };
+window.SIGLIB = { S, FAM, FLAG, zcell, flags, badge, f2, esc, api, VC, $ };
 })();

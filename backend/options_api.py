@@ -29,6 +29,9 @@ from options_platform.pricing.signals import mispricing
 
 BLOOMBERG_QUOTE_URL = "http://127.0.0.1:8080/api/stock/{ticker}"
 CACHE_TTL = 900
+# Option-chain snapshots live under the repository's data/ directory, not the vendored package's
+# default (which resolved to backend/data/cache) (#35).
+OPTIONS_CACHE = Path(__file__).resolve().parent.parent / "data" / "options_cache"
 
 router = APIRouter(prefix="/api/options")
 _cache: dict[str, tuple[float, object]] = {}
@@ -130,7 +133,7 @@ def expiries(ticker: str):
 @router.get("/market/{ticker}")
 def market(ticker: str, expiry: date | None = None):
     ticker = ticker.upper()
-    snap = YFinanceAdapter().fetch(ticker, expiry)
+    snap = YFinanceAdapter(cache_dir=OPTIONS_CACHE).fetch(ticker, expiry)
     rows = [
         {
             "strike": r.strike,

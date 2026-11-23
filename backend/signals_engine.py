@@ -139,10 +139,16 @@ def families_for(sig: dict, xs: dict) -> dict:
 
 
 def confluence(fams: dict, weights: dict, thr: float = 0.5, min_agree: int = 3) -> dict:
+    """Weighted confluence of family z-scores and the verdict.
+
+    Calibration status (#21): the weights, `thr`, `min_agree`, the z clip and the mispricing rule
+    are hand-set screening choices. No backtest in this repository validates them.
+    """
     ws = {k: weights.get(k, 0) for k in fams}
     tot = sum(ws.values())
     if not fams or tot <= 0:
-        return {"score": None, "agree": 0, "n": 0, "verdict": "NO DATA"}
+        return {"score": None, "agree": 0, "n": len(fams), "verdict": "NO DATA", "mispricing": None,
+                "conviction": 0.0}
     score = sum(ws[k] * fams[k]["z"] for k in fams) / tot
     sgn = 1 if score > 0 else -1
     agree = sum(1 for k in fams if fams[k]["z"] * sgn > thr)
@@ -157,3 +163,46 @@ def confluence(fams: dict, weights: dict, thr: float = 0.5, min_agree: int = 3) 
         mis = "UNDERVALUED" if val > 0 else "OVERVALUED"
     return {"score": float(score), "agree": agree, "n": len(fams), "verdict": verdict, "mispricing": mis,
             "conviction": float(score * agree / len(fams))}
+
+
+DEFAULT_WIDEN = 2.5  # hand-set widening of the DCF belief sd; not validated by a backtest here (#21)
+DEFAULT_THR = 0.5
+DEFAULT_MIN_AGREE = 3
+
+
+def valuation_z(dcf: dict | None, widen: float = DEFAULT_WIDEN, center: bool = False,
+                dcf_bias: float | None = None) -> float | None:
+    """DCF family z: (belief mean - price) / (sd x widen), clipped, then scaled by data confidence.
+
+    `center` compares with price x exp(median log gap) instead of price, removing the model's
+    market-wide bias. Excluded names (banks, loss-makers) get None.
+    """
+    if not dcf or not dcf.get("sd") or dcf.get("excluded"):
+        return None
+    ref = dcf["price"] * math.exp(dcf_bias) if center and dcf_bias is not None else dcf["price"]
+    return clipz((dcf["mean"] - ref) / (dcf["sd"] * widen)) * float(dcf.get("conf", 1.0))
+
+
+def score_row(row: dict, weights: dict | None = None, widen: float = DEFAULT_WIDEN, thr: float = DEFAULT_THR,
+              min_agree: int = DEFAULT_MIN_AGREE, center: bool = False, dcf_bias: float | None = None) -> dict:
+    """Score one signals row. The only implementation: the job and /api/signals/rescore both use it (#12)."""
+    fam = {k: float(v) for k, v in (row.get("families") or {}).items() if k != "valuation" and v is not None}
+    vz = valuation_z(row.get("dcf"), widen, center, dcf_bias)
+    if vz is not None:
+        fam["valuation"] = vz
+    c = confluence({k: {"z": z} for k, z in fam.items()}, weights or DEFAULT_WEIGHTS, thr, min_agree)
+    return {**row, "fam": fam, "score": c["score"], "agree": c["agree"], "n": c["n"], "verdict": c["verdict"],
+            "mispricing": c["mispricing"], "mis": c["mispricing"], "conviction": c["conviction"]}
+
+
+def summarize_rows(rows: list[dict]) -> dict:
+    """Headline counts and the market-weighted portfolio confluence (sum of weight x score)."""
+    held = [r for r in rows if r.get("weight")]
+    return {
+        "long_candidates": sum(1 for r in rows if r.get("verdict") == "LONG CANDIDATE"),
+        "avoid": sum(1 for r in rows if r.get("verdict") == "AVOID / TRIM"),
+        "mispricings": sum(1 for r in rows if r.get("mispricing")),
+        "portfolio_confluence": sum(r["weight"] * (r.get("score") or 0.0) for r in held) if held else None,
+        "held_scored": len(held),
+        "names": len(rows),
+    }
