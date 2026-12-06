@@ -179,8 +179,8 @@ Treat each of these as an **approved decision** in the spec. Record each one in 
   - **Local Vol**: derived from the fitted implied surface (Dupire), and only from an arbitrage-free fit.
   - **As-of**: reads stored surfaces, so history begins at the first daily snapshot.
 
-  **Modelling defaults.** Adrian did not answer these, so they are proposed defaults. List each one in open decisions, and make it a config setting where that's practical.
-  - Purposes, in build order:
+  **Modelling (approved by Adrian, 2026-12-06).** Record these in the decision log. Make each one a config setting where that's practical.
+  - Purposes (all approved), in build order:
     1. display;
     2. marks for option holdings when quotes fail;
     3. signals (skew, term, IV rank);
@@ -188,10 +188,13 @@ Treat each of these as an **approved decision** in the spec. Record each one in 
     5. portfolio risk and scenarios.
   - Fit: SVI per expiry with no-butterfly and no-calendar-arbitrage constraints (SSVI acceptable), with raw quote IVs overlaid. Keep the existing raw-interpolation view as a fallback.
   - Coordinates: fit in log-forward-moneyness against time. Display in % moneyness or delta.
-  - Forward: implied per expiry from put-call parity.
-  - Rates: from the Treasury curve per expiry.
-  - Dividends: implied from parity, else trailing yield, and the source is shown.
-  - American quotes: de-Americanised with CRR to European-equivalent IV before fitting.
+  - **Inputs are granular, per expiry and per contract. Never use one flat input.**
+    - **Forward**: implied per expiry from put-call parity on the near-ATM strike pairs, with a robust fit across strikes. Store each expiry's forward, the strikes it used and its residual.
+    - **Rates**: the Treasury curve interpolated to each expiry's exact year fraction, with the curve date recorded.
+    - **Dividends**: a discrete schedule of projected cash dividends with ex-dates, built from history and announced dividends, and fed to the CRR tree. Also show the dividend each expiry's forward implies, and flag gaps between the two. The Dividends sub-tab shows both.
+    - **Borrow cost**: the parity-implied carry left after rates and dividends. Show it, and flag hard-to-borrow names.
+    - **American quotes**: de-Americanised per contract with the CRR tree using the discrete dividends, to get a European-equivalent IV before fitting. Show the early-exercise premium.
+    - **Provenance**: each input shows its source and timestamp on the page.
   - Stored grid: daily, for holdings, watchlist, SPY and QQQ. Expiries 1W, 1M, 2M, 3M, 6M and 1Y, crossed with deltas 10P, 25P, 50, 25C and 10C, plus the fit parameters.
   - Derived metrics:
     - ATM term structure;
