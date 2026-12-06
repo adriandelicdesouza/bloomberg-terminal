@@ -49,6 +49,33 @@ services:
       db:
         condition: service_healthy
 
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/worker.Dockerfile
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-platform}
+      PGUSER: ${POSTGRES_USER:-platform}
+      PGPASSWORD_FILE: /run/secrets/postgres_password
+      TZ: America/Toronto
+    secrets:
+      - postgres_password
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
 secrets:
   postgres_password:
     file: ${PLATFORM_SECRETS_DIR:?set PLATFORM_SECRETS_DIR in the env file}/postgres_password

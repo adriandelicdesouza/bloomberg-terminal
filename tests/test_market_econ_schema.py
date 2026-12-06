@@ -58,7 +58,15 @@ def test_migrations_match_orm_models(alembic_cfg):
     try:
         with engine.connect() as conn:
             context = MigrationContext.configure(
-                conn, opts={"compare_type": True, "include_schemas": True}
+                conn,
+                opts={
+                    "compare_type": True,
+                    "include_schemas": True,
+                    # procrastinate's own tables (0005) are frozen SQL, not ORM models.
+                    "include_name": lambda name, type_, parent: not (
+                        type_ == "table" and (name or "").startswith("procrastinate")
+                    ),
+                },
             )
             assert compare_metadata(context, Base.metadata) == []
     finally:

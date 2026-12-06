@@ -1,0 +1,9 @@
+# Job schedules, America/Toronto (D20; times proposed in O2). Override with
+# WORKER_SCHEDULE_FILE. Jobs are added by their own issues (#138-#144); a job
+# without an entry here is not scheduled.
+timezone = "America/Toronto"
+
+[jobs.heartbeat]
+cron = "*/15 * * * *"
+description = "Worker liveness: records a run every 15 minutes"
+daily = false

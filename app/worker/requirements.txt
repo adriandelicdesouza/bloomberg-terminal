@@ -1,0 +1,3 @@
+# Worker runtime (D26). procrastinate's schema is frozen in migration 0005 for this version.
+procrastinate==3.12.0
+psycopg[binary,pool]>=3.2
