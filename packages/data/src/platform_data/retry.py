@@ -1,7 +1,7 @@
 """Retry with exponential backoff and full jitter (spec 05 "Retries").
 
 Only :data:`~platform_data.provider.RETRYABLE_KINDS` are retried. ``terms``,
-``not_found`` and ``bad_data`` fail on the first attempt. The default policy makes 3
+``not_found`` and ``bad_data`` return on the first attempt. The default policy makes 3
 attempts in total. Delay before retry ``n`` (n starts at 1) is
 ``uniform(0, min(max_delay, base_delay * 2**(n-1)))``. ``rng`` and ``sleep`` are
 injectable for tests.
@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from platform_data.provider import ProviderError
+from platform_data.result import Err, Ok, Result
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,22 +36,25 @@ class RetryPolicy:
 
 
 def call_with_retry[T](
-    operation: Callable[[], T],
+    operation: Callable[[], Result[T, ProviderError]],
     policy: RetryPolicy = RetryPolicy(),
     *,
     sleep: Callable[[float], None] = time.sleep,
     rng: random.Random | None = None,
-) -> T:
-    """Run ``operation``, retrying retryable :class:`ProviderError` per ``policy``.
+) -> Result[T, ProviderError]:
+    """Run ``operation``, retrying ``Err`` results whose error is retryable.
 
-    The last error is re-raised once attempts are exhausted or it is not retryable.
+    Returns the first ``Ok``, the first non-retryable ``Err``, or the last ``Err`` once
+    attempts are exhausted. Exceptions raised by ``operation`` propagate unchanged.
     """
     jitter = rng or random.Random()
     for attempt in range(1, policy.attempts + 1):
-        try:
-            return operation()
-        except ProviderError as exc:
-            if not exc.retryable or attempt == policy.attempts:
-                raise
-            sleep(policy.delay(attempt, jitter))
+        result = operation()
+        if isinstance(result, Ok):
+            return result
+        if not isinstance(result, Err) or not result.error.retryable:
+            return result
+        if attempt == policy.attempts:
+            return result
+        sleep(policy.delay(attempt, jitter))
     raise AssertionError("unreachable")  # pragma: no cover

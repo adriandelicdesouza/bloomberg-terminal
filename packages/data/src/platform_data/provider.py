@@ -4,9 +4,9 @@ Every provider in ``packages/data`` implements :class:`Provider`. Engines and pa
 never call a provider directly; they go through the domain interfaces in
 :mod:`platform_data.interfaces`.
 
-Errors are raised, not returned: :meth:`Provider.fetch` raises :class:`ProviderError`
-with an :class:`ErrorKind`. Retry policy is keyed on that kind
-(see :mod:`platform_data.retry`).
+Failures are returned, not raised: :meth:`Provider.fetch` returns
+``Err(ProviderError)`` carrying an :class:`ErrorKind` (see :mod:`platform_data.result`).
+Retry policy is keyed on that kind (see :mod:`platform_data.retry`).
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
+
+from platform_data.result import Result
 
 
 class ErrorKind(StrEnum):
@@ -111,6 +113,7 @@ class Provider(Protocol):
     terms_checked: date
     rate_limit: RateLimit
 
-    def fetch(self, request: Request) -> Payload:
-        """Return a payload, or raise :class:`ProviderError`."""
+    def fetch(self, request: Request) -> Result[Payload, ProviderError]:
+        """Return ``Ok(payload)`` or ``Err(ProviderError)``. Never raises for provider
+        failures; any internal exception is converted before it reaches the caller."""
         ...

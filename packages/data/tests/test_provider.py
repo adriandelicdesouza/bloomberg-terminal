@@ -20,7 +20,43 @@ from platform_data.provider import (
     Request,
 )
 from platform_data.ratelimit import RateLimiter
+from platform_data.result import Err, Ok, Result, is_err, is_ok, unwrap, unwrap_err
 from platform_data.retry import RetryPolicy, call_with_retry
+
+# ---------------------------------------------------------------- result
+
+
+def test_ok_and_err_helpers() -> None:
+    ok: Result[int, ProviderError] = Ok(3)
+    err: Result[int, ProviderError] = Err(ProviderError("fred", ErrorKind.TERMS, "no"))
+    assert is_ok(ok) and not is_err(ok)
+    assert is_err(err) and not is_ok(err)
+    assert unwrap(ok) == 3
+    assert unwrap_err(err).kind is ErrorKind.TERMS
+
+
+def test_unwrap_raises_the_contained_exception_on_err() -> None:
+    err: Result[int, ProviderError] = Err(
+        ProviderError("fred", ErrorKind.NOT_FOUND, "x")
+    )
+    with pytest.raises(ProviderError):
+        unwrap(err)
+
+
+def test_unwrap_on_non_exception_error_raises_runtime_error() -> None:
+    with pytest.raises(RuntimeError):
+        unwrap(Err("plain string"))
+
+
+def test_unwrap_err_on_ok_raises_value_error() -> None:
+    with pytest.raises(ValueError):
+        unwrap_err(Ok(1))
+
+
+def test_results_are_frozen() -> None:
+    with pytest.raises(AttributeError):
+        Ok(1).value = 2  # type: ignore[misc]
+
 
 # ---------------------------------------------------------------- rate limiter
 
@@ -71,16 +107,20 @@ def test_rate_limiter_no_wait_after_idle_time() -> None:
 # ---------------------------------------------------------------- retry
 
 
-def _failing(kinds: list[ErrorKind], result: str = "ok"):
-    """Operation that raises each kind in order, then returns ``result``."""
-    queue = list(kinds)
+def _scripted(outcomes: list[ErrorKind | str]):
+    """Operation returning each outcome in order.
+
+    An ErrorKind gives Err, a str gives Ok.
+    """
+    queue = list(outcomes)
     calls = {"n": 0}
 
-    def operation() -> str:
+    def operation() -> Result[str, ProviderError]:
         calls["n"] += 1
-        if queue:
-            raise ProviderError("fred", queue.pop(0), "boom")
-        return result
+        item = queue.pop(0) if queue else "ok"
+        if isinstance(item, ErrorKind):
+            return Err(ProviderError("fred", item, "boom"))
+        return Ok(item)
 
     return operation, calls
 
@@ -110,7 +150,7 @@ def test_retry_delay_is_capped_full_jitter() -> None:
 
 
 def test_retry_succeeds_after_transient_errors() -> None:
-    operation, calls = _failing([ErrorKind.UNAVAILABLE, ErrorKind.RATE_LIMITED])
+    operation, calls = _scripted([ErrorKind.UNAVAILABLE, ErrorKind.RATE_LIMITED])
     slept: list[float] = []
     result = call_with_retry(
         operation,
@@ -118,43 +158,42 @@ def test_retry_succeeds_after_transient_errors() -> None:
         sleep=slept.append,
         rng=random.Random(1),
     )
-    assert result == "ok"
+    assert result == Ok("ok")
     assert calls["n"] == 3
     assert len(slept) == 2
     assert slept[0] <= 1.0 and slept[1] <= 2.0
 
 
-def test_retry_gives_up_after_attempts_and_reraises_last_error() -> None:
-    operation, calls = _failing([ErrorKind.UNAVAILABLE] * 5)
-    with pytest.raises(ProviderError) as info:
-        call_with_retry(operation, RetryPolicy(attempts=3), sleep=lambda _: None)
-    assert info.value.kind is ErrorKind.UNAVAILABLE
+def test_retry_returns_last_err_after_attempts_exhausted() -> None:
+    operation, calls = _scripted([ErrorKind.UNAVAILABLE] * 5)
+    result = call_with_retry(operation, RetryPolicy(attempts=3), sleep=lambda _: None)
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.UNAVAILABLE
     assert calls["n"] == 3
 
 
 @pytest.mark.parametrize(
     "kind", [ErrorKind.TERMS, ErrorKind.NOT_FOUND, ErrorKind.BAD_DATA]
 )
-def test_non_retryable_errors_fail_on_first_attempt(kind: ErrorKind) -> None:
-    operation, calls = _failing([kind])
+def test_non_retryable_errors_return_on_first_attempt(kind: ErrorKind) -> None:
+    operation, calls = _scripted([kind])
     slept: list[float] = []
-    with pytest.raises(ProviderError) as info:
-        call_with_retry(operation, RetryPolicy(attempts=3), sleep=slept.append)
-    assert info.value.kind is kind
+    result = call_with_retry(operation, RetryPolicy(attempts=3), sleep=slept.append)
+    assert unwrap_err(result).kind is kind
     assert calls["n"] == 1
     assert slept == []
 
 
 def test_retry_passes_through_success_without_sleeping() -> None:
-    operation, calls = _failing([])
+    operation, calls = _scripted([])
     slept: list[float] = []
-    assert call_with_retry(operation, sleep=slept.append) == "ok"
+    assert call_with_retry(operation, sleep=slept.append) == Ok("ok")
     assert calls["n"] == 1
     assert slept == []
 
 
 def test_retry_does_not_catch_unrelated_exceptions() -> None:
-    def operation() -> str:
+    def operation() -> Result[str, ProviderError]:
         raise KeyError("not a provider error")
 
     with pytest.raises(KeyError):
@@ -230,7 +269,7 @@ def test_archive_codec_is_pluggable(tmp_path) -> None:
 
 
 class MockFredPrice:
-    """Test-only adapter: fetches one CSV line through httpx and returns a Payload."""
+    """Test-only adapter: fetches one value through httpx and returns a Result."""
 
     id = "fred"
     terms_checked = date(2026, 12, 6)
@@ -239,42 +278,42 @@ class MockFredPrice:
     def __init__(self, transport: httpx.BaseTransport) -> None:
         self._client = httpx.Client(transport=transport)
 
-    def fetch(self, request: Request) -> Payload:
+    def fetch(self, request: Request) -> Result[Payload, ProviderError]:
         try:
             response = self._client.get(
                 "https://example.invalid/series", params=dict(request)
             )
         except httpx.TransportError as exc:
-            raise ProviderError(
-                self.id, ErrorKind.UNAVAILABLE, type(exc).__name__
-            ) from exc
-        if response.status_code == 429:
-            raise ProviderError(self.id, ErrorKind.RATE_LIMITED, "HTTP 429")
-        if response.status_code == 404:
-            raise ProviderError(self.id, ErrorKind.NOT_FOUND, "unknown series")
-        if response.status_code != 200:
-            raise ProviderError(
-                self.id, ErrorKind.UNAVAILABLE, f"HTTP {response.status_code}"
+            return Err(
+                ProviderError(self.id, ErrorKind.UNAVAILABLE, type(exc).__name__)
             )
-        retrieved = datetime(2026, 12, 6, tzinfo=UTC)
+        if response.status_code == 429:
+            return Err(ProviderError(self.id, ErrorKind.RATE_LIMITED, "HTTP 429"))
+        if response.status_code == 404:
+            return Err(ProviderError(self.id, ErrorKind.NOT_FOUND, "unknown series"))
+        if response.status_code != 200:
+            return Err(
+                ProviderError(
+                    self.id, ErrorKind.UNAVAILABLE, f"HTTP {response.status_code}"
+                )
+            )
         try:
             value = Decimal(response.text.strip())
-        except ArithmeticError as exc:
-            raise ProviderError(self.id, ErrorKind.BAD_DATA, "not a number") from exc
+        except ArithmeticError:
+            return Err(ProviderError(self.id, ErrorKind.BAD_DATA, "not a number"))
         obs = Observation(
             source=self.id,
             series=request["series_id"],
             as_of=date(2026, 12, 5),
             value=value,
-            retrieved_at=retrieved,
+            retrieved_at=datetime(2026, 12, 6, tzinfo=UTC),
         )
-        return Payload(values=(obs,))
+        return Ok(Payload(values=(obs,)))
 
 
 def test_adapter_satisfies_provider_protocol() -> None:
     transport = httpx.MockTransport(lambda r: httpx.Response(200, text="4.10"))
-    adapter = MockFredPrice(transport)
-    assert isinstance(adapter, Provider)
+    assert isinstance(MockFredPrice(transport), Provider)
 
 
 def test_adapter_fetch_through_mock_transport_with_retry() -> None:
@@ -282,18 +321,19 @@ def test_adapter_fetch_through_mock_transport_with_retry() -> None:
         [httpx.Response(503), httpx.Response(429), httpx.Response(200, text="4.10")]
     )
     adapter = MockFredPrice(httpx.MockTransport(lambda r: next(responses)))
-    payload = call_with_retry(
+    result = call_with_retry(
         lambda: adapter.fetch({"series_id": "DGS10"}),
         sleep=lambda _: None,
         rng=random.Random(2),
     )
+    payload = unwrap(result)
     (obs,) = payload.values
     assert obs.value == Decimal("4.10")
     assert obs.source == "fred"
     assert obs.retrieved_at.tzinfo is not None
 
 
-def test_adapter_maps_http_errors_to_kinds() -> None:
+def test_adapter_maps_http_errors_to_kinds_without_raising() -> None:
     cases = {
         404: ErrorKind.NOT_FOUND,
         429: ErrorKind.RATE_LIMITED,
@@ -303,9 +343,8 @@ def test_adapter_maps_http_errors_to_kinds() -> None:
         adapter = MockFredPrice(
             httpx.MockTransport(lambda r, s=status: httpx.Response(s))
         )
-        with pytest.raises(ProviderError) as info:
-            adapter.fetch({"series_id": "X"})
-        assert info.value.kind is kind
+        result = adapter.fetch({"series_id": "X"})
+        assert unwrap_err(result).kind is kind
 
 
 def test_adapter_maps_transport_failure_to_unavailable() -> None:
@@ -313,15 +352,23 @@ def test_adapter_maps_transport_failure_to_unavailable() -> None:
         raise httpx.ConnectError("refused", request=request)
 
     adapter = MockFredPrice(httpx.MockTransport(boom))
-    with pytest.raises(ProviderError) as info:
-        adapter.fetch({"series_id": "X"})
-    assert info.value.kind is ErrorKind.UNAVAILABLE
+    assert unwrap_err(adapter.fetch({"series_id": "X"})).kind is ErrorKind.UNAVAILABLE
 
 
 def test_adapter_maps_unparseable_body_to_bad_data() -> None:
     adapter = MockFredPrice(
         httpx.MockTransport(lambda r: httpx.Response(200, text="n/a x"))
     )
-    with pytest.raises(ProviderError) as info:
-        adapter.fetch({"series_id": "X"})
-    assert info.value.kind is ErrorKind.BAD_DATA
+    assert unwrap_err(adapter.fetch({"series_id": "X"})).kind is ErrorKind.BAD_DATA
+
+
+def test_adapter_terms_error_is_not_retried() -> None:
+    calls = {"n": 0}
+
+    def operation() -> Result[Payload, ProviderError]:
+        calls["n"] += 1
+        return Err(ProviderError("fred", ErrorKind.TERMS, "access disabled"))
+
+    result = call_with_retry(operation, sleep=lambda _: None)
+    assert unwrap_err(result).kind is ErrorKind.TERMS
+    assert calls["n"] == 1
