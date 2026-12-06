@@ -6,7 +6,10 @@ Alembic migrations for the platform database (Postgres 17).
   the same file works in the repo and in the `migrate` container.
 - `env.py`: reads `DATABASE_URL`, or `PG*` variables plus a password file
   (`PGPASSWORD_FILE` or `POSTGRES_PASSWORD_FILE`). No secret is kept in the repo.
-- `versions/0001_baseline.py`: empty no-op revision that starts the history.
+- `versions/0001_baseline.py`: baseline schema slice. Creates schemas `ref`
+  (currencies, exchanges, instruments, instrument_identifiers, option_contracts,
+  bond_terms, fx_pairs, instrument_locations) and `auth` (audit_events). Money
+  and prices are NUMERIC. ORM models for these tables are in `app/api/db/`.
 - `script.py.mako`: template for `alembic revision`.
 
 Run from the repo root:
@@ -15,4 +18,12 @@ Run from the repo root:
 alembic -c app/migrations/alembic.ini upgrade head
 ```
 
-Compose usage is in `infra/README.md`. Schema changes start in revision 0002.
+Round trip (run by the CI `migrations` job):
+
+```sh
+alembic -c app/migrations/alembic.ini downgrade base
+alembic -c app/migrations/alembic.ini upgrade head
+```
+
+Compose usage is in `infra/README.md`. Schema changes after this slice go in
+new revisions (0002 onward).

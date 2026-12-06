@@ -141,3 +141,7 @@ jobs:
           pip install alembic==1.13.3 sqlalchemy==2.0.36 "psycopg[binary]==3.2.3"
       - name: alembic upgrade head
         run: alembic -c app/migrations/alembic.ini upgrade head
+      - name: alembic round trip (downgrade base, upgrade head)
+        run: |
+          alembic -c app/migrations/alembic.ini downgrade base
+          alembic -c app/migrations/alembic.ini upgrade head
