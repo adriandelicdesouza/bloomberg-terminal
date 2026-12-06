@@ -1,0 +1,3 @@
+{"taxonomy": "us-gaap", "tag": "AccountsPayableCurrent", "ccp": "CY2019Q1I", "uom": "USD", "label": "AP", "pts": 2,
+ "data": [{"accn": "0001104659-19-016320", "cik": 1750, "entityName": "AAR CORP.", "loc": "US-IL", "end": "2019-02-28", "val": 218600000},
+          {"accn": "0001264931-19-000006", "cik": 1800, "entityName": "ABBOTT LABORATORIES", "loc": "US-IL", "end": "2019-03-31", "val": 3168000000}]}
