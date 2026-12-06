@@ -5,7 +5,7 @@ This repository is growing into Adrian's unified investment platform. The spec i
 ## Binding rules
 
 **Decisions**
-- [docs/spec/01-decisions.md](docs/spec/01-decisions.md) D1–D25 are approved. Do not re-open them.
+- [docs/spec/01-decisions.md](docs/spec/01-decisions.md) D1–D29 are approved. Do not re-open them.
 - If your work depends on an item under "Proposed / open", stop and ask on the issue. Such issues carry `needs-decision`.
 
 **Financial correctness**

@@ -5,7 +5,7 @@ This is the plan for consolidating Adrian's finance repositories into one privat
 | File | What it covers |
 |---|---|
 | [00-overview.md](00-overview.md) | Purpose, scope, non-goals, glossary |
-| [01-decisions.md](01-decisions.md) | Approved decisions D1–D25, open items O1–O18, corrections from the code |
+| [01-decisions.md](01-decisions.md) | Approved decisions D1–D29, open items O1–O18, corrections from the code |
 | [02-architecture.md](02-architecture.md) | Monorepo layout, dependency direction, processes, config, security |
 | [03-data-model.md](03-data-model.md) | Postgres entities, the forex Parquet store |
 | [04-engines-and-analytics.md](04-engines-and-analytics.md) | erp_engine as the single valuation path, geometry, oracle, options, surface, bonds, portfolio analytics |

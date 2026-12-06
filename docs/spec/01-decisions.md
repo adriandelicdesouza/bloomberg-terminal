@@ -2,7 +2,7 @@
 
 This file has three parts:
 
-- [Approved decisions](#approved-decisions): D1–D25. Adrian approved them on 2026-12-06. Do not re-open them in issues or PRs. A change needs Adrian's explicit approval and a new dated entry here.
+- [Approved decisions](#approved-decisions): D1–D29. Adrian approved them on 2026-12-06 (D26–D29 from open items, same day). Do not re-open them in issues or PRs. A change needs Adrian's explicit approval and a new dated entry here.
 - [Proposed / open](#proposed--open): assumptions the spec had to make. Issues that depend on one of them carry the `needs-decision` label until Adrian answers.
 - [Corrections from the code](#corrections-from-the-code): places where the planning prompt disagreed with the repositories. The code won.
 
@@ -303,6 +303,22 @@ Times are America/Toronto and configurable; see [O2](#o2).
 - Agents commit and push on their branches and open PRs.
 - Merging to `main` stays with Adrian unless he says otherwise.
 
+### Decided from open items (2026-12-06)
+
+Adrian answered these on their issues. Each one accepts the proposed default.
+
+<a id="d26"></a>
+**D26. Job queue is procrastinate on Postgres** (was [O4](#o4); decided on #136). procrastinate runs the jobs, keeps their history and runs the schedule through its periodic tasks.
+
+<a id="d27"></a>
+**D27. GIS page code is `GEO`, with `GIS` as an alias** (was [O7](#o7); decided on #133). Both codes open the same page.
+
+<a id="d28"></a>
+**D28. The AI runner runs on the host as a user process** (was [O18](#o18); decided on #155). Containers never get Claude credentials mounted.
+
+<a id="d29"></a>
+**D29. The `anthropic` Python SDK is an approved dependency** (extends [O15](#o15); decided on #157). It is used only by the disabled API adapter. Enabling the adapter or adding a key still needs Adrian.
+
 ### Rules carried over from equity-research-platform (binding)
 
 - Python for all authoritative financial calculations, with exact Decimal in the engine. The browser does no financial calculations (ERP D25).
@@ -343,7 +359,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - The design-system issue confirms this choice in its PR.
 
 <a id="o4"></a>
-**O4. Job queue.**
+**O4. Job queue.** **Decided: [D26](#d26).**
 - procrastinate on Postgres (ERP D2, D40, D41 precedent; durable; job history in the database) or APScheduler (simpler, in-process).
 - **Proposed:** procrastinate for jobs and their history, with its periodic tasks for the schedule.
 
@@ -359,7 +375,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - **Proposed:** the seed's eight, because it is the approved design file and it gives Forwards its own tab, which D19a.4 needs.
 
 <a id="o7"></a>
-**O7. GIS page code.**
+**O7. GIS page code.** **Decided: [D27](#d27).**
 - D7b says `GEO`; the seed and mockup say `GIS`.
 - **Proposed:** register `GEO` as the code with `GIS` as an alias, so both work.
 
@@ -406,7 +422,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 
 <a id="o15"></a>
 **O15. Approved dependency set.**
-- **Python:** fastapi, uvicorn, pydantic, sqlalchemy, alembic, psycopg, httpx, procrastinate (O4), yfinance, numpy, scipy, pandas, pyarrow (forex Parquet), plotly (existing geometry), mcp (Python MCP SDK, M6), ruff, pytest, import-linter.
+- **Python:** fastapi, uvicorn, pydantic, sqlalchemy, alembic, psycopg, httpx, procrastinate (O4), yfinance, numpy, scipy, pandas, pyarrow (forex Parquet), plotly (existing geometry), mcp (Python MCP SDK, M6), anthropic (disabled API adapter, [D29](#d29)), ruff, pytest, import-linter.
 - **Frontend:** react, react-dom, typescript, vite, vitest, eslint, @tanstack/react-query, echarts and echarts-gl (O3), maplibre-gl (GEO).
 - Anything else gets `needs-decision`.
 
@@ -421,7 +437,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - Use plain tables, without a data-grid library, until a page needs one.
 
 <a id="o18"></a>
-**O18. AI runner placement.**
+**O18. AI runner placement.** **Decided: [D28](#d28).**
 - **Proposed:** the runner runs on the host as a user process (a systemd user service or a host-side worker), where the Claude Code login already lives.
 - Containers never get credentials mounted. See [07-ai-framework.md](07-ai-framework.md#authentication-and-placement).
 

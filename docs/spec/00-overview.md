@@ -51,7 +51,7 @@ In scope:
 
 | File | Content |
 |---|---|
-| [01-decisions.md](01-decisions.md) | Approved decisions D1–D25, open items, corrections |
+| [01-decisions.md](01-decisions.md) | Approved decisions D1–D29, open items, corrections |
 | [02-architecture.md](02-architecture.md) | Layout, packages, processes, security |
 | [03-data-model.md](03-data-model.md) | Postgres entities, Parquet store |
 | [04-engines-and-analytics.md](04-engines-and-analytics.md) | Valuation, options, surface, bonds, portfolio analytics |
