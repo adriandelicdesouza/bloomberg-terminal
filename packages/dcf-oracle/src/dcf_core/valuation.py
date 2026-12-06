@@ -5,6 +5,7 @@ def discount_factor(wacc: float, period: int) -> float:
 def present_value(cash_flow: float, wacc: float, period: int) -> float:
     return cash_flow * discount_factor(wacc, period)
 
+
 def terminal_value(
     final_ufcf: float,
     terminal_growth: float,
@@ -23,6 +24,7 @@ def present_value_terminal_value(
     final_period: int,
 ) -> float:
     return terminal_value * discount_factor(wacc, final_period)
+
 
 def enterprise_value(
     present_values_of_ufcf: list[float],
@@ -48,6 +50,7 @@ def implied_share_price(
 
     return equity_value / shares_outstanding
 
+
 def present_value_of_ufcf(
     ufcfs: list[float],
     wacc: float,
@@ -60,12 +63,14 @@ def present_value_of_ufcf(
         for period, cash_flow in enumerate(ufcfs, start=1)
     ]
 
+
 def present_value_of_forecast(
     ufcfs: list[float],
     wacc: float,
     mid_year: bool = False,
 ) -> float:
     return sum(present_value_of_ufcf(ufcfs, wacc, mid_year=mid_year))
+
 
 def calculate_dcf(
     ufcfs: list[float],

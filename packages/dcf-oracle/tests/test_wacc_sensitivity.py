@@ -40,7 +40,7 @@ def test_mid_year_raises_present_value_by_half_a_period():
     flows = [100.0, 110.0, 121.0]
     end = present_value_of_ufcf(flows, 0.1)
     mid = present_value_of_ufcf(flows, 0.1, mid_year=True)
-    for e, m in zip(end, mid):
+    for e, m in zip(end, mid, strict=True):
         assert m == pytest.approx(e * math.sqrt(1.1))
 
 

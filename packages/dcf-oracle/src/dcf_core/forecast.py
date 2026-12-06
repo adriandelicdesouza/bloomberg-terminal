@@ -42,6 +42,7 @@ def calculate_ufcf(
 ) -> float:
     return nopat + d_and_a - capex - change_in_nwc
 
+
 def forecast_ufcf(
     starting_revenue: float,
     growth_rates: list[float],
