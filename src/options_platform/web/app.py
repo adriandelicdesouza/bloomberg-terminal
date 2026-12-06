@@ -254,10 +254,37 @@ def _quote_from_terminal(ticker: str) -> dict | None:
     }
 
 
+class SpotUnavailable(Exception):
+    """No usable spot price for a ticker, from fast_info or the recent price history."""
+
+    def __init__(self, ticker: str):
+        self.ticker = ticker
+        super().__init__(f"price data unavailable for {ticker}")
+
+
+def _spot_price(tk, ticker: str) -> float:
+    """Spot from yfinance fast_info; falls back to the last close when fast_info lacks a price."""
+    try:
+        last = float(tk.fast_info.last_price)
+        if math.isfinite(last) and last > 0:
+            return last
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError):
+        pass
+    try:
+        closes = tk.history(period="5d")["Close"].dropna()
+        if len(closes):
+            last = float(closes.iloc[-1])
+            if math.isfinite(last) and last > 0:
+                return last
+    except Exception:
+        pass
+    raise SpotUnavailable(ticker)
+
+
 def _quote_from_yfinance(ticker: str) -> dict:
     import yfinance as yf
 
-    price = float(yf.Ticker(ticker).fast_info.last_price)
+    price = _spot_price(yf.Ticker(ticker), ticker)
     return {
         "ticker": ticker,
         "name": ticker,
@@ -719,7 +746,7 @@ def _build_surface_points(
 
     today = date.today()
     tk = yf.Ticker(ticker)
-    spot = float(tk.fast_info.last_price)
+    spot = _spot_price(tk, ticker)
     q_assumed_zero = False
     if q is not None:
         q_used, q_source = q, "as supplied with the request"
@@ -1102,7 +1129,7 @@ def _diagnostic_rows(ticker: str, n_expiries: int, today: date) -> tuple[float, 
     import yfinance as yf
 
     tk = yf.Ticker(ticker)
-    spot = float(tk.fast_info.last_price)
+    spot = _spot_price(tk, ticker)
     if not math.isfinite(spot) or spot <= 0:
         raise HTTPException(502, f"No usable spot price for {ticker}.")
     future = [d for d in sorted(tk.options or ()) if date.fromisoformat(d) > today][:n_expiries]
@@ -1260,3 +1287,8 @@ def combined(
 @app.exception_handler(ValueError)
 async def _value_error_handler(request, exc):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(SpotUnavailable)
+async def _spot_unavailable_handler(request, exc):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
