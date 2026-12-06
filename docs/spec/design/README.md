@@ -61,7 +61,11 @@ layout, colours, codes and panel contents. Every number in it is sample data.
   - Local Vol, Strikes and Match Scales;
   - IV30, IV rank and IV percentile;
   - Side, Date (Live or stored) and As-of.
-- **3D surface**: coloured by IV level green to red, with a legend. The ATM line is highlighted, raw quotes show as dots, and there is a hover point. The region beyond the last listed expiry is shaded and labelled as extrapolated.
+- **3D surface**: coloured by IV level green to red, with a legend. The ATM line is highlighted, raw quotes show as dots, and the region beyond the last listed expiry is shaded and labelled as extrapolated.
+  - **Rotate**: press and drag on the surface to rotate it (horizontal drag turns it, vertical drag tilts it). Faces are painted back to front. `0` resets the view.
+  - **Crosshair**: move the cursor over the surface and the nearest grid vertex is marked. Two dashed lines run across the surface: one along the moneyness or delta axis at that expiry, and one along the expiry axis at that moneyness. The readout line below the chart gives the axis value, expiry, IV and the ATM IV for that expiry.
+  - **Linked charts**: the same expiry is marked on the Term Structure chart. The Smile and Skew charts follow the hovered expiry and moneyness when built.
+  - Leaving the surface clears the crosshair. Keep the surface and the linked readouts in sync: a hover never changes a value, only highlights it.
 - **Key hints**: `C` chain, `P` price, `M` axis, `E` expiries, `0` reset view, `T` stored dates.
 - **Term structure**: Contango or Backwardation, 3M/30D, spread, a chart, a tenor table and a 3M smile.
 - **Implied vs realized**: IV30, IV90, HV20, IV-HV and IV30/IV90, with 1Y history.

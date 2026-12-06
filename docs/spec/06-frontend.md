@@ -191,7 +191,7 @@ The mockup screens are described here in words. Panel names are the amber header
 
 **Sub-tabs:**
 - **3.1 Vol Table**: tenor by moneyness or delta.
-- **3.2 3D Surface**: coloured green to red with a legend, the ATM line highlighted, raw quotes as dots and a hover readout. The extrapolated region past the last listed expiry is shaded and labelled.
+- **3.2 3D Surface**: coloured green to red with a legend, the ATM line highlighted and raw quotes as dots. Drag to rotate (`0` resets). Hover shows a crosshair along the moneyness or delta axis and the expiry axis, with a readout, and links to the Term Structure chart (see [design/README.md](design/README.md#vol-surface-ticker-surf)). The extrapolated region past the last listed expiry is shaded and labelled.
 - Linked side charts: vol vs term at the chosen moneyness (default ATM), and the smile at the chosen term (default 3M).
 - **3.3 Smile**, **3.4 Term**:
   - Term Structure · ATM panel: Contango or Backwardation, 3M/30D, spread, chart, tenor table.
