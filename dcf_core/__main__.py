@@ -1,5 +1,11 @@
 from dcf_core.forecast import forecast_ufcf
+from dcf_core.sensitivity import format_grid, sensitivity_grid
 from dcf_core.valuation import calculate_dcf
+from dcf_core.wacc import wacc_build_up
+
+
+def ask_yes(prompt: str) -> bool:
+    return input(f"{prompt} [y/N]: ").strip().lower() == "y"
 
 def main() -> None:
     print("DCF Valuation")
@@ -54,7 +60,7 @@ def main() -> None:
         )
 
         nwc_percents.append(
-            float(input("Change in NWC as % of revenue (%): ")) / 100
+            float(input("Net working capital as % of revenue (%): ")) / 100
         )
 
     ufcfs = forecast_ufcf(
@@ -73,9 +79,26 @@ def main() -> None:
     for year, ufcf in enumerate(ufcfs, start=1):
         print(f"Year {year}: ${ufcf:.2f}M")
 
-    wacc = float(input("WACC (%): ")) / 100
+    if ask_yes("Build WACC from CAPM inputs?"):
+        build = wacc_build_up(
+            risk_free_rate=float(input("Risk-free rate (%): ")) / 100,
+            beta=float(input("Equity beta: ")),
+            equity_risk_premium=float(input("Equity risk premium (%): ")) / 100,
+            pre_tax_cost_of_debt=float(input("Pre-tax cost of debt (%): ")) / 100,
+            tax_rate=float(input("Marginal tax rate (%): ")) / 100,
+            equity_value=float(input("Market value of equity ($M): ")),
+            debt_value=float(input("Market value of debt ($M): ")),
+        )
+        print(f"Cost of equity: {build['cost_of_equity']:.2%}")
+        print(f"After-tax cost of debt: {build['after_tax_cost_of_debt']:.2%}")
+        print(f"Weights: equity {build['equity_weight']:.1%}, debt {build['debt_weight']:.1%}")
+        wacc = build["wacc"]
+    else:
+        wacc = float(input("WACC (%): ")) / 100
 
-    print(f"WACC: {wacc}")
+    print(f"WACC: {wacc:.2%}")
+
+    mid_year = ask_yes("Use the mid-year discounting convention?")
 
     terminal_growth = float(input("Terminal growth (%): ")) / 100
 
@@ -97,6 +120,7 @@ def main() -> None:
         debt=debt,
         cash=cash,
         shares_outstanding=shares_outstanding,
+        mid_year=mid_year,
     )
 
     print("\nDCF Valuation")
@@ -108,6 +132,15 @@ def main() -> None:
     print(f"Enterprise Value: ${result['enterprise_value']:.2f}M")
     print(f"Equity Value: ${result['equity_value']:.2f}M")
     print(f"Implied Share Price: ${result['implied_share_price']:.2f}")
+
+    if ask_yes("\nShow a WACC x terminal growth sensitivity table?"):
+        waccs = [wacc + step for step in (-0.02, -0.01, 0.0, 0.01, 0.02)]
+        growths = [terminal_growth + step for step in (-0.01, -0.005, 0.0, 0.005, 0.01)]
+        grid = sensitivity_grid(
+            ufcfs, waccs, growths, debt, cash, shares_outstanding, mid_year=mid_year
+        )
+        print("\nImplied share price")
+        print(format_grid(grid, waccs, growths))
 
 if __name__ == "__main__":
     main()
