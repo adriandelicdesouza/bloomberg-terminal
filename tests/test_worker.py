@@ -1,0 +1,189 @@
+"""Worker, job runs and the procrastinate queue (#136).
+
+Database tests run only when PF_TEST_DATABASE_URL names a disposable Postgres 17
+database (they migrate it down and up). Pure tests always run.
+"""
+
+import datetime as dt
+import os
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from app.worker import jobs
+from app.worker.config import load_schedule
+from app.worker.jobs import Job, TransientError, execute, last_slot, slot_key
+
+DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+needs_db = pytest.mark.skipif(not DB_URL, reason="set PF_TEST_DATABASE_URL")
+ROOT = Path(__file__).resolve().parents[1]
+TZ = "America/Toronto"
+
+
+def test_schedule_file_parses_and_names_known_jobs():
+    s = load_schedule()
+    assert s.timezone == TZ
+    assert s.jobs["heartbeat"].cron == "*/15 * * * *"
+    assert set(s.jobs) <= set(jobs.REGISTRY)
+
+
+def test_last_slot_is_in_toronto_time_across_dst():
+    # 17:30 Mon-Fri Toronto. 2026-11-02 is a Monday after the DST change (EST).
+    now = dt.datetime(2026, 11, 2, 23, 0, tzinfo=dt.UTC)  # 18:00 EST
+    slot = last_slot("30 17 * * 1-5", TZ, now)
+    assert slot.isoformat() == "2026-11-02T17:30:00-05:00"
+    summer = last_slot(
+        "30 17 * * 1-5", TZ, dt.datetime(2026, 7, 6, 22, 0, tzinfo=dt.UTC)
+    )
+    assert summer.isoformat() == "2026-07-06T17:30:00-04:00"
+    # Saturday: the latest slot is Friday's.
+    sat = last_slot("30 17 * * 1-5", TZ, dt.datetime(2026, 11, 7, 15, 0, tzinfo=dt.UTC))
+    assert sat.date() == dt.date(2026, 11, 6)
+
+
+def test_slot_keys():
+    slot = dt.datetime(2026, 12, 7, 17, 30, tzinfo=ZoneInfo(TZ))
+    assert slot_key("prices", "day")(slot) == "prices:2026-12-07"
+    assert slot_key("hb")(slot) == "hb:2026-12-07T17:30"
+
+
+def test_build_app_registers_periodic_tasks_with_timezone():
+    from procrastinate import testing
+
+    from app.worker.queue import build_app, task_name
+
+    app = build_app(load_schedule(), connector=testing.InMemoryConnector())
+    assert task_name("heartbeat") in app.tasks
+    periodic = list(app.periodic_registry.periodic_tasks.values())
+    assert periodic[0].cron == "*/15 * * * *"
+    assert str(periodic[0].tzinfo) == TZ
+
+
+@pytest.fixture
+def db(monkeypatch):
+    import psycopg
+    from alembic import command
+    from alembic.config import Config
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    cfg = Config(str(ROOT / "app" / "migrations" / "alembic.ini"))
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
+    conn.execute(
+        "INSERT INTO jobs.definitions (name, schedule) VALUES ('heartbeat', '*/15 * * * *'),"
+        " ('flaky', '0 * * * *'), ('broken', '0 * * * *')"
+    )
+    conn.commit()
+    yield conn
+    conn.close()
+
+
+def _runs(conn):
+    return conn.execute(
+        "SELECT definition, status, idempotency_key FROM jobs.runs ORDER BY id"
+    ).fetchall()
+
+
+@needs_db
+def test_migration_round_trip_keeps_platform_job_tables(db):
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(str(ROOT / "app" / "migrations" / "alembic.ini"))
+    command.downgrade(cfg, "0004")
+    names = {
+        r[0]
+        for r in db.execute("SELECT tablename FROM pg_tables WHERE schemaname='jobs'")
+    }
+    assert names == {"definitions", "runs", "data_quality"}
+    command.upgrade(cfg, "head")
+    names = {
+        r[0]
+        for r in db.execute("SELECT tablename FROM pg_tables WHERE schemaname='jobs'")
+    }
+    assert "procrastinate_jobs" in names
+
+
+@needs_db
+def test_rerun_with_same_key_is_a_noop(db):
+    slot = dt.datetime(2026, 12, 7, 9, 15, tzinfo=ZoneInfo(TZ))
+    hb = jobs.REGISTRY["heartbeat"]
+    assert execute(db, hb, slot).status == "succeeded"
+    assert execute(db, hb, slot).status == "skipped"
+    assert _runs(db) == [("heartbeat", "succeeded", "heartbeat:2026-12-07T09:15")]
+    row = db.execute("SELECT counts, finished_at IS NOT NULL FROM jobs.runs").fetchone()
+    assert row == ({"beats": 1}, True)
+
+
+@needs_db
+def test_transient_failure_is_retried_on_the_same_row(db):
+    calls = []
+
+    def flaky(params):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TransientError("HTTP 503")
+        return {"rows": 3}
+
+    job = Job("flaky", flaky, slot_key("flaky", "hour"))
+    slot = dt.datetime(2026, 12, 7, 9, tzinfo=ZoneInfo(TZ))
+    with pytest.raises(TransientError):
+        execute(db, job, slot)
+    assert _runs(db)[0][1] == "failed"
+    assert execute(db, job, slot).status == "succeeded"
+    assert _runs(db) == [("flaky", "succeeded", "flaky:2026-12-07T09")]
+
+
+@needs_db
+def test_permanent_failure_is_recorded_not_raised(db):
+    def broken(params):
+        raise ValueError("bad_data: negative price")
+
+    job = Job("broken", broken, slot_key("broken", "hour"))
+    out = execute(db, job, dt.datetime(2026, 12, 7, 9, tzinfo=ZoneInfo(TZ)))
+    assert out.status == "failed"
+    err = db.execute("SELECT error FROM jobs.runs").fetchone()[0]
+    assert err == "ValueError: bad_data: negative price"
+
+
+@needs_db
+def test_missed_daily_run_is_caught_up_once(db):
+    hb = jobs.REGISTRY["heartbeat"]
+    now = dt.datetime(2026, 12, 7, 15, 20, tzinfo=dt.UTC)  # 10:20 Toronto
+    slot = jobs.missed_slot(db, hb, "*/15 * * * *", TZ, now)
+    assert slot is not None and slot.strftime("%H:%M") == "10:15"
+    execute(db, hb, slot)
+    assert jobs.missed_slot(db, hb, "*/15 * * * *", TZ, now) is None
+
+
+@needs_db
+def test_scheduled_job_runs_through_the_queue_and_records_a_run(db, monkeypatch):
+    import procrastinate
+
+    from app.worker.config import conninfo
+    from app.worker.queue import build_app, task_name
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    queue_db = conninfo(search_path="jobs")
+    app = build_app(
+        load_schedule(), connector=procrastinate.SyncPsycopgConnector(conninfo=queue_db)
+    )
+    slot = dt.datetime(2026, 12, 7, 9, 30, tzinfo=ZoneInfo(TZ))
+    with app.open():
+        app.tasks[task_name("heartbeat")].defer(timestamp=int(slot.timestamp()))
+    async_app = build_app(
+        load_schedule(),
+        connector=procrastinate.PsycopgConnector(conninfo=queue_db),
+    )
+    import asyncio
+
+    async def work():
+        async with async_app.open_async():
+            await async_app.run_worker_async(
+                queues=["jobs"], wait=False, install_signal_handlers=False
+            )
+
+    asyncio.run(work())
+    assert _runs(db) == [("heartbeat", "succeeded", "heartbeat:2026-12-07T09:30")]
