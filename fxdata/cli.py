@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -110,6 +111,31 @@ def _http_ok(url: str) -> bool:
         return False
 
 
+def _tunnel_state(
+    wait_s: int = 60,
+    poll_s: float = 5.0,
+    *,
+    run=subprocess.run,
+    clock=time.monotonic,
+    sleep=time.sleep,
+) -> str:
+    """Return cloudflared's state, waiting up to wait_s for it to become active.
+
+    fx-health runs as a user unit and can fire before the system unit
+    cloudflared.service has started after boot, so an immediate "inactive"
+    is retried until the deadline before being reported.
+    """
+    def state() -> str:
+        return run(["systemctl", "is-active", "cloudflared"], capture_output=True, text=True).stdout.strip()
+
+    deadline = clock() + wait_s
+    current = state()
+    while current != "active" and clock() < deadline:
+        sleep(poll_s)
+        current = state()
+    return current
+
+
 def cmd_health(a) -> None:
     now = dt.datetime.now(dt.timezone.utc)
     files = sorted(store.M15.glob("*.parquet"))
@@ -121,7 +147,7 @@ def cmd_health(a) -> None:
     stale_min = round((now - last).total_seconds() / 60, 1) if last else None
     is_open = market_open(now)
     app_ok = _http_ok("http://127.0.0.1:8090/health")
-    tunnel = subprocess.run(["systemctl", "is-active", "cloudflared"], capture_output=True, text=True).stdout.strip()
+    tunnel = _tunnel_state()
     data_ok = last is not None and (not is_open or stale_min <= 90)
     ok = bool(data_ok and app_ok and tunnel == "active")
     status = {
