@@ -82,6 +82,9 @@ jobs:
             -e packages/forex -e packages/portfolio -e packages/data \
             -e packages/geo -e packages/dcf-oracle
       - name: lint-imports
+        # `reference` (engine tests) must be importable for its contract.
+        env:
+          PYTHONPATH: packages/engine/tests
         run: lint-imports
 
   migrations:

@@ -16,6 +16,7 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.importlinter]
 include_external_packages = true
 root_packages = [
+    "reference",
     "erp_engine",
     "nd_geometry",
     "options_platform",
@@ -54,3 +55,17 @@ source_modules = [
     "dcf_core",
 ]
 forbidden_modules = ["app"]
+
+# Reference valuation independence (ERP D26, Blueprint 13.1.1). The `reference` package lives in
+# packages/engine/tests; the import-linter job in ci.yml puts it on PYTHONPATH.
+[[tool.importlinter.contracts]]
+name = "Reference valuation is independent of the engine and decimal arithmetic"
+type = "forbidden"
+source_modules = ["reference"]
+forbidden_modules = ["erp_engine", "decimal"]
+
+[[tool.importlinter.contracts]]
+name = "Engine never depends on test code"
+type = "forbidden"
+source_modules = ["erp_engine"]
+forbidden_modules = ["reference"]

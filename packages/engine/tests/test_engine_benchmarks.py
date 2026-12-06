@@ -11,6 +11,7 @@ from fractions import Fraction
 
 import pytest
 from engine_fixtures import expected, load, rel_err, to_inputs
+
 from erp_engine.api import run_valuation
 from erp_engine.dilution import tsm_price
 from erp_engine.inputs import Instrument, InstrumentKind, InstrumentTreatment, Method

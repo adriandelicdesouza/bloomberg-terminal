@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal, localcontext
 
 import pytest
+
 from erp_engine.core.errors import EngineError
 from erp_engine.core.numbers import make_context
 from erp_engine.core.validation import ValidationReport

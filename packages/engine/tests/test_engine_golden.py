@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from engine_fixtures import load, to_inputs
+
 from erp_engine.api import run_valuation
 from erp_engine.version import ENGINE_VERSION, MODULE_VERSIONS
 

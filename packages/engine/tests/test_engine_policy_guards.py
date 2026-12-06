@@ -8,6 +8,7 @@ from decimal import Decimal, localcontext
 
 import pytest
 from engine_fixtures import load, to_inputs
+
 from erp_engine import bridge, dilution
 from erp_engine.api import run_valuation
 from erp_engine.core.errors import EngineError
