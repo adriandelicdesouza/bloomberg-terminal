@@ -83,3 +83,36 @@ jobs:
             -e packages/geo -e packages/dcf-oracle
       - name: lint-imports
         run: lint-imports
+
+  migrations:
+    name: migrations (alembic upgrade head on postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        # CI-only throwaway credentials for an ephemeral service container.
+        env:
+          POSTGRES_USER: platform
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: platform
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U platform -d platform"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://platform:ci-throwaway@localhost:5432/platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install alembic, sqlalchemy and psycopg
+        run: |
+          python -m pip install --upgrade pip
+          pip install alembic==1.13.3 sqlalchemy==2.0.36 "psycopg[binary]==3.2.3"
+      - name: alembic upgrade head
+        run: alembic -c app/migrations/alembic.ini upgrade head

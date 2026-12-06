@@ -1,5 +1,7 @@
 # Secrets: never track env files or secret stores
 secrets/
+# Compose env files: examples are tracked, real values are not
+infra/env/*.env
 
 # Root-level runtime data (anchored so packages/data/ stays trackable)
 /data/
@@ -68,3 +70,9 @@ backend/data/
 # Editable installs and build output
 build/
 *.egg-info/
+
+# Compose env files: examples are tracked, real values are not
+# (the env/ rule above would otherwise hide infra/env/)
+infra/env/*.env
+!infra/env/
+!infra/env/*.example

@@ -1,0 +1,8 @@
+# Prod overlay: separate project (platform-prod) and its own database volume.
+# The database publishes no port; only containers on the project network reach it.
+
+name: platform-prod
+
+services:
+  db:
+    restart: always
