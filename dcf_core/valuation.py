@@ -51,17 +51,21 @@ def implied_share_price(
 def present_value_of_ufcf(
     ufcfs: list[float],
     wacc: float,
+    mid_year: bool = False,
 ) -> list[float]:
+    """With mid_year, each year's cash flow is discounted from the middle of the year (t - 0.5)."""
+    shift = 0.5 if mid_year else 0.0
     return [
-        present_value(ufcf, wacc, period)
-        for period, ufcf in enumerate(ufcfs, start=1)
+        cash_flow * (1 / (1 + wacc) ** (period - shift))
+        for period, cash_flow in enumerate(ufcfs, start=1)
     ]
 
 def present_value_of_forecast(
     ufcfs: list[float],
     wacc: float,
+    mid_year: bool = False,
 ) -> float:
-    return sum(present_value_of_ufcf(ufcfs, wacc))
+    return sum(present_value_of_ufcf(ufcfs, wacc, mid_year=mid_year))
 
 def calculate_dcf(
     ufcfs: list[float],
@@ -70,10 +74,17 @@ def calculate_dcf(
     debt: float,
     cash: float,
     shares_outstanding: float,
+    mid_year: bool = False,
 ) -> dict:
+    """mid_year discounts the forecast cash flows from mid-year. The terminal value stays
+    discounted from the end of the final year (the common convention)."""
+    if not ufcfs:
+        raise ValueError("At least one forecast year is required.")
+
     present_values_of_ufcf = present_value_of_ufcf(
         ufcfs=ufcfs,
         wacc=wacc,
+        mid_year=mid_year,
     )
 
     terminal_value_amount = terminal_value(
