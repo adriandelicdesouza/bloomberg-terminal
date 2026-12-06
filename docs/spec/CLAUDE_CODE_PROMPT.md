@@ -85,12 +85,21 @@ Treat each of these as an **approved decision** in the spec. Record each one in 
   - **Web**: TypeScript with MapLibre.
   - **Deployment**: its own two-container Compose on the homeserver.
 
-  The integration approach and use cases are **pending Adrian's answers**, so record them under open decisions. The recommended direction:
-  - It becomes `packages/geo` in the monorepo, with history preserved, using the platform's Postgres with the PostGIS extension and a `geo` schema.
-  - Its MapLibre map becomes a `GEO` page in the React terminal.
-  - It is merged in a late milestone. Until then the terminal reads its existing API through a client in `packages/geo`.
-
-  Create one `needs-decision` issue that captures the open questions, and create no build issues for GIS until those are answered.
+  Decided 2026-12-06:
+  - **GIS stays a separate service** that the platform calls over HTTP. This is the one deliberate exception to D1's "one platform".
+    - Do not merge its repo, database or Compose file.
+    - Do not archive it.
+  - Build a typed client in `packages/geo` covering all of its API: layers, tiles, breaks, periods, feature, series, correlate, live events, news, search, commute and interstates.
+  - Configuration: a base URL and an auth setting, read from env.
+  - Behaviour: timeouts, caching, and graceful degradation when it is down. The `GEO` page and dependent panels show "GIS unavailable", never fake data.
+  - The `GEO` page embeds its map, or renders its MVT tiles with MapLibre, inside the terminal chrome.
+  - **Relevance is unknown, so everything is callable** and nothing is hard-wired. Create one `research` issue to evaluate, with real data, which links matter for the portfolio, and to report back before any feature work:
+    - hazards near holdings;
+    - regional economics on `ECO`;
+    - county risk for municipal bonds;
+    - correlate run against returns;
+    - local news.
+  - **Company locations (assumption, Adrian undecided):** start with the headquarters address from SEC filings, and allow manual extra locations per instrument. Flag this as an open decision.
 
 **Valuation and analytics**
 - D8 There is **one authoritative valuation engine: `erp_engine`**.
@@ -170,7 +179,27 @@ Treat each of these as an **approved decision** in the spec. Record each one in 
   - **Local Vol**: derived from the fitted implied surface (Dupire), and only from an arbitrage-free fit.
   - **As-of**: reads stored surfaces, so history begins at the first daily snapshot.
 
-  The remaining modelling choices are in the open-decisions section until Adrian answers them: purpose priority, fit model (SVI or SSVI recommended), forward, rates and dividend handling, de-Americanisation, the stored grid, and derived metrics.
+  **Modelling defaults.** Adrian did not answer these, so they are proposed defaults. List each one in open decisions, and make it a config setting where that's practical.
+  - Purposes, in build order:
+    1. display;
+    2. marks for option holdings when quotes fail;
+    3. signals (skew, term, IV rank);
+    4. feeding the price-density view;
+    5. portfolio risk and scenarios.
+  - Fit: SVI per expiry with no-butterfly and no-calendar-arbitrage constraints (SSVI acceptable), with raw quote IVs overlaid. Keep the existing raw-interpolation view as a fallback.
+  - Coordinates: fit in log-forward-moneyness against time. Display in % moneyness or delta.
+  - Forward: implied per expiry from put-call parity.
+  - Rates: from the Treasury curve per expiry.
+  - Dividends: implied from parity, else trailing yield, and the source is shown.
+  - American quotes: de-Americanised with CRR to European-equivalent IV before fitting.
+  - Stored grid: daily, for holdings, watchlist, SPY and QQQ. Expiries 1W, 1M, 2M, 3M, 6M and 1Y, crossed with deltas 10P, 25P, 50, 25C and 10C, plus the fit parameters.
+  - Derived metrics:
+    - ATM term structure;
+    - 25D risk reversal and butterfly;
+    - IV rank and percentile (marked as warming up until 1Y of history exists);
+    - IV vs HV;
+    - expected move per expiry;
+    - the price density per expiry from the fitted surface.
 
 **Automation and outputs**
 - D20 Approved schedule (times are America/Toronto; make them configurable):
