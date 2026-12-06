@@ -17,7 +17,13 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import URL
 
-from app.api.db import models_auth, models_pf, models_ref  # noqa: F401  (register tables)
+from app.api.db import (  # noqa: F401  (register tables)
+    models_auth,
+    models_econ,
+    models_market,
+    models_pf,
+    models_ref,
+)
 from app.api.db.base import Base
 
 config = context.config
