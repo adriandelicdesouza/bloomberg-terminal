@@ -31,7 +31,9 @@ def _ncdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
-def bsm_price(S: float, K: float, T: float, r: float, q: float, sigma: float, is_call: bool) -> float:
+def bsm_price(
+    S: float, K: float, T: float, r: float, q: float, sigma: float, is_call: bool
+) -> float:
     sqrt_t = math.sqrt(T)
     d1 = (math.log(S / K) + (r - q + 0.5 * sigma * sigma) * T) / (sigma * sqrt_t)
     d2 = d1 - sigma * sqrt_t
@@ -42,7 +44,9 @@ def bsm_price(S: float, K: float, T: float, r: float, q: float, sigma: float, is
     return K * df_r * _ncdf(-d2) - S * df_q * _ncdf(-d1)
 
 
-def no_arb_bounds(S: float, K: float, T: float, r: float, q: float, is_call: bool) -> tuple[float, float]:
+def no_arb_bounds(
+    S: float, K: float, T: float, r: float, q: float, is_call: bool
+) -> tuple[float, float]:
     df_q = math.exp(-q * T)
     df_r = math.exp(-r * T)
     if is_call:
@@ -76,7 +80,7 @@ def interp_iv(points: list[tuple[float, float]], x: float) -> float | None:
     """Linear interpolation over sorted (k, iv) points. No extrapolation."""
     if len(points) < 2 or x < points[0][0] or x > points[-1][0]:
         return None
-    for (k0, v0), (k1, v1) in zip(points, points[1:]):
+    for (k0, v0), (k1, v1) in zip(points, points[1:], strict=False):
         if k0 <= x <= k1:
             if k1 == k0:
                 return v0
@@ -180,7 +184,9 @@ def check_parity(quotes: list[dict], S: float, r: float, q: float, tol: float) -
 
 def check_butterfly(call_eq_sorted: list[tuple[float, float]], tol: float) -> list[dict]:
     viol = []
-    for (k0, c0), (k1, c1), (k2, c2) in zip(call_eq_sorted, call_eq_sorted[1:], call_eq_sorted[2:]):
+    for (k0, c0), (k1, c1), (k2, c2) in zip(
+        call_eq_sorted, call_eq_sorted[1:], call_eq_sorted[2:], strict=False
+    ):
         s_left = (c1 - c0) / (k1 - k0)
         s_right = (c2 - c1) / (k2 - k1)
         if s_left > s_right + tol:
@@ -188,7 +194,9 @@ def check_butterfly(call_eq_sorted: list[tuple[float, float]], tol: float) -> li
     return viol
 
 
-def check_calendar(expiries_sorted: list[dict], k_grid: list[float], grid_iv: dict, tol: float) -> list[dict]:
+def check_calendar(
+    expiries_sorted: list[dict], k_grid: list[float], grid_iv: dict, tol: float
+) -> list[dict]:
     viol = []
     for j, k in enumerate(k_grid):
         prev = None
@@ -198,17 +206,23 @@ def check_calendar(expiries_sorted: list[dict], k_grid: list[float], grid_iv: di
                 continue
             w = v * v * e["T"]
             if prev is not None and w < prev[1] - tol:
-                viol.append({
-                    "log_moneyness": k,
-                    "expiry_pair": [prev[0], e["expiry"]],
-                    "total_variance": [prev[1], w],
-                })
+                viol.append(
+                    {
+                        "log_moneyness": k,
+                        "expiry_pair": [prev[0], e["expiry"]],
+                        "total_variance": [prev[1], w],
+                    }
+                )
             prev = (e["expiry"], w)
     return viol
 
 
-def _build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.date, cfg: dict | None = None) -> dict:
-    """rows: dicts with expiry (date), strike, type ('call'|'put'), bid, ask, last (floats, 0 = missing)."""
+def _build_surface(
+    rows: list[dict], S: float, r: float, q: float, as_of: dt.date, cfg: dict | None = None
+) -> dict:
+    """rows: dicts with expiry (date), strike, type ('call'|'put'), bid, ask, last.
+
+    Floats; 0 means missing."""
     cfg = {**DEFAULT_CFG, **(cfg or {})}
     dropped = {"expired": 0, "bad_strike": 0}
     quotes = []
@@ -221,8 +235,10 @@ def _build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.dat
 
     by_exp: dict[str, dict] = {}
     for rec in quotes:
-        e = by_exp.setdefault(rec["expiry"], {"expiry": rec["expiry"], "T": rec["T"],
-                                              "forward": rec["forward"], "quotes": []})
+        e = by_exp.setdefault(
+            rec["expiry"],
+            {"expiry": rec["expiry"], "T": rec["T"], "forward": rec["forward"], "quotes": []},
+        )
         e["quotes"].append(rec)
     expiries = sorted(by_exp.values(), key=lambda e: e["T"])
 
@@ -232,25 +248,31 @@ def _build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.dat
     exp_summaries = []
     butterfly_by_exp: dict[str, list] = {}
     for e in expiries:
-        used = sorted((x for x in e["quotes"] if x["used_in_surface"]), key=lambda x: x["log_moneyness"])
+        used = sorted(
+            (x for x in e["quotes"] if x["used_in_surface"]), key=lambda x: x["log_moneyness"]
+        )
         pts = [(x["log_moneyness"], x["iv"]) for x in used]
         grid_iv[e["expiry"]] = [interp_iv(pts, k) for k in k_grid]
         atm = interp_iv(pts, 0.0)
         lo = interp_iv(pts, -0.1)
         hi = interp_iv(pts, 0.1)
         flags = ["too_few_points"] if len(used) < cfg["min_points"] else []
-        exp_summaries.append({
-            "expiry": e["expiry"],
-            "T": e["T"],
-            "forward": e["forward"],
-            "n_quotes": len(e["quotes"]),
-            "n_used": len(used),
-            "atm_iv": atm,
-            "skew_minus10_minus_plus10": (lo - hi) if (lo is not None and hi is not None) else None,
-            "min_iv": min((p[1] for p in pts), default=None),
-            "max_iv": max((p[1] for p in pts), default=None),
-            "flags": flags,
-        })
+        exp_summaries.append(
+            {
+                "expiry": e["expiry"],
+                "T": e["T"],
+                "forward": e["forward"],
+                "n_quotes": len(e["quotes"]),
+                "n_used": len(used),
+                "atm_iv": atm,
+                "skew_minus10_minus_plus10": (lo - hi)
+                if (lo is not None and hi is not None)
+                else None,
+                "min_iv": min((p[1] for p in pts), default=None),
+                "max_iv": max((p[1] for p in pts), default=None),
+                "flags": flags,
+            }
+        )
         call_eq = sorted({(x["strike"], x["_call_equiv"]) for x in used})
         butterfly_by_exp[e["expiry"]] = check_butterfly(call_eq, cfg["butterfly_tol"])
 
@@ -268,13 +290,22 @@ def _build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.dat
         for f in x["flags"]:
             flag_counts[f] = flag_counts.get(f, 0) + 1
 
-    clean = (parity["violation_count"] == 0 and not butterfly_list and not calendar_viol
-             and not any(s["flags"] for s in exp_summaries))
+    clean = (
+        parity["violation_count"] == 0
+        and not butterfly_list
+        and not calendar_viol
+        and not any(s["flags"] for s in exp_summaries)
+    )
 
     return {
         "schema": SCHEMA,
-        "market": {"as_of": as_of.isoformat(), "spot": S, "rate_cc": r, "dividend_yield_cc": q,
-                   "day_count_denominator": DAYS_PER_YEAR},
+        "market": {
+            "as_of": as_of.isoformat(),
+            "spot": S,
+            "rate_cc": r,
+            "dividend_yield_cc": q,
+            "day_count_denominator": DAYS_PER_YEAR,
+        },
         "config": cfg,
         "summary": {
             "status": "CLEAN" if clean else "FLAGS",
@@ -296,10 +327,16 @@ def _build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.dat
         },
         "checks": {
             "put_call_parity": parity,
-            "butterfly": {"tolerance": cfg["butterfly_tol"], "violation_count": len(butterfly_list),
-                          "violations": butterfly_list[:MAX_LISTED]},
-            "calendar": {"tolerance": cfg["calendar_tol"], "violation_count": len(calendar_viol),
-                         "violations": calendar_viol[:MAX_LISTED]},
+            "butterfly": {
+                "tolerance": cfg["butterfly_tol"],
+                "violation_count": len(butterfly_list),
+                "violations": butterfly_list[:MAX_LISTED],
+            },
+            "calendar": {
+                "tolerance": cfg["calendar_tol"],
+                "violation_count": len(calendar_viol),
+                "violations": calendar_viol[:MAX_LISTED],
+            },
         },
     }
 
@@ -323,8 +360,13 @@ def _finite_or_zero(x) -> float:
     return v if math.isfinite(v) else 0.0
 
 
-def build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.date, cfg: dict | None = None) -> dict:
-    """Public entry point. Missing or non-finite quote fields count as missing; output is strict JSON."""
+def build_surface(
+    rows: list[dict], S: float, r: float, q: float, as_of: dt.date, cfg: dict | None = None
+) -> dict:
+    """Public entry point.
+
+    Missing or non-finite quote fields count as missing; output is strict JSON.
+    """
     if not math.isfinite(S) or S <= 0:
         raise ValueError("spot price is missing or not finite")
     clean = [
@@ -339,4 +381,3 @@ def build_surface(rows: list[dict], S: float, r: float, q: float, as_of: dt.date
         for row in rows
     ]
     return json_safe(_build_surface(clean, S, r, q, as_of, cfg))
-

@@ -56,6 +56,7 @@ def test_smile_marks_unsolvable_points_none():
     pts = smile([(100, CALL, 0.0)], 100, 0.25, 0.02)
     assert pts[0].implied_vol is None
 
+
 def test_iv_refuses_root_where_price_ignores_vol():
     # Issue #3: deep ITM, one hour to expiry, true vol 1%. Vega is zero, so the old solver
     # returned the 1e-4 lower bound silently. It must now refuse.
@@ -83,10 +84,10 @@ def test_iv_grid_never_returns_a_silently_wrong_vol():
     # Before the vega guard, about 1 in 5 of the near-zero-vega cases returned a wrong vol.
     solved = refused = 0
     grid = itertools.product(
-        [0.01, 0.05, 0.2, 0.8],   # true vol
-        [50.0, 100.0, 150.0],     # strike
-        [1 / 365, 0.25, 2.0],     # years to expiry
-        [0.0, 0.05],              # rate
+        [0.01, 0.05, 0.2, 0.8],  # true vol
+        [50.0, 100.0, 150.0],  # strike
+        [1 / 365, 0.25, 2.0],  # years to expiry
+        [0.0, 0.05],  # rate
         [CALL, PUT],
     )
     for vol, k, t, r, ot in grid:
