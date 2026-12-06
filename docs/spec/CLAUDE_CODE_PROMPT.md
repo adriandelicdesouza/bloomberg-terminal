@@ -75,7 +75,22 @@ Treat each of these as an **approved decision** in the spec. Record each one in 
   - **Positioning and factors**: the CFTC Commitments of Traders (public API) and the Ken French factor library.
   - **Identifiers and news**: OpenFIGI (free key) and GDELT.
   - **Not available free**: options flow (sweeps and blocks, which need trade prints), real-time quotes, and full historical option chains. Label these as unavailable in the UI and never fake them.
-- D7b **GIS terminal integration: details pending from Adrian.** Adrian has a separate GIS terminal. Plan it as a provider or client package (`packages/gis`) behind the same interfaces, with a `GIS` command code. Exposing it to the AI runner through MCP is optional. Create one `needs-decision` research issue that captures the integration questions: where it runs, its API or database, its datasets, and which calculations should run against it. Create no build issues for it until that is answered.
+- D7b **GIS: `adriandelicdesouza/geospatial-intelligence`.** Read it fully: `README.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, `docs/adr/` and `docs/AGENT_RUNBOOK.md`.
+
+  What it is: a single-user US geospatial app.
+  - **Storage**: PostGIS 16 with boundaries (state, county, tract, block group) and a long-format `indicator_value` table holding about 88 indicators.
+  - **Ingest**: ACS, FRED regional, CDC, FBI crime, elections, LODES commutes, HPMS interstates, ERA5 weather, and live USGS, NIFC and NWS hazards.
+  - **Scoring**: a scoring engine for risk and opportunity scores.
+  - **API**: FastAPI serving MVT tiles, breaks, series, correlate, live events and news.
+  - **Web**: TypeScript with MapLibre.
+  - **Deployment**: its own two-container Compose on the homeserver.
+
+  The integration approach and use cases are **pending Adrian's answers**, so record them under open decisions. The recommended direction:
+  - It becomes `packages/geo` in the monorepo, with history preserved, using the platform's Postgres with the PostGIS extension and a `geo` schema.
+  - Its MapLibre map becomes a `GEO` page in the React terminal.
+  - It is merged in a late milestone. Until then the terminal reads its existing API through a client in `packages/geo`.
+
+  Create one `needs-decision` issue that captures the open questions, and create no build issues for GIS until those are answered.
 
 **Valuation and analytics**
 - D8 There is **one authoritative valuation engine: `erp_engine`**.
