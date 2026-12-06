@@ -62,8 +62,12 @@ services:
       PGUSER: ${POSTGRES_USER:-platform}
       PGPASSWORD_FILE: /run/secrets/postgres_password
       TZ: America/Toronto
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: "14"
     secrets:
       - postgres_password
+    volumes:
+      - pgbackups:/backups
     healthcheck:
       test: ["CMD", "python", "-m", "app.worker", "--check"]
       interval: 30s
@@ -82,3 +86,4 @@ secrets:
 
 volumes:
   pgdata:
+  pgbackups:

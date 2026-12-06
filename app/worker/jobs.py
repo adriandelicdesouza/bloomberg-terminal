@@ -111,3 +111,7 @@ def missed_slot(
     """Missed-run rule: after downtime a daily job runs once, latest slot only."""
     slot = last_slot(cron, tz, now)
     return None if runs.last_success_key(conn, job.name, job.key(slot)) else slot
+
+
+# Job modules register themselves on import (kept last to avoid a cycle).
+from app.worker import backup as _backup  # noqa: E402, F401

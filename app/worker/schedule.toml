@@ -7,3 +7,8 @@ timezone = "America/Toronto"
 cron = "*/15 * * * *"
 description = "Worker liveness: records a run every 15 minutes"
 daily = false
+
+[jobs.db_backup]
+cron = "15 3 * * *"
+description = "Nightly pg_dump to BACKUP_DIR, keep BACKUP_KEEP copies"
+daily = true
