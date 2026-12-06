@@ -37,6 +37,8 @@ def terminal_value(
     run_lease_basis: str | None,
     risk_free_rate: Decimal | None,
     report: ValidationReport,
+    final_nwc: Decimal | None = None,
+    final_delta_nwc: Decimal | None = None,
 ) -> TerminalResult:
     g = spec.g
     if spec.form is not TerminalForm.EXIT_MULTIPLE and g >= rate:
@@ -62,6 +64,19 @@ def terminal_value(
         value = terminal_flow / (rate - g)
         if reinvestment is not None and reinvestment > 0 and g != 0:
             implied_ronic = g / reinvestment
+    elif spec.form is TerminalForm.SIMPLE_STEADY_NWC:
+        if final_nwc is None or final_delta_nwc is None:
+            raise EngineError(
+                "terminal_nwc_required",
+                "Steady-state NWC terminal value needs the final year's NWC and its change.",
+            )
+        # Pre-working-capital flow grows at g; working capital grows at g too: ΔNWC = NWC_N * g.
+        terminal_flow = (final_flow + final_delta_nwc) * (1 + g) - final_nwc * g
+        value = terminal_flow / (rate - g)
+        steady_income = final_income * (1 + g)
+        steady_reinvestment = ONE - terminal_flow / steady_income if steady_income else None
+        if steady_reinvestment is not None and steady_reinvestment > 0 and g != 0:
+            implied_ronic = g / steady_reinvestment
     elif spec.form is TerminalForm.VALUE_DRIVER:
         if spec.ronic is None:
             raise EngineError(

@@ -154,6 +154,8 @@ def _modules(inp: ValuationInputs) -> list[Module]:
             run_lease_basis=forecast.lease_basis(inp.leases),
             risk_free_rate=inp.risk_free_rate,
             report=ctx["report"],
+            final_nwc=y.nwc,
+            final_delta_nwc=y.delta_nwc,
         )
 
     def discount(ctx: Context) -> None:

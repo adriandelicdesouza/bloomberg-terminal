@@ -18,5 +18,5 @@
 
 ## Next
 
-1. Known gap: free cash flow does not include a working-capital change in the same way a full model would. State this in the UI until it is resolved.
+1. ~~Known gap: terminal free cash flow carried the final year's working-capital change.~~ Fixed in #62: the classic DCF runs on erp_engine with a steady-state working-capital terminal value (`TerminalForm.SIMPLE_STEADY_NWC`).
 2. A walk-forward backtest of the signal families and the DCF belief bands (see docs/SIGNALS.md). Until then the calibration is labelled unvalidated.

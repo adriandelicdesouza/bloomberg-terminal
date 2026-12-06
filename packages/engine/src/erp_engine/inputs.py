@@ -22,6 +22,10 @@ class Method(StrEnum):
 class TerminalForm(StrEnum):
     VALUE_DRIVER = "value_driver"  # default (D35)
     SIMPLE = "simple"
+    # Simple Gordon TV with steady-state working capital (#62): the final year's NWC change is
+    # replaced by the change at terminal growth, nwc_N * g, so a high final-year growth rate is
+    # not carried into perpetuity through working capital.
+    SIMPLE_STEADY_NWC = "simple_steady_nwc"
     EXIT_MULTIPLE = "exit_multiple"
 
 
