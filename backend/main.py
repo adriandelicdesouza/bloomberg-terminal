@@ -119,12 +119,14 @@ async def security_headers(request: Request, call_next):
 os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
     from . import auth as write_auth  # noqa: E402
+    from . import dcf_adapter  # noqa: E402
     from . import dividends  # noqa: E402
     from . import fundamentals  # noqa: E402
     from . import valuation_defaults as vd  # noqa: E402
     from .symbols import normalize_symbol  # noqa: E402
 except ImportError:
     import auth as write_auth  # noqa: E402
+    import dcf_adapter  # noqa: E402
     import dividends  # noqa: E402
     import fundamentals  # noqa: E402
     import valuation_defaults as vd  # noqa: E402
@@ -1553,8 +1555,10 @@ def _num(field: str, value, lo: float | None = None, hi: float | None = None, *,
 def dcf_compute(body: dict) -> dict:
     """Classic DCF: validated inputs -> projection, value, sensitivity grid and diagnostics.
 
-    End-of-period discounting, Gordon terminal value on the last year's FCF. Rates in the
-    request and the response are percentages. Raises AssumptionError for invalid input.
+    Validates the page's inputs and runs them through erp_engine (backend/dcf_adapter.py):
+    end-of-period discounting, Gordon terminal value on the terminal-year FCF with working capital
+    growing at terminal growth (#62). Rates in the request and the response are percentages.
+    Raises AssumptionError for invalid input.
     """
     if not isinstance(body, dict):
         raise AssumptionError("body", "request body must be a JSON object")
@@ -1599,6 +1603,13 @@ def dcf_compute(body: dict) -> dict:
     nwc_pct = pct("nwc_pct", 0.0, "nwc_pct")
     tgr = pct("terminal_growth", vd.TERMINAL_GROWTH, "terminal_growth")
 
+    # Where each input came from: the request, or the page default used when it was left blank.
+    provenance = {"last_revenue": "request", "shares": "request", "net_debt": "request"}
+    for key in ("rev_growth_1_5", "rev_growth_6_10", "growth_by_year", "ebit_margin", "margin_by_year",
+                "tax_rate", "da_pct", "capex_pct", "nwc_pct", "terminal_growth", "wacc", "rf_rate", "beta",
+                "erp", "debt_spread", "market_cap", "total_debt"):
+        provenance[key] = "request" if a.get(key) not in (None, "") else "default"
+
     # WACC (#4): manual override wins; otherwise CAPM cost of equity blended with after-tax debt.
     if a.get("wacc") not in (None, ""):
         wacc = pct("wacc", None, "wacc")
@@ -1628,35 +1639,26 @@ def dcf_compute(body: dict) -> dict:
         raise AssumptionError(
             "wacc", f"WACC ({wacc * 100:.2f}%) must be greater than terminal growth ({tgr * 100:.2f}%)")
 
-    # Project free cash flow year by year.
-    fcfs, revs, table = [], [], []
-    rev = last_revenue
-    for i in range(periods):
-        prev = rev
-        rev = rev * (1 + growth[i])
-        ebit = rev * margins[i]
-        nopat = ebit - max(ebit, 0.0) * tax  # no tax credit on losses
-        da = rev * da_pct
-        capex = rev * cx_pct
-        nwc_change = nwc_pct * (rev - prev)
-        fcf = nopat + da - capex - nwc_change
-        fcfs.append(fcf)
-        revs.append(rev)
-        table.append({
-            "year": i + 1,
-            "growth_pct": round(growth[i] * 100, 2),
-            "margin_pct": round(margins[i] * 100, 2),
-            "revenue": round(rev),
-            "nopat": round(nopat),
-            "fcf": round(fcf),
-        })
-
-    tv = fcfs[-1] * (1 + tgr) / (wacc - tgr)
-    pv_fcfs = [fcf / (1 + wacc) ** i for i, fcf in enumerate(fcfs, 1)]
-    pv_tv = tv / (1 + wacc) ** periods
-    enterprise_value = sum(pv_fcfs) + pv_tv
-    equity_value = enterprise_value - net_debt
-    intrinsic_value = equity_value / shares
+    # Every number below comes from erp_engine through the adapter (#62, D8).
+    classic = dcf_adapter.ClassicInputs(
+        last_revenue=last_revenue, growth=growth, margins=margins, tax=tax, da_pct=da_pct,
+        capex_pct=cx_pct, nwc_pct=nwc_pct, terminal_growth=tgr, wacc=wacc, net_debt=net_debt, shares=shares)
+    run = dcf_adapter.value(classic)
+    fcfs, revs = run["fcfs"], run["revenues"]
+    table = [{
+        "year": i + 1,
+        "growth_pct": round(growth[i] * 100, 2),
+        "margin_pct": round(margins[i] * 100, 2),
+        "revenue": round(revs[i]),
+        "nopat": round(run["nopats"][i]),
+        "fcf": round(fcfs[i]),
+    } for i in range(periods)]
+    terminal_fcf = run["terminal_fcf"]
+    pv_fcfs = run["pv_fcfs"]
+    pv_tv = run["pv_terminal"]
+    enterprise_value = run["enterprise_value"]
+    equity_value = run["equity_value"]
+    intrinsic_value = run["per_share"]
     upside = ((intrinsic_value - current_price) / current_price * 100) if current_price else None
     tv_share = (pv_tv / enterprise_value * 100) if enterprise_value > 0 else None
 
@@ -1675,8 +1677,8 @@ def dcf_compute(body: dict) -> dict:
     neg = [i + 1 for i, f in enumerate(fcfs) if f < 0]
     if neg:
         flag("negative_fcf", f"Projected free cash flow is negative in year(s) {', '.join(map(str, neg))}.")
-    if fcfs[-1] <= 0:
-        flag("negative_terminal_fcf", "The final year's free cash flow is not positive, so the terminal value is "
+    if terminal_fcf is None or terminal_fcf <= 0:
+        flag("negative_terminal_fcf", "The terminal-year free cash flow is not positive, so the terminal value is "
                                       "zero or negative and the Gordon formula is not meaningful.")
     if any(abs(g) * 100 > DIAG["growth_pct"] for g in growth):
         flag("extreme_growth", f"A revenue growth rate beyond +/-{DIAG['growth_pct']:.0f}% a year was entered.")
@@ -1710,14 +1712,13 @@ def dcf_compute(body: dict) -> dict:
             if w_ <= tg_ or w_ <= 0:
                 row_s.append(None)
                 continue
-            tv_s = fcfs[-1] * (1 + tg_) / (w_ - tg_)
-            pv_s = sum(fcf / (1 + w_) ** i for i, fcf in enumerate(fcfs, 1))
-            row_s.append(round(((pv_s + tv_s / (1 + w_) ** periods) - net_debt) / shares, 2))
+            row_s.append(round(dcf_adapter.value(classic, wacc=w_, terminal_growth=tg_)["per_share"], 2))
         sensitivity.append({"wacc": w_label, "values": row_s})
 
     diagnostics = {
         "pv_explicit_fcf": sum(pv_fcfs),
         "pv_terminal_value": pv_tv,
+        "terminal_fcf": terminal_fcf,
         "terminal_value_pct_ev": tv_share,
         "enterprise_value": enterprise_value,
         "net_debt": net_debt,
@@ -1751,6 +1752,16 @@ def dcf_compute(body: dict) -> dict:
         "tgr_range": tgr_range,
         "diagnostics": diagnostics,
         "warnings": [f["message"] for f in flags],
+        "engine": {
+            "name": "erp_engine",
+            "version": run["engine_version"],
+            "input_hash": run["input_hash"],
+            "method": "dcf_fcff",
+            "convention": run["convention"],
+            "terminal_form": run["terminal_form"],
+            "checks": run["validation"],
+        },
+        "input_provenance": provenance,
     }
 
 

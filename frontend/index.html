@@ -1818,7 +1818,7 @@ const DCF_HELP = {
   tax: 'Cash tax rate on operating profit. Use the rate you expect over the long run.',
   da: 'Depreciation and amortization as a share of revenue. Added back to profit because it is not a cash cost this year.',
   capex: 'Capital spending as a share of revenue: factories, equipment, software. Cash out, so it lowers free cash flow.',
-  nwc: 'Cash tied up in working capital, as a share of each year\'s revenue increase. Growing firms that carry stock or receivables use cash. 0 = ignore.',
+  nwc: 'Operating working capital (receivables + inventory - payables) as a share of revenue. Each year\'s cash flow pays for the increase: this % x the revenue increase; the terminal year uses terminal growth. Fundamentals > Ratios shows the company\'s value from its filings. 0 = ignore.',
   tgr: 'Growth assumed forever after the forecast. Keep near long-run inflation or GDP (about 2-3%). Must be below WACC.',
   erp: 'Equity risk premium: extra return investors want for owning stocks over risk-free bonds. 4-6% is a common range.',
   beta: 'How much the stock moves versus the market. 1.0 = market-like risk. Higher beta means a higher discount rate.',
@@ -1859,7 +1859,7 @@ function assumptionPanelHTML() {
       ${dcfField('dcf-tax_rate', 'Tax rate (%)', round2(g('tax_rate')), DCF_HELP.tax)}
       ${dcfField('dcf-da_pct', 'D&amp;A % of revenue', round2(g('da_pct')), DCF_HELP.da)}
       ${dcfField('dcf-capex_pct', 'Capex % of revenue', round2(g('capex_pct')), DCF_HELP.capex)}
-      ${dcfField('dcf-nwc_pct', 'Working capital % of revenue change', 0, DCF_HELP.nwc)}
+      ${dcfField('dcf-nwc_pct', 'Working capital % of revenue', 0, DCF_HELP.nwc)}
       ${dcfField('dcf-terminal_growth', 'Terminal growth (%)', round2(d.defaults.terminal_growth), DCF_HELP.tgr)}
     </div>
 

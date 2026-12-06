@@ -15,7 +15,7 @@ It becomes `packages/engine` unchanged, apart from packaging. Every valuation in
 
 | Caller today | Change |
 |---|---|
-| Classic DCF in `backend/main.py` (`dcf_compute`, `fetch_dcf_historicals`, `/api/dcf/*`; float, end-of-period, Gordon terminal value) | Rebuilt as an adapter that maps the page's inputs into engine inputs. Includes the working-capital terminal-year fix ([C9](01-decisions.md#corrections-from-the-code)): the terminal FCF must not carry year N's working-capital change forever |
+| Classic DCF in `backend/main.py` (`dcf_compute`, `fetch_dcf_historicals`, `/api/dcf/*`; float, end-of-period, Gordon terminal value) | Rebuilt as an adapter that maps the page's inputs into engine inputs. Includes the working-capital terminal-year fix ([C9](01-decisions.md#corrections-from-the-code)): the terminal FCF must not carry year N's working-capital change forever. **Done (#62):** `backend/dcf_adapter.py`; engine terminal form `simple_steady_nwc` (terminal FCF = pre-WC FCF_N·(1+g) − NWC_N·g), engine 0.2.0. WACC still comes from `valuation_defaults.wacc` |
 | `nd_geometry/dcf.py` `dcf_value` / `company_model` (mid-year, float, one call per draw) | Replaced by a `Valuator` call into the engine. See below |
 | `backend/engine_api.py` (imports `nd_geometry.dcf` directly) | Calls the engine and geometry through their package APIs |
 | Signals DCF family (`signals_engine.score_row`) | Reads stored `val.runs` and `val.belief_runs`. It never computes a DCF itself |
