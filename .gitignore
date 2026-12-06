@@ -76,3 +76,7 @@ build/
 infra/env/*.env
 !infra/env/
 !infra/env/*.example
+
+# app/web build output and dependencies
+app/web/node_modules/
+app/web/dist/
