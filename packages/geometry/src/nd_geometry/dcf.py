@@ -151,6 +151,14 @@ def check_wacc_growth_feasibility(company: CompanyInputs, wacc_build: bool) -> N
             )
 
 
+def _ordered(triple: Sequence[float]) -> tuple[float, float, float]:
+    """(low, base, high) -> Input's (low, high, base) argument order, validated."""
+    low, base, high = (float(x) for x in triple)
+    if not low <= base <= high:
+        raise ValueError(f"override needs low <= base <= high, got {low}, {base}, {high}")
+    return low, high, base
+
+
 def company_model(
     company: CompanyInputs,
     build: RevenueBuild | None = None,
@@ -158,6 +166,7 @@ def company_model(
     mid_year: bool = True,
     wacc_build: bool = False,
     per_year: bool = False,
+    input_overrides: Mapping[str, Sequence[float]] | None = None,
 ) -> tuple[Model, RevenueBuild]:
     """A Model for one company: the revenue build's drivers first, then the financial drivers.
 
@@ -165,6 +174,8 @@ def company_model(
     debt and debt weight.
     per_year: give margin, tax, capex, D&A, working capital and reinvestment one input per forecast
     year.
+    input_overrides: input name -> (low, base, high), applied to any final input (WACC parts,
+    per-year, build).
     """
     if build is None:
         g, f = company.drivers["revenue_growth"], company.drivers["growth_fade_to"]
@@ -187,6 +198,17 @@ def company_model(
     else:
         financial = company.inputs(names)
     inputs: tuple[Input, ...] = build.inputs() + financial + (WACC_PARTS if wacc_build else ())
+    if input_overrides:
+        known = {i.name for i in inputs}
+        unknown = sorted(set(input_overrides) - known)
+        if unknown:
+            raise ValueError(f"unknown inputs in overrides: {unknown}; available: {sorted(known)}")
+        inputs = tuple(
+            Input(i.name, i.unit, *_ordered(input_overrides[i.name]))
+            if i.name in input_overrides
+            else i
+            for i in inputs
+        )
     shares, net_debt = company.shares, company.net_debt
 
     def function(v: dict[str, float]) -> dict[str, float]:

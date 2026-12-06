@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,6 +101,7 @@ def analyse_company(
     wacc_build: bool = False,
     per_year: bool = False,
     range_width: float = 1.0,
+    input_overrides: Mapping[str, Sequence[float]] | None = None,
     draws: int = 20_000,
     seed: int = 0,
     correlation: str = "prior",
@@ -127,7 +129,14 @@ def analyse_company(
         market_price, source = prices.last_price, f"Yahoo Finance close {prices.last_date}"
     else:
         source = "supplied"
-    model, build = company_model(company, build, years, wacc_build=wacc_build, per_year=per_year)
+    model, build = company_model(
+        company,
+        build,
+        years,
+        wacc_build=wacc_build,
+        per_year=per_year,
+        input_overrides=input_overrides,
+    )
     names = model.input_names
     if correlation == "none":
         corr = None
