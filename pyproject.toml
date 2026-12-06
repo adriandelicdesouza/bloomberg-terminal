@@ -1,0 +1,8 @@
+# Root tooling configuration only. The repository root is not a package.
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["legacy", "backend/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
