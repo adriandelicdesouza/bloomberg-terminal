@@ -26,7 +26,6 @@ from __future__ import annotations
 from datetime import date
 
 import numpy as np
-
 from nd_geometry.company import analyse_company
 from nd_geometry.option_combine import (
     chain_from_snapshot,
@@ -34,6 +33,7 @@ from nd_geometry.option_combine import (
     option_density,
     otm_call_quotes,
 )
+
 from options_platform.data.market_data import YFinanceAdapter
 
 PRODUCT_MEANING = (

@@ -19,8 +19,16 @@ def _clean_chain():
             sigma = 0.20 - 0.08 * k + 0.6 * k * k
             for typ in ("call", "put"):
                 px = bsm_price(S, K, T, R, Q, sigma, typ == "call")
-                rows.append({"expiry": exp, "strike": K, "type": typ,
-                             "bid": px * 0.999, "ask": px * 1.001, "last": 0.0})
+                rows.append(
+                    {
+                        "expiry": exp,
+                        "strike": K,
+                        "type": typ,
+                        "bid": px * 0.999,
+                        "ask": px * 1.001,
+                        "last": 0.0,
+                    }
+                )
     return rows
 
 
@@ -42,8 +50,16 @@ def test_implied_vol_round_trip():
 
 def test_missing_price_is_flagged_and_not_used():
     rows = _clean_chain()
-    rows.append({"expiry": AS_OF + dt.timedelta(days=30), "strike": 110.0, "type": "call",
-                 "bid": 0.0, "ask": 0.0, "last": 0.0})
+    rows.append(
+        {
+            "expiry": AS_OF + dt.timedelta(days=30),
+            "strike": 110.0,
+            "type": "call",
+            "bid": 0.0,
+            "ask": 0.0,
+            "last": 0.0,
+        }
+    )
     res = build_surface(rows, S, R, Q, AS_OF)
     bad = [q for q in res["quotes"] if q["iv_status"] == "no_price"]
     assert len(bad) == 1
@@ -55,7 +71,11 @@ def test_missing_price_is_flagged_and_not_used():
 def test_parity_violation_is_detected():
     rows = _clean_chain()
     for row in rows:
-        if row["type"] == "put" and row["strike"] == 100.0 and row["expiry"] == AS_OF + dt.timedelta(days=30):
+        if (
+            row["type"] == "put"
+            and row["strike"] == 100.0
+            and row["expiry"] == AS_OF + dt.timedelta(days=30)
+        ):
             row["bid"] += 1.0
             row["ask"] += 1.0
     res = build_surface(rows, S, R, Q, AS_OF)
@@ -65,7 +85,15 @@ def test_parity_violation_is_detected():
 
 def test_nan_quote_fields_produce_strict_json():
     rows = _clean_chain()
-    rows.append({"expiry": AS_OF + dt.timedelta(days=30), "strike": 97.0, "type": "put",
-                 "bid": float("nan"), "ask": float("nan"), "last": float("nan")})
+    rows.append(
+        {
+            "expiry": AS_OF + dt.timedelta(days=30),
+            "strike": 97.0,
+            "type": "put",
+            "bid": float("nan"),
+            "ask": float("nan"),
+            "last": float("nan"),
+        }
+    )
     res = build_surface(rows, S, R, Q, AS_OF)
     json.dumps(res, allow_nan=False)  # raises if any NaN or inf is left

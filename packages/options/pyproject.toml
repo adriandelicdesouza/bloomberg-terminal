@@ -5,12 +5,34 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "platform-options"
 version = "0.0.0"
-description = "Black-Scholes-Merton, CRR, IV, Greeks, quotes and surface."
+description = "Black-Scholes-Merton, CRR, IV, Greeks, quotes, smile and signals (from options-pricing-model)."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "pydantic",
+    "yfinance",
+]
 
 [project.optional-dependencies]
+# combined.py imports nd_geometry (platform-geometry, packages/geometry). It is not a base
+# dependency so the package still installs alone; install with `pip install -e packages/options[geometry]`.
+geometry = ["platform-geometry"]
 test = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Lint settings carried over from options-pricing-model (the code is formatted to 100 columns).
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
