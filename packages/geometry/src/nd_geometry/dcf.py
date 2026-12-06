@@ -33,10 +33,15 @@ OUTPUTS = (
 
 
 PER_YEAR = ("ebit_margin", "tax_rate", "capex_pct", "da_pct", "nwc_pct", "other_reinvest_pct")
+# Equity risk premium, (low, high, base). Carried from the terminal's vendored copy, which used the
+# Damodaran-based range 0.0375 / 0.055 / 0.0425 rather than OPM's 0.04 / 0.07 / 0.05.
+# This constant moves into the engine defaults when D8 lands (m1-valuator); until then it is the
+# only place to change it.
+ERP_RANGE = (0.0375, 0.055, 0.0425)
 WACC_PARTS = (
     Input("rf", "frac", 0.03, 0.055, 0.04),
     Input("equity_beta", "x", 0.8, 1.3, 1.0),
-    Input("erp", "frac", 0.04, 0.07, 0.05),
+    Input("erp", "frac", *ERP_RANGE),
     Input("cost_of_debt", "frac", 0.04, 0.07, 0.05),
     Input("debt_weight", "frac", 0.05, 0.30, 0.15),
 )

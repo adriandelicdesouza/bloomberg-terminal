@@ -113,16 +113,25 @@ def analyse_company(
     prices: PriceHistory | None = None,
     directions: int = 300,
     hull_directions: int = 200,
+    market_shares: float | None = None,
+    market_debt: float | None = None,
 ) -> CompanyAnalysis:
     """Full workflow for one company. `raw` (XBRL company facts) and `prices` can be supplied to run
-    offline."""
+    offline. `market_shares` (a share count) and `market_debt` (dollars) fill in what the filings
+    lack; they are used only when the filings have no usable figure, and flagged."""
     if raw is None:
         cik, ticker, _ = resolve_company(identifier, fetch, cache_dir)
         raw = json.loads(cached_get(SEC_FACTS_URL.format(cik=cik), fetch, cache_dir))
     else:
         cik, ticker = 0, str(identifier).upper()
     company = company_from_facts(
-        raw, ticker=ticker, cik=cik, overrides=overrides, range_width=range_width
+        raw,
+        ticker=ticker,
+        cik=cik,
+        overrides=overrides,
+        range_width=range_width,
+        market_shares=market_shares,
+        market_debt=market_debt,
     )
     if market_price is None:
         prices = prices or fetch_prices(ticker, cache_dir=cache_dir)
