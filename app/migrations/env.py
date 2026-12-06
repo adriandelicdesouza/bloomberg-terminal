@@ -17,12 +17,17 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import URL
 
+from app.api.db import models_auth, models_pf, models_ref  # noqa: F401  (register tables)
+from app.api.db.base import Base
+
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-target_metadata = None  # No ORM models yet; migrations are hand-written.
+target_metadata = (
+    Base.metadata
+)  # ORM models mirror the migrations; used by autogenerate.
 
 
 def _read_secret(path: str) -> str:

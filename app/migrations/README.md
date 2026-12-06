@@ -10,6 +10,11 @@ Alembic migrations for the platform database (Postgres 17).
   (currencies, exchanges, instruments, instrument_identifiers, option_contracts,
   bond_terms, fx_pairs, instrument_locations) and `auth` (audit_events). Money
   and prices are NUMERIC. ORM models for these tables are in `app/api/db/`.
+- `versions/0002_pf_portfolio.py`: schema `pf` (accounts, trades, lots, lot_closures,
+  cash_ledger, corporate_actions, orders, targets, watchlist, nav_daily) and the view
+  `pf.positions_v`. `trades` and `cash_ledger` are append-only (trigger). Lot method
+  (O1, #99) is undecided: lots support FIFO and an optional `trades.close_lot_id`.
+  Tests: `PF_TEST_DATABASE_URL=... pytest tests/test_pf_schema.py` (disposable DB only).
 - `script.py.mako`: template for `alembic revision`.
 
 Run from the repo root:
