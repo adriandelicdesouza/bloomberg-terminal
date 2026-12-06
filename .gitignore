@@ -1,3 +1,13 @@
+# Secrets: never track env files or secret stores
+secrets/
+
+# Root-level runtime data (anchored so packages/data/ stays trackable)
+/data/
+
+# Parquet datasets; fixtures are tracked on purpose
+*.parquet
+!**/fixtures/**/*.parquet
+
 # Python
 __pycache__/
 *.py[cod]
@@ -8,7 +18,11 @@ venv/
 .venv/
 env/
 .env/
+.env
 .env.*
+# Examples with placeholders stay tracked (must follow the .env.* rule)
+!*.example
+!.env.example
 
 # Database
 data/*.db
