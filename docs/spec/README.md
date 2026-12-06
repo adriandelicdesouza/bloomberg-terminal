@@ -11,6 +11,7 @@ This is the plan for consolidating Adrian's finance repositories into one privat
 | [04-engines-and-analytics.md](04-engines-and-analytics.md) | erp_engine as the single valuation path, geometry, oracle, options, surface, bonds, portfolio analytics |
 | [05-data-sources-and-jobs.md](05-data-sources-and-jobs.md) | Provider interfaces, source limits, schedule, data-quality flags |
 | [06-frontend.md](06-frontend.md) | Terminal UI, command codes, page inventory, contracts |
+| [frontend/](frontend/README.md) | Detailed frontend spec: tokens, components, command grammar, charts, state and data, tests, per-page specs, open frontend questions (FQ1–FQ10) |
 | [07-ai-framework.md](07-ai-framework.md) | MCP server, `claude -p` runner, drafts and approval |
 | [08-testing-and-ci.md](08-testing-and-ci.md) | CI gates, fixtures, golden-file policy |
 | [09-migration-plan.md](09-migration-plan.md) | History-preserving imports, reconciliation, data migration, cutover, archiving |

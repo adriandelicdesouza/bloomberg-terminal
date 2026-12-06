@@ -1,6 +1,6 @@
 # 06 Frontend
 
-[design/README.md](design/README.md) is the approved look and code list, and stays the source of truth. This file adds the principles, the registry, the page inventory and the contracts. The mockup ([design/terminal-mockup.dc.html](design/terminal-mockup.dc.html), private artifact https://claude.ai/artifact/2hpVmMcNjMAa6A12Tn3wyR) is described in words below, because agents may not be able to open it. Every number in it is sample data.
+[design/README.md](design/README.md) is the approved look and code list, and stays the source of truth. This file adds the principles, the registry, the page inventory and the contracts. The detailed frontend spec is in [frontend/](frontend/README.md): tokens, components, the command grammar, charts, state and data, tests, one file per page, and the open frontend questions. The mockup ([design/terminal-mockup.dc.html](design/terminal-mockup.dc.html), private artifact https://claude.ai/artifact/2hpVmMcNjMAa6A12Tn3wyR) is described in words below, because agents may not be able to open it. Every number in it is sample data.
 
 ## Principles ([D16](01-decisions.md#d16)–[D19](01-decisions.md#d19))
 
