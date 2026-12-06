@@ -1,0 +1,34 @@
+{
+  "articles": [
+    {
+      "url": "https://www.example-news.com/markets/fed-holds-rates-steady",
+      "url_mobile": "",
+      "title": "Fed holds rates steady as officials weigh inflation data",
+      "seendate": "20261206T101500Z",
+      "socialimage": "",
+      "domain": "example-news.com",
+      "language": "English",
+      "sourcecountry": "United States"
+    },
+    {
+      "url": "https://www.example-wire.org/economy/jobs-report-preview",
+      "url_mobile": "",
+      "title": "Jobs report preview: what economists expect",
+      "seendate": "20261206T083000Z",
+      "socialimage": "",
+      "domain": "example-wire.org",
+      "language": "English",
+      "sourcecountry": "Canada"
+    },
+    {
+      "url": "https://www.example-wire.org/economy/broken-row",
+      "url_mobile": "",
+      "title": "",
+      "seendate": "not-a-date",
+      "socialimage": "",
+      "domain": "example-wire.org",
+      "language": "English",
+      "sourcecountry": "Canada"
+    }
+  ]
+}
