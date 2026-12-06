@@ -23,9 +23,20 @@ jobs:
       # Scope limited to packages/ and app/. backend/ and tests/ carry
       # pre-existing lint debt and are not reformatted in this change.
       - name: ruff check
-        run: ruff check packages app
+        run: ruff check packages app scripts tests/test_check_forbidden.py
       - name: ruff format --check
-        run: ruff format --check packages app
+        run: ruff format --check packages app scripts tests/test_check_forbidden.py
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check for tracked secrets and forbidden files
+        run: python scripts/check_forbidden.py
 
   pytest:
     name: pytest (${{ matrix.package }})
