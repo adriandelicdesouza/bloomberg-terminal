@@ -492,7 +492,16 @@ def main(argv=None) -> int:
     p.add_argument("--years", type=int, default=5)
     p.add_argument("--wacc-build", action="store_true")
     p.add_argument("--per-year", action="store_true")
-    p.add_argument("--range-width", type=float, default=1.0)
+    p.add_argument(
+        "--range-width",
+        type=float,
+        default=1.0,
+        help=(
+            "belief range width multiplier. No width is calibrated: in the held-out test of "
+            "2026-11-13 (15 companies, 1,078 forecasts) the central 80%% band held 65%% of "
+            "outcomes even at 3.0 (95%% interval 55-74%%). See docs/CALIBRATION_PROTOCOL.md"
+        ),
+    )
     p.add_argument("--draws", type=int, default=5000)
     p.add_argument("--market-price", type=float, help="default: the spot from the option snapshot")
     p.add_argument(
