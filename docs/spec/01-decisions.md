@@ -357,6 +357,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - **Proposed:** Apache ECharts plus echarts-gl. It covers time series, curves, heatmaps and the 3D surface D19a needs.
 - uPlot is lighter but has no 3D.
 - The design-system issue confirms this choice in its PR.
+- See also [frontend/open-questions.md](frontend/open-questions.md#fq2).
 
 <a id="o4"></a>
 **O4. Job queue.** **Decided: [D26](#d26).**
@@ -373,6 +374,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - The approved seed ([design/README.md](design/README.md) and the mockup) has eight sub-tabs: `3.1` Vol Table, `3.2` 3D Surface, `3.3` Smile, `3.4` Term, `3.5` Skew, `3.6` Forwards, `3.7` Dividends, `3.8` Prices.
 - The planning prompt's D19a lists six (`3.3` Term, …, `3.6` Prices).
 - **Proposed:** the seed's eight, because it is the approved design file and it gives Forwards its own tab, which D19a.4 needs.
+- See also [frontend/open-questions.md](frontend/open-questions.md#fq8).
 
 <a id="o7"></a>
 **O7. GIS page code.** **Decided: [D27](#d27).**
@@ -435,6 +437,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 **O17. Frontend router and data grid.**
 - **Proposed:** no router library. The code registry plus a small URL-sync hook is the router.
 - Use plain tables, without a data-grid library, until a page needs one.
+- See also [frontend/open-questions.md](frontend/open-questions.md#fq1).
 
 <a id="o18"></a>
 **O18. AI runner placement.** **Decided: [D28](#d28).**
