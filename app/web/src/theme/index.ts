@@ -1,2 +1,1 @@
-// theme: see docs/spec/frontend/README.md. Filled by later issues.
-export {};
+export * from "./tokens";

@@ -1,0 +1,205 @@
+import type { ReactNode } from "react";
+
+import type { Val } from "../api/val";
+import { compareDecimal } from "../format";
+import { cssVar, z, type TextToken } from "../theme/tokens";
+import { rowNumber } from "./NumberedRow";
+import { StaleBadge, VisuallyHidden } from "./states";
+import { signOf } from "./ValueCell";
+
+export const MAX_ROWS = 500;
+
+export interface Column<R> {
+  key: string;
+  label: string;
+  field: (row: R) => Val<string>;
+  format: (s: string) => string;
+  align?: "left" | "right";
+  sortable?: boolean;
+  /** "decimal" sorts by compareDecimal; "text" by string order. */
+  sortAs?: "decimal" | "text";
+  colour?: "sign" | "flag" | "none";
+  /** For colour "flag": word -> text token (e.g. Rich -> text.down). The word is always printed. */
+  flagColours?: Record<string, TextToken>;
+  link?: (row: R) => string;
+}
+
+export interface Sort {
+  key: string;
+  dir: "asc" | "desc";
+}
+
+export interface DataTableProps<R> {
+  columns: Column<R>[];
+  rows: R[];
+  caption: string;
+  rowNumberStart?: number; // numbered rows: "NN)" prefix on the first column
+  sort?: Sort;
+  onSort?: (sort: Sort) => void;
+  shown?: number; // rows shown so far (MORE appends 500)
+  stickyHeader?: boolean;
+  emptyMessage?: string;
+}
+
+interface Indexed<R> {
+  row: R;
+  n: number; // row number, attached to the row, not its position
+}
+
+function sortValue(v: Val<string>): string | null {
+  return v.status === "ok" || v.status === "stale" ? v.value : null;
+}
+
+/** Re-order rows the API returned. Values are compared for ordering only; n/a sorts last. */
+export function sortRows<R>(rows: Indexed<R>[], column: Column<R>, dir: "asc" | "desc"): Indexed<R>[] {
+  const mult = dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = sortValue(column.field(a.row));
+    const y = sortValue(column.field(b.row));
+    if (x === null || y === null) return x === y ? a.n - b.n : x === null ? 1 : -1;
+    const c = column.sortAs === "text" ? (x < y ? -1 : x > y ? 1 : 0) : compareDecimal(x, y);
+    return c === 0 ? a.n - b.n : c * mult;
+  });
+}
+
+function cellTone<R>(column: Column<R>, v: Val<string>): TextToken {
+  if (!("value" in v)) return "text.muted";
+  if (column.colour === "sign") {
+    const s = signOf(v.value);
+    return s > 0 ? "text.up" : s < 0 ? "text.down" : "text.value";
+  }
+  if (column.colour === "flag") return column.flagColours?.[v.value] ?? "text.value";
+  return "text.value";
+}
+
+function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: boolean; n?: number }) {
+  const v = column.field(row);
+  const align = column.align ?? (first ? "left" : "right");
+  let content: ReactNode;
+  if (!("value" in v)) {
+    content = (
+      <span title={v.reason}>
+        {v.status === "unavailable" ? "n/a" : "warming up"}
+        <VisuallyHidden>{v.reason}</VisuallyHidden>
+      </span>
+    );
+  } else {
+    const text = column.format(v.value);
+    content = column.link ? (
+      <a href={column.link(row)} style={{ color: "inherit" }}>
+        {text}
+      </a>
+    ) : (
+      text
+    );
+    if (v.status === "stale") content = <>{content}<StaleBadge reason={v.reason} /></>;
+  }
+  const style = {
+    textAlign: align,
+    padding: "1px 8px",
+    whiteSpace: "nowrap",
+    color: cssVar(first && v.status !== "unavailable" && v.status !== "warming_up" ? "text.label" : cellTone(column, v)),
+  } as const;
+  const prefix = n !== undefined ? `${rowNumber(n)} ` : "";
+  return first ? (
+    <th scope="row" className="num" style={{ ...style, fontWeight: 400 }}>
+      {prefix}
+      {content}
+    </th>
+  ) : (
+    <td className="num" style={style}>
+      {content}
+    </td>
+  );
+}
+
+/** Every tabular display: a real <table> (components.md, DataTable). */
+export function DataTable<R>({
+  columns,
+  rows,
+  caption,
+  rowNumberStart,
+  sort,
+  onSort,
+  shown = MAX_ROWS,
+  stickyHeader = false,
+  emptyMessage = "No data",
+}: DataTableProps<R>) {
+  const indexed = rows.map((row, i) => ({ row, n: (rowNumberStart ?? 1) + i }));
+  const active = sort ? columns.find((c) => c.key === sort.key && c.sortable) : undefined;
+  const ordered = active && sort ? sortRows(indexed, active, sort.dir) : indexed;
+  const visible = ordered.slice(0, shown);
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ borderCollapse: "collapse", width: "100%", lineHeight: 1.2 }}>
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((c, i) => {
+              const ariaSort = active?.key === c.key ? (sort?.dir === "asc" ? "ascending" : "descending") : undefined;
+              const label = c.sortable && onSort ? (
+                <button
+                  type="button"
+                  onClick={() => onSort({ key: c.key, dir: active?.key === c.key && sort?.dir === "asc" ? "desc" : "asc" })}
+                  style={{ background: "none", border: 0, color: "inherit", font: "inherit", padding: 0, cursor: "pointer" }}
+                >
+                  {c.label}
+                  {ariaSort && <span aria-hidden="true">{sort?.dir === "asc" ? " ▲" : " ▼"}</span>}
+                </button>
+              ) : (
+                c.label
+              );
+              return (
+                <th
+                  key={c.key}
+                  scope="col"
+                  aria-sort={ariaSort}
+                  style={{
+                    background: cssVar("bg.tableHeader"),
+                    color: cssVar("text.value"),
+                    fontSize: "12px",
+                    fontWeight: 500,
+                    padding: "2px 8px",
+                    whiteSpace: "nowrap",
+                    textAlign: c.align ?? (i === 0 ? "left" : "right"),
+                    position: stickyHeader ? "sticky" : undefined,
+                    top: stickyHeader ? 0 : undefined,
+                    zIndex: stickyHeader ? z.sticky : undefined,
+                  }}
+                >
+                  {label}
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {visible.length === 0 ? (
+            <tr>
+              <td colSpan={columns.length} style={{ color: cssVar("text.muted"), padding: "1px 8px" }}>
+                {emptyMessage}
+              </td>
+            </tr>
+          ) : (
+            visible.map(({ row, n }) => (
+              <tr key={n} data-row={n}>
+                {columns.map((c, i) => (
+                  <Cell key={c.key} column={c} row={row} first={i === 0} n={i === 0 && rowNumberStart !== undefined ? n : undefined} />
+                ))}
+              </tr>
+            ))
+          )}
+        </tbody>
+        {ordered.length > visible.length && (
+          <tfoot>
+            <tr>
+              <td colSpan={columns.length} style={{ color: cssVar("text.muted"), padding: "1px 8px" }}>
+                Showing {visible.length} of {ordered.length} · type MORE
+              </td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
