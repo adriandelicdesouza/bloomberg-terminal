@@ -44,8 +44,11 @@ def test_migrations_match_orm_models(alembic_cfg):
         models_auth,
         models_econ,
         models_market,
+        models_ops,
         models_pf,
         models_ref,
+        models_source,
+        models_val,
     )
     from app.api.db.base import Base
 

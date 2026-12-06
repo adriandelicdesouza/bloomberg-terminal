@@ -21,8 +21,11 @@ from app.api.db import (  # noqa: F401  (register tables)
     models_auth,
     models_econ,
     models_market,
+    models_ops,
     models_pf,
     models_ref,
+    models_source,
+    models_val,
 )
 from app.api.db.base import Base
 
