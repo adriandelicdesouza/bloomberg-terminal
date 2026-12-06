@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend" / "vendor"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nd_geometry.filings import company_from_facts, make_range  # noqa: E402
@@ -91,8 +90,6 @@ def test_median_base_ignores_a_one_off_year():
 
 
 def test_financial_industries():
-    import engine_api  # noqa: F401  (adds vendor to the path the same way the app does)
-
     from engine_api import is_financial
     assert is_financial("Banks - Diversified") and is_financial("Insurance - Life") and is_financial("Capital Markets")
     assert not is_financial("Credit Services") and not is_financial(None) and not is_financial("Discount Stores")

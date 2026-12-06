@@ -1,7 +1,7 @@
 """Valuation defaults and small shared formulas (issues #4, #5, #12, #17).
 
 The classic DCF (main.py) and the valuation engine (engine_api.py) both read these values, so a
-number such as terminal growth or the debt spread is set in one place. The vendored nd_geometry
+number such as terminal growth or the debt spread is set in one place. The nd_geometry package
 model keeps its own copies of a few of them (terminal growth, ERP, default tax rate);
 tests/test_valuation_defaults.py fails if those drift from the values here.
 

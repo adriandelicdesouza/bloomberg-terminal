@@ -34,12 +34,13 @@ def test_density_forward_uses_q():
     from nd_geometry.option_combine import _bsm_call, option_density
 
     spot, r, t = 100.0, 0.04, 0.5
-    strikes = [80 + 2.5 * i for i in range(17)]
+    # 50..150: wide enough that neither wing exceeds the package's 5% extrapolation cap (#57).
+    strikes = [50 + 2.5 * i for i in range(41)]
     for q in (0.0, 0.03):
         calls = [_bsm_call(spot, k, t, r, 0.25, q) for k in strikes]
         d = option_density(strikes, calls, spot, r, t, q)
         assert d.forward == pytest.approx(spot * math.exp((r - q) * t))
-        assert d.mean() == pytest.approx(d.forward, rel=0.02)
+        assert d.mean() == pytest.approx(d.forward, rel=0.001)
 
 
 def test_from_history_trailing_twelve_months():

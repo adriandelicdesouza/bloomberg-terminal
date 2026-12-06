@@ -1,18 +1,25 @@
-"""Shared valuation defaults (#5, #12, #17): one set of numbers, checked against the vendored engine."""
+"""Shared valuation defaults (#5, #12, #17): one set of numbers, checked against the geometry package."""
+import re
+
 import pytest
 
 from backend import valuation_defaults as vd
 
 
-def test_vendored_engine_uses_the_shared_defaults():
+def _flat(path):
+    """Source text with all whitespace removed, so formatting does not matter."""
+    return re.sub(r"\s+", "", open(path).read())
+
+
+def test_geometry_package_uses_the_shared_defaults():
     from nd_geometry import dcf as nd_dcf
     from nd_geometry import filings
 
-    src = open(filings.__file__).read()
-    assert f'DriverSpec("terminal_growth", 0.01, {vd.TERMINAL_GROWTH / 100}, 0.03' in src
-    assert f'add("tax_rate", tax_rate, (0.20, {vd.DEFAULT_TAX_RATE / 100}, 0.30)' in src
-    dsrc = open(nd_dcf.__file__).read()
-    assert f'Input("erp", "frac", 0.0375, 0.055, {vd.ERP / 100})' in dsrc
+    src = _flat(filings.__file__)
+    assert f'DriverSpec("terminal_growth",0.01,{vd.TERMINAL_GROWTH / 100},0.03' in src
+    assert f'add("tax_rate",tax_rate,(0.20,{vd.DEFAULT_TAX_RATE / 100},0.30)' in src
+    erp_lo, erp_hi, erp_base = nd_dcf.ERP_RANGE
+    assert (erp_lo, erp_hi, erp_base) == (0.0375, 0.055, vd.ERP / 100)
 
 
 def test_engine_market_inputs_use_shared_spread_and_beta(monkeypatch):

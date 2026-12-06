@@ -11,3 +11,9 @@ anyio>=4.14.2
 certifi>=2026.10.18
 urllib3>=2.8.0
 soupsieve>=4.0.0
+# Platform packages (#61): the backend imports these instead of backend/vendor.
+# Editable path installs; paths are relative to the repository root, where start.sh runs pip.
+-e ./packages/engine
+-e ./packages/options
+-e ./packages/geometry
+-e ./packages/dcf-oracle

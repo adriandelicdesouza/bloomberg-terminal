@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 # SEC asks for a contact in the User-Agent ("Name you@example.com"); www.sec.gov answers 403
-# without one, and the vendored engine refuses to call SEC without an "@". It comes from
+# without one, and the geometry package refuses to call SEC without an "@". It comes from
 # ND_SEC_USER_AGENT or the git-ignored file data/sec_user_agent. No personal default lives in source.
 SEC_UA_FILE = Path(__file__).resolve().parent.parent / "data" / "sec_user_agent"
 

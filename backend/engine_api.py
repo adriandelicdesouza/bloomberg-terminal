@@ -1,14 +1,13 @@
 """Valuation engine API: assumptions in, probability densities, polytope geometry, options and audit valuations out.
 
 Merges the DCF belief/polytope system (nd_geometry), the options pricing library (options_platform), the research
-platform's deterministic engine (erp_engine) and the small dcf_core package. All of it is vendored in backend/vendor.
+platform's deterministic engine (erp_engine) and the small dcf_core package. They are installed from packages/ (editable path dependencies in requirements.txt).
 Runs take 30 to 90 seconds, so work happens in background jobs that the page polls.
 """
 
 from __future__ import annotations
 
 import math
-import sys
 import threading
 import time
 import uuid
@@ -18,10 +17,6 @@ from pathlib import Path
 import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-
-VENDOR = str(Path(__file__).resolve().parent / "vendor")
-if VENDOR not in sys.path:
-    sys.path.insert(0, VENDOR)
 
 try:  # package import in tests, flat import when run as a script
     from . import dividends as vd_dividends
