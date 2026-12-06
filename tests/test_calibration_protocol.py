@@ -54,3 +54,16 @@ def test_bootstrap_resamples_companies_not_forecasts():
 def test_empty_result_gives_nan():
     cov, lo, hi = company_bootstrap_coverage(BacktestResult((), {}), 0.8)
     assert cov != cov and lo != lo and hi != hi
+
+
+def test_range_width_help_states_the_evidence(capsys):
+    # Issue #8: the CLI states the held-out evidence instead of recommending a width.
+    import pytest as _pytest
+
+    from nd_geometry import option_combine
+
+    with _pytest.raises(SystemExit):
+        option_combine.main(["--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "1,078 forecasts" in out
+    assert "65%" in out
