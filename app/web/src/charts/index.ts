@@ -1,2 +1,4 @@
-// charts: see docs/spec/frontend/README.md. Filled by later issues.
-export {};
+export * from "./Chart";
+export * from "./options";
+export * from "./theme";
+export * from "./wrappers";
