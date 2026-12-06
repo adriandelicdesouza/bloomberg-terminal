@@ -23,9 +23,9 @@ jobs:
       # Scope limited to packages/ and app/. backend/ and tests/ carry
       # pre-existing lint debt and are not reformatted in this change.
       - name: ruff check
-        run: ruff check packages app scripts tests/test_check_forbidden.py
+        run: ruff check packages app scripts tests/test_check_forbidden.py tests/test_check_engine_version.py
       - name: ruff format --check
-        run: ruff format --check packages app scripts tests/test_check_forbidden.py
+        run: ruff format --check packages app scripts tests/test_check_forbidden.py tests/test_check_engine_version.py
 
   secrets:
     runs-on: ubuntu-latest
@@ -37,6 +37,26 @@ jobs:
           python-version: "3.12"
       - name: Check for tracked secrets and forbidden files
         run: python scripts/check_forbidden.py
+
+  engine-version:
+    name: engine golden values need a version bump
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The check diffs against the PR base branch, so it needs history.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check engine version bump
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # On push to main there is no base_ref; the script then diffs origin/main
+          # against itself and passes.
+          python scripts/check_engine_version.py --base "origin/${BASE_REF:-main}"
 
   pytest:
     name: pytest (${{ matrix.package }})
