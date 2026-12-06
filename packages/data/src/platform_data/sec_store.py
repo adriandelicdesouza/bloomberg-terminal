@@ -70,3 +70,27 @@ def store_companyfacts(
             )  # fmt: skip
             inserted += cur.rowcount
     return {"facts": seen, "inserted": inserted, "filings": len(filing_ids)}
+
+
+_INSERT_TX = """
+INSERT INTO fin.insider_tx (accession, line, filer_cik, filer_name, issuer_cik, tx_date,
+    code, shares, price, acquired_disposed, owned_after, source, retrieved_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT ON CONSTRAINT uq_insider_tx_key DO NOTHING
+"""
+
+
+def store_insider_tx(conn: Any, rows: Iterable[Any], retrieved_at: datetime) -> int:
+    """Insert Form 4 rows (InsiderTxRow); a rerun inserts nothing. Returns count."""
+    added = 0
+    with conn.cursor() as cur:
+        for r in rows:
+            cur.execute(
+                _INSERT_TX,
+                (r.accession, r.line, r.filer_cik, r.filer_name, r.issuer_cik,
+                 r.tx_date,
+                 r.code, r.shares, r.price, r.acquired_disposed, r.owned_after,
+                 PROVIDER_ID, retrieved_at),
+            )  # fmt: skip
+            added += cur.rowcount
+    return added

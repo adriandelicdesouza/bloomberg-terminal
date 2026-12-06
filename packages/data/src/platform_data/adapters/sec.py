@@ -368,7 +368,8 @@ class SecProvider:
         client = self._http()
         self._limiter.acquire()
         try:
-            response = client.get(f"{DATA_BASE}{path}")
+            url = path if path.startswith("https://") else f"{DATA_BASE}{path}"
+            response = client.get(url)
         except httpx.TimeoutException as exc:
             raise _error(ErrorKind.UNAVAILABLE, f"timeout: {exc}") from exc
         except httpx.TransportError as exc:
