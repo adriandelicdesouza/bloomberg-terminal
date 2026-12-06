@@ -24,27 +24,54 @@ from .model import Input
 
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
-USER_AGENT = os.environ.get("ND_SEC_USER_AGENT", "")  # the SEC requires a contact, e.g. "Your Name you@example.com"
+USER_AGENT = os.environ.get(
+    "ND_SEC_USER_AGENT", ""
+)  # the SEC requires a contact, e.g. "Your Name you@example.com"
 ANNUAL_FORMS = {"10-K", "10-K/A", "10-K405", "10-KT", "20-F", "40-F"}
 
-REVENUE = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
-           "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "SalesRevenueServicesNet")
+REVENUE = (
+    "Revenues",
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "SalesRevenueNet",
+    "SalesRevenueServicesNet",
+)
 EBIT = ("OperatingIncomeLoss",)
-PRETAX = ("IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
-          "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments")
+PRETAX = (
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterest"
+    "AndIncomeLossFromEquityMethodInvestments",
+)
 TAX = ("IncomeTaxExpenseBenefit",)
 CAPEX = ("PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets")
-DA = ("DepreciationDepletionAndAmortization", "DepreciationAndAmortization",
-      "DepreciationAmortizationAndAccretionNet", "DepreciationAmortizationAndOther")
-CFO = ("NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations")
-DILUTED_SHARES = ("WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic")
+DA = (
+    "DepreciationDepletionAndAmortization",
+    "DepreciationAndAmortization",
+    "DepreciationAmortizationAndAccretionNet",
+    "DepreciationAmortizationAndOther",
+)
+CFO = (
+    "NetCashProvidedByUsedInOperatingActivities",
+    "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+)
+DILUTED_SHARES = (
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+)
 CASH = ("CashAndCashEquivalentsAtCarryingValue",)
-SHORT_INVESTMENTS = ("ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent")
+SHORT_INVESTMENTS = (
+    "ShortTermInvestments",
+    "MarketableSecuritiesCurrent",
+    "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+)
 DEBT_TOTAL = ("LongTermDebt",)
 DEBT_PARTS = ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "ShortTermBorrowings", "DebtCurrent")
 
-RANGE_YEARS = 5  # ranges span the latest five fiscal years: older growth and margins are poor bounds for the future
-NWC_BASE = 0.10  # working-capital drag already in the model; the cash-conversion gap is measured net of it
+# Ranges span the latest five fiscal years: older growth and margins are poor bounds for the future.
+RANGE_YEARS = 5
+NWC_BASE = (
+    0.10  # working-capital drag already in the model; the cash-conversion gap is measured net of it
+)
 
 Fetch = Callable[[str], bytes]
 
@@ -53,14 +80,32 @@ def http_get(url: str, timeout: float = 60.0, user_agent: str | None = None) -> 
     agent = user_agent or os.environ.get("ND_SEC_USER_AGENT", USER_AGENT)
     if ".sec.gov" in url or "//sec.gov" in url:
         if "@" not in agent:
-            raise RuntimeError("The SEC needs a contact in the User-Agent. Set ND_SEC_USER_AGENT to 'Your Name you@example.com'.")
-    request = urllib.request.Request(url, headers={"User-Agent": agent or "Mozilla/5.0", "Accept-Encoding": "identity"})
+            raise RuntimeError(
+                "The SEC needs a contact in the User-Agent. Set ND_SEC_USER_AGENT to "
+                "'Your Name you@example.com'."
+            )
+    request = urllib.request.Request(
+        url, headers={"User-Agent": agent or "Mozilla/5.0", "Accept-Encoding": "identity"}
+    )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
 
-def cached_get(url: str, fetch: Fetch = http_get, cache_dir: str | Path | None = None, max_age_hours: float = 24.0) -> bytes:
-    """Fetch a URL, keeping the body in `cache_dir` for `max_age_hours` when a directory is given."""
+# Absolute, so the cache does not depend on the process working directory (#21).
+# ND_CACHE_DIR overrides it.
+DEFAULT_CACHE_DIR = Path(
+    os.environ.get("ND_CACHE_DIR") or Path(__file__).resolve().parents[2] / ".cache"
+)
+
+
+def cached_get(
+    url: str,
+    fetch: Fetch = http_get,
+    cache_dir: str | Path | None = None,
+    max_age_hours: float = 24.0,
+) -> bytes:
+    """Fetch a URL, keeping the body in `cache_dir` for `max_age_hours` when a directory is
+    given."""
     if cache_dir is None:
         return fetch(url)
     path = Path(cache_dir) / (hashlib.sha1(url.encode()).hexdigest() + ".bin")
@@ -72,7 +117,9 @@ def cached_get(url: str, fetch: Fetch = http_get, cache_dir: str | Path | None =
     return data
 
 
-def resolve_company(identifier: str | int, fetch: Fetch = http_get, cache_dir=None) -> tuple[int, str, str]:
+def resolve_company(
+    identifier: str | int, fetch: Fetch = http_get, cache_dir=None
+) -> tuple[int, str, str]:
     """Return (cik, ticker, name) for a ticker symbol or a numeric CIK."""
     text = str(identifier).strip()
     if text.isdigit():
@@ -107,18 +154,25 @@ class Facts:
         self.name = raw.get("entityName", "")
 
     def _rows(self, tag: str, unit: str, taxonomy: str) -> list[dict]:
-        return self.raw.get("facts", {}).get(taxonomy, {}).get(tag, {}).get("units", {}).get(unit, [])
+        return (
+            self.raw.get("facts", {}).get(taxonomy, {}).get(tag, {}).get("units", {}).get(unit, [])
+        )
 
     def _visible(self, row: dict) -> bool:
         return self.as_of is None or _day(row["filed"]) <= self.as_of
 
     def annual(self, tags, unit: str = "USD", taxonomy: str = "us-gaap") -> dict[date, Fact]:
-        """Full-year flow values by period end. The latest filing wins per period; earlier tags win per period."""
+        """Full-year flow values by period end. The latest filing wins per period; earlier tags win
+        per period."""
         merged: dict[date, Fact] = {}
         for tag in tags:
             best: dict[date, Fact] = {}
             for row in self._rows(tag, unit, taxonomy):
-                if row.get("form") not in ANNUAL_FORMS or "start" not in row or not self._visible(row):
+                if (
+                    row.get("form") not in ANNUAL_FORMS
+                    or "start" not in row
+                    or not self._visible(row)
+                ):
                     continue
                 start, end = _day(row["start"]), _day(row["end"])
                 if not 350 <= (end - start).days <= 380:
@@ -143,11 +197,16 @@ class Facts:
         return dict(sorted(merged.items()))
 
     def cover_shares(self) -> Fact | None:
-        rows = [r for r in self._rows("EntityCommonStockSharesOutstanding", "shares", "dei") if self._visible(r)]
+        rows = [
+            r
+            for r in self._rows("EntityCommonStockSharesOutstanding", "shares", "dei")
+            if self._visible(r)
+        ]
         if not rows:
             return None
         row = max(rows, key=lambda r: (r["end"], r["filed"]))
         return Fact(_day(row["end"]), float(row["val"]), _day(row["filed"]), row.get("form", ""))
+
 
 @dataclass(frozen=True)
 class DriverSpec:
@@ -177,19 +236,29 @@ class CompanyInputs:
 
     def inputs(self, names=None) -> tuple[Input, ...]:
         chosen = names if names is not None else list(self.drivers)
-        return tuple(Input(n, "%", self.drivers[n].low, self.drivers[n].high, self.drivers[n].base) for n in chosen)
+        return tuple(
+            Input(n, "%", self.drivers[n].low, self.drivers[n].high, self.drivers[n].base)
+            for n in chosen
+        )
 
     def table(self) -> str:
-        lines = [f"{self.ticker} {self.name}  fiscal year end {self.fiscal_year_end}"
-                 + (f"  as of {self.as_of}" if self.as_of else ""),
-                 f"base revenue ${self.base_revenue:,.0f}m  shares {self.shares:,.1f}m  net debt ${self.net_debt:,.0f}m"]
+        lines = [
+            f"{self.ticker} {self.name}  fiscal year end {self.fiscal_year_end}"
+            + (f"  as of {self.as_of}" if self.as_of else ""),
+            f"base revenue ${self.base_revenue:,.0f}m  shares {self.shares:,.1f}m  "
+            f"net debt ${self.net_debt:,.0f}m",
+        ]
         for s in self.drivers.values():
-            lines.append(f"  {s.name:<20} {s.low:8.4f} {s.base:8.4f} {s.high:8.4f}  [{s.source}] {s.note}")
+            lines.append(
+                f"  {s.name:<20} {s.low:8.4f} {s.base:8.4f} {s.high:8.4f}  [{s.source}] {s.note}"
+            )
         lines.extend(f"  note: {n}" for n in self.notes)
         return "\n".join(lines)
 
 
-def make_range(values, *, widen: float = 1.0, min_width: float = 0.02, clip=(None, None), recent: int = 3):
+def make_range(
+    values, *, widen: float = 1.0, min_width: float = 0.02, clip=(None, None), recent: int = 3
+):
     """Low / base / high from a history: base is the recent mean, the range spans the history.
 
     `widen` scales both half-widths about the base; `min_width` is the narrowest full width allowed.
@@ -236,7 +305,9 @@ def _net_debt(facts: Facts) -> tuple[float, str]:
         if "DebtCurrent" in found:
             found.pop("ShortTermBorrowings", None)  # DebtCurrent already includes it
         debt, label = sum(found.values()), (" + ".join(found) or "none reported at that date")
-    return (debt - cash_total) / 1e6, f"net debt at {when} (debt: {label}; operating leases excluded)"
+    return (
+        debt - cash_total
+    ) / 1e6, f"net debt at {when} (debt: {label}; operating leases excluded)"
 
 
 def _shares(facts: Facts, diluted: dict[date, Fact]) -> tuple[float, str]:
@@ -246,16 +317,29 @@ def _shares(facts: Facts, diluted: dict[date, Fact]) -> tuple[float, str]:
         return cover.value / 1e6, f"shares from the cover page ({cover.end})"
     if latest:
         return latest / 1e6, "shares from diluted weighted average (cover page missing or partial)"
-    return float("nan"), "NO SHARE COUNT in filings: per-share values are not available (enough for revenue backtests)"
+    return (
+        float("nan"),
+        "NO SHARE COUNT in filings: per-share values are not available "
+        "(enough for revenue backtests)",
+    )
 
-def company_from_facts(raw: Mapping, *, ticker: str = "", cik: int = 0, as_of: date | None = None,
-                       overrides: Mapping[str, tuple[float, float, float]] | None = None,
-                       range_width: float = 1.0, years_history: int = 8, base_years: int = 3) -> CompanyInputs:
+
+def company_from_facts(
+    raw: Mapping,
+    *,
+    ticker: str = "",
+    cik: int = 0,
+    as_of: date | None = None,
+    overrides: Mapping[str, tuple[float, float, float]] | None = None,
+    range_width: float = 1.0,
+    years_history: int = 8,
+    base_years: int = 3,
+) -> CompanyInputs:
     facts = Facts(raw, as_of)
     revenue = facts.annual(REVENUE)
     if len(revenue) < 3:
         raise ValueError("fewer than three annual revenue observations in the filings")
-    ends = sorted(revenue)[-(years_history + 1):]
+    ends = sorted(revenue)[-(years_history + 1) :]
     revenue = {e: revenue[e] for e in ends}
     fy_end = ends[-1]
     ebit, tax, pretax = facts.annual(EBIT), facts.annual(TAX), facts.annual(PRETAX)
@@ -263,66 +347,137 @@ def company_from_facts(raw: Mapping, *, ticker: str = "", cik: int = 0, as_of: d
     diluted = facts.annual(DILUTED_SHARES, unit="shares")
     notes: list[str] = []
 
-    growth = [(b, revenue[b].value / revenue[a].value - 1) for a, b in zip(ends[:-1], ends[1:])
-              if 350 <= (b - a).days <= 380]
+    growth = [
+        (b, revenue[b].value / revenue[a].value - 1)
+        for a, b in zip(ends[:-1], ends[1:], strict=False)
+        if 350 <= (b - a).days <= 380
+    ]
     margin = _per_year(ebit, revenue)
-    tax_rate = [(e, v) for e, v in _per_year(tax, {e: f for e, f in pretax.items() if e in revenue})
-                if 0 <= v <= 0.5 and pretax[e].value > 0]
+    tax_rate = [
+        (e, v)
+        for e, v in _per_year(tax, {e: f for e, f in pretax.items() if e in revenue})
+        if 0 <= v <= 0.5 and pretax[e].value > 0
+    ]
     capex_pct, da_pct = _per_year(capex, revenue), _per_year(da, revenue)
     g_by_end, t_by_end = dict(growth), dict(tax_rate)
     gap = []
     for e in ends:
         if e in ebit and e in da and e in cfo and e in t_by_end and e in g_by_end:
             nopat = ebit[e].value * (1 - t_by_end[e])
-            gap.append((e, (nopat + da[e].value - cfo[e].value) / revenue[e].value - NWC_BASE * g_by_end[e]))
+            gap.append(
+                (
+                    e,
+                    (nopat + da[e].value - cfo[e].value) / revenue[e].value
+                    - NWC_BASE * g_by_end[e],
+                )
+            )
 
     drivers: dict[str, DriverSpec] = {}
 
     def add(name, series, default, **range_args):
         recent = series[-RANGE_YEARS:]
         if len(recent) >= 2:
-            low, base, high = make_range([v for _, v in recent], widen=range_width, recent=base_years, **range_args)
-            drivers[name] = DriverSpec(name, low, base, high, "filings", f"{len(recent)} fiscal years to {recent[-1][0].year}")
+            low, base, high = make_range(
+                [v for _, v in recent], widen=range_width, recent=base_years, **range_args
+            )
+            drivers[name] = DriverSpec(
+                name,
+                low,
+                base,
+                high,
+                "filings",
+                f"{len(recent)} fiscal years to {recent[-1][0].year}",
+            )
         else:
             drivers[name] = DriverSpec(name, *default, "default", "not enough filed history")
             notes.append(f"{name}: default range, filings gave {len(series)} usable year(s)")
 
     add("revenue_growth", growth, (0.02, 0.06, 0.10), min_width=0.04, clip=(-0.05, 0.5))
     g1 = drivers["revenue_growth"]
-    drivers["growth_fade_to"] = DriverSpec("growth_fade_to", min(0.0, g1.base), min(0.03, g1.base), max(0.06, g1.base), "default",
-                                           "assumption: growth fades linearly to this by the last forecast year")
+    drivers["growth_fade_to"] = DriverSpec(
+        "growth_fade_to",
+        min(0.0, g1.base),
+        min(0.03, g1.base),
+        max(0.06, g1.base),
+        "default",
+        "assumption: growth fades linearly to this by the last forecast year",
+    )
     add("ebit_margin", margin, (0.10, 0.20, 0.30), min_width=0.06, clip=(-0.2, 0.6))
     add("tax_rate", tax_rate, (0.20, 0.25, 0.30), min_width=0.04, clip=(0.0, 0.40))
     add("capex_pct", capex_pct, (0.03, 0.05, 0.07), min_width=0.02, clip=(0.0, 0.30))
     add("da_pct", da_pct, (0.03, 0.045, 0.06), min_width=0.02, clip=(0.0, 0.30))
-    drivers["nwc_pct"] = DriverSpec("nwc_pct", 0.05, NWC_BASE, 0.15, "default", "assumption: drag on the revenue increment")
+    drivers["nwc_pct"] = DriverSpec(
+        "nwc_pct", 0.05, NWC_BASE, 0.15, "default", "assumption: drag on the revenue increment"
+    )
     add("other_reinvest_pct", gap, (0.0, 0.0, 0.03), min_width=0.02, clip=(0.0, 0.15))
-    drivers["wacc"] = DriverSpec("wacc", 0.08, 0.10, 0.12, "default", "assumption: replace with a CAPM estimate via overrides")
-    drivers["terminal_growth"] = DriverSpec("terminal_growth", 0.01, 0.02, 0.03, "default", "assumption")
+    drivers["wacc"] = DriverSpec(
+        "wacc",
+        0.08,
+        0.10,
+        0.12,
+        "default",
+        "assumption: replace with a CAPM estimate via overrides",
+    )
+    drivers["terminal_growth"] = DriverSpec(
+        "terminal_growth", 0.01, 0.02, 0.03, "default", "assumption"
+    )
     for name, (low, base, high) in (overrides or {}).items():
         if name not in drivers:
             raise KeyError(f"unknown driver {name!r}; drivers are {list(drivers)}")
         drivers[name] = DriverSpec(name, low, base, high, "override", "user supplied")
     for s in drivers.values():
         if not s.low <= s.base <= s.high:
-            raise ValueError(f"driver {s.name}: need low <= base <= high, got {s.low}, {s.base}, {s.high}")
+            raise ValueError(
+                f"driver {s.name}: need low <= base <= high, got {s.low}, {s.base}, {s.high}"
+            )
     if drivers["wacc"].low <= drivers["terminal_growth"].high:
         raise ValueError("the WACC range must sit above the terminal growth range")
 
     net_debt, debt_note = _net_debt(facts)
     shares, share_note = _shares(facts, diluted)
-    history = {"revenue_m": tuple((e, f.value / 1e6) for e, f in revenue.items()), "revenue_growth": tuple(growth),
-               "ebit_margin": tuple(margin), "tax_rate": tuple(tax_rate), "capex_pct": tuple(capex_pct),
-               "da_pct": tuple(da_pct), "other_reinvest_pct": tuple(gap)}
-    return CompanyInputs(ticker=ticker, name=facts.name, cik=cik, as_of=as_of, fiscal_year_end=fy_end,
-                         base_revenue=revenue[fy_end].value / 1e6, shares=shares, net_debt=net_debt,
-                         drivers=drivers, history=history, notes=tuple(notes + [debt_note, share_note]))
+    history = {
+        "revenue_m": tuple((e, f.value / 1e6) for e, f in revenue.items()),
+        "revenue_growth": tuple(growth),
+        "ebit_margin": tuple(margin),
+        "tax_rate": tuple(tax_rate),
+        "capex_pct": tuple(capex_pct),
+        "da_pct": tuple(da_pct),
+        "other_reinvest_pct": tuple(gap),
+    }
+    return CompanyInputs(
+        ticker=ticker,
+        name=facts.name,
+        cik=cik,
+        as_of=as_of,
+        fiscal_year_end=fy_end,
+        base_revenue=revenue[fy_end].value / 1e6,
+        shares=shares,
+        net_debt=net_debt,
+        drivers=drivers,
+        history=history,
+        notes=tuple(notes + [debt_note, share_note]),
+    )
 
 
-def load_company(identifier, *, as_of=None, overrides=None, range_width: float = 1.0, years_history: int = 8,
-                 fetch: Fetch = http_get, cache_dir=None) -> CompanyInputs:
+def load_company(
+    identifier,
+    *,
+    as_of=None,
+    overrides=None,
+    range_width: float = 1.0,
+    years_history: int = 8,
+    fetch: Fetch = http_get,
+    cache_dir=None,
+) -> CompanyInputs:
     """Download a company's XBRL facts from the SEC and build its DCF inputs."""
     cik, ticker, _ = resolve_company(identifier, fetch, cache_dir)
     raw = json.loads(cached_get(SEC_FACTS_URL.format(cik=cik), fetch, cache_dir))
-    return company_from_facts(raw, ticker=ticker, cik=cik, as_of=as_of, overrides=overrides,
-                              range_width=range_width, years_history=years_history)
+    return company_from_facts(
+        raw,
+        ticker=ticker,
+        cik=cik,
+        as_of=as_of,
+        overrides=overrides,
+        range_width=range_width,
+        years_history=years_history,
+    )

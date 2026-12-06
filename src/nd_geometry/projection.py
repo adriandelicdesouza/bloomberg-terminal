@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from .slicing import Geometry
-from dataclasses import dataclass
+
 
 @dataclass(frozen=True)
 class Projection:

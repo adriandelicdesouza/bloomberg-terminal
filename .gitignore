@@ -23,6 +23,10 @@ data/raw/
 data/processed/
 data/cache/
 
+# SEC filing cache and packaging metadata (generated; not tracked)
+.cache/
+*.egg-info/
+
 # OS files
 .DS_Store
 Thumbs.db

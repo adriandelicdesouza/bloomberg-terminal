@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from .evaluation import EvaluationResult
+
 import numpy as np
+
+from .evaluation import EvaluationResult
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class SensitivityData:
         result: EvaluationResult,
         parameter_names: tuple[str, ...],
         axes: tuple[np.ndarray, ...],
-    ) -> "SensitivityData":
+    ) -> SensitivityData:
         """Create sensitivity data from model evaluation results."""
         values = np.asarray(result.outputs, dtype=float)
 
@@ -87,7 +89,7 @@ class SensitivityData:
 
         indices = tuple(
             int(np.argmin(np.abs(axis - value)))
-            for axis, value in zip(self.axes, parameters)
+            for axis, value in zip(self.axes, parameters, strict=False)
         )
 
         return self.value_at(indices)

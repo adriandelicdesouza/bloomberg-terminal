@@ -53,12 +53,15 @@ class TopDownBuild:
             path.append(path[-1] * (1 + g))
         return path
 
+
 @dataclass(frozen=True)
 class Factor:
     """One multiplicative growth factor of a stream, year by year.
 
-    mode "add": the factor in year t is path[t] + x, with x a shift believed to lie in [low, high] (base usually 0).
-    mode "scale": the factor in year t is path[t] * x, with x a multiplier believed to lie in [low, high].
+    mode "add": the factor in year t is path[t] + x, with x a shift believed to lie in [low, high]
+    (base usually 0).
+    mode "scale": the factor in year t is path[t] * x, with x a multiplier believed to lie in
+    [low, high].
     """
 
     name: str
@@ -79,7 +82,8 @@ class Factor:
 
 @dataclass(frozen=True)
 class Stream:
-    """A revenue stream: base-year revenue grown each year by the product of its factors (1 + factor)."""
+    """A revenue stream: base-year revenue grown each year by the product of its factors
+    (1 + factor)."""
 
     name: str
     base_revenue: float
@@ -89,10 +93,12 @@ class Stream:
 
 @dataclass(frozen=True)
 class SegmentBuild:
-    """Revenue as the sum of streams, each driven by named factors whose shifts or scales are the model inputs.
+    """Revenue as the sum of streams, each driven by named factors whose shifts or scales are the
+    model inputs.
 
     Input names are `<stream>_<factor>`, so beliefs are held on the build's own assumptions
-    (for example subscription volume, pricing, FX and advertising growth) rather than on one growth rate.
+    (for example subscription volume, pricing, FX and advertising growth) rather than on one growth
+    rate.
     """
 
     streams: tuple[Stream, ...]
@@ -119,7 +125,11 @@ class SegmentBuild:
         return sum(s.base_revenue for s in self.streams)
 
     def inputs(self) -> tuple[Input, ...]:
-        return tuple(Input(self._input_name(s, f), "%", f.low, f.high, f.base) for s in self.streams for f in s.factors)
+        return tuple(
+            Input(self._input_name(s, f), "%", f.low, f.high, f.base)
+            for s in self.streams
+            for f in s.factors
+        )
 
     def stream_revenues(self, v: Mapping[str, float]) -> dict[str, list[float]]:
         out = {}
@@ -130,23 +140,40 @@ class SegmentBuild:
                 for f in s.factors:
                     step = 1.0 + f.value(t, v[self._input_name(s, f)])
                     if step <= 0:
-                        raise ValueError(f"{s.name}: factor {f.name} gives growth of {step - 1:.1%} or worse in year {t + 1}")
+                        raise ValueError(
+                            f"{s.name}: factor {f.name} gives growth of {step - 1:.1%} "
+                            f"or worse in year {t + 1}"
+                        )
                     growth *= step
                 path.append(path[-1] * growth)
             out[s.name] = path
         return out
 
     def revenues(self, v: Mapping[str, float]) -> list[float]:
-        return [sum(col) for col in zip(*self.stream_revenues(v).values())]
+        return [sum(col) for col in zip(*self.stream_revenues(v).values(), strict=False)]
 
     @classmethod
     def from_dict(cls, spec: Mapping) -> SegmentBuild:
         streams = tuple(
-            Stream(s["name"], float(s["base_revenue"]), tuple(
-                Factor(f["name"], tuple(float(x) for x in f["path"]), f["mode"], float(f["range"]["low"]),
-                       float(f["range"]["base"]), float(f["range"]["high"]), f.get("source", ""))
-                for f in s["factors"]), s.get("source", ""))
-            for s in spec["streams"])
+            Stream(
+                s["name"],
+                float(s["base_revenue"]),
+                tuple(
+                    Factor(
+                        f["name"],
+                        tuple(float(x) for x in f["path"]),
+                        f["mode"],
+                        float(f["range"]["low"]),
+                        float(f["range"]["base"]),
+                        float(f["range"]["high"]),
+                        f.get("source", ""),
+                    )
+                    for f in s["factors"]
+                ),
+                s.get("source", ""),
+            )
+            for s in spec["streams"]
+        )
         return cls(streams, spec.get("name", "segment revenue build"))
 
     @classmethod

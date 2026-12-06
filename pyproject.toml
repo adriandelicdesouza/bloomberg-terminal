@@ -31,6 +31,9 @@ dev = [
     "ruff"
 ]
 
+# nd_geometry and options_platform ship in this one distribution. nd_geometry.option_combine imports the
+# Black-Scholes price and implied-vol solver from options_platform.pricing, and options_platform.combined imports
+# nd_geometry, so both must be importable: install with `pip install -e .` (no sys.path changes in code).
 [tool.setuptools.packages.find]
 where = ["src"]
 

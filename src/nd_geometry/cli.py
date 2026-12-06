@@ -30,8 +30,13 @@ def _check_names(model, names: dict[str, float]) -> None:
 
 def cmd_analyse(args: argparse.Namespace) -> int:
     model = load_model(args.spec)
-    result = analyse(model, method=args.method, samples=args.samples, seed=args.seed,
-                     points_per_dimension=args.points)
+    result = analyse(
+        model,
+        method=args.method,
+        samples=args.samples,
+        seed=args.seed,
+        points_per_dimension=args.points,
+    )
     lines = explain(result)
     print("\n".join(lines))
     if args.out:
@@ -64,8 +69,10 @@ def cmd_surface(args: argparse.Namespace) -> int:
     result = analyse(model, method="random", samples=args.samples, seed=args.seed)
     surface = input_surface(result, args.x, args.y, args.output, fixed=fixed, points=args.points)
     z = surface["z"]
-    print(f"{args.output} over {args.x} (columns) and {args.y} (rows): min {min(map(min, z)):.4f}, "
-          f"max {max(map(max, z)):.4f}")
+    print(
+        f"{args.output} over {args.x} (columns) and {args.y} (rows): min {min(map(min, z)):.4f}, "
+        f"max {max(map(max, z)):.4f}"
+    )
     if args.out:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
@@ -76,7 +83,9 @@ def cmd_surface(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="nd_geometry", description="N-dimensional model analysis from a spec.")
+    parser = argparse.ArgumentParser(
+        prog="nd_geometry", description="N-dimensional model analysis from a spec."
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("analyse", help="output polytope, envelope and driver influence")
@@ -98,7 +107,9 @@ def main(argv: list[str] | None = None) -> int:
     surface.add_argument("--x", required=True)
     surface.add_argument("--y", required=True)
     surface.add_argument("--output", required=True)
-    surface.add_argument("--fix", action="append", default=[], help="name=value for other inputs, repeatable")
+    surface.add_argument(
+        "--fix", action="append", default=[], help="name=value for other inputs, repeatable"
+    )
     surface.add_argument("--points", type=int, default=15)
     surface.add_argument("--samples", type=int, default=300)
     surface.add_argument("--seed", type=int, default=0)

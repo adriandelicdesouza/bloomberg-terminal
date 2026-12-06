@@ -16,9 +16,9 @@ from scipy.stats import gaussian_kde, triang, truncnorm
 
 from .analysis import evaluate_rows
 from .correlation import Correlation, copula_uniforms
-from .support import support_polytope
 from .model import Model
 from .output_polytope import OutputPolytope, output_polytope
+from .support import support_polytope
 
 
 @dataclass(frozen=True)
@@ -47,14 +47,22 @@ def _inverse_cdf(item, belief: Belief, u: np.ndarray) -> np.ndarray:
     if belief.kind == "triangular":
         return triang.ppf(u, (item.base - item.low) / width, loc=item.low, scale=width)
     sd = belief.spread * width
-    return truncnorm.ppf(u, (item.low - item.base) / sd, (item.high - item.base) / sd, loc=item.base, scale=sd)
+    return truncnorm.ppf(
+        u, (item.low - item.base) / sd, (item.high - item.base) / sd, loc=item.base, scale=sd
+    )
 
 
-def sample_beliefs(model: Model, beliefs: dict[str, Belief], draws: int, seed: int = 0,
-                   correlation: Correlation | None = None) -> np.ndarray:
+def sample_beliefs(
+    model: Model,
+    beliefs: dict[str, Belief],
+    draws: int,
+    seed: int = 0,
+    correlation: Correlation | None = None,
+) -> np.ndarray:
     """Draw inputs from each input's belief (default triangular on its base case).
 
-    With `correlation`, the drivers move together through a Gaussian copula and every marginal belief is kept.
+    With `correlation`, the drivers move together through a Gaussian copula and every marginal
+    belief is kept.
     """
     unknown = set(beliefs) - set(model.input_names)
     if unknown:
@@ -62,8 +70,12 @@ def sample_beliefs(model: Model, beliefs: dict[str, Belief], draws: int, seed: i
     rng = np.random.default_rng(seed)
     if correlation is not None:
         u = copula_uniforms(correlation.aligned(model.input_names), draws, rng)
-        return np.column_stack([_inverse_cdf(item, beliefs.get(item.name, Belief()), u[:, j])
-                                for j, item in enumerate(model.inputs)])
+        return np.column_stack(
+            [
+                _inverse_cdf(item, beliefs.get(item.name, Belief()), u[:, j])
+                for j, item in enumerate(model.inputs)
+            ]
+        )
     columns = []
     for item in model.inputs:
         belief = beliefs.get(item.name, Belief())
@@ -112,21 +124,28 @@ class DensityResult:
         column = self.column(output)
         return float(np.mean((column >= low) & (column <= high)))
 
-    def joint_density(self, x: str, y: str, bins: int = 40) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def joint_density(
+        self, x: str, y: str, bins: int = 40
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Probability mass per cell over two outputs: the density on a 2-D polytope projection."""
-        h, xe, ye = np.histogram2d(self.column(x), self.column(y), bins=bins,
-                                   range=[self.support(x), self.support(y)])
+        h, xe, ye = np.histogram2d(
+            self.column(x), self.column(y), bins=bins, range=[self.support(x), self.support(y)]
+        )
         return (xe[:-1] + xe[1:]) / 2, (ye[:-1] + ye[1:]) / 2, (h / h.sum()).T
 
-    def conditional_price(self, driver: str, output: str, bins: int = 10) -> list[tuple[float, float, float, float]]:
+    def conditional_price(
+        self, driver: str, output: str, bins: int = 10
+    ) -> list[tuple[float, float, float, float]]:
         """For each slice of one driver: (driver centre, p10, p50, p90) of the output."""
         x = self.inputs[:, self.model.input_names.index(driver)]
         edges = np.quantile(x, np.linspace(0, 1, bins + 1))
         y = self.column(output)
         rows = []
-        for lo, hi in zip(edges[:-1], edges[1:]):
+        for lo, hi in zip(edges[:-1], edges[1:], strict=False):
             sel = y[(x >= lo) & (x <= hi)]
-            rows.append((float((lo + hi) / 2), *(float(np.quantile(sel, q)) for q in (0.1, 0.5, 0.9))))
+            rows.append(
+                (float((lo + hi) / 2), *(float(np.quantile(sel, q)) for q in (0.1, 0.5, 0.9)))
+            )
         return rows
 
 
@@ -144,7 +163,10 @@ def belief_density(
     The polytope is the hull of the model at every corner of the box when the box has
     at most `corner_limit` inputs (2**n corners). Past that it is the hull of support points
     (see support.py: `directions` directions, cost grows with the number of inputs, not 2**n)
-    together with the belief draws. Both are exact for models monotone in each input.
+    together with the belief draws. For a single output, the corner bounds are exact for models
+    monotone in each input. For two or more outputs the hull of corner images is not the image of
+    the box, even for monotone models, so the multi-output hull is an inner approximation unless the
+    support search is used.
     """
     beliefs = beliefs or {}
     inputs = sample_beliefs(model, beliefs, draws, seed, correlation)

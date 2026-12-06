@@ -1,6 +1,8 @@
-"""On-demand market snapshot for one ticker. Light by design: one ticker, one expiry, cached on disk.
+"""On-demand market snapshot for one ticker. Light by design: one ticker, one expiry, cached on
+disk.
 
-Providers are pluggable. YFinanceAdapter is the first one; a Bloomberg adapter can implement the same class later.
+Providers are pluggable. YFinanceAdapter is the first one; a Bloomberg adapter can implement the
+same class later.
 """
 
 from __future__ import annotations
@@ -10,10 +12,11 @@ import math
 import time
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
-from options_platform.domain import OptionType
+from options_platform.data.quotes import two_sided_mid
+from options_platform.domain import OptionType, Provenance, check_provenance
 
 TRADING_DAYS = 252
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[3] / "data" / "cache"
@@ -27,11 +30,43 @@ class OptionRow:
     ask: float | None
     last: float | None
     market_iv: float | None
+    # Optional fields. Each is None unless the source supplied it, and its provenance tag says
+    # which source (or UNKNOWN). Nothing here is inferred or defaulted.
+    volume: int | None = None
+    volume_provenance: Provenance = Provenance.UNKNOWN
+    open_interest: int | None = None
+    open_interest_provenance: Provenance = Provenance.UNKNOWN
+    quote_timestamp: datetime | None = None
+    quote_timestamp_provenance: Provenance = Provenance.UNKNOWN
+    # Time of the last trade (yfinance lastTradeDate). It is NOT a quote time and is never used
+    # as one; it is kept separately so flow analytics can use real trade times (#42).
+    last_trade_time: datetime | None = None
+    last_trade_time_provenance: Provenance = Provenance.UNKNOWN
+    contract_multiplier: int | None = None
+    contract_multiplier_provenance: Provenance = Provenance.UNKNOWN
+
+    def __post_init__(self):
+        check_provenance("volume", self.volume, self.volume_provenance)
+        check_provenance("open_interest", self.open_interest, self.open_interest_provenance)
+        check_provenance("quote_timestamp", self.quote_timestamp, self.quote_timestamp_provenance)
+        check_provenance("last_trade_time", self.last_trade_time, self.last_trade_time_provenance)
+        check_provenance(
+            "contract_multiplier", self.contract_multiplier, self.contract_multiplier_provenance
+        )
 
     @property
     def mid(self) -> float | None:
-        if self.bid is not None and self.ask is not None and self.bid > 0 and self.ask > 0:
-            return (self.bid + self.ask) / 2
+        """Two-sided, uncrossed mid, or None. The last trade is never used as a mid (#4)."""
+        return two_sided_mid(self.bid, self.ask)[0]
+
+    @property
+    def quote_issue(self) -> str | None:
+        """Why this row has no usable mid, or None when it has one."""
+        return two_sided_mid(self.bid, self.ask)[1]
+
+    @property
+    def last_trade(self) -> float | None:
+        """The last traded price, for reference only. It is not a price for the option today."""
         return self.last
 
 
@@ -45,6 +80,9 @@ class Snapshot:
     expiry: date | None
     rows: tuple[OptionRow, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
+    # Continuous dividend yield q as a decimal, with where it came from (#14). None means unknown.
+    dividend_yield: float | None = None
+    dividend_source: str | None = None
 
 
 class MarketDataProvider(ABC):
@@ -54,12 +92,28 @@ class MarketDataProvider(ABC):
 
 def realized_vol(closes: list[float]) -> float | None:
     """Annualised stdev of daily log returns. None if fewer than 2 returns."""
-    rets = [math.log(b / a) for a, b in zip(closes, closes[1:]) if a > 0 and b > 0]
+    rets = [math.log(b / a) for a, b in zip(closes, closes[1:], strict=False) if a > 0 and b > 0]
     if len(rets) < 2:
         return None
     mean = sum(rets) / len(rets)
     var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
     return math.sqrt(var) * math.sqrt(TRADING_DAYS)
+
+
+def trailing_dividend_yield(
+    dividends: list[tuple[date, float]], spot: float | None, as_of: date
+) -> float | None:
+    """Continuous-yield proxy: cash dividends paid in the 365 days to as_of, divided by spot.
+
+    Returns None when the dividend history or spot is unknown. A stock with no dividend in the
+    window
+    returns 0.0, which is a real value and not a missing one.
+    """
+    if spot is None or spot <= 0:
+        return None
+    start = date.fromordinal(as_of.toordinal() - 365)
+    total = sum(amount for when, amount in dividends if start < when <= as_of and amount > 0)
+    return total / spot
 
 
 def rate_from_irx_percent(quote: float | None) -> float | None:
@@ -70,7 +124,9 @@ def rate_from_irx_percent(quote: float | None) -> float | None:
 
 
 class YFinanceAdapter(MarketDataProvider):
-    def __init__(self, cache_dir: Path = DEFAULT_CACHE_DIR, ttl_seconds: int = 900, vol_window: int = 30):
+    def __init__(
+        self, cache_dir: Path = DEFAULT_CACHE_DIR, ttl_seconds: int = 900, vol_window: int = 30
+    ):
         self.cache_dir = cache_dir
         self.ttl = ttl_seconds
         self.vol_window = vol_window
@@ -97,7 +153,7 @@ class YFinanceAdapter(MarketDataProvider):
             closes = [float(x) for x in hist["Close"].dropna().tolist()]
             if closes:
                 spot = closes[-1]
-            vol = realized_vol(closes[-(self.vol_window + 1):])
+            vol = realized_vol(closes[-(self.vol_window + 1) :])
             if vol is None:
                 notes.append("not enough price history for realized vol")
         except Exception as exc:  # network or symbol errors
@@ -112,6 +168,14 @@ class YFinanceAdapter(MarketDataProvider):
         except Exception as exc:
             notes.append(f"rate fetch failed: {exc}")
 
+        dividend_yield, dividend_source = None, None
+        try:
+            divs = [(idx.date(), float(v)) for idx, v in tk.dividends.items()]
+            dividend_yield = trailing_dividend_yield(divs, spot, date.today())
+            dividend_source = "trailing 12-month cash dividends / spot (yfinance dividend history)"
+        except Exception as exc:
+            notes.append(f"dividend history failed: {exc}")
+
         expiries = tk.options or ()
         chosen = None
         rows: list[OptionRow] = []
@@ -119,7 +183,9 @@ class YFinanceAdapter(MarketDataProvider):
             chosen = _pick_expiry(expiries, expiry)
             try:
                 chain = tk.option_chain(chosen.isoformat())
-                rows = _rows_from_chain(chain.calls, OptionType.CALL) + _rows_from_chain(chain.puts, OptionType.PUT)
+                rows = _rows_from_chain(chain.calls, OptionType.CALL) + _rows_from_chain(
+                    chain.puts, OptionType.PUT
+                )
             except Exception as exc:
                 notes.append(f"option chain failed: {exc}")
         else:
@@ -134,6 +200,8 @@ class YFinanceAdapter(MarketDataProvider):
             expiry=chosen,
             rows=tuple(rows),
             notes=tuple(notes),
+            dividend_yield=dividend_yield,
+            dividend_source=dividend_source,
         )
 
     # --- cache ---
@@ -147,17 +215,7 @@ class YFinanceAdapter(MarketDataProvider):
         data = json.loads(path.read_text())
         if time.time() - data["fetched_at"] > self.ttl:
             return None
-        rows = tuple(
-            OptionRow(
-                strike=r["strike"],
-                option_type=OptionType(r["option_type"]),
-                bid=r["bid"],
-                ask=r["ask"],
-                last=r["last"],
-                market_iv=r["market_iv"],
-            )
-            for r in data["rows"]
-        )
+        rows = tuple(_row_from_cache(r) for r in data["rows"])
         return Snapshot(
             ticker=data["ticker"],
             fetched_at=data["fetched_at"],
@@ -167,13 +225,15 @@ class YFinanceAdapter(MarketDataProvider):
             expiry=date.fromisoformat(data["expiry"]) if data["expiry"] else None,
             rows=rows,
             notes=tuple(data["notes"]),
+            dividend_yield=data.get("dividend_yield"),
+            dividend_source=data.get("dividend_source"),
         )
 
     def _write_cache(self, key: str, snap: Snapshot) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         payload = asdict(snap)
         payload["expiry"] = snap.expiry.isoformat() if snap.expiry else None
-        payload["rows"] = [{**asdict(r), "option_type": r.option_type.value} for r in snap.rows]
+        payload["rows"] = [_row_to_cache(r) for r in snap.rows]
         payload["notes"] = list(snap.notes)
         self._path(key).write_text(json.dumps(payload, indent=2))
 
@@ -190,6 +250,12 @@ def _pick_expiry(listed: tuple[str, ...], wanted: date | None) -> date:
 def _rows_from_chain(df, option_type: OptionType) -> list[OptionRow]:
     out: list[OptionRow] = []
     for _, r in df.iterrows():
+        volume = _int(r.get("volume"))
+        open_interest = _int(r.get("openInterest"))
+        # yfinance's contractSize is a label such as "REGULAR", not a number, so the multiplier is
+        # usually unknown. It is never defaulted to 100 here.
+        multiplier = _int(r.get("contractSize"), minimum=1)
+        last_trade = _time_or_none(r.get("lastTradeDate"))
         out.append(
             OptionRow(
                 strike=float(r["strike"]),
@@ -198,9 +264,84 @@ def _rows_from_chain(df, option_type: OptionType) -> list[OptionRow]:
                 ask=_num(r.get("ask")),
                 last=_num(r.get("lastPrice")),
                 market_iv=_num(r.get("impliedVolatility")),
+                volume=volume,
+                volume_provenance=_provenance_for(volume),
+                open_interest=open_interest,
+                open_interest_provenance=_provenance_for(open_interest),
+                # yfinance's lastTradeDate is the time of the last trade, not of a quote, so no
+                # quote timestamp is recorded.
+                quote_timestamp=None,
+                quote_timestamp_provenance=Provenance.UNKNOWN,
+                last_trade_time=last_trade,
+                last_trade_time_provenance=_provenance_for(last_trade),
+                contract_multiplier=multiplier,
+                contract_multiplier_provenance=_provenance_for(multiplier),
             )
         )
     return out
+
+
+def _provenance_for(value) -> Provenance:
+    return Provenance.UNKNOWN if value is None else Provenance.YFINANCE
+
+
+def _time_or_none(value) -> datetime | None:
+    """A timestamp from the source, or None when it is absent or unreadable (NaN, NaT, text)."""
+    if value is None or value != value:  # NaN and NaT are not equal to themselves
+        return None
+    try:
+        if hasattr(value, "to_pydatetime"):
+            return value.to_pydatetime()
+        return datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _row_to_cache(r: OptionRow) -> dict:
+    return {
+        **asdict(r),
+        "option_type": r.option_type.value,
+        "volume_provenance": r.volume_provenance.value,
+        "open_interest_provenance": r.open_interest_provenance.value,
+        "quote_timestamp": r.quote_timestamp.isoformat() if r.quote_timestamp else None,
+        "quote_timestamp_provenance": r.quote_timestamp_provenance.value,
+        "last_trade_time": r.last_trade_time.isoformat() if r.last_trade_time else None,
+        "last_trade_time_provenance": r.last_trade_time_provenance.value,
+        "contract_multiplier_provenance": r.contract_multiplier_provenance.value,
+    }
+
+
+def _row_from_cache(r: dict) -> OptionRow:
+    # Cache files written before these fields existed have no such keys; they read back as
+    # missing with UNKNOWN provenance.
+    ts = r.get("quote_timestamp")
+    lt = r.get("last_trade_time")
+    return OptionRow(
+        strike=r["strike"],
+        option_type=OptionType(r["option_type"]),
+        bid=r["bid"],
+        ask=r["ask"],
+        last=r["last"],
+        market_iv=r["market_iv"],
+        volume=r.get("volume"),
+        volume_provenance=Provenance(r.get("volume_provenance", Provenance.UNKNOWN.value)),
+        open_interest=r.get("open_interest"),
+        open_interest_provenance=Provenance(
+            r.get("open_interest_provenance", Provenance.UNKNOWN.value)
+        ),
+        quote_timestamp=datetime.fromisoformat(ts) if ts else None,
+        quote_timestamp_provenance=Provenance(
+            r.get("quote_timestamp_provenance", Provenance.UNKNOWN.value)
+        ),
+        last_trade_time=datetime.fromisoformat(lt) if lt else None,
+        last_trade_time_provenance=Provenance(
+            r.get("last_trade_time_provenance", Provenance.UNKNOWN.value)
+        ),
+        contract_multiplier=r.get("contract_multiplier"),
+        contract_multiplier_provenance=Provenance(
+            r.get("contract_multiplier_provenance", Provenance.UNKNOWN.value)
+        ),
+    )
 
 
 def _num(x) -> float | None:
@@ -209,3 +350,11 @@ def _num(x) -> float | None:
     except (TypeError, ValueError):
         return None
     return None if math.isnan(v) else v
+
+
+def _int(x, minimum: int = 0) -> int | None:
+    """A whole number at or above minimum, or None. Fractions and negatives are not kept."""
+    v = _num(x)
+    if v is None or not v.is_integer() or v < minimum:
+        return None
+    return int(v)

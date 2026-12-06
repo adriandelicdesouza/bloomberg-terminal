@@ -1,3 +1,5 @@
+from .evaluation import EvaluationResult, evaluate_model
+from .parameter_space import ParameterSpace
 from .polytopes import Hypercube
 from .projection import (
     Projection,
@@ -8,13 +10,7 @@ from .projection import (
     rotate_projection_basis,
     rotate_projection_basis_sequence,
 )
-
 from .rendering import PlotlyRenderer, Renderer
-from .rotations import rotate
-from .slicing import Geometry, slice_geometry
-from .parameter_space import ParameterSpace
-from .evaluation import EvaluationResult, evaluate_model
-from .sensitivity import SensitivityData
 from .response_geometry import (
     ResponseGeometry,
     build_response_geometry,
@@ -23,6 +19,9 @@ from .response_geometry import (
     sensitivity_outputs,
     sensitivity_vertices,
 )
+from .rotations import rotate
+from .sensitivity import SensitivityData
+from .slicing import Geometry, slice_geometry
 
 __all__ = [
     "Geometry",
@@ -38,4 +37,14 @@ __all__ = [
     "rotate_projection_basis",
     "rotate_projection_basis_sequence",
     "Projection",
+    "ParameterSpace",
+    "EvaluationResult",
+    "evaluate_model",
+    "SensitivityData",
+    "ResponseGeometry",
+    "build_response_geometry",
+    "normalize_outputs",
+    "sensitivity_edges",
+    "sensitivity_outputs",
+    "sensitivity_vertices",
 ]

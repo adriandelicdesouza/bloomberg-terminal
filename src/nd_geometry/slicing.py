@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-
 EPSILON = 1e-9
 
 
