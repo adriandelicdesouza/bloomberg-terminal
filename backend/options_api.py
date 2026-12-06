@@ -33,7 +33,7 @@ from options_platform.pricing.signals import mispricing
 
 BLOOMBERG_QUOTE_URL = "http://127.0.0.1:8080/api/stock/{ticker}"
 CACHE_TTL = 900
-# Option-chain snapshots live under the repository's data/ directory, not the vendored package's
+# Option-chain snapshots live under the repository's data/ directory, not the options package's
 # default (which resolved to backend/data/cache) (#35).
 OPTIONS_CACHE = Path(__file__).resolve().parent.parent / "data" / "options_cache"
 

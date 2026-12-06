@@ -22,8 +22,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest pytest-cov httpx pandas
-          # The oracle cross-check (tests/oracle) imports the engine and dcf_core.
-          pip install -e packages/engine -e packages/dcf-oracle
       - name: Test with coverage
         run: pytest -q --cov=backend --cov-report=term-missing:skip-covered --cov-report=xml
       - name: Upload coverage report
