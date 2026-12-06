@@ -1,0 +1,202 @@
+{
+  "source": "docs/spec/frontend/tokens.md",
+  "allowed": [
+    {
+      "text": "text.value",
+      "bg": "bg.base",
+      "ratio": "21.00"
+    },
+    {
+      "text": "text.label",
+      "bg": "bg.base",
+      "ratio": "10.31"
+    },
+    {
+      "text": "text.up",
+      "bg": "bg.base",
+      "ratio": "12.81"
+    },
+    {
+      "text": "text.down",
+      "bg": "bg.base",
+      "ratio": "5.94"
+    },
+    {
+      "text": "text.message",
+      "bg": "bg.base",
+      "ratio": "6.82"
+    },
+    {
+      "text": "text.warning",
+      "bg": "bg.base",
+      "ratio": "14.54"
+    },
+    {
+      "text": "text.secondary",
+      "bg": "bg.base",
+      "ratio": "12.55"
+    },
+    {
+      "text": "text.action",
+      "bg": "bg.base",
+      "ratio": "7.46"
+    },
+    {
+      "text": "text.muted",
+      "bg": "bg.base",
+      "ratio": "6.25"
+    },
+    {
+      "text": "text.linkHover",
+      "bg": "bg.base",
+      "ratio": "14.64"
+    },
+    {
+      "text": "text.atm",
+      "bg": "bg.base",
+      "ratio": "17.31"
+    },
+    {
+      "text": "chart.s3",
+      "bg": "bg.base",
+      "ratio": "8.21"
+    },
+    {
+      "text": "text.onAmber",
+      "bg": "bg.panelHeader",
+      "ratio": "10.31"
+    },
+    {
+      "text": "text.onAmber",
+      "bg": "bg.contextBlock",
+      "ratio": "10.31"
+    },
+    {
+      "text": "text.onFunction",
+      "bg": "bg.functionBlock",
+      "ratio": "5.88"
+    },
+    {
+      "text": "text.value",
+      "bg": "bg.titleBar",
+      "ratio": "16.67"
+    },
+    {
+      "text": "text.label",
+      "bg": "bg.titleBar",
+      "ratio": "8.19"
+    },
+    {
+      "text": "text.secondary",
+      "bg": "bg.titleBar",
+      "ratio": "9.96"
+    },
+    {
+      "text": "text.action",
+      "bg": "bg.titleBar",
+      "ratio": "5.92"
+    },
+    {
+      "text": "text.muted",
+      "bg": "bg.titleBar",
+      "ratio": "4.96"
+    },
+    {
+      "text": "text.up",
+      "bg": "bg.titleBar",
+      "ratio": "10.17"
+    },
+    {
+      "text": "text.down",
+      "bg": "bg.titleBar",
+      "ratio": "4.72"
+    },
+    {
+      "text": "text.value",
+      "bg": "bg.tableHeader",
+      "ratio": "14.16"
+    },
+    {
+      "text": "text.label",
+      "bg": "bg.tableHeader",
+      "ratio": "6.95"
+    },
+    {
+      "text": "text.secondary",
+      "bg": "bg.tableHeader",
+      "ratio": "8.46"
+    },
+    {
+      "text": "text.secondary",
+      "bg": "bg.tab",
+      "ratio": "8.46"
+    },
+    {
+      "text": "text.up",
+      "bg": "bg.tableHeader",
+      "ratio": "8.63"
+    },
+    {
+      "text": "text.value",
+      "bg": "bg.tabActive",
+      "ratio": "6.90"
+    },
+    {
+      "text": "text.value",
+      "bg": "bg.input",
+      "ratio": "16.67"
+    },
+    {
+      "text": "text.label",
+      "bg": "bg.input",
+      "ratio": "8.19"
+    },
+    {
+      "text": "text.value",
+      "bg": "bg.rowHover",
+      "ratio": "17.40"
+    },
+    {
+      "text": "text.label",
+      "bg": "bg.rowHover",
+      "ratio": "8.55"
+    },
+    {
+      "text": "text.muted",
+      "bg": "bg.rowHover",
+      "ratio": "5.18"
+    },
+    {
+      "text": "text.muted",
+      "bg": "bg.unavailable",
+      "ratio": "5.43"
+    },
+    {
+      "text": "text.value",
+      "bg": "bg.extrapolated",
+      "ratio": "11.37"
+    },
+    {
+      "text": "text.secondary",
+      "bg": "bg.extrapolated",
+      "ratio": "6.80"
+    }
+  ],
+  "forbidden": [
+    {
+      "text": "text.down",
+      "bg": "bg.tableHeader",
+      "ratio": "4.01"
+    },
+    {
+      "text": "text.muted",
+      "bg": "bg.tableHeader",
+      "ratio": "4.21"
+    },
+    {
+      "text": "text.muted",
+      "bg": "bg.extrapolated",
+      "ratio": "3.38"
+    }
+  ]
+}
