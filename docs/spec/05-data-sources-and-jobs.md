@@ -1,0 +1,117 @@
+# 05 Data sources and jobs
+
+[data-sources.md](data-sources.md) is the approved source list and stays the source of truth for which sources may be used. This file covers how they are used.
+
+## Provider interface
+
+All providers live in `packages/data` ([O13](01-decisions.md#o13)). Only `data`, `geo` and `forex.fxdata` make outbound HTTP calls ([02](02-architecture.md#package-boundaries-and-dependency-direction)).
+
+```text
+Provider
+  id: str                       # "fred", "sec", "yfinance", "kalshi", ...
+  terms_checked: date           # when an agent last verified terms and limits
+  rate_limit: RateLimit         # requests per second / minute, enforced client-side
+  fetch(request) -> Result[Payload, ProviderError]
+Payload
+  values: list[Observation]     # each with source, retrieved_at, as_of / vintage
+  raw_ref: str | None           # archived raw response key (zstd, as ERP archive.py)
+ProviderError
+  kind: unavailable | rate_limited | terms | not_found | bad_data
+```
+
+Domain interfaces sit on top. Engines and pages call these and never call a provider directly:
+
+| Interface | Methods | Backed by |
+|---|---|---|
+| `PriceSource` | `daily(instrument, start, end)`, `quote(instrument)` | yfinance |
+| `ChainSource` | `expiries(underlying)`, `chain(underlying, expiry)` | yfinance |
+| `FxRateSource` | `daily(base, quote, start, end)` | FRED H.10 series (DEXCAUS, DEXUSEU, …); yfinance as fallback |
+| `CurveSource` | `curve(curve_id, date)` | FRED (DGS1MO … DGS30); Treasury Fiscal Data as primary for the par curve |
+| `SeriesSource` (the `economics` layer, [D7a](01-decisions.md#d7a)) | `meta(series_id)`, `observations(series_id, start, end, vintage=None)` | FRED CSV or API, ALFRED, BLS, BEA, BoC Valet, StatCan, ECB, World Bank, IMF, EIA |
+| `FilingsSource` | `submissions(cik)`, `companyfacts(cik)`, `frames(tag, unit, period)` | SEC EDGAR (ported from ERP `ingestion/sec*.py`) |
+| `OwnershipSource` | `holdings_13f(instrument)`, `insider_tx(instrument)`, `short_interest(instrument)` | SEC 13F, SEC Form 4, FINRA |
+| `PredictionSource` | `markets(filter)`, `prices(market_ids)` | Kalshi, Polymarket |
+| `RateProbSource` | `fomc(meeting)` | Kalshi and Polymarket FOMC markets, Atlanta Fed MPT, NY Fed reference rates |
+| `VolIndexSource` | `daily(index)` | Cboe |
+| `FactorSource` | `factors(model, freq)` | Ken French library |
+| `PositioningSource` | `cot(market)` | CFTC public API |
+| `ReferenceDataSource` | `erp()`, `industry_betas()` | Damodaran datasets |
+| `IdentifierSource` | `map(identifiers)` | OpenFIGI |
+| `NewsSource` | `headlines(query, since)` | GDELT, existing RSS feeds (Yahoo, Google News) |
+
+A paid provider later implements the same interface. Enabling it needs Adrian's approval ([D7](01-decisions.md#d7)).
+
+## Per-source notes
+
+Before building an adapter, the agent **verifies current terms, rate limits and endpoints**. It records them in the adapter module docstring and in `terms_checked`. If the terms forbid this use, it drops the source and says so in the issue.
+
+The limits below are starting points to confirm, not verified facts.
+
+| Source | Limits and terms to confirm | Fallback when down |
+|---|---|---|
+| yfinance | Unofficial and may break. Keep requests low (throttle about 1 req/s, cache). Not for redistribution | Last stored close, marked stale. Chains: the last snapshot. Option marks fall back to the model |
+| SEC EDGAR | 10 req/s ceiling. Platform cap 5 req/s with a lock (ERP D45). User-Agent with contact required, from env (ERP D42) | Skip the job with a health error. Never fabricate a contact |
+| FRED CSV | Keyless graph CSV, used today | FRED API |
+| FRED API / ALFRED | Free key; documented request limits | CSV for current values (no vintages) |
+| Treasury Fiscal Data | Public, no key | FRED DGS* series |
+| NY Fed Markets API | Public | FRED EFFR and SOFR |
+| BLS | v2 API with a free key raises the limits | Mark the series stale |
+| BEA, EIA | Free key | Mark stale |
+| BoC Valet, StatCan, ECB, World Bank, IMF | Public | Mark stale |
+| Kalshi | Public market-data endpoints, no auth, cached a few seconds. Read only | Show the venue as unavailable on `WIRP` and `PRED` |
+| Polymarket Gamma / CLOB | Public reads. Read only | As Kalshi |
+| Atlanta Fed MPT | Daily published data. Check the download format and terms | Omit the cross-check column |
+| Cboe | Index history downloads. Check the terms | FRED VIXCLS for VIX only |
+| CFTC COT | Public Socrata API | Mark stale |
+| Ken French | Zip CSV downloads | Last stored |
+| Damodaran | Annual spreadsheets. Check the terms for automated download | Last stored, with its date shown |
+| OpenFIGI | Free key; small batch limits | Manual identifier entry |
+| GDELT | Public; heavy rate limiting | RSS feeds |
+| FINRA short interest | Public files. Check the format and terms | Mark unavailable |
+| Dukascopy | Public bi5 downloads, used by forex today | No new bars; the research suite is unaffected |
+| GIS (internal) | Own service ([D7b](01-decisions.md#d7b)) | "GIS unavailable" |
+
+Not available free, and labelled so in the UI: options flow, real-time quotes, full historical option chains and CME FedWatch.
+
+## Schedule ([D20](01-decisions.md#d20))
+
+The worker owns every schedule. Times are America/Toronto and come from config. The proposed defaults are in [O2](01-decisions.md#o2).
+
+| Job | Universe | What it does | Idempotency key |
+|---|---|---|---|
+| `prices_fx_daily` | holdings, watchlist, benchmarks, FX pairs | Daily bars and FX rates for the last N days (upsert) | `(job, trading_date)` |
+| `filings_check` | US filers in the universe | SEC submissions diff. New filings ingest facts and enqueue `revalue` for affected names | `(job, date)`; facts by accession |
+| `revalue_rescore` | universe | Engine runs, belief runs, audit, signal rescoring, NAV snapshot | `(job, date)`; a rerun replaces nothing and appends |
+| `chain_snapshot` | universe with options, plus SPY and QQQ | Store chains, build surfaces, the grid and metrics | `(job, underlying, date)` |
+| `forex_pull` | EUR/USD | Dukascopy pull every 15 minutes while FX is open. The daily repair and weekly jobs keep their current behaviour | `(job, hour_slot)` |
+| `econ_refresh` | registered series | Observations with vintages | `(series, vintage)` |
+| `pred_refresh` | registered markets | Kalshi and Polymarket prices, FOMC probabilities | `(market, ts bucket)` |
+| `db_backup` | | `pg_dump` to the backup directory, keeping N copies. The forex Parquet backup is kept | `(job, date)` |
+| `alerts_check` (M5) | rules | Evaluate thresholds, TP and SL, holding warnings | `(rule, date)` |
+| `digest` (M5) | | Build the daily digest | `(job, date)` |
+
+Rules for every job:
+
+- **Idempotent.** A rerun with the same key does not duplicate rows. Upsert on natural keys; append-only tables use the key to skip.
+- **Retries.** Exponential backoff with jitter: 3 tries for transient errors, none for `terms` or `bad_data`. A provider's rate limit is respected across jobs through one client per provider.
+- **Backfill.** Each job accepts `--from` and `--to` and runs the same code path. Backfills are throttled below the live rate limits.
+- **History.** Each run writes `jobs.runs` (status, counts, error, duration). `JOBS` shows schedule, last run, result and next run.
+- **Missed runs.** After downtime, the scheduler runs a missed daily job once. It does not run every missed slot. forex gap repair stays as it is today.
+
+## Data-quality flags
+
+Flags are stored per value or per run in `jobs.data_quality`. They are shown on the page next to the value, and are never hidden:
+
+| Flag | Meaning |
+|---|---|
+| `stale` | Older than the expected frequency allows |
+| `missing` | The source returned nothing |
+| `non_us_filer` | No SEC data; manual input needed ([D7](01-decisions.md#d7)) |
+| `quote_rejected` | Failed the quote-acceptance rule (reason attached) |
+| `model_mark` | Valued by the model, not a quote |
+| `extrapolated` | Surface region beyond the last listed expiry |
+| `warming_up` | Not enough history (IV rank needs 1Y) |
+| `fx_missing` | No FX rate for the date; the previous business day's rate is used and flagged |
+| `conflict` | Two sources disagree beyond tolerance (ERP D13 pattern) |
+| `venue_gap` | Kalshi and Polymarket FOMC probabilities differ by more than 5 points |
+| `projected` | A projected dividend, not an announced one |

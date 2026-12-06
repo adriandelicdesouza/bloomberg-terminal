@@ -1,0 +1,158 @@
+# 04 Engines and analytics
+
+## One valuation path: `erp_engine`
+
+`erp_engine` is the only authoritative valuation engine ([D8](01-decisions.md#d8)). Today it lives in ERP at `engine/src/erp_engine`, and an identical copy is vendored in `backend/vendor/erp_engine`.
+
+What it is:
+- **Pure Python with no third-party dependencies** (ERP D36). Frozen dataclasses hold inputs and outputs.
+- **Decimal arithmetic**: precision 34, `ROUND_HALF_EVEN`, with invalid, division-by-zero and overflow trapped (`core/numbers.py`).
+- **Versioned.** `version.py` holds `ENGINE_VERSION = "0.1.0"` plus a `MODULE_VERSIONS` map of nine modules.
+- **Golden tests.** `engine/tests/test_engine_golden.py` checks against `golden/outputs.json`, which stores the input hash, output hash and per-share value for benchmarks B1, B1-VD, B2 and B3. Golden values are regenerated only with `ERP_UPDATE_GOLDEN=1`.
+- **Independent reference** (ERP D26). `tests/reference/*.py` uses `Fraction` and `mpmath` and is forbidden to import `erp_engine` or `decimal`.
+
+It becomes `packages/engine` unchanged, apart from packaging. Every valuation in the platform goes through it:
+
+| Caller today | Change |
+|---|---|
+| Classic DCF in `backend/main.py` (`dcf_compute`, `fetch_dcf_historicals`, `/api/dcf/*`; float, end-of-period, Gordon terminal value) | Rebuilt as an adapter that maps the page's inputs into engine inputs. Includes the working-capital terminal-year fix ([C9](01-decisions.md#corrections-from-the-code)): the terminal FCF must not carry year N's working-capital change forever |
+| `nd_geometry/dcf.py` `dcf_value` / `company_model` (mid-year, float, one call per draw) | Replaced by a `Valuator` call into the engine. See below |
+| `backend/engine_api.py` (imports `nd_geometry.dcf` directly) | Calls the engine and geometry through their package APIs |
+| Signals DCF family (`signals_engine.score_row`) | Reads stored `val.runs` and `val.belief_runs`. It never computes a DCF itself |
+| OPM `combined.py` | Ported into the options and geometry packages and calls the engine |
+
+Every run is stored in `val.runs`, with the engine version, input hash and each input's source and timestamp ([03](03-data-model.md#val-and-sig-valuations-and-signals)).
+
+## `nd_geometry` calls the engine
+
+`packages/geometry` keeps belief distributions, the Gaussian copula, polytopes, support and hull, the reverse DCF and the combined view. It no longer owns a DCF.
+
+- **Interface.** It defines `Valuator.value(inputs) -> Decimal`. `company_model` and `backtest` evaluate draws through it. The default implementation calls `erp_engine`.
+- **Conventions.** Geometry today discounts mid-year; the engine supports `Convention.MID_PERIOD`. The mapping is explicit and tested so that the belief median matches a direct engine run on the median inputs.
+- **Performance.** A belief run evaluates thousands of draws. The M1 issue benchmarks the Decimal engine per draw. If it is too slow, see [O12](01-decisions.md#o12). There is no silent float DCF in geometry.
+- **Reconciliation.** There are three copies today ([C3, C4](01-decisions.md#corrections-from-the-code)):
+  - OPM's copy is the base;
+  - then phase-29's `input_overrides`;
+  - then the terminal-only fixes: Damodaran ERP range in `dcf.py`; SBC, second CASH tag, `STALE_DAYS`, `GAP_CLIP`, median ranges and quality flags in `filings.py`; market shares and debt in `company.py`.
+
+  See [09](09-migration-plan.md#reconciling-nd_geometry).
+- **Open calibration issues** carried from OPM: #41 (direction count and hull-volume stability) and #51 (belief bands cover 65% held-out against an 80% target).
+
+## `dcf_core` as test oracle
+
+- `dcf-core` main v0.2.0 (float; end-of-period default; optional mid-year; WACC and sensitivity) becomes `packages/dcf-oracle`. Only tests use it.
+- The terminal's vendored copy is v2, which is older, and is dropped.
+- **Cross-check gate:** `tests/oracle/test_engine_vs_dcf_core.py` runs a shared set of end-of-period cases (no stub period, no mid-year, Gordon terminal value, plain FCFF) through both.
+  - The tolerance is a relative difference ≤ 1e-6 on enterprise value and per-share value. That is float precision versus Decimal on identical formulas.
+  - Any case the two models define differently (for example tax on losses, or opening-year working capital in dcf-core v2) is excluded with a written reason, not loosened.
+- The oracle never feeds a number to the UI.
+
+## Engine audit, reframed
+
+Today `_audit()` compares `polytope_model` (the baseline) with `erp_engine` and `dcf_core` ([C11](01-decisions.md#corrections-from-the-code)). The new AUDIT panel on the VAL tab treats the engine as the baseline:
+
+| Row | Meaning | Threshold |
+|---|---|---|
+| Engine | `erp_engine` per-share value (authoritative) | none |
+| Oracle | `dcf_core` on the same inputs, under its end-of-period convention, shown only when the case is comparable | relative gap ≤ 2% after aligning the convention, otherwise flag |
+| Belief median | geometry median of draws through the same engine | inside the belief band; flagged when the engine value is outside the 10–90% band |
+| Prior run | the last stored `val.runs` value | change flagged above 10% with no new filing |
+
+The audit records results in `val.audit`, and its docstring states three comparisons.
+
+## Options
+
+- **One package** (`packages/options`, from OPM main, which is ahead of the vendored snapshot):
+  - `pricing/bsm.py`;
+  - `pricing/binomial.py`: CRR with 1001 steps by default, 2001 reference steps, and Leisen-Reimer available;
+  - `pricing/implied_vol.py`: brentq, `MIN_VEGA = 1e-4`, `MAX_RESIDUAL = 1e-8`;
+  - `pricing/greeks.py`;
+  - `analytics/*`, `strategies/*`;
+  - `data/quotes.py`.
+- **One IV solver.** `analytics/vol_diagnostic.py` (its own BSM and IV) and the vendored `option_combine` bisection solver are switched to `pricing.implied_vol.solve_implied_vol`.
+- **Inputs through `data`.** Rates and dividends stop being flat (^IRX, trailing q). Rates come from the curve layer and dividends from the discrete schedule (D19a.4). The flat versions remain only as a labelled fallback when the curve is unavailable.
+
+### Quote-acceptance rule
+
+One function, `options.data.quotes.checked_mid`, decides whether a quote is usable. It rejects a quote when:
+
+- the bid or ask is missing or zero;
+- the market is crossed;
+- the relative spread is above `MAX_RELATIVE_SPREAD` (0.25 proposed, [O11](01-decisions.md#o11));
+- the mid is below intrinsic value.
+
+Surface building also applies `MIN_MID_PRICE = 0.05`, the moneyness band (0.6–1.6) and the IV range (0.02–2.0). Every caller uses this function. The METHODOLOGY text is corrected to match.
+
+### Option marks
+
+`OptionMarker.mark(contract, date)` returns a value and a method ([D10](01-decisions.md#d10)):
+
+1. **`quote`**: the accepted mid from the day's chain snapshot.
+2. **`model_crr` or `model_bsm`**, when the quote fails. American equity options use CRR with discrete dividends; European ones use BSM. The vol comes from the fitted surface at the contract's moneyness and expiry when a surface exists (D19a.1 purpose 2), and otherwise from the last accepted IV, marked stale with its age.
+3. **`manual`**: Adrian's override, always labelled.
+
+The mark, method, rejection reason and inputs hash are stored in `market.marks`.
+
+## Volatility surface pipeline ([D19a](01-decisions.md#d19a))
+
+For each underlying and as-of time:
+
+1. **Chain.** Load the stored snapshot and apply the quote-acceptance rule.
+2. **Rates.** Interpolate the Treasury zero curve to each expiry's exact year fraction (ACT/365). Record the curve date.
+3. **Dividends.** Build a discrete projected schedule from history and announced dividends (ex-date, amount, source). A projected amount is labelled `projected`.
+4. **Forward per expiry.** Use put-call parity on near-ATM strike pairs with a robust (Huber or trimmed) fit across strikes. Store the forward, the strikes used and the residual. Report the implied dividend and implied borrow (carry left after rates and dividends), and flag a gap above a threshold.
+5. **De-Americanise.** For each accepted contract, solve a CRR tree with the discrete dividends to get the American IV. Then price the European equivalent at that IV, and store the early-exercise premium.
+6. **Fit** in log-forward-moneyness `k = ln(K/F)` against `T`:
+   - SVI per expiry with no-butterfly constraints, then calendar checks across expiries (SSVI as the alternative).
+   - Store the parameters and the pass or fail result of each check.
+   - A fit that fails falls back to the existing raw interpolation view (OPM `griddata` and `vol_diagnostic`), labelled `raw_interp`. Local vol is disabled in that case.
+7. **Derive:**
+   - the grid ([D19a.5](01-decisions.md#d19a5)) and metrics ([D19a.6](01-decisions.md#d19a6));
+   - Dupire local vol, only from an arbitrage-free fit;
+   - the price density per expiry from the fitted surface, which replaces OPM's quadratic-smile density once validated (OPM decision #46).
+8. **Extrapolation.** Beyond the last listed expiry, up to 10Y, values are flat in total variance. They are flagged `extrapolated` in every API response so the UI can shade them.
+
+IV rank and percentile need 252 stored days and return `warming_up` until then. Every input exposes source and timestamp to the page.
+
+## Bonds ([D9](01-decisions.md#d9))
+
+`BondPricer.price(bond, date)` returns clean and dirty price, accrued interest, yield to maturity, modified duration, convexity and DV01.
+
+- The discount rate is the Treasury par curve, bootstrapped to zero rates and interpolated to each cash-flow date, plus a credit spread.
+- The spread input exists in `bond_terms`. It is ignored, and shown as "spread off", while `BOND_CREDIT_SPREAD_ENABLED=0`.
+- Day count and frequency come from `bond_terms`.
+- A manual price overrides the model and is labelled `manual`.
+
+## Portfolio analytics
+
+All of this lives in `packages/portfolio`, and all arithmetic uses Decimal.
+
+- **Ledger.** Trades become lots (FIFO, [O1](01-decisions.md#o1)), closures and realized P&L, in native currency and USD.
+  - USD cost uses the FX rate on the trade date (from `fx_daily`, or a rate entered with the trade).
+  - Realized USD P&L uses the close-date rate.
+- **Valuation.** Each position is marked by its kind:
+  - equities and ETFs: the daily close;
+  - options: `OptionMarker`;
+  - bonds: `BondPricer`;
+  - FX pairs: `fx_daily`;
+  - cash: face value.
+- **USD totals.** Native market value × FX to USD. FX P&L (currency effect) is reported separately from local P&L.
+- **Reconciliation identity** (the CI gate). For any trade set and date:
+  - Σ realized + Σ unrealized + Σ income (dividends, coupons, interest) − Σ fees = NAV(end) − NAV(start) − net external cash flows.
+  - This holds in each native currency and in USD after conversion.
+- **Exposure:** by asset class, currency, sector, group and underlying, with option delta-adjusted exposure.
+- **Risk:** today's `portfolio_stats.py` metrics are kept: Sharpe-style ratios, benchmark regression, tail risk and covariance risk breakdown. The risk-free rate comes from the curve layer instead of ^IRX. Scenarios (spot and vol shocks through the surface) come after surface purpose 5.
+- **Hooks** ([D2](01-decisions.md#d2)): each holding row links the engine fair-value gap, signal verdict, IV rank and rich/cheap, TP and SL distance, and the GIS context once the research issue approves it.
+
+## Forex research
+
+`packages/forex` keeps `fxdata` (Dukascopy download, 15m Parquet store) and `research` (features, meters, metrics, walk-forward, ledger, `fvg_mc`, `setup_mc`) unchanged in behaviour. Its rules are preserved and tested:
+
+- causal features;
+- 96-bar purge;
+- 6-month sealed test blocks;
+- a final holdout from 2026-08;
+- an append-only ledger with freeze before score;
+- the pass bar: beat both baselines on Brier and log loss in at least 14 of 20 runs.
+
+The suite exposes read-only results to `FX`, and never books P&L ([D11](01-decisions.md#d11)).

@@ -1,0 +1,25 @@
+# Unified investment platform: specification
+
+This is the plan for consolidating Adrian's finance repositories into one private platform inside this repository. Approved decisions are dated 2026-12-06.
+
+| File | What it covers |
+|---|---|
+| [00-overview.md](00-overview.md) | Purpose, scope, non-goals, glossary |
+| [01-decisions.md](01-decisions.md) | Approved decisions D1–D25, open items O1–O18, corrections from the code |
+| [02-architecture.md](02-architecture.md) | Monorepo layout, dependency direction, processes, config, security |
+| [03-data-model.md](03-data-model.md) | Postgres entities, the forex Parquet store |
+| [04-engines-and-analytics.md](04-engines-and-analytics.md) | erp_engine as the single valuation path, geometry, oracle, options, surface, bonds, portfolio analytics |
+| [05-data-sources-and-jobs.md](05-data-sources-and-jobs.md) | Provider interfaces, source limits, schedule, data-quality flags |
+| [06-frontend.md](06-frontend.md) | Terminal UI, command codes, page inventory, contracts |
+| [07-ai-framework.md](07-ai-framework.md) | MCP server, `claude -p` runner, drafts and approval |
+| [08-testing-and-ci.md](08-testing-and-ci.md) | CI gates, fixtures, golden-file policy |
+| [09-migration-plan.md](09-migration-plan.md) | History-preserving imports, reconciliation, data migration, cutover, archiving |
+| [10-milestones.md](10-milestones.md) | M0–M6, exit criteria, tracking issues |
+
+Approved seed files (sources of truth for their topics):
+
+- [data-sources.md](data-sources.md): which data sources may be used.
+- [design/README.md](design/README.md) and [design/terminal-mockup.dc.html](design/terminal-mockup.dc.html): look, codes and screens.
+- [CLAUDE_CODE_PROMPT.md](CLAUDE_CODE_PROMPT.md): the planning prompt this spec was written from.
+
+Agents start with the root [CLAUDE.md](../../CLAUDE.md).
