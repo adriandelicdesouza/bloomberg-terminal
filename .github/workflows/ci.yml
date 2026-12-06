@@ -162,6 +162,8 @@ jobs:
           cache-dependency-path: app/web/package-lock.json
       - run: npm ci
       # gen:api drift check is added with the generated API types (#208).
+      - name: contrast pairs match tokens.md
+        run: node ../../scripts/gen_contrast_pairs.mjs --check
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
