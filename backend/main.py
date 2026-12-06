@@ -122,11 +122,13 @@ try:  # imported as a package in tests, run as a script in production
     from . import dividends  # noqa: E402
     from . import fundamentals  # noqa: E402
     from . import valuation_defaults as vd  # noqa: E402
+    from .symbols import normalize_symbol  # noqa: E402
 except ImportError:
     import auth as write_auth  # noqa: E402
     import dividends  # noqa: E402
     import fundamentals  # noqa: E402
     import valuation_defaults as vd  # noqa: E402
+    from symbols import normalize_symbol  # noqa: E402
 try:
     from .engine_api import router as engine_router  # noqa: E402
 except ImportError:
@@ -642,6 +644,7 @@ def market_overview():
 def market_history(ticker: str, period: str = "1mo"):
     if period not in ("1d", "5d", "1mo", "3mo", "1y"):
         raise HTTPException(400, "Invalid period")
+    ticker = normalize_symbol(ticker)
     interval = "5m" if period == "1d" else "1d"
     try:
         import yfinance as yf
@@ -657,10 +660,11 @@ def market_history(ticker: str, period: str = "1mo"):
 
 @app.get("/api/stock/{ticker}")
 def stock_detail(ticker: str):
-    return fetch_stock_detail(ticker.upper())
+    return fetch_stock_detail(normalize_symbol(ticker).upper())
 
 @app.get("/api/stock/{ticker}/history")
 def stock_history(ticker: str, period: str = "3mo"):
+    ticker = normalize_symbol(ticker)
     return {"ticker": ticker, "data": fetch_history(ticker.upper(), period)}
 
 @app.get("/api/macro")
@@ -1485,7 +1489,7 @@ def fetch_dcf_historicals(ticker: str) -> dict:
 @app.get("/api/dcf/{ticker}")
 def dcf_historicals(ticker: str):
     try:
-        return fetch_dcf_historicals(ticker.upper())
+        return fetch_dcf_historicals(normalize_symbol(ticker).upper())
     except HTTPException:
         raise
     except Exception as e:
