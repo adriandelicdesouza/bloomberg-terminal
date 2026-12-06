@@ -2,6 +2,9 @@
 
 A self-hosted financial analysis platform for market data, valuation, and equity research.
 
+> **Unified platform.** This repository is becoming Adrian's single private investment platform.
+> The plan is in [docs/spec/](docs/spec/README.md), and agent rules are in [CLAUDE.md](CLAUDE.md).
+
 ## Overview
 
 This project is an open-source financial terminal designed to provide Bloomberg-style functionality through a lightweight, self-hosted application.
