@@ -11,7 +11,8 @@ def calculate_taxes(ebit: float, tax_rate: float) -> float:
 
 
 def calculate_nopat(ebit: float, tax_rate: float) -> float:
-    return ebit * (1 - tax_rate)
+    # No tax credit on losses: tax applies only to positive EBIT.
+    return ebit - max(ebit, 0.0) * tax_rate
 
 
 def calculate_d_and_a(revenue: float, d_and_a_percent: float) -> float:
@@ -62,7 +63,8 @@ def forecast_ufcf(
 
     ufcfs = []
     previous_revenue = starting_revenue
-    previous_nwc = 0.0
+    # Opening NWC is the same share of starting revenue as year 1, so year 1 only pays for growth.
+    previous_nwc = nwc_percents[0] * starting_revenue if nwc_percents else 0.0
 
     for year in range(len(growth_rates)):
         revenue = project_revenue(

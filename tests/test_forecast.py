@@ -65,8 +65,15 @@ def test_forecast_ufcf():
 
     assert len(ufcfs) == 5
 
-    assert round(ufcfs[0], 2) == 90.75
+    # Year 1 pays only for working capital growth: 2% of (1100 - 1000) = 2, not 2% of 1100.
+    assert round(ufcfs[0], 2) == 110.75
     assert round(ufcfs[1], 2) == 120.01
     assert round(ufcfs[2], 2) == 127.65
     assert round(ufcfs[3], 2) == 134.27
     assert round(ufcfs[4], 2) == 139.89
+
+def test_nopat_gives_no_tax_credit_on_losses():
+    from dcf_core.forecast import calculate_nopat
+
+    assert calculate_nopat(-50.0, 0.25) == -50.0
+    assert calculate_nopat(100.0, 0.25) == 75.0
