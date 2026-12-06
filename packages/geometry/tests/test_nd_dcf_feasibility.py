@@ -8,10 +8,12 @@ from nd_geometry.dcf import built_wacc_range, company_model
 
 def test_built_wacc_range_matches_hand_computed_extremes():
     low, high = built_wacc_range(company_stub())
-    # Lowest: debt weight 0.30, rf 0.03, beta 0.8, erp 0.04, kd 0.04, tax 0.30.
-    expected_low = 0.7 * (0.03 + 0.8 * 0.04) + 0.3 * 0.04 * (1 - 0.30)
-    # Highest: debt weight 0.05, rf 0.055, beta 1.3, erp 0.07, kd 0.07, tax 0.20.
-    expected_high = 0.95 * (0.055 + 1.3 * 0.07) + 0.05 * 0.07 * (1 - 0.20)
+    # ERP range is ERP_RANGE = (0.0375, 0.055, 0.0425) (low, high, base), ported from the terminal's
+    # vendored copy; OPM used 0.04 / 0.07. Expectations below use the ported range.
+    # Lowest: debt weight 0.30, rf 0.03, beta 0.8, erp 0.0375, kd 0.04, tax 0.30.
+    expected_low = 0.7 * (0.03 + 0.8 * 0.0375) + 0.3 * 0.04 * (1 - 0.30)
+    # Highest: debt weight 0.05, rf 0.055, beta 1.3, erp 0.055, kd 0.07, tax 0.20.
+    expected_high = 0.95 * (0.055 + 1.3 * 0.055) + 0.05 * 0.07 * (1 - 0.20)
     assert low == pytest.approx(expected_low)
     assert high == pytest.approx(expected_high)
 

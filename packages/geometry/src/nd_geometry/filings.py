@@ -58,7 +58,12 @@ DILUTED_SHARES = (
     "WeightedAverageNumberOfDilutedSharesOutstanding",
     "WeightedAverageNumberOfSharesOutstandingBasic",
 )
-CASH = ("CashAndCashEquivalentsAtCarryingValue",)
+# Read one tag at a time: companies move between these (3M last used the first one in 2017).
+CASH = (
+    "CashAndCashEquivalentsAtCarryingValue",
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+)
+SBC = ("ShareBasedCompensation", "AllocatedShareBasedCompensationExpense")
 SHORT_INVESTMENTS = (
     "ShortTermInvestments",
     "MarketableSecuritiesCurrent",
@@ -72,6 +77,10 @@ RANGE_YEARS = 5
 NWC_BASE = (
     0.10  # working-capital drag already in the model; the cash-conversion gap is measured net of it
 )
+# A share count or balance sheet older than this, relative to the latest fiscal year, is stale.
+STALE_DAYS = 400
+# Cash-conversion gap bounds. Symmetric, so negative working capital (retailers) counts.
+GAP_CLIP = (-0.04, 0.08)
 
 Fetch = Callable[[str], bytes]
 
@@ -233,6 +242,7 @@ class CompanyInputs:
     drivers: dict[str, DriverSpec]
     history: dict[str, tuple[tuple[date, float], ...]] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
+    quality: tuple[str, ...] = ()  # data-quality flags; an empty tuple means no known problem
 
     def inputs(self, names=None) -> tuple[Input, ...]:
         chosen = names if names is not None else list(self.drivers)
@@ -257,14 +267,22 @@ class CompanyInputs:
 
 
 def make_range(
-    values, *, widen: float = 1.0, min_width: float = 0.02, clip=(None, None), recent: int = 3
+    values,
+    *,
+    widen: float = 1.0,
+    min_width: float = 0.02,
+    clip=(None, None),
+    recent: int = 3,
+    center: str = "mean",
 ):
-    """Low / base / high from a history: base is the recent mean, the range spans the history.
+    """Low / base / high from a history. Base is the recent mean (or median); the range spans it.
 
+    `center="median"` keeps one-off years (litigation charges, a spin-off) from setting the base.
     `widen` scales both half-widths about the base; `min_width` is the narrowest full width allowed.
     """
     v = np.asarray([x for x in values if np.isfinite(x)], dtype=float)
-    base = float(np.mean(v[-recent:]))
+    window = v[-recent:]
+    base = float(np.median(window) if center == "median" else np.mean(window))
     lo_c, hi_c = clip
     if lo_c is not None:
         base = max(base, lo_c)
@@ -286,42 +304,102 @@ def _per_year(numer: dict[date, Fact], denom: dict[date, Fact]):
     return [(e, numer[e].value / denom[e].value) for e in denom if e in numer and denom[e].value]
 
 
-def _net_debt(facts: Facts) -> tuple[float, str]:
-    cash = facts.instants(CASH)
-    if not cash:
-        return 0.0, "no cash balance in filings; net debt set to zero"
-    when = max(cash)
+def _net_debt(
+    facts: Facts, fy_end: date | None = None, market_debt: float | None = None
+) -> tuple[float, str, tuple[str, ...]]:
+    """Debt less cash and short-term investments, at the latest date with both cash and debt.
+
+    Some filers (Ford, GM) tag debt with company-specific names this reader cannot see. Debt is then
+    taken from market data when given, and flagged, rather than silently set to zero.
+    """
+    cash_by_date: dict[date, float] = {}
+    for tag in CASH:  # earlier tags win per date
+        for when_, fact in facts.instants([tag]).items():
+            cash_by_date.setdefault(when_, fact.value)
+    if not cash_by_date:
+        return 0.0, "no cash balance in filings; net debt set to zero", ("no_balance_sheet",)
+    debt_dates: set[date] = set()
+    for tag in DEBT_TOTAL + DEBT_PARTS:
+        debt_dates |= set(facts.instants([tag]))
+    latest = max(cash_by_date)
+    both = [d for d in cash_by_date if d in debt_dates]
+    when = max(both) if both and (latest - max(both)).days <= 200 else latest
+    cash = cash_by_date[when]
     short = facts.instants(SHORT_INVESTMENTS)
-    cash_total = cash[when].value + (short[when].value if when in short else 0.0)
+    cash_total = cash + (short[when].value if when in short else 0.0)
     total = facts.instants(DEBT_TOTAL)
     if when in total:
         debt, label = total[when].value, "LongTermDebt"
     else:
         found = {}
         for tag in DEBT_PARTS:
-            series = facts.instants([tag])
-            if when in series:
-                found[tag] = series[when].value
+            values = facts.instants([tag])
+            if when in values:
+                found[tag] = values[when].value
         if "DebtCurrent" in found:
             found.pop("ShortTermBorrowings", None)  # DebtCurrent already includes it
+            found.pop("LongTermDebtCurrent", None)
         debt, label = sum(found.values()), (" + ".join(found) or "none reported at that date")
-    return (
-        debt - cash_total
-    ) / 1e6, f"net debt at {when} (debt: {label}; operating leases excluded)"
+    flags: tuple[str, ...] = ()
+    if when not in debt_dates:
+        if market_debt is not None:
+            debt = float(market_debt)
+            label = "market-data total debt, none tagged in filings"
+            flags = ("debt_from_market",)
+        else:
+            flags = ("no_debt_found",)
+    note = f"net debt at {when} (debt: {label}; operating leases excluded)"
+    if fy_end is not None and (fy_end - when).days > STALE_DAYS:
+        flags = flags + ("stale_balance_sheet",)
+        note += f"; STALE: {(fy_end - when).days} days before the latest fiscal year end"
+    return (debt - cash_total) / 1e6, note, flags
 
 
-def _shares(facts: Facts, diluted: dict[date, Fact]) -> tuple[float, str]:
+def _shares(
+    facts: Facts,
+    diluted: dict[date, Fact],
+    fy_end: date | None = None,
+    market_shares: float | None = None,
+) -> tuple[float, str, tuple[str, ...]]:
+    """Share count in millions. Filings first when recent; market data if they have none or stale.
+
+    Multi-class filers (Visa) can leave only a years-old cover-page count in the company facts, so a
+    count older than STALE_DAYS before the fiscal year end is not used.
+    """
+
+    def fresh(when: date) -> bool:
+        return fy_end is None or (fy_end - when).days <= STALE_DAYS
+
     cover = facts.cover_shares()
-    latest = diluted[max(diluted)].value if diluted else None
-    if cover and (latest is None or cover.value >= 0.6 * latest):
-        return cover.value / 1e6, f"shares from the cover page ({cover.end})"
-    if latest:
-        return latest / 1e6, "shares from diluted weighted average (cover page missing or partial)"
-    return (
-        float("nan"),
-        "NO SHARE COUNT in filings: per-share values are not available "
-        "(enough for revenue backtests)",
-    )
+    latest_end = max(diluted) if diluted else None
+    latest = diluted[latest_end].value if latest_end else None
+    filing, note = None, ""
+    if cover and fresh(cover.end) and (latest is None or cover.value >= 0.6 * latest):
+        filing, note = cover.value / 1e6, f"shares from the cover page ({cover.end})"
+    elif latest and fresh(latest_end):
+        filing = latest / 1e6
+        note = "shares from diluted weighted average (cover page missing, partial or stale)"
+    market = market_shares / 1e6 if market_shares and market_shares > 0 else None
+    if filing is None and market is not None:
+        return (
+            market,
+            "shares from market data: the filings have no recent share count",
+            ("shares_from_market",),
+        )
+    if filing is None:
+        return (
+            float("nan"),
+            "NO SHARE COUNT in filings: per-share values are not available",
+            ("no_shares",),
+        )
+    if market is not None and abs(filing / market - 1) > 0.25:
+        return (
+            filing,
+            note + f"; market data shows {market:,.0f}m ({filing / market - 1:+.0%}), "
+            "check share classes or a recent split",
+            ("shares_mismatch",),
+        )
+    return filing, note, ()
 
 
 def company_from_facts(
@@ -334,6 +412,8 @@ def company_from_facts(
     range_width: float = 1.0,
     years_history: int = 8,
     base_years: int = 3,
+    market_shares: float | None = None,
+    market_debt: float | None = None,
 ) -> CompanyInputs:
     facts = Facts(raw, as_of)
     revenue = facts.annual(REVENUE)
@@ -345,6 +425,7 @@ def company_from_facts(
     ebit, tax, pretax = facts.annual(EBIT), facts.annual(TAX), facts.annual(PRETAX)
     capex, da, cfo = facts.annual(CAPEX), facts.annual(DA), facts.annual(CFO)
     diluted = facts.annual(DILUTED_SHARES, unit="shares")
+    sbc = facts.annual(SBC)
     notes: list[str] = []
 
     growth = [
@@ -364,11 +445,12 @@ def company_from_facts(
     for e in ends:
         if e in ebit and e in da and e in cfo and e in t_by_end and e in g_by_end:
             nopat = ebit[e].value * (1 - t_by_end[e])
+            # Stock pay is added back in operating cash flow but is a real cost: take it out again.
+            cash = cfo[e].value - (sbc[e].value if e in sbc else 0.0)
             gap.append(
                 (
                     e,
-                    (nopat + da[e].value - cfo[e].value) / revenue[e].value
-                    - NWC_BASE * g_by_end[e],
+                    (nopat + da[e].value - cash) / revenue[e].value - NWC_BASE * g_by_end[e],
                 )
             )
 
@@ -378,7 +460,10 @@ def company_from_facts(
         recent = series[-RANGE_YEARS:]
         if len(recent) >= 2:
             low, base, high = make_range(
-                [v for _, v in recent], widen=range_width, recent=base_years, **range_args
+                [v for _, v in recent],
+                widen=range_width,
+                recent=base_years,
+                **range_args,
             )
             drivers[name] = DriverSpec(
                 name,
@@ -392,7 +477,14 @@ def company_from_facts(
             drivers[name] = DriverSpec(name, *default, "default", "not enough filed history")
             notes.append(f"{name}: default range, filings gave {len(series)} usable year(s)")
 
-    add("revenue_growth", growth, (0.02, 0.06, 0.10), min_width=0.04, clip=(-0.05, 0.5))
+    add(
+        "revenue_growth",
+        growth,
+        (0.02, 0.06, 0.10),
+        min_width=0.04,
+        clip=(-0.05, 0.5),
+        center="median",
+    )
     g1 = drivers["revenue_growth"]
     drivers["growth_fade_to"] = DriverSpec(
         "growth_fade_to",
@@ -402,14 +494,28 @@ def company_from_facts(
         "default",
         "assumption: growth fades linearly to this by the last forecast year",
     )
-    add("ebit_margin", margin, (0.10, 0.20, 0.30), min_width=0.06, clip=(-0.2, 0.6))
+    add(
+        "ebit_margin",
+        margin,
+        (0.10, 0.20, 0.30),
+        min_width=0.06,
+        clip=(-0.2, 0.6),
+        center="median",
+    )
     add("tax_rate", tax_rate, (0.20, 0.25, 0.30), min_width=0.04, clip=(0.0, 0.40))
     add("capex_pct", capex_pct, (0.03, 0.05, 0.07), min_width=0.02, clip=(0.0, 0.30))
     add("da_pct", da_pct, (0.03, 0.045, 0.06), min_width=0.02, clip=(0.0, 0.30))
     drivers["nwc_pct"] = DriverSpec(
         "nwc_pct", 0.05, NWC_BASE, 0.15, "default", "assumption: drag on the revenue increment"
     )
-    add("other_reinvest_pct", gap, (0.0, 0.0, 0.03), min_width=0.02, clip=(0.0, 0.15))
+    add(
+        "other_reinvest_pct",
+        gap,
+        (0.0, 0.0, 0.03),
+        min_width=0.02,
+        clip=GAP_CLIP,
+        center="median",
+    )
     drivers["wacc"] = DriverSpec(
         "wacc",
         0.08,
@@ -433,8 +539,17 @@ def company_from_facts(
     if drivers["wacc"].low <= drivers["terminal_growth"].high:
         raise ValueError("the WACC range must sit above the terminal growth range")
 
-    net_debt, debt_note = _net_debt(facts)
-    shares, share_note = _shares(facts, diluted)
+    net_debt, debt_note, debt_flags = _net_debt(facts, fy_end, market_debt)
+    shares, share_note, share_flags = _shares(facts, diluted, fy_end, market_shares)
+    quality = list(debt_flags + share_flags)
+    if drivers["ebit_margin"].base <= 0:
+        quality.append("negative_base_margin")
+    if abs(drivers["other_reinvest_pct"].base) > 0.05:
+        quality.append("large_cash_gap")
+    if drivers["ebit_margin"].high - drivers["ebit_margin"].low > 0.25:
+        quality.append("volatile_margin")
+    if len(revenue) < 5:
+        quality.append("short_history")
     history = {
         "revenue_m": tuple((e, f.value / 1e6) for e, f in revenue.items()),
         "revenue_growth": tuple(growth),
@@ -456,6 +571,7 @@ def company_from_facts(
         drivers=drivers,
         history=history,
         notes=tuple(notes + [debt_note, share_note]),
+        quality=tuple(quality),
     )
 
 
