@@ -7,11 +7,12 @@ from decimal import Decimal
 from fractions import Fraction
 
 from engine_fixtures import load, rel_err, to_inputs
-from erp_engine.api import run_valuation
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from reference.arithmetic import to_mpf
 from reference.valuation import value_fcfe, value_fcff
+
+from erp_engine.api import run_valuation
 
 pct = st.integers(min_value=-5, max_value=25)  # percent
 margin = st.integers(min_value=5, max_value=40)

@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal, localcontext
 
 from engine_fixtures import load, to_inputs
+
 from erp_engine.api import run_valuation
 from erp_engine.bridge import lease_deduction
 from erp_engine.core.numbers import calc, make_context
