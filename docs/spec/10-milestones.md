@@ -1,6 +1,6 @@
 # 10 Milestones
 
-Each milestone has a tracking issue that lists its issues in dependency order. Issues use the template in [CLAUDE.md](../../CLAUDE.md#issue-workflow): one agent, one PR. Issues labelled `needs-decision` wait on an item in [01-decisions.md](01-decisions.md#proposed--open).
+Each milestone has a tracking issue that lists its issues in dependency order. The M0–M2 trackers are pinned; GitHub allows only three pinned issues per repository. Issues use the template in [CLAUDE.md](../../CLAUDE.md#issue-workflow): one agent, one PR. Issues labelled `needs-decision` wait on an item in [01-decisions.md](01-decisions.md#proposed--open).
 
 Each milestone also has the exit criteria listed in its section, and these hold for all of them:
 
@@ -9,15 +9,15 @@ Each milestone also has the exit criteria listed in its section, and these hold 
 - No vendored, legacy or retired path is left half-migrated.
 
 <!-- TRACKERS -->
-| Milestone | Tracking issue |
-|---|---|
-| M0 Monorepo and CI | (filled after creation) |
-| M1 Engine unification | |
-| M2 Data, portfolio and multi-currency | |
-| M3 React terminal | |
-| M4 Scheduler and jobs | |
-| M5 Alerts and digest | |
-| M6 AI and distribution | |
+| Milestone | Tracking issue | Issues |
+|---|---|---|
+| M0 Monorepo and CI | [#159](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/159) | 10 |
+| M1 Engine unification | [#160](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/160) | 18 |
+| M2 Data, portfolio and multi-currency | [#161](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/161) | 46 |
+| M3 React terminal | [#162](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/162) | 21 |
+| M4 Scheduler and jobs | [#163](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/163) | 10 |
+| M5 Alerts and digest | [#164](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/164) | 6 |
+| M6 AI and distribution | [#165](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/165) | 7 |
 <!-- /TRACKERS -->
 
 ## M0 Monorepo and CI
