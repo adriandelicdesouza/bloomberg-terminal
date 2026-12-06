@@ -11,6 +11,10 @@ from __future__ import annotations
 import datetime as dt
 import math
 
+from options_platform.domain import OptionType
+from options_platform.pricing.bsm import bsm_price
+from options_platform.pricing.implied_vol import solve_implied_vol
+
 SCHEMA = "vol_surface_diagnostic/1.0"
 DAYS_PER_YEAR = 365.0
 MAX_LISTED = 50
@@ -26,22 +30,7 @@ DEFAULT_CFG = {
     "k_step": 0.05,
 }
 
-
-def _ncdf(x: float) -> float:
-    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
-
-
-def bsm_price(
-    S: float, K: float, T: float, r: float, q: float, sigma: float, is_call: bool
-) -> float:
-    sqrt_t = math.sqrt(T)
-    d1 = (math.log(S / K) + (r - q + 0.5 * sigma * sigma) * T) / (sigma * sqrt_t)
-    d2 = d1 - sigma * sqrt_t
-    df_q = math.exp(-q * T)
-    df_r = math.exp(-r * T)
-    if is_call:
-        return S * df_q * _ncdf(d1) - K * df_r * _ncdf(d2)
-    return K * df_r * _ncdf(-d2) - S * df_q * _ncdf(-d1)
+_VOL_CAP = 5.0
 
 
 def no_arb_bounds(
@@ -54,26 +43,29 @@ def no_arb_bounds(
     return max(0.0, K * df_r - S * df_q), K * df_r
 
 
-def implied_vol(price, S, K, T, r, q, is_call, price_tol=1e-10, max_iter=200):
-    """Bisection on sigma. Returns (sigma or None, iterations, status)."""
+def _solve_quote_iv(price, S, K, T, r, q, is_call):
+    """Implied vol of one quote through the single shared solver (pricing.implied_vol).
+
+    Returns (sigma or None, iterations, status). iterations is always None: brentq
+    does not report a count. The no-arbitrage pre-checks keep this module's status
+    labels; a root the shared solver rejects (vega below MIN_VEGA or residual above
+    MAX_RESIDUAL) is reported as "not_identified".
+    """
     lo_p, hi_p = no_arb_bounds(S, K, T, r, q, is_call)
     if price <= lo_p + 1e-12:
-        return None, 0, "below_intrinsic"
+        return None, None, "below_intrinsic"
     if price >= hi_p - 1e-12:
-        return None, 0, "above_upper_bound"
-    lo, hi = 1e-6, 5.0
-    if bsm_price(S, K, T, r, q, hi, is_call) < price:
-        return None, 0, "above_vol_cap"
-    for i in range(1, max_iter + 1):
-        mid = 0.5 * (lo + hi)
-        p = bsm_price(S, K, T, r, q, mid, is_call)
-        if abs(p - price) < price_tol:
-            return mid, i, "ok"
-        if p < price:
-            lo = mid
-        else:
-            hi = mid
-    return 0.5 * (lo + hi), max_iter, "max_iter"
+        return None, None, "above_upper_bound"
+    option_type = OptionType.CALL if is_call else OptionType.PUT
+    if bsm_price(S, K, T, r, _VOL_CAP, option_type, q) < price:
+        return None, None, "above_vol_cap"
+    try:
+        sigma = solve_implied_vol(
+            price, lambda v: bsm_price(S, K, T, r, v, option_type, q), high=_VOL_CAP
+        )
+    except ValueError:
+        return None, None, "not_identified"
+    return sigma, None, "ok"
 
 
 def interp_iv(points: list[tuple[float, float]], x: float) -> float | None:
@@ -123,9 +115,9 @@ def quote_record(row: dict, S: float, r: float, q: float, as_of: dt.date, cfg: d
     otm_side = "call" if K >= F else "put"
     is_otm = row["type"] == otm_side
 
-    iv, iters, iv_status = None, 0, "no_price"
+    iv, iters, iv_status = None, None, "no_price"
     if mid > 0:
-        iv, iters, iv_status = implied_vol(mid, S, K, T, r, q, is_call)
+        iv, iters, iv_status = _solve_quote_iv(mid, S, K, T, r, q, is_call)
         if iv_status != "ok":
             flags.append("iv_" + iv_status)
 
@@ -150,7 +142,7 @@ def quote_record(row: dict, S: float, r: float, q: float, as_of: dt.date, cfg: d
         "is_otm": is_otm,
         "iv": iv,
         "iv_status": iv_status,
-        "iv_iterations": iters,
+        "iv_iterations": iters,  # None: the shared solver does not report a count
         "used_in_surface": used,
         "flags": flags,
         "_call_equiv": call_equiv,  # internal, stripped before return
