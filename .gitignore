@@ -50,3 +50,7 @@ settings.local.*
 backend/data/
 /data/
 .coverage
+
+# Editable installs and build output
+build/
+*.egg-info/
