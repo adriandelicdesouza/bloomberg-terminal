@@ -51,9 +51,7 @@ class SensitivityData:
         )
 
         if values.size != expected_count:
-            raise ValueError(
-                "evaluation output count must match the parameter grid size"
-            )
+            raise ValueError("evaluation output count must match the parameter grid size")
 
         shape = tuple(len(axis) for axis in axes)
 
@@ -71,9 +69,7 @@ class SensitivityData:
     def value_at(self, indices: tuple[int, ...]) -> float:
         """Return the model output at a grid index."""
         if len(indices) != self.dimensions:
-            raise ValueError(
-                "number of indices must match the number of parameters"
-            )
+            raise ValueError("number of indices must match the number of parameters")
 
         return float(self.values[indices])
 
@@ -83,9 +79,7 @@ class SensitivityData:
     ) -> float:
         """Return the model output at the nearest grid point."""
         if len(parameters) != self.dimensions:
-            raise ValueError(
-                "number of parameters must match the number of dimensions"
-            )
+            raise ValueError("number of parameters must match the number of dimensions")
 
         indices = tuple(
             int(np.argmin(np.abs(axis - value)))
@@ -99,12 +93,10 @@ class SensitivityData:
         """Return the minimum model output."""
         return float(np.min(self.values))
 
-
     @property
     def maximum(self) -> float:
         """Return the maximum model output."""
         return float(np.max(self.values))
-
 
     @property
     def mean(self) -> float:

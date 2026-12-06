@@ -20,6 +20,7 @@ def response_grid_data(
         axes=response.axes,
     )
 
+
 @dataclass(frozen=True)
 class LevelSetComponent:
     """A connected component of a response level set."""
@@ -36,6 +37,7 @@ class LevelSetComponent:
     def edge_count(self) -> int:
         """Return the number of edges in the component."""
         return len(self.edges)
+
 
 @dataclass(frozen=True)
 class LevelSetGeometry:
@@ -63,6 +65,7 @@ class LevelSetGeometry:
 
         return dimensions - 1
 
+
 def sensitivity_vertices(
     data: SensitivityData,
 ) -> Geometry:
@@ -81,6 +84,7 @@ def sensitivity_vertices(
         vertices=vertices,
         edges=sensitivity_edges(data),
     )
+
 
 def sensitivity_edges(
     data: SensitivityData,
@@ -110,6 +114,7 @@ def sensitivity_edges(
 
     return np.asarray(edges, dtype=int).reshape(-1, 2)
 
+
 def sensitivity_cells(
     data: SensitivityData | ResponseGeometry,
 ) -> np.ndarray:
@@ -128,18 +133,14 @@ def sensitivity_cells(
         vertices: list[int] = []
 
         for corner in np.ndindex(*(2,) * dimensions):
-            vertex_index = tuple(
-                index[axis] + corner[axis]
-                for axis in range(dimensions)
-            )
+            vertex_index = tuple(index[axis] + corner[axis] for axis in range(dimensions))
 
-            vertices.append(
-                int(np.ravel_multi_index(vertex_index, shape))
-            )
+            vertices.append(int(np.ravel_multi_index(vertex_index, shape)))
 
         cells.append(vertices)
 
     return np.asarray(cells, dtype=int)
+
 
 def sensitivity_cell_simplices(
     data: SensitivityData | ResponseGeometry,
@@ -154,9 +155,7 @@ def sensitivity_cell_simplices(
     simplices: list[list[int]] = []
 
     for cell in cells:
-        for permutation in __import__("itertools").permutations(
-            range(dimensions)
-        ):
+        for permutation in __import__("itertools").permutations(range(dimensions)):
             simplex = [int(cell[0])]
 
             corner = [0] * dimensions
@@ -177,6 +176,7 @@ def sensitivity_cell_simplices(
         simplices,
         dtype=int,
     ).reshape(-1, dimensions + 1)
+
 
 def sensitivity_simplex_level_set_points(
     data: SensitivityData | ResponseGeometry,
@@ -232,11 +232,7 @@ def sensitivity_simplex_level_set_points(
                         points.append(vertices[b].copy())
                     continue
 
-                if not (
-                    min(output_a, output_b)
-                    < target
-                    < max(output_a, output_b)
-                ):
+                if not (min(output_a, output_b) < target < max(output_a, output_b)):
                     continue
                 point = interpolate_response_crossing(
                     vertices[a],
@@ -258,11 +254,10 @@ def sensitivity_simplex_level_set_points(
                     points.append(point)
 
         if len(points) >= 2:
-            intersections.append(
-                np.asarray(points, dtype=float)
-            )
+            intersections.append(np.asarray(points, dtype=float))
 
     return intersections
+
 
 def _simplex_section_cells(
     data: SensitivityData,
@@ -329,9 +324,7 @@ def _simplex_section_cells(
 
         for points in candidates:
             cell = np.asarray(points, dtype=float)
-            key = tuple(
-                sorted(tuple(np.round(point, 9) + 0.0) for point in cell)
-            )
+            key = tuple(sorted(tuple(np.round(point, 9) + 0.0) for point in cell))
 
             if key in seen:
                 continue
@@ -389,6 +382,7 @@ def sensitivity_simplex_level_set_facets(
 
     return facets
 
+
 def unique_sensitivity_simplex_level_set_facets(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -427,6 +421,7 @@ def unique_sensitivity_simplex_level_set_facets(
 
     return unique_facets
 
+
 def sensitivity_simplex_level_set_vertices(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -458,13 +453,11 @@ def sensitivity_simplex_level_set_vertices(
     return np.asarray(
         sorted(
             unique_vertices,
-            key=lambda point: tuple(
-                -coordinate
-                for coordinate in point
-            ),
+            key=lambda point: tuple(-coordinate for coordinate in point),
         ),
         dtype=float,
     ).reshape(-1, data.dimensions)
+
 
 def sensitivity_simplex_level_set_facet_indices(
     data: SensitivityData | ResponseGeometry,
@@ -531,24 +524,16 @@ def sensitivity_simplex_level_set_facet_adjacency(
         target,
     )
 
-    adjacency: list[list[int]] = [
-        [] for _ in range(len(facets))
-    ]
+    adjacency: list[list[int]] = [[] for _ in range(len(facets))]
 
     for i in range(len(facets)):
-        vertices_a = set(
-            int(vertex)
-            for vertex in facets[i]
-        )
+        vertices_a = set(int(vertex) for vertex in facets[i])
 
         for j in range(i + 1, len(facets)):
             if len(facets[i]) != len(facets[j]):
                 continue
 
-            vertices_b = set(
-                int(vertex)
-                for vertex in facets[j]
-            )
+            vertices_b = set(int(vertex) for vertex in facets[j])
 
             shared = vertices_a & vertices_b
 
@@ -557,6 +542,7 @@ def sensitivity_simplex_level_set_facet_adjacency(
                 adjacency[j].append(i)
 
     return adjacency
+
 
 def sensitivity_simplex_level_set_components(
     data: SensitivityData | ResponseGeometry,
@@ -605,6 +591,7 @@ def sensitivity_simplex_level_set_components(
 
     return components
 
+
 def build_simplex_level_set_geometry(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -630,6 +617,7 @@ def build_simplex_level_set_geometry(
             dtype=int,
         ).reshape(-1, 2),
     )
+
 
 def continuous_response_simplex_level_set(
     response: ResponseGeometry,
@@ -660,18 +648,13 @@ def continuous_response_simplex_level_set(
 
     for component in components:
         global_indices = sorted(
-            {
-                int(vertex)
-                for facet_index in component
-                for vertex in facet_indices[int(facet_index)]
-            }
+            {int(vertex) for facet_index in component for vertex in facet_indices[int(facet_index)]}
         )
 
         component_vertices = vertices[global_indices].copy()
 
         index_map = {
-            global_index: local_index
-            for local_index, global_index in enumerate(global_indices)
+            global_index: local_index for local_index, global_index in enumerate(global_indices)
         }
 
         component_edges: set[tuple[int, int]] = set()
@@ -685,9 +668,7 @@ def continuous_response_simplex_level_set(
                     b = index_map[int(facet[j])]
 
                     if a != b:
-                        component_edges.add(
-                            tuple(sorted((a, b)))
-                        )
+                        component_edges.add(tuple(sorted((a, b))))
 
         level_set_components.append(
             LevelSetComponent(
@@ -705,14 +686,12 @@ def continuous_response_simplex_level_set(
         components=tuple(level_set_components),
     )
 
+
 def sensitivity_cell_indices(
     data: SensitivityData,
 ) -> np.ndarray:
     """Return the grid index of every sensitivity cell."""
-    cell_shape = tuple(
-        size - 1
-        for size in data.values.shape
-    )
+    cell_shape = tuple(size - 1 for size in data.values.shape)
 
     if any(size <= 0 for size in cell_shape):
         return np.empty(
@@ -724,6 +703,7 @@ def sensitivity_cell_indices(
         list(np.ndindex(cell_shape)),
         dtype=int,
     ).reshape(-1, data.dimensions)
+
 
 def sensitivity_cell_neighbors(
     data: SensitivityData | ResponseGeometry,
@@ -737,15 +717,9 @@ def sensitivity_cell_neighbors(
     if len(cell_indices) == 0:
         return []
 
-    index_map = {
-        tuple(index): cell_number
-        for cell_number, index in enumerate(cell_indices)
-    }
+    index_map = {tuple(index): cell_number for cell_number, index in enumerate(cell_indices)}
 
-    neighbors: list[list[int]] = [
-        []
-        for _ in range(len(cell_indices))
-    ]
+    neighbors: list[list[int]] = [[] for _ in range(len(cell_indices))]
 
     for cell_number, index in enumerate(cell_indices):
         for axis in range(data.dimensions):
@@ -753,16 +727,13 @@ def sensitivity_cell_neighbors(
                 neighbor_index = index.copy()
                 neighbor_index[axis] += direction
 
-                neighbor_number = index_map.get(
-                    tuple(neighbor_index)
-                )
+                neighbor_number = index_map.get(tuple(neighbor_index))
 
                 if neighbor_number is not None:
-                    neighbors[cell_number].append(
-                        neighbor_number
-                    )
+                    neighbors[cell_number].append(neighbor_number)
 
     return neighbors
+
 
 def sensitivity_cell_facets(
     data: SensitivityData | ResponseGeometry,
@@ -797,21 +768,20 @@ def sensitivity_cell_facets(
 
     return np.asarray(facets, dtype=int)
 
+
 def unique_sensitivity_facets(
     data: SensitivityData,
 ) -> np.ndarray:
     """Return unique facets across all sensitivity grid cells."""
     facets = sensitivity_cell_facets(data)
 
-    unique_facets = {
-        tuple(sorted(facet))
-        for facet in facets
-    }
+    unique_facets = {tuple(sorted(facet)) for facet in facets}
 
     return np.asarray(
         sorted(unique_facets),
         dtype=int,
     )
+
 
 def sensitivity_cell_facet_adjacency(
     data: SensitivityData | ResponseGeometry,
@@ -819,18 +789,15 @@ def sensitivity_cell_facet_adjacency(
     """Return unique facets and the facet indices belonging to each cell."""
     if isinstance(data, ResponseGeometry):
         data = response_grid_data(data)
-        
+
     cells = sensitivity_cells(data)
     cell_facets = sensitivity_cell_facets(data)
 
     facet_map: dict[tuple[int, ...], int] = {}
     unique_facets: list[tuple[int, ...]] = []
-    adjacency: list[list[int]] = [
-        []
-        for _ in range(len(cells))
-    ]
+    adjacency: list[list[int]] = [[] for _ in range(len(cells))]
 
-    facets_per_cell = 2 ** data.dimensions
+    facets_per_cell = 2**data.dimensions
 
     for cell_index in range(len(cells)):
         start = cell_index * facets_per_cell
@@ -850,6 +817,7 @@ def sensitivity_cell_facet_adjacency(
         adjacency,
     )
 
+
 def sensitivity_boundary_facets(
     data: SensitivityData | ResponseGeometry,
 ) -> np.ndarray:
@@ -868,6 +836,7 @@ def sensitivity_boundary_facets(
             facet_usage[facet_index] += 1
 
     return facets[facet_usage == 1].copy()
+
 
 def sensitivity_facet_output_ranges(
     data: SensitivityData,
@@ -893,6 +862,7 @@ def sensitivity_facet_output_ranges(
         maximums,
     )
 
+
 def sensitivity_intersected_facets(
     data: SensitivityData,
     target: float,
@@ -900,12 +870,10 @@ def sensitivity_intersected_facets(
     """Return facets whose response range contains the target."""
     facets, minimums, maximums = sensitivity_facet_output_ranges(data)
 
-    mask = (
-        (minimums <= target)
-        & (target <= maximums)
-    )
+    mask = (minimums <= target) & (target <= maximums)
 
     return facets[mask].copy()
+
 
 def sensitivity_facet_crossings(
     data: SensitivityData,
@@ -932,11 +900,7 @@ def sensitivity_facet_crossings(
                 if output_a == output_b:
                     continue
 
-                if not (
-                    min(output_a, output_b)
-                    <= target
-                    <= max(output_a, output_b)
-                ):
+                if not (min(output_a, output_b) <= target <= max(output_a, output_b)):
                     continue
 
                 crossing = interpolate_response_crossing(
@@ -961,6 +925,7 @@ def sensitivity_facet_crossings(
         crossings.extend(facet_crossings)
 
     return crossings
+
 
 def sensitivity_cell_crossings(
     data: SensitivityData,
@@ -990,11 +955,7 @@ def sensitivity_cell_crossings(
                     if output_a == output_b:
                         continue
 
-                    if not (
-                        min(output_a, output_b)
-                        <= target
-                        <= max(output_a, output_b)
-                    ):
+                    if not (min(output_a, output_b) <= target <= max(output_a, output_b)):
                         continue
 
                     crossing = interpolate_response_crossing(
@@ -1019,6 +980,7 @@ def sensitivity_cell_crossings(
         crossings_by_cell.append(cell_crossings)
 
     return crossings_by_cell
+
 
 def sensitivity_cell_level_set_boundary(
     data: SensitivityData | ResponseGeometry,
@@ -1047,6 +1009,7 @@ def sensitivity_cell_level_set_boundary(
         boundaries.append(points)
 
     return boundaries
+
 
 def sensitivity_cell_level_set_edges(
     data: SensitivityData | ResponseGeometry,
@@ -1111,6 +1074,7 @@ def sensitivity_cell_level_set_points(
         if crossings
     ]
 
+
 def sensitivity_level_set_vertices(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -1154,16 +1118,14 @@ def sensitivity_level_set_vertices(
     return np.asarray(
         sorted(
             unique_vertices,
-            key=lambda point: tuple(
-                -coordinate
-                for coordinate in point
-            ),
+            key=lambda point: tuple(-coordinate for coordinate in point),
         ),
         dtype=float,
     ).reshape(
         -1,
         data.dimensions,
     )
+
 
 def sensitivity_level_set_edges(
     data: SensitivityData | ResponseGeometry,
@@ -1219,6 +1181,7 @@ def sensitivity_level_set_edges(
         dtype=int,
     ).reshape(-1, 2)
 
+
 def sensitivity_level_set_facets(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -1246,6 +1209,7 @@ def sensitivity_level_set_facets(
         )
 
     return facets
+
 
 def sensitivity_level_set_facet_cells(
     data: SensitivityData | ResponseGeometry,
@@ -1313,6 +1277,7 @@ def sensitivity_level_set_facet_cells(
 
     return facet_cells
 
+
 def unique_sensitivity_level_set_facets(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -1350,6 +1315,7 @@ def unique_sensitivity_level_set_facets(
         unique_facets.append(facet.copy())
 
     return unique_facets
+
 
 def sensitivity_level_set_facet_indices(
     data: SensitivityData | ResponseGeometry,
@@ -1402,6 +1368,7 @@ def sensitivity_level_set_facet_indices(
 
     return indexed_facets
 
+
 def sensitivity_level_set_facet_adjacency(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -1415,9 +1382,7 @@ def sensitivity_level_set_facet_adjacency(
         target,
     )
 
-    adjacency: list[list[int]] = [
-        [] for _ in range(len(facets))
-    ]
+    adjacency: list[list[int]] = [[] for _ in range(len(facets))]
 
     for i in range(len(facets)):
         vertices_a = set(int(vertex) for vertex in facets[i])
@@ -1430,6 +1395,7 @@ def sensitivity_level_set_facet_adjacency(
                 adjacency[j].append(i)
 
     return adjacency
+
 
 def sensitivity_level_set_components(
     data: SensitivityData | ResponseGeometry,
@@ -1478,6 +1444,7 @@ def sensitivity_level_set_components(
 
     return components
 
+
 def sensitivity_level_set_component_vertices(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -1505,18 +1472,13 @@ def sensitivity_level_set_component_vertices(
 
     for component in components:
         indices = sorted(
-            {
-                int(vertex)
-                for facet_index in component
-                for vertex in facets[int(facet_index)]
-            }
+            {int(vertex) for facet_index in component for vertex in facets[int(facet_index)]}
         )
 
-        component_vertices.append(
-            vertices[indices].copy()
-        )
+        component_vertices.append(vertices[indices].copy())
 
     return component_vertices
+
 
 def sensitivity_level_set_component_edges(
     data: SensitivityData | ResponseGeometry,
@@ -1525,7 +1487,6 @@ def sensitivity_level_set_component_edges(
     """Return global level-set edges for each connected component."""
     if isinstance(data, ResponseGeometry):
         data = response_grid_data(data)
-
 
     edges = sensitivity_level_set_edges(
         data,
@@ -1540,10 +1501,7 @@ def sensitivity_level_set_component_edges(
     component_edges: list[np.ndarray] = []
 
     for component in components:
-        component_facets = {
-            int(facet_index)
-            for facet_index in component
-        }
+        component_facets = {int(facet_index) for facet_index in component}
 
         facets = sensitivity_level_set_facet_indices(
             data,
@@ -1551,18 +1509,13 @@ def sensitivity_level_set_component_edges(
         )
 
         component_vertices = {
-            int(vertex)
-            for facet_index in component_facets
-            for vertex in facets[facet_index]
+            int(vertex) for facet_index in component_facets for vertex in facets[facet_index]
         }
 
         selected_edges: list[np.ndarray] = []
 
         for edge in edges:
-            if all(
-                int(vertex) in component_vertices
-                for vertex in edge
-            ):
+            if all(int(vertex) in component_vertices for vertex in edge):
                 selected_edges.append(edge)
 
         component_edges.append(
@@ -1573,6 +1526,7 @@ def sensitivity_level_set_component_edges(
         )
 
     return component_edges
+
 
 def build_level_set_components(
     data: SensitivityData | ResponseGeometry,
@@ -1601,7 +1555,8 @@ def build_level_set_components(
 
     for points, edges in zip(
         component_vertices,
-        component_edges, strict=False,
+        component_edges,
+        strict=False,
     ):
         local_indices: dict[int, int] = {}
 
@@ -1639,6 +1594,7 @@ def build_level_set_components(
 
     return components
 
+
 def build_continuous_level_set_geometry(
     data: SensitivityData | ResponseGeometry,
     target: float,
@@ -1649,11 +1605,13 @@ def build_continuous_level_set_geometry(
         edges=sensitivity_level_set_edges(data, target),
     )
 
+
 def sensitivity_outputs(
     data: SensitivityData,
 ) -> np.ndarray:
     """Return model outputs aligned with sensitivity geometry vertices."""
     return data.values.reshape(-1).copy()
+
 
 def normalize_outputs(
     outputs: np.ndarray,
@@ -1672,6 +1630,7 @@ def normalize_outputs(
 
     return (outputs - minimum) / (maximum - minimum)
 
+
 def build_response_geometry(
     data: SensitivityData,
 ) -> ResponseGeometry:
@@ -1685,6 +1644,7 @@ def build_response_geometry(
         parameter_names=data.parameter_names,
         axes=data.axes,
     )
+
 
 @dataclass(frozen=True)
 class ResponseGeometry:
@@ -1713,7 +1673,8 @@ class ResponseGeometry:
         if not 0 <= index < len(self.outputs):
             raise IndexError("output index out of range")
 
-        return float(self.outputs[index])   
+        return float(self.outputs[index])
+
 
 def embed_outputs(
     response: ResponseGeometry,
@@ -1724,11 +1685,7 @@ def embed_outputs(
     if scale <= 0:
         raise ValueError("scale must be > 0")
 
-    outputs = (
-        response.normalized_outputs
-        if normalize
-        else response.outputs
-    )
+    outputs = response.normalized_outputs if normalize else response.outputs
 
     vertices = np.column_stack(
         (
@@ -1741,6 +1698,7 @@ def embed_outputs(
         vertices=vertices,
         edges=response.geometry.edges.copy(),
     )
+
 
 def response_level_set(
     response: ResponseGeometry,
@@ -1765,10 +1723,7 @@ def response_level_set(
     if len(selected_indices) < 2:
         edges = np.empty((0, 2), dtype=int)
     else:
-        index_map = {
-            original: new
-            for new, original in enumerate(selected_indices)
-        }
+        index_map = {original: new for new, original in enumerate(selected_indices)}
 
         selected_set = set(selected_indices)
 
@@ -1776,9 +1731,7 @@ def response_level_set(
 
         for a, b in response.geometry.edges:
             if a in selected_set and b in selected_set:
-                edges_list.append(
-                    (index_map[a], index_map[b])
-                )
+                edges_list.append((index_map[a], index_map[b]))
 
         edges = np.asarray(
             edges_list,
@@ -1789,6 +1742,7 @@ def response_level_set(
         vertices=vertices,
         edges=edges,
     )
+
 
 def interpolate_response_crossing(
     point_a: np.ndarray,
@@ -1808,18 +1762,15 @@ def interpolate_response_crossing(
         raise ValueError("points must have matching dimensions")
 
     if np.isclose(output_a, output_b):
-        raise ValueError(
-            "cannot interpolate between equal output values"
-        )
+        raise ValueError("cannot interpolate between equal output values")
 
     fraction = (target - output_a) / (output_b - output_a)
 
     if fraction < 0.0 or fraction > 1.0:
-        raise ValueError(
-            "target must lie between the endpoint outputs"
-        )
+        raise ValueError("target must lie between the endpoint outputs")
 
     return point_a + fraction * (point_b - point_a)
+
 
 def continuous_response_level_set(
     response: ResponseGeometry,

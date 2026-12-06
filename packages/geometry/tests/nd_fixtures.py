@@ -17,6 +17,13 @@ def company_stub(tg=(0.01, 0.02, 0.03), wacc=(0.08, 0.10, 0.12)) -> CompanyInput
         "terminal_growth": DriverSpec("terminal_growth", *tg, "default"),
     }
     return CompanyInputs(
-        ticker="TEST", name="Test Co", cik=0, as_of=None, fiscal_year_end=None,
-        base_revenue=1000.0, shares=100.0, net_debt=0.0, drivers=drivers,
+        ticker="TEST",
+        name="Test Co",
+        cik=0,
+        as_of=None,
+        fiscal_year_end=None,
+        base_revenue=1000.0,
+        shares=100.0,
+        net_debt=0.0,
+        drivers=drivers,
     )

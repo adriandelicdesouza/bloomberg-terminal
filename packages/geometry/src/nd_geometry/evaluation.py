@@ -34,6 +34,7 @@ def evaluate_model(
         outputs=outputs,
     )
 
+
 @dataclass(frozen=True)
 class VectorEvaluationResult:
     """Multi-output model results associated with parameter samples."""
