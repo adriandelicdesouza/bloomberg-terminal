@@ -1,0 +1,5 @@
+{"cik": "1594805", "name": "Shopify Inc.", "tickers": ["SHOP"], "exchanges": ["Nasdaq"], "fiscalYearEnd": "1231",
+ "stateOfIncorporation": "A6",
+ "addresses": {"business": {"city": "OTTAWA", "stateOrCountry": "A6"}},
+ "filings": {"recent": {"accessionNumber": ["0001594805-25-000010"], "filingDate": ["2025-02-11"],
+   "reportDate": ["2024-12-31"], "form": ["40-F"], "primaryDocument": ["shop-20241231.htm"]}, "files": []}}
