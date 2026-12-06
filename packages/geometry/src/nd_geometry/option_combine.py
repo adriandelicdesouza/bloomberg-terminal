@@ -36,11 +36,10 @@ from dataclasses import dataclass
 from datetime import date
 
 import numpy as np
-from scipy.stats import gaussian_kde
-
 from options_platform.domain import OptionType
 from options_platform.pricing.bsm import bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
+from scipy.stats import gaussian_kde
 
 CALL, PUT = "call", "put"
 

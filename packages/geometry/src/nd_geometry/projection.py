@@ -21,9 +21,7 @@ class Projection:
 
         for axis_a, axis_b, _ in self.rotations:
             if axis_a == axis_b:
-                raise ValueError(
-                    "rotation axes must be different"
-                )
+                raise ValueError("rotation axes must be different")
 
     def matrix(self, source_dimensions: int) -> np.ndarray:
         """Create the configured projection matrix."""
@@ -37,6 +35,7 @@ class Projection:
             matrix,
             list(self.rotations),
         )
+
 
 def project(
     geometry: Geometry,
@@ -62,17 +61,13 @@ def project(
         raise ValueError("target_dimensions must be >= 1")
 
     if target_dimensions > source_dimensions:
-        raise ValueError(
-            "target_dimensions cannot exceed source dimensions"
-        )
+        raise ValueError("target_dimensions cannot exceed source dimensions")
 
     if axes is None:
         axes = tuple(range(target_dimensions))
 
     if len(axes) != target_dimensions:
-        raise ValueError(
-            "number of axes must equal target_dimensions"
-        )
+        raise ValueError("number of axes must equal target_dimensions")
 
     if len(set(axes)) != len(axes):
         raise ValueError("axes must be unique")
@@ -86,6 +81,7 @@ def project(
         vertices=projected_vertices,
         edges=geometry.edges.copy(),
     )
+
 
 def deduplicate_geometry(
     geometry: Geometry,
@@ -133,9 +129,7 @@ def deduplicate_geometry(
         if new_a == new_b:
             continue
 
-        remapped_edges.add(
-            (min(new_a, new_b), max(new_a, new_b))
-        )
+        remapped_edges.add((min(new_a, new_b), max(new_a, new_b)))
 
     return Geometry(
         vertices=np.asarray(unique_vertices, dtype=float),
@@ -144,6 +138,7 @@ def deduplicate_geometry(
             dtype=int,
         ).reshape(-1, 2),
     )
+
 
 def linear_project(
     geometry: Geometry,
@@ -170,9 +165,7 @@ def linear_project(
     source_dimensions = vertices.shape[1]
 
     if matrix.shape[1] != source_dimensions:
-        raise ValueError(
-            "matrix column count must equal source dimensions"
-        )
+        raise ValueError("matrix column count must equal source dimensions")
 
     projected_vertices = vertices @ matrix.T
 
@@ -180,6 +173,7 @@ def linear_project(
         vertices=projected_vertices,
         edges=geometry.edges.copy(),
     )
+
 
 def orthogonal_projection_matrix(
     source_dimensions: int,
@@ -204,9 +198,7 @@ def orthogonal_projection_matrix(
         raise ValueError("target_dimensions must be >= 1")
 
     if target_dimensions > source_dimensions:
-        raise ValueError(
-            "target_dimensions cannot exceed source dimensions"
-        )
+        raise ValueError("target_dimensions cannot exceed source dimensions")
 
     rng = np.random.default_rng(seed)
 
@@ -217,6 +209,7 @@ def orthogonal_projection_matrix(
     q, _ = np.linalg.qr(basis)
 
     return q[:, :target_dimensions].T
+
 
 def rotate_projection_basis(
     matrix: np.ndarray,
@@ -233,14 +226,10 @@ def rotate_projection_basis(
     source_dimensions = matrix.shape[1]
 
     if not 0 <= axis_a < source_dimensions:
-        raise ValueError(
-            f"axis_a must be between 0 and {source_dimensions - 1}"
-        )
+        raise ValueError(f"axis_a must be between 0 and {source_dimensions - 1}")
 
     if not 0 <= axis_b < source_dimensions:
-        raise ValueError(
-            f"axis_b must be between 0 and {source_dimensions - 1}"
-        )
+        raise ValueError(f"axis_b must be between 0 and {source_dimensions - 1}")
 
     if axis_a == axis_b:
         raise ValueError("axis_a and axis_b must be different")
@@ -256,6 +245,7 @@ def rotate_projection_basis(
     rotation[axis_b, axis_b] = cosine
 
     return matrix @ rotation.T
+
 
 def rotate_projection_basis_sequence(
     matrix: np.ndarray,
@@ -273,4 +263,3 @@ def rotate_projection_basis_sequence(
         )
 
     return result
-

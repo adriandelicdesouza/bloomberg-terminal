@@ -4,13 +4,35 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "platform-geometry"
-version = "0.0.0"
-description = "Belief distributions, polytopes and combined view."
+version = "0.2.0"
+description = "Belief distributions, polytopes and combined view (nd_geometry, from options-pricing-model)."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy",
+    "scipy",
+    "plotly",
+    # nd_geometry.option_combine uses the BSM price and IV solver from options_platform.
+    "platform-options",
+]
 
 [project.optional-dependencies]
 test = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

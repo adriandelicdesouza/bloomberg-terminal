@@ -38,9 +38,7 @@ def slice_geometry(
         raise ValueError("geometry must have at least 2 dimensions")
 
     if not 0 <= axis < dimensions:
-        raise ValueError(
-            f"axis must be between 0 and {dimensions - 1}"
-        )
+        raise ValueError(f"axis must be between 0 and {dimensions - 1}")
 
     if edges.ndim != 2 or edges.shape[1] != 2:
         raise ValueError("edges must have shape (n_edges, 2)")

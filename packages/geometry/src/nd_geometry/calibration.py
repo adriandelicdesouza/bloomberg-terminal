@@ -35,9 +35,7 @@ class WidthChoice:
     target_met: bool
 
 
-def choose_width(
-    sweep: Sequence[tuple[float, float]], target: float = 0.8
-) -> WidthChoice:
+def choose_width(sweep: Sequence[tuple[float, float]], target: float = 0.8) -> WidthChoice:
     """`sweep` holds (width, development coverage at 80%) pairs. Returns the smallest width that
     reaches the target, else the largest width, flagged as not meeting the target."""
     if not sweep:

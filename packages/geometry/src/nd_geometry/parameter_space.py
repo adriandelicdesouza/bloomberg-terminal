@@ -32,7 +32,8 @@ class ParameterSpace:
             lower >= upper
             for lower, upper in zip(
                 self.lower_bounds,
-                self.upper_bounds, strict=False,
+                self.upper_bounds,
+                strict=False,
             )
         ):
             raise ValueError("each lower bound must be less than its upper bound")
@@ -45,9 +46,7 @@ class ParameterSpace:
     @property
     def bounds(self) -> np.ndarray:
         """Return bounds as an array of shape (N, 2)."""
-        return np.column_stack(
-            (self.lower_bounds, self.upper_bounds)
-        )
+        return np.column_stack((self.lower_bounds, self.upper_bounds))
 
     def sample_grid(self, points_per_dimension: int) -> np.ndarray:
         """Generate a Cartesian grid of parameter values."""
@@ -58,7 +57,8 @@ class ParameterSpace:
             np.linspace(lower, upper, points_per_dimension)
             for lower, upper in zip(
                 self.lower_bounds,
-                self.upper_bounds, strict=False,
+                self.upper_bounds,
+                strict=False,
             )
         ]
 
