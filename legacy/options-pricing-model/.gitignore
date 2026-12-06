@@ -1,0 +1,32 @@
+# Python environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Generated data
+data/raw/
+data/processed/
+data/cache/
+
+# SEC filing cache and packaging metadata (generated; not tracked)
+.cache/
+*.egg-info/
+
+# OS files
+.DS_Store
+Thumbs.db
