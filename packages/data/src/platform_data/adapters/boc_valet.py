@@ -33,6 +33,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
 import httpx
+
 from platform_data.archive import RawArchive
 from platform_data.provider import (
     ErrorKind,
