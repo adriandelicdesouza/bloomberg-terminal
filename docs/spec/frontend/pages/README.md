@@ -32,13 +32,13 @@ Conventions:
 | `PORT` | [PORT.md](PORT.md) | #120 |
 | `TRD` | [TRD.md](TRD.md) | #121 |
 | `WL` | [WL.md](WL.md) | #122 |
-| `<TICKER>` shell, tabs, `GP` | [SEC.md](SEC.md) | #123 |
+| `<TICKER>` shell, tabs, `GP` | [SEC.md](SEC.md) | #123 (shell), #218 (GP) |
 | `VAL` (1) | [SEC-VAL.md](SEC-VAL.md) | #123 |
 | `OPT` (2) | [SEC-OPT.md](SEC-OPT.md) | #124 |
-| `SURF` (3, 3.1–3.8) | [SEC-SURF.md](SEC-SURF.md) | #125 and its split issues |
-| `DES` (4) | [SEC-DES.md](SEC-DES.md) | #126 |
+| `SURF` (3, 3.1–3.8) | [SEC-SURF.md](SEC-SURF.md) | #125 (shell, controls, 3.1), #219 (3.2), #220 (3.3–3.5), #221 (3.6–3.8), #222 (bottom row) |
+| `DES` (4) | [SEC-DES.md](SEC-DES.md) | #223 |
 | `FA` (5) | [SEC-FA.md](SEC-FA.md) | #126 |
-| `OWN` (6) | [SEC-OWN.md](SEC-OWN.md) | #126 |
+| `OWN` (6) | [SEC-OWN.md](SEC-OWN.md) | #224 |
 | `FX` | [FX.md](FX.md) | #127 |
 | `RATES` | [RATES.md](RATES.md) | #128 |
 | `WIRP` | [WIRP.md](WIRP.md) | #129 |

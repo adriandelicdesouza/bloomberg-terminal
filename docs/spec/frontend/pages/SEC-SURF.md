@@ -169,7 +169,7 @@ GET  /api/surface/richcheap?universe=holdings,watchlist -> {rows: RichCheapRow[]
 POST /api/options/price  body {type, model, spot, strike, days, vol, rate, dividends|div_yield} -> {price, delta, gamma, theta, vega, rho} (Val each)
 ```
 
-All routes are **proposed** for a new backend issue, "API: surface, term, skew, forwards, dividends, prices and rich/cheap routes", built on [#109](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/109) (grid and metrics), [#108](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/108) (fit), [#106](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/106) (forwards), [#105](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/105) (dividends) and [#107](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/107) (de-Americanisation). `POST /api/options/price` exists today (the options lab); it is extended with discrete dividends.
+All routes are **proposed** for [#215](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/215), built on [#109](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/109) (grid and metrics), [#108](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/108) (fit), [#106](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/106) (forwards), [#105](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/105) (dividends) and [#107](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/107) (de-Americanisation). `POST /api/options/price` exists today (the options lab); it is extended with discrete dividends.
 
 ## States
 

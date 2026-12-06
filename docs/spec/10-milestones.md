@@ -14,7 +14,7 @@ Each milestone also has the exit criteria listed in its section, and these hold 
 | M0 Monorepo and CI | [#159](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/159) | 10 |
 | M1 Engine unification | [#160](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/160) | 18 |
 | M2 Data, portfolio and multi-currency | [#161](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/161) | 46 |
-| M3 React terminal | [#162](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/162) | 21 |
+| M3 React terminal | [#162](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/162) | 39 (+3 proposed) |
 | M4 Scheduler and jobs | [#163](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/163) | 10 |
 | M5 Alerts and digest | [#164](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/164) | 6 |
 | M6 AI and distribution | [#165](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/165) | 7 |
@@ -88,6 +88,10 @@ The root `CLAUDE.md` lands with this spec.
   - security VAL, OPT, SURF, DES, FA and OWN;
   - FX, RATES, WIRP, PRED, ECO, VOLS, GEO and JOBS.
 - Serve the build from `api`, and retire the vanilla frontend.
+- The API routes the pages need that no M2 issue owns: options chain, surface, financials and forex (#214–#217).
+- Frontend test infrastructure: formatting utilities, generated API types, the contrast test, the chart theme, the component catalogue, Playwright with visual regression, and axe.
+
+The detailed spec is in [frontend/](frontend/README.md). Its open questions (FQ1–FQ10) hold some issues at `needs-decision`.
 
 **Exit criteria:**
 - [ ] Every code in [06](06-frontend.md#code-table) marked M3 opens its page, by keyboard and by mouse.

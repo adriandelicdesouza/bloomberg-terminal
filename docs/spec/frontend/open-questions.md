@@ -34,7 +34,7 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
   - `jsdom` and `@testing-library/react`: interactive component tests in vitest.
   - `@typescript-eslint/*` and `eslint-plugin-react-hooks`: lint config, if #115 needs them beyond `eslint`.
 - Without these, the harness, axe, catalogue and visual-regression issues cannot start, and page issues fall back to static render tests only.
-- Blocks: the new harness, catalogue and axe issues (listed on the M3 tracker).
+- Blocks: #211 (catalogue), #212 (Playwright and visual regression) and #213 (axe).
 
 <a id="fq6"></a>
 **FQ6. Large tables.** Non-blocking.
@@ -53,7 +53,7 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
 <a id="fq8"></a>
 **FQ8. SURF sub-tab numbering ([O6](../01-decisions.md#o6)).** **Blocking.**
 - **Recommended:** the seed's eight sub-tabs: `3.1` Vol Table, `3.2` 3D Surface, `3.3` Smile, `3.4` Term, `3.5` Skew, `3.6` Forwards, `3.7` Dividends, `3.8` Prices.
-- Blocks: #125 and the SURF issues split from it.
+- Blocks: #125, #219, #220 and #221. #222 (the bottom row) does not depend on numbering, but it waits on #125.
 
 <a id="fq9"></a>
 **FQ9. Old-UI features the spec does not place.** **Blocking** for the three proposed issues only.
@@ -72,7 +72,7 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
   - OPM's implied-price density → the VAL belief panel;
   - forex bars and periods → FX controls.
 - Dropped by [D11](../01-decisions.md#d11) and [O8](../01-decisions.md#o8): forex paper trading, replay and backtest.
-- Blocks: the proposed MKT, PORT-tabs and DCF issues.
+- Blocks: #225 (MKT), #226 (PORT tabs) and #227 (DCF).
 
 <a id="fq10"></a>
 **FQ10. DES locations ([O5](../01-decisions.md#o5)).** Non-blocking.

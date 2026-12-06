@@ -54,7 +54,7 @@ GET /api/fa/{id}/insiders?lookback=6M&kind=all  -> {rows: InsiderRow[], as_of}
 GET /api/fa/{id}/short                          -> {short_interest: Val, pct_float: Val, days_to_cover: Val, settlement_date}
 ```
 
-These are proposed in the same issue as FA ("API: fa routes"), with data from [#84](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/84), [#85](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/85) and [#86](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/86).
+These are proposed in [#216](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/216), the same issue as FA, with data from [#84](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/84), [#85](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/85) and [#86](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/86).
 
 ## States
 

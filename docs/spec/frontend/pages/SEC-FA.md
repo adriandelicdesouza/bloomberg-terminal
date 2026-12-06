@@ -66,7 +66,7 @@ GET /api/fa/{id}/ownership/summary -> {rows: {key, label, value: Val}[], as_of}
 Line { key; label; statement: "income"|"balance"|"cashflow"; cells: Record<period, Val & {tag?: string; filing_url?: string; accession?: string; derived?: string}> }
 ```
 
-These are proposed for a new backend route issue, "API: fa routes", built on [#83](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/83) (companyfacts), [#84](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/84) (13F), [#85](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/85) (Form 4) and [#86](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/86) (FINRA). Today's `/api/fundamentals/{ticker}` (v0.2.0) is the starting point.
+These are proposed for [#216](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/216), built on [#83](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/83) (companyfacts), [#84](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/84) (13F), [#85](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/85) (Form 4) and [#86](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/86) (FINRA). Today's `/api/fundamentals/{ticker}` (v0.2.0) is the starting point.
 
 ## States
 

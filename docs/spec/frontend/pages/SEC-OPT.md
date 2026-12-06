@@ -57,7 +57,7 @@ GET /api/options/{id}/expiries        -> {expiries: {date, days, listed: true}[]
 GET /api/options/{id}/chain?expiry=&side=both&model=crr -> {rows: ChainRow[], inputs: InputRow[], summary: Val[], as_of, delayed: true}
 ```
 
-These are proposed for the options API, built on [#104](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/104) (marks), [#105](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/105) (dividends), [#106](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/106) (forwards) and [#107](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/107) (de-Americanisation). No M2 issue owns the route yet, so **this needs a backend route issue** (added to M3 as "API: options chain and expiries routes").
+These are proposed for the options API, built on [#104](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/104) (marks), [#105](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/105) (dividends), [#106](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/106) (forwards) and [#107](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/107) (de-Americanisation). No M2 issue owns the route, so [#214](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/214) adds it.
 
 The chain needs the yfinance terms decision ([#74](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/74)). Without an approved chain source, the panel shows `Unavailable · No approved option-chain source`.
 

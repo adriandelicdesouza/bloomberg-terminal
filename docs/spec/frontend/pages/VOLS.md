@@ -35,7 +35,7 @@ The same columns as the SURF Rich/Cheap table ([SEC-SURF.md](SEC-SURF.md#bottom-
 
 ## API
 
-`GET /api/surface/richcheap?universe=all&sort=iv_rank:desc&limit=&cursor=` returns `{rows: RichCheapRow[], next, as_of}`. This is the same route as SURF (proposed in the surface-routes issue).
+`GET /api/surface/richcheap?universe=all&sort=iv_rank:desc&limit=&cursor=` returns `{rows: RichCheapRow[], next, as_of}`. This is the same route as SURF ([#215](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/215)).
 
 ## States
 

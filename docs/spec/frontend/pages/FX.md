@@ -55,7 +55,7 @@ GET /api/fx/ledger -> {rows: LedgerRow[], as_of}
 GET /api/fx/status -> {first_bar, last_bar, bars, gaps_repaired, gaps_open, last_pull, next_pull, source}
 ```
 
-These are proposed for [#96](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/96) (packages/forex). The API router needs its own issue, "API: fx routes".
+These are proposed for [#96](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/96) (packages/forex). The API router is [#217](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/217).
 
 ## States
 
