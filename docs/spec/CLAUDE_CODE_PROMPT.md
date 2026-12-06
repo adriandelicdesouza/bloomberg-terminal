@@ -11,7 +11,13 @@ You are planning the consolidation of Adrian's finance repositories into **one i
 
 Do **not** write application code, move packages or migrate history in this session. Those things are what the issues are for.
 
-Adrian has given full approval to commit and push as needed. Work on a branch named `spec/unified-platform`, open a PR with the spec, and open the issues against `bloomberg-terminal`. Keep git history intact. Never force-push, and never rewrite history.
+Adrian has given full approval to commit and push as needed. Branch `claude/project-thread-5ch9pb` in bloomberg-terminal already holds approved seed files, and draft PR #40 is open on it:
+
+- `docs/spec/design/README.md` and `docs/spec/design/terminal-mockup.dc.html`: the approved terminal design;
+- `docs/spec/data-sources.md`: the approved data sources;
+- `docs/spec/CLAUDE_CODE_PROMPT.md`: this prompt.
+
+Fetch that branch and keep working on it, so the spec lands in that PR. Treat the seed files as approved: extend them, and never contradict them. Open the issues against `bloomberg-terminal`. Keep git history intact. Never force-push, and never rewrite history.
 
 ## 0. Ground yourself first (read, don't skim)
 
@@ -223,8 +229,8 @@ Create these under `docs/spec/` in bloomberg-terminal, and keep each file focuse
   - how dcf_core serves as the oracle;
   - options pricing and marks, bond pricing, and portfolio analytics (P&L, exposure by class and currency, risk);
   - the three-engine AUDIT reframed around erp_engine.
-- `05-data-sources-and-jobs.md`: the provider interfaces; each source's limits, terms and fallbacks; the schedule from D20; idempotency, retries, backfill; data-quality flags.
-- `06-frontend.md`:
+- `05-data-sources-and-jobs.md` (build on `data-sources.md`, which stays the source list): the provider interfaces; each source's limits, terms and fallbacks; the schedule from D20; idempotency, retries, backfill; data-quality flags.
+- `06-frontend.md` (build on `design/README.md`, which stays the source of truth for the look and the codes):
   - design principles from D16 to D19;
   - the command-code registry and the full initial code table;
   - a page inventory with each page's panels (describe the mockup screens PORT, `<TICKER>` VAL/OPT, TRD, FX, JOBS, HELP);
@@ -268,7 +274,7 @@ Issue rules:
 
 ## 4. Finish
 
-- Push the branch, then open one PR titled "Spec: unified investment platform". Its description summarises the spec, lists any corrections to section 1 you made from the code, and links the milestone tracking issues.
+- Push to the same branch, then update the existing PR: retitle it "Spec: unified investment platform" and mark it ready for review. Its description summarises the spec, lists any corrections to section 1 you made from the code, and links the milestone tracking issues.
 - Reply with:
   - the PR link;
   - the count of issues per milestone;
