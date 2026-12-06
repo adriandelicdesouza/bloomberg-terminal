@@ -1,0 +1,78 @@
+// The code table (commands.md, "Code table"). Pages attach their component when they land.
+import type { CodeEntry, Registry } from "./registry";
+import type { RouteCtx } from "./route";
+
+const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.includes(" ") ? "" : " US"} Equity` : "");
+const fixed = (text: string) => () => text;
+
+type Base = Omit<CodeEntry, "hints" | "strip" | "status" | "milestone"> &
+  Partial<Pick<CodeEntry, "hints" | "strip" | "status" | "milestone">>;
+
+function entry(e: Base): CodeEntry {
+  return { hints: [], strip: "portfolio", status: "live", milestone: "M3", ...e };
+}
+
+export const SURF_SUBTABS = [
+  { n: 1, label: "Vol Table", key: "3.1" },
+  { n: 2, label: "3D Surface", key: "3.2" },
+  { n: 3, label: "Smile", key: "3.3" },
+  { n: 4, label: "Term", key: "3.4" },
+  { n: 5, label: "Skew", key: "3.5" },
+  { n: 6, label: "Forwards", key: "3.6" },
+  { n: 7, label: "Dividends", key: "3.7" },
+  { n: 8, label: "Prices", key: "3.8" },
+];
+
+export const CODES: CodeEntry[] = [
+  entry({ code: "VAL", scope: "security", tab: 1, tabLabel: "Valuation", title: "Valuation", context: secContext, strip: "quote", help: "Valuation: engine value, belief band, audit" }),
+  entry({ code: "OPT", scope: "security", tab: 2, tabLabel: "Options", title: "Options", context: secContext, strip: "quote", help: "Option chain" }),
+  entry({ code: "SURF", scope: "security", tab: 3, tabLabel: "Vol Surface", title: "Vol Surface", context: secContext, strip: "quote", subtabs: SURF_SUBTABS, help: "Implied volatility surface" }),
+  entry({ code: "DES", scope: "security", tab: 4, tabLabel: "Description", title: "Description", context: secContext, strip: "quote", help: "Company description" }),
+  entry({ code: "FA", scope: "security", tab: 5, tabLabel: "Financials", title: "Financials", context: secContext, strip: "quote", help: "Financial statements from filings" }),
+  entry({ code: "OWN", scope: "security", tab: 6, tabLabel: "Ownership", title: "Ownership", context: secContext, strip: "quote", help: "13F holders, insiders, short interest" }),
+  entry({ code: "GP", scope: "security", title: "Price Graph", context: secContext, strip: "quote", help: "Price graph" }),
+  entry({ code: "PORT", scope: "global", title: "Portfolio Overview", context: fixed("Portfolio USD"), help: "Portfolio overview", exportable: true }),
+  entry({ code: "TRD", scope: "global", title: "Trades and Orders", context: fixed("Portfolio USD"), help: "Book trades, manage orders", exportable: true }),
+  entry({
+    code: "WL",
+    scope: "global",
+    title: "Watchlist",
+    context: fixed("Portfolio USD"),
+    help: "Watchlist; WL ADD <TICKER>, WL DEL <TICKER>",
+    exportable: true,
+    args: { text: "ADD <TICKER> or DEL <TICKER>", check: (a) => a.length === 0 || (a.length === 2 && (a[0] === "ADD" || a[0] === "DEL")) },
+  }),
+  entry({ code: "FX", scope: "global", title: "FX Research", context: fixed("EURUSD Curncy"), help: "Forex research" }),
+  entry({ code: "RATES", scope: "global", title: "Rates and Curves", context: fixed("US Rates"), help: "Treasury curves and key rates" }),
+  entry({ code: "WIRP", scope: "global", title: "Rate Probabilities", context: fixed("Fed Funds"), help: "Fed rate probabilities" }),
+  entry({ code: "PRED", scope: "global", title: "Prediction Markets", context: fixed("Markets"), help: "Prediction markets" }),
+  entry({
+    code: "ECO",
+    scope: "global",
+    title: "Economic Data",
+    context: fixed("Economics"),
+    help: "Economic data; ECO <SERIES>",
+    args: { text: "<SERIES>", check: (a) => a.length <= 1 },
+  }),
+  entry({ code: "VOLS", scope: "global", title: "Vol Screener", context: fixed("Markets"), help: "Vol rich/cheap screener", exportable: true }),
+  entry({ code: "GEO", scope: "global", aliases: ["GIS"], title: "GIS Map", context: fixed("Geo"), help: "GIS map" }),
+  entry({ code: "JOBS", scope: "global", title: "Scheduler and Health", context: fixed("System"), help: "Jobs and data health" }),
+  entry({ code: "HELP", scope: "global", title: "Command Codes", context: fixed("System"), help: "This list" }),
+  entry({ code: "SET", scope: "global", title: "Settings", context: fixed("System"), help: "Settings (also 96)" }),
+  entry({ code: "ALRT", scope: "global", title: "Alerts", context: fixed("System"), help: "Alerts", status: "planned", milestone: "M5" }),
+  entry({
+    code: "NEWS",
+    scope: "both",
+    title: "News",
+    context: fixed("Markets"),
+    help: "News; NEWS <query>, <TICKER> NEWS",
+    status: "planned",
+    milestone: "M5",
+    args: { text: "<query>", check: () => true },
+  }),
+  entry({ code: "AI", scope: "global", title: "AI Drafts", context: fixed("System"), help: "AI drafts", status: "planned", milestone: "M6" }),
+];
+
+export function registerAll(reg: Registry): void {
+  for (const e of CODES) if (!reg.lookup(e.code)) reg.register(e);
+}
