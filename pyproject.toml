@@ -9,10 +9,10 @@ select = ["E", "F", "I", "UP", "B"]
 
 # Import contracts (docs/spec/02-architecture.md, package boundaries).
 # Checked by `lint-imports` in the import-linter job of .github/workflows/ci.yml.
-# Contracts still to add as packages are extracted: "only tests import
-# dcf_core", "portfolio depends on engine/options/geometry only through
-# protocols", "only data and geo perform outbound HTTP". `app` is not a package
-# yet; the "nothing imports app" contract is valid now.
+# Contracts still to add as packages are extracted: "portfolio depends on
+# engine/options/geometry only through protocols", "only data and geo perform
+# outbound HTTP". `app` is not a package yet; the "nothing imports app" contract
+# is valid now.
 [tool.importlinter]
 include_external_packages = true
 root_packages = [
@@ -55,6 +55,24 @@ source_modules = [
     "dcf_core",
 ]
 forbidden_modules = ["app"]
+
+# dcf_core is a test oracle only (D8, D24; 04-engines-and-analytics.md). Only test code
+# (tests/, and the engine's reference package) may import it. No platform package may.
+# `app` is not an importable Python package yet, so app code is covered by the text scan in
+# tests/oracle/test_dcf_core_isolation.py; add "app" here once app/ becomes a package.
+[[tool.importlinter.contracts]]
+name = "Only tests import dcf_core (test oracle)"
+type = "forbidden"
+source_modules = [
+    "erp_engine",
+    "nd_geometry",
+    "options_platform",
+    "forex",
+    "portfolio",
+    "platform_data",
+    "platform_geo",
+]
+forbidden_modules = ["dcf_core"]
 
 # Reference valuation independence (ERP D26, Blueprint 13.1.1). The `reference` package lives in
 # packages/engine/tests; the import-linter job in ci.yml puts it on PYTHONPATH.

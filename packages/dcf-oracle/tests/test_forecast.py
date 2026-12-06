@@ -1,14 +1,14 @@
 from dcf_core.forecast import (
-    project_revenue,
-    calculate_ebit,
-    calculate_taxes,
-    calculate_nopat,
-    calculate_d_and_a,
     calculate_capex,
-    calculate_nwc,
     calculate_change_in_nwc,
+    calculate_d_and_a,
+    calculate_ebit,
+    calculate_nopat,
+    calculate_nwc,
+    calculate_taxes,
     calculate_ufcf,
     forecast_ufcf,
+    project_revenue,
 )
 
 
@@ -45,12 +45,16 @@ def test_calculate_change_in_nwc():
 
 
 def test_calculate_ufcf():
-    assert calculate_ufcf(
-        nopat=123.75,
-        d_and_a=33,
-        capex=44,
-        change_in_nwc=2,
-    ) == 110.75
+    assert (
+        calculate_ufcf(
+            nopat=123.75,
+            d_and_a=33,
+            capex=44,
+            change_in_nwc=2,
+        )
+        == 110.75
+    )
+
 
 def test_forecast_ufcf():
     ufcfs = forecast_ufcf(
@@ -71,6 +75,7 @@ def test_forecast_ufcf():
     assert round(ufcfs[2], 2) == 127.65
     assert round(ufcfs[3], 2) == 134.27
     assert round(ufcfs[4], 2) == 139.89
+
 
 def test_nopat_gives_no_tax_credit_on_losses():
     from dcf_core.forecast import calculate_nopat

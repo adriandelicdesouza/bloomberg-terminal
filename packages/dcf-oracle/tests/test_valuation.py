@@ -1,17 +1,16 @@
 import pytest
-from pytest import approx
 
 from dcf_core.valuation import (
+    calculate_dcf,
     discount_factor,
-    present_value,
-    terminal_value,
-    present_value_terminal_value,
     enterprise_value,
     equity_value,
     implied_share_price,
-    present_value_of_ufcf,
+    present_value,
     present_value_of_forecast,
-    calculate_dcf,
+    present_value_of_ufcf,
+    present_value_terminal_value,
+    terminal_value,
 )
 
 
@@ -102,10 +101,13 @@ def test_equity_value():
 
 
 def test_implied_share_price():
-    assert implied_share_price(
-        equity_value=1180,
-        shares_outstanding=100,
-    ) == 11.80
+    assert (
+        implied_share_price(
+            equity_value=1180,
+            shares_outstanding=100,
+        )
+        == 11.80
+    )
 
 
 def test_implied_share_price_rejects_zero_shares():
@@ -114,6 +116,7 @@ def test_implied_share_price_rejects_zero_shares():
             equity_value=1180,
             shares_outstanding=0,
         )
+
 
 def test_full_dcf_output():
     ufcfs = [100, 120, 130]
@@ -159,6 +162,7 @@ def test_full_dcf_output():
     assert round(equity, 2) == 1574.91
     assert round(share_price, 2) == 15.75
 
+
 def test_calculate_dcf():
     result = calculate_dcf(
         ufcfs=[100, 120, 130],
@@ -175,4 +179,3 @@ def test_calculate_dcf():
     assert round(result["enterprise_value"], 2) == 1724.91
     assert round(result["equity_value"], 2) == 1574.91
     assert round(result["implied_share_price"], 2) == 15.75
-

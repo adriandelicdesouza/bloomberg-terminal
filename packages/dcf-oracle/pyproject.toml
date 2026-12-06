@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "platform-dcf-oracle"
-version = "0.0.0"
-description = "DCF test oracle (test-only dependency)."
+version = "0.2.0"
+description = "dcf-core v0.2.0 as a test oracle (test-only dependency; never imported by app code)."
 requires-python = ">=3.12"
 dependencies = []
 
@@ -14,3 +14,10 @@ test = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Moved dcf-core code keeps its own style (line length 100), as the engine does.
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

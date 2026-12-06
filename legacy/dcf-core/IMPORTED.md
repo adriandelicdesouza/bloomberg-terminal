@@ -13,3 +13,7 @@
 - `legacy/dcf-core/` -> `packages/dcf-oracle/` (v0.2.0)
 
 Content is not moved here. Moving files into `packages/` is a separate issue. Deleting `legacy/dcf-core/` is a follow-up PR once its useful content has moved.
+
+## Moved (#53)
+
+- `dcf_core/` and `tests/*.py` moved with `git mv` to `packages/dcf-oracle/` (src and tests). The rest of this folder stays as history.

@@ -37,7 +37,7 @@ def format_grid(
 ) -> str:
     header = "WACC \\ g  " + "".join(f"{g:>10.2%}" for g in terminal_growths)
     lines = [header]
-    for w, row in zip(waccs, grid):
+    for w, row in zip(waccs, grid, strict=True):
         cells = "".join(f"{'n/a':>10}" if v is None else f"{v:>10.2f}" for v in row)
         lines.append(f"{w:>9.2%} " + cells)
     return "\n".join(lines)

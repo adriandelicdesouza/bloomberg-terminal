@@ -23,9 +23,8 @@ def wacc(
     total = equity_value + debt_value
     if total == 0:
         raise ValueError("Equity plus debt must be greater than zero.")
-    return (
-        equity_value / total * cost_of_equity
-        + debt_value / total * after_tax_cost_of_debt(pre_tax_cost_of_debt, tax_rate)
+    return equity_value / total * cost_of_equity + debt_value / total * after_tax_cost_of_debt(
+        pre_tax_cost_of_debt, tax_rate
     )
 
 

@@ -7,6 +7,7 @@ from dcf_core.wacc import wacc_build_up
 def ask_yes(prompt: str) -> bool:
     return input(f"{prompt} [y/N]: ").strip().lower() == "y"
 
+
 def main() -> None:
     print("DCF Valuation")
     print("=============")
@@ -17,9 +18,7 @@ def main() -> None:
     print("==================")
 
     for year in range(1, 6):
-        revenue = float(
-            input(f"Historical Year {year} revenue ($M): ")
-        )
+        revenue = float(input(f"Historical Year {year} revenue ($M): "))
         historical_revenues.append(revenue)
 
     print("\nHistorical Revenue")
@@ -39,29 +38,17 @@ def main() -> None:
         print(f"\nYear {year}")
         print("-------")
 
-        growth_rates.append(
-            float(input("Revenue growth (%): ")) / 100
-        )
+        growth_rates.append(float(input("Revenue growth (%): ")) / 100)
 
-        ebit_margins.append(
-            float(input("EBIT margin (%): ")) / 100
-        )
+        ebit_margins.append(float(input("EBIT margin (%): ")) / 100)
 
-        tax_rates.append(
-            float(input("Tax rate (%): ")) / 100
-        )
+        tax_rates.append(float(input("Tax rate (%): ")) / 100)
 
-        d_and_a_percents.append(
-            float(input("D&A as % of revenue (%): ")) / 100
-        )
+        d_and_a_percents.append(float(input("D&A as % of revenue (%): ")) / 100)
 
-        capex_percents.append(
-            float(input("CapEx as % of revenue (%): ")) / 100
-        )
+        capex_percents.append(float(input("CapEx as % of revenue (%): ")) / 100)
 
-        nwc_percents.append(
-            float(input("Net working capital as % of revenue (%): ")) / 100
-        )
+        nwc_percents.append(float(input("Net working capital as % of revenue (%): ")) / 100)
 
     ufcfs = forecast_ufcf(
         starting_revenue=historical_revenues[-1],
@@ -141,6 +128,7 @@ def main() -> None:
         )
         print("\nImplied share price")
         print(format_grid(grid, waccs, growths))
+
 
 if __name__ == "__main__":
     main()
