@@ -19,6 +19,8 @@ RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometr
         /srv/packages/dcf-oracle /srv/packages/data /srv/packages/portfolio
 
 COPY app/api /srv/app/api
+# alerts router imports app.notify (rules and outbound switch); it is self-contained.
+COPY app/notify /srv/app/notify
 
 RUN useradd --system --uid 10003 api
 USER api
