@@ -1,14 +1,17 @@
 // TRD: Trades and Orders (docs/spec/frontend/pages/TRD.md). Writes are confirmed, never optimistic.
 // Proposed routes (owned by #112 and #102): /api/trades, /api/instruments/resolve, /api/fx/rate, /api/auth/whoami.
+// Trades are append-only: the only correction is Reverse (typed Y). No trade edit or delete.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { ApiError, apiFetch, getJson, TOKEN_KEY } from "../../api/client";
+import { ApiError, apiFetch, getJson, READ_ONLY_MESSAGE, TOKEN_KEY } from "../../api/client";
 import type { Val } from "../../api/val";
-import { Banner, DataTable, FormField, Panel, type Column, type PanelState } from "../../design";
+import { Banner, DataTable, FormField, Panel, type Column, type MenuItem, type PanelState } from "../../design";
 import { money } from "../../format";
+import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
-import { useFieldNumbers } from "../../shell/context";
+import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
+import { LOCAL_KEY_EVENT } from "../../shell/events";
 import type { ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
 
@@ -17,14 +20,20 @@ export interface TradeRow {
   trade_date: string;
   side: "BUY" | "SELL";
   display_name: string;
+  /** The security link: present only when the API gives a ticker. */
+  ticker?: string;
   instrument_id: string;
   qty: string;
   price: string;
   currency: string;
   fx_usd: Val<string>;
   value_usd: Val<string>;
+  fees?: string | null;
+  source?: string | null;
   status: string;
   order_id: string | null;
+  /** Row number on the current page (11-93), set by the page. */
+  rowNo?: number;
 }
 
 /**
@@ -35,6 +44,7 @@ export interface TradeItem {
   id: number;
   account: string;
   instrument_id: number;
+  ticker?: string | null;
   side: "buy" | "sell" | "sell_short" | "buy_to_cover";
   quantity: string;
   price: string;
@@ -57,18 +67,25 @@ export interface TradesResponse {
 
 const NOT_IN_ROUTE = (reason: string): Val<string> => ({ status: "unavailable", reason });
 
-function toTradeRow(t: TradeItem): TradeRow {
+/** Rows per page of the Trades and Orders table (rows 11-93). MORE shows the next page; numbering restarts at 11. */
+export const PAGE_SIZE = 83;
+export const FIRST_ROW = 11;
+
+export function toTradeRow(t: TradeItem): TradeRow {
   return {
     id: String(t.id),
     trade_date: t.trade_date,
     side: t.side === "buy" || t.side === "buy_to_cover" ? "BUY" : "SELL",
-    display_name: `Instrument ${t.instrument_id}`,
+    display_name: t.ticker ?? `Instrument ${t.instrument_id}`,
+    ...(t.ticker ? { ticker: t.ticker } : {}),
     instrument_id: String(t.instrument_id),
     qty: t.quantity,
     price: t.price,
     currency: t.currency ?? "",
     fx_usd: t.fx_to_usd === null ? NOT_IN_ROUTE("no FX rate on this trade") : { status: "ok", value: t.fx_to_usd, source: t.fx_source ?? "", as_of: t.trade_date },
     value_usd: NOT_IN_ROUTE("not in /api/trades"),
+    fees: t.fees,
+    source: t.fx_source,
     status: "booked",
     order_id: null,
   };
@@ -118,10 +135,18 @@ export function serverErrors(body: unknown): FieldErrors {
   return out;
 }
 
+/** The Show filter: all rows, orders with an order id, or trades without one. */
+export type ShowKind = "all" | "orders" | "trades";
+export function filterKind(rows: TradeRow[], kind: string): TradeRow[] {
+  if (kind === "orders") return rows.filter((r) => r.order_id !== null);
+  if (kind === "trades") return rows.filter((r) => r.order_id === null);
+  return rows;
+}
+
 const tradeColumns: Column<TradeRow>[] = [
-  { key: "date", label: "Date", field: (r) => asVal(r.trade_date), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
+  { key: "date", label: "Date", field: (r) => asVal(r.trade_date), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => (r.rowNo ? String(r.rowNo) : "") },
   { key: "side", label: "Side", field: (r) => asVal(r.side), format: (s) => s, sortable: true, sortAs: "text" },
-  { key: "security", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, sortable: true, sortAs: "text" },
+  { key: "security", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, sortable: true, sortAs: "text", command: (r) => r.ticker ?? "" },
   { key: "qty", label: "Qty", field: (r) => asVal(r.qty), format: (s) => s },
   { key: "price", label: "Price", field: (r) => asVal(r.price), format: (s) => s },
   { key: "ccy", label: "Ccy", field: (r) => asVal(r.currency), format: (s) => s },
@@ -139,21 +164,22 @@ const tradeColumns: Column<TradeRow>[] = [
   },
 ];
 
-export function TradesPanel({ state, rows }: { state: PanelState; rows?: TradeRow[] }) {
+export function TradesPanel({ state, rows, menu = [], footer }: { state: PanelState; rows?: TradeRow[]; menu?: MenuItem[]; footer?: React.ReactNode }) {
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "date", dir: "desc" });
   return (
-    <Panel title="Trades and Orders ▾" state={state}>
+    <Panel title="Trades and Orders ▾" state={state} menu={menu}>
       {rows && (
         <DataTable
           caption="Trades and orders"
           columns={tradeColumns}
           rows={rows}
-          rowNumberStart={11}
+          rowNumberStart={FIRST_ROW}
           sort={sort}
           onSort={setSort}
           emptyMessage="No trades yet · fill the form above and press 7"
         />
       )}
+      {footer}
     </Panel>
   );
 }
@@ -169,6 +195,7 @@ export interface TradeFormViewProps {
   message: string;
   onBook: () => void;
   onResolve: () => void;
+  menu?: MenuItem[];
 }
 
 /** The New Trade panel: fields 1-7 then the second line (docs/spec/frontend/pages/TRD.md). */
@@ -176,7 +203,7 @@ export function TradeFormView(p: TradeFormViewProps) {
   const { form, set, errors } = p;
   const disabled = p.booking || p.readOnly;
   return (
-    <Panel title="New Trade ▾">
+    <Panel title="New Trade ▾" menu={p.menu}>
       <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "4px 8px" }}>
         {p.readOnly && <Banner text="Read only: write token needed for changes" kind="problem" />}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -186,7 +213,8 @@ export function TradeFormView(p: TradeFormViewProps) {
           <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required />
           <FormField n={5} label="Take Profit" name="tp" type="decimal" value={form.tp} onChange={(v) => set("tp", v)} error={errors.tp} />
           <FormField n={6} label="Stop Loss" name="sl" type="decimal" value={form.sl} onChange={(v) => set("sl", v)} error={errors.sl} />
-          <button type="button" data-field={7} data-cmd="7" disabled={disabled} aria-disabled={disabled || undefined} onClick={p.onBook}>
+          {/* data-submit: typing 7 (or a click) runs Book; the shell focuses other numbered fields instead. */}
+          <button type="button" data-field={7} data-cmd="7" data-submit="" disabled={disabled} aria-disabled={disabled || undefined} onClick={p.onBook}>
             {p.booking ? "Booking…" : "7) Book"}
           </button>
         </div>
@@ -205,6 +233,68 @@ export function TradeFormView(p: TradeFormViewProps) {
   );
 }
 
+/** The row popover (TRD.md): trade id, fees, source, created-at, Reverse (typed Y) and Edit TP/SL. */
+export function TradeDetailPanel(p: {
+  row: TradeRow;
+  readOnly: boolean;
+  reversing: boolean;
+  reverseText: string;
+  message: string;
+  onReverseText: (v: string) => void;
+  onReverse: () => void;
+  onClose: () => void;
+}) {
+  const reverseOk = !p.readOnly && !p.reversing && p.reverseText === "Y";
+  const orderReason = "No order on this trade: TP and SL are set with the order";
+  return (
+    <Panel title={`Trade ${p.row.id} ▾`} menu={[{ label: "Close", onSelect: p.onClose }]}>
+      <table style={{ borderCollapse: "collapse", margin: "4px 8px" }}>
+        <tbody>
+          <tr>
+            <th scope="row" style={{ textAlign: "left", fontWeight: 400, color: cssVar("text.label"), padding: "1px 8px" }}>Trade id</th>
+            <td style={{ padding: "1px 8px" }}>{p.row.id}</td>
+          </tr>
+          <tr>
+            <th scope="row" style={{ textAlign: "left", fontWeight: 400, color: cssVar("text.label"), padding: "1px 8px" }}>Fees</th>
+            <td style={{ padding: "1px 8px" }}>{p.row.fees ?? "n/a (not in /api/trades)"}</td>
+          </tr>
+          <tr>
+            <th scope="row" style={{ textAlign: "left", fontWeight: 400, color: cssVar("text.label"), padding: "1px 8px" }}>Source</th>
+            <td style={{ padding: "1px 8px" }}>{p.row.source ?? "n/a"}</td>
+          </tr>
+          <tr>
+            <th scope="row" style={{ textAlign: "left", fontWeight: 400, color: cssVar("text.label"), padding: "1px 8px" }}>Created</th>
+            <td style={{ padding: "1px 8px" }}>n/a (not in /api/trades)</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", padding: "4px 8px" }}>
+        <label>
+          Type Y to reverse trade {p.row.id}{" "}
+          <input
+            aria-label="Type Y to confirm the reversal"
+            value={p.reverseText}
+            disabled={p.readOnly}
+            onChange={(e) => p.onReverseText(e.target.value)}
+            style={{ background: cssVar("bg.input"), color: cssVar("text.value"), border: 0, font: "inherit", width: "3ch" }}
+          />
+        </label>{" "}
+        <button type="button" disabled={!reverseOk} aria-disabled={!reverseOk || undefined} onClick={p.onReverse}>
+          {p.reversing ? "Reversing…" : "Reverse"}
+        </button>{" "}
+        <button type="button" disabled title={orderReason} aria-disabled="true">
+          Edit TP/SL
+        </button>
+      </div>
+      {p.message && (
+        <p role="status" style={{ margin: "0 8px 4px", color: cssVar("text.message") }}>
+          {p.message}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 export function TrdPage() {
   const queryClient = useQueryClient();
   const today = torontoToday();
@@ -215,6 +305,12 @@ export function TrdPage() {
   const [message, setMessage] = useState("");
   const [resolved, setResolved] = useState("");
   const [resolvedId, setResolvedId] = useState<number | null>(null);
+  const [show, setShow] = useQueryParam("show", "all");
+  const [page, setPage] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [reverseText, setReverseText] = useState("");
+  const [reversing, setReversing] = useState(false);
+  const [detailMessage, setDetailMessage] = useState("");
 
   const who = useQuery({
     queryKey: ["whoami"],
@@ -243,6 +339,37 @@ export function TrdPage() {
     staleTime: 0,
     refetchOnMount: "always",
   });
+
+  const kind = filterKind(trades.data?.rows ?? [], show);
+  const pageCount = Math.max(1, Math.ceil(kind.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const visible = useMemo(
+    () => kind.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map((r, i) => ({ ...r, rowNo: FIRST_ROW + i })),
+    // `kind` is derived from trades.data and show; the memo key is the data identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trades.data, show, currentPage],
+  );
+
+  // Typing NN opens that row's popover; the Date cell dispatches the same number.
+  const rowMap = useMemo(() => {
+    const m: Record<number, Command> = {};
+    for (const r of visible) if (r.rowNo !== undefined) m[r.rowNo] = { kind: "local", key: `open:${r.id}` };
+    return m;
+  }, [visible]);
+  useRowNumbers(rowMap);
+  useEffect(() => {
+    const onLocal = (e: Event) => {
+      const key = String((e as CustomEvent<string>).detail);
+      if (key.startsWith("open:")) {
+        setSelectedId(key.slice(5));
+        setReverseText("");
+        setDetailMessage("");
+      }
+    };
+    window.addEventListener(LOCAL_KEY_EVENT, onLocal);
+    return () => window.removeEventListener(LOCAL_KEY_EVENT, onLocal);
+  }, []);
+  const selected = selectedId === null ? undefined : (trades.data?.rows ?? []).find((r) => r.id === selectedId);
 
   const fxRate = useQuery({
     queryKey: ["fx", "rate", form.currency, form.trade_date],
@@ -274,6 +401,8 @@ export function TrdPage() {
       setResolved(e instanceof ApiError ? `Lookup failed: ${e.message}` : "Lookup unavailable");
     }
   };
+
+  const invalidateTrades = () => Promise.all(["pf", "trades", "portfolio-summary"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 
   const book = async () => {
     if (inFlight.current || readOnly) return;
@@ -308,7 +437,9 @@ export function TrdPage() {
         setMessage(`Trade ${out.id} booked`);
         setErrors({});
         setForm((f) => ({ ...emptyForm(today), account_id: f.account_id, side: f.side }));
-        await Promise.all(["pf", "trades", "portfolio-summary"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+        await invalidateTrades();
+      } else if (res.status === 401) {
+        setMessage(READ_ONLY_MESSAGE);
       } else {
         const body = await res.json().catch(() => null);
         const fe = serverErrors(body);
@@ -325,6 +456,55 @@ export function TrdPage() {
     }
   };
 
+  // Reverse is the only correction (a new append-only entry). Needs the typed Y.
+  const reverse = async (row: TradeRow) => {
+    if (reversing || readOnly || reverseText !== "Y") return;
+    setReversing(true);
+    try {
+      const res = await apiFetch(`/api/trades/${encodeURIComponent(row.id)}/reverse`, { method: "POST" });
+      if (res.ok) {
+        setDetailMessage(`Trade ${row.id} reversed`);
+        setReverseText("");
+        await invalidateTrades();
+      } else if (res.status === 401) setDetailMessage(READ_ONLY_MESSAGE);
+      else setDetailMessage(`Reverse rejected: HTTP ${res.status}`);
+    } catch (e) {
+      setDetailMessage(e instanceof ApiError ? e.message : "Reverse not done: API unreachable");
+    } finally {
+      setReversing(false);
+    }
+  };
+
+  const showMenu: MenuItem[] = [
+    { label: "Show all", onSelect: () => { setShow("all"); setPage(0); } },
+    { label: "Show open orders", onSelect: () => { setShow("orders"); setPage(0); } },
+    { label: "Show trades only", onSelect: () => { setShow("trades"); setPage(0); } },
+  ];
+  const clearMenu: MenuItem[] = [
+    {
+      label: "Clear form",
+      onSelect: () => {
+        setForm(emptyForm(today));
+        setErrors({});
+        setMessage("");
+      },
+    },
+  ];
+  const remaining = kind.length - (currentPage + 1) * PAGE_SIZE;
+  const footer =
+    kind.length > PAGE_SIZE ? (
+      <div style={{ padding: "2px 8px", display: "flex", gap: "12px", color: cssVar("text.muted") }}>
+        <span>
+          Page {currentPage + 1} of {pageCount} · {kind.length} rows
+        </span>
+        {remaining > 0 ? (
+          <button type="button" onClick={() => setPage(currentPage + 1)} style={{ background: "none", border: 0, font: "inherit", color: cssVar("text.label"), cursor: "pointer", padding: 0 }}>
+            MORE
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px" }}>
       <TradeFormView
@@ -338,8 +518,21 @@ export function TrdPage() {
         message={message}
         onBook={() => void book()}
         onResolve={() => void resolve()}
+        menu={clearMenu}
       />
-      <TradesPanel state={queryState(trades)} rows={trades.data?.rows} />
+      <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />
+      {selected && (
+        <TradeDetailPanel
+          row={selected}
+          readOnly={readOnly}
+          reversing={reversing}
+          reverseText={reverseText}
+          message={detailMessage}
+          onReverseText={setReverseText}
+          onReverse={() => void reverse(selected)}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </div>
   );
 }

@@ -6,9 +6,16 @@ import { EmptyState, UnavailableState } from "./EmptyState";
 import { menuKey, type MenuState } from "./menu";
 import { useDelayed, type PanelState } from "./states";
 
+/** A ▾ menu item dispatches its command string (same as typing it), or runs a page-local action. */
 export interface MenuItem {
   label: string;
-  command: string;
+  command?: string;
+  onSelect?: () => void;
+}
+
+function runItem(item: MenuItem, dispatch: (c: string) => void): void {
+  if (item.onSelect) item.onSelect();
+  else if (item.command) dispatch(item.command);
 }
 
 export interface PanelProps {
@@ -58,7 +65,7 @@ export function Panel({ title, menu = [], state = { kind: "default" }, chart = f
     const [next, action] = menuKey(m, e.key, menu.length);
     if (next !== m) e.preventDefault();
     setM(next);
-    if (action.type === "select") dispatch(menu[action.index]?.command ?? "");
+    if (action.type === "select" && menu[action.index]) runItem(menu[action.index] as MenuItem, dispatch);
     if (action.type !== "none") button.current?.focus();
   };
 
@@ -113,13 +120,13 @@ export function Panel({ title, menu = [], state = { kind: "default" }, chart = f
         >
           {menu.map((item, i) => (
             <li
-              key={item.command}
+              key={item.label}
               role="menuitem"
               aria-selected={i === m.index}
               tabIndex={-1}
               onClick={() => {
                 setM({ open: false, index: i });
-                dispatch(item.command);
+                runItem(item, dispatch);
                 button.current?.focus();
               }}
               style={{ padding: "1px 8px", cursor: "pointer", color: cssVar(i === m.index ? "text.label" : "text.value") }}
