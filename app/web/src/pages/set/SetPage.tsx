@@ -4,10 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { getVal } from "../../api/get";
+import { TOKEN_KEY } from "../../api/client";
 import { NumberedRow, Panel } from "../../design";
 import { cssVar } from "../../theme/tokens";
-
-export const TOKEN_KEY = "term.token";
 
 export interface WhoAmI {
   access: "lan" | "tunnel" | "cf_access";
