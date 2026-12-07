@@ -153,10 +153,9 @@ describe("SURF panels", () => {
 });
 
 describe("keys", () => {
-  it("M and E toggle their query value and keep the rest", () => {
-    expect(toggleAxis(surf("exp=listed"))).toEqual({ kind: "nav", route: { ...surf("exp=listed"), query: "exp=listed&axis=delta" } });
-    expect(toggleAxis(surf("axis=delta"))).toEqual({ kind: "nav", route: { ...surf("axis=delta"), query: "" } });
-    expect(toggleExp(surf(""))).toMatchObject({ kind: "nav", route: { query: "exp=listed" } });
+  it("M and E are page-local keys: the page toggles them with replaceState, not a history entry", () => {
+    expect(toggleAxis()).toEqual({ kind: "local", key: "M" });
+    expect(toggleExp()).toEqual({ kind: "local", key: "E" });
   });
   it("C opens the chain with the current expiry; P opens 3.8 Prices", () => {
     expect(toChain(surf("expiry=2026-12-18"))).toMatchObject({ kind: "nav", route: { func: "OPT", query: "expiry=2026-12-18" } });

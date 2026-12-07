@@ -451,3 +451,10 @@ describe("GP MORE and OPT row commands", () => {
     expect(chainColumns("AAPL US")[0]?.link?.({ label: "230C" } as never)).toBe("/AAPL%20US/SURF?calc=230C");
   });
 });
+
+describe("VAL what-if item", () => {
+  it("the Fair Value ▾ menu trigger is present with the Price graph and What-if items", () => {
+    const out = html(<ValView latest={undefined} />);
+    expect(out).toContain("Fair Value - erp_engine FCFF Base Case ▾");
+  });
+});
