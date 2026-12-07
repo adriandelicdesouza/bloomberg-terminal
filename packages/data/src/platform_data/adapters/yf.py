@@ -23,10 +23,9 @@ Controls:
   :class:`~platform_data.provider.ErrorKind`. The adapter does not retry in a loop.
 * An empty answer for an unknown symbol is ``NOT_FOUND``, not an empty success.
 
-Chain records: each option contract is one :class:`Observation` keyed by its OCC
-``contractSymbol``. ``value`` is the last traded price, ``as_of`` is the date of that
-trade, and ``last_trade_time`` is the UTC time of that trade. Bid, ask, implied
-volatility and open interest are not carried, because ``Observation`` holds one value.
+Chain records: each listed contract is one :class:`~platform_data.records.OptionQuote`
+with bid, ask, last, volume, open interest, Yahoo's implied volatility (not
+authoritative) and ``last_trade_time``. Missing bid or ask is ``None``, never zero.
 
 The yfinance library is reached only through :class:`YFBackend`. The default backend
 wraps ``yfinance.Ticker``. Tests inject a fake backend, so the test suite makes no
@@ -35,11 +34,12 @@ network calls.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from platform_data.provider import (
     ErrorKind,
@@ -48,6 +48,7 @@ from platform_data.provider import (
     RateLimit,
 )
 from platform_data.ratelimit import RateLimiter
+from platform_data.records import OptionQuote
 from platform_data.result import Err, Ok, Result
 
 TERMS_CHECKED = date(2026, 12, 6)
@@ -161,7 +162,7 @@ class YFinanceSource:
 
     def chain(
         self, underlying: str, expiry: date
-    ) -> Result[Sequence[Observation], ProviderError]:
+    ) -> Result[Sequence[OptionQuote], ProviderError]:
         """Option contracts (calls and puts) for ``underlying`` expiring ``expiry``."""
         return self._run(self._chain, underlying, expiry)
 
@@ -252,7 +253,6 @@ class YFinanceSource:
                 value=_value(raw_price),
                 retrieved_at=retrieved,
                 flags=frozenset(flags),
-                last_trade_time=trade_time,
             )
         ]
 
@@ -280,7 +280,7 @@ class YFinanceSource:
                 ) from exc
         return out
 
-    def _chain(self, underlying: str, expiry: date) -> list[Observation]:
+    def _chain(self, underlying: str, expiry: date) -> list[OptionQuote]:
         if not underlying:
             raise ProviderError(
                 PROVIDER_ID, ErrorKind.BAD_DATA, "underlying is required"
@@ -293,25 +293,44 @@ class YFinanceSource:
             ),
         )
         retrieved = self._clock()
-        out: list[Observation] = []
+        out: list[OptionQuote] = []
         for frame in (chain.calls, chain.puts):
             for _, row in frame.iterrows():
-                _require(row, ("contractSymbol", "lastPrice", "lastTradeDate"))
-                trade_time = _as_datetime(row["lastTradeDate"])
-                contract = _text(row["contractSymbol"])
-                value = _value(row["lastPrice"])
-                flags = {FLAG_UNOFFICIAL, FLAG_DELAYED} | _flags(row["lastPrice"])
+                _require(row, ("contractSymbol", "strike"))
+                occ = _text(row["contractSymbol"])
+                parsed_expiry, right = _parse_occ(occ)
+                if parsed_expiry != expiry:
+                    raise ProviderError(
+                        PROVIDER_ID,
+                        ErrorKind.BAD_DATA,
+                        f"{occ} does not expire on {expiry.isoformat()}",
+                    )
+                trade_time = _as_datetime(_column(row, "lastTradeDate"))
+                bid = _value(_column(row, "bid"))
+                ask = _value(_column(row, "ask"))
+                flags = {FLAG_UNOFFICIAL, FLAG_DELAYED}
+                if bid is None or ask is None:
+                    flags.add(FLAG_MISSING)
                 if trade_time is None:
                     flags.add(FLAG_NO_TRADES)
                 out.append(
-                    Observation(
+                    OptionQuote(
                         source=PROVIDER_ID,
-                        series=contract,
+                        underlying=underlying,
+                        occ_symbol=occ,
+                        expiry=expiry,
+                        strike=_value_required(row["strike"]),
+                        right=right,
+                        bid=bid,
+                        ask=ask,
+                        last=_value(_column(row, "lastPrice")),
+                        volume=_int(_column(row, "volume")),
+                        open_interest=_int(_column(row, "openInterest")),
+                        implied_vol=_value(_column(row, "impliedVolatility")),
+                        last_trade_time=trade_time,
                         as_of=trade_time.date() if trade_time else retrieved.date(),
-                        value=value,
                         retrieved_at=retrieved,
                         flags=frozenset(flags),
-                        last_trade_time=trade_time,
                     )
                 )
         if not out:
@@ -322,6 +341,49 @@ class YFinanceSource:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def _column(row: Any, key: str) -> Any:
+    """A column's value, or ``None`` when the library frame does not have it."""
+    return row[key] if key in row.index else None
+
+
+def _value_required(raw: Any) -> Decimal:
+    value = _value(raw)
+    if value is None:
+        raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, f"missing value {raw!r}")
+    return value
+
+
+def _int(raw: Any) -> int | None:
+    if _is_missing(raw):
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ProviderError(
+            PROVIDER_ID, ErrorKind.BAD_DATA, f"bad int {raw!r}"
+        ) from exc
+
+
+_OCC = re.compile(r"^[A-Z]{1,6}(\d{2})(\d{2})(\d{2})([CP])\d{8}$")
+
+
+def _parse_occ(symbol: str) -> tuple[date, Literal["C", "P"]]:
+    """Expiry and right from an OCC contract symbol (root + YYMMDD + C|P + strike)."""
+    match = _OCC.match(symbol)
+    if match is None:
+        raise ProviderError(
+            PROVIDER_ID, ErrorKind.BAD_DATA, f"bad OCC symbol {symbol!r}"
+        )
+    yy, mm, dd, right = match.groups()
+    try:
+        expiry = date(2000 + int(yy), int(mm), int(dd))
+    except ValueError as exc:
+        raise ProviderError(
+            PROVIDER_ID, ErrorKind.BAD_DATA, f"bad OCC date {symbol!r}"
+        ) from exc
+    return expiry, "C" if right == "C" else "P"
 
 
 def _classify(exc: BaseException) -> ProviderError:

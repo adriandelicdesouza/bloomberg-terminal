@@ -1,1 +1,6 @@
-{"regularMarketPrice": 252.8, "regularMarketTime": 1764691200, "currency": "USD", "symbol": "AAPL"}
+{
+ "symbol": "AAPL",
+ "currency": "USD",
+ "regularMarketPrice": 345.87,
+ "regularMarketTime": 1796418001
+}

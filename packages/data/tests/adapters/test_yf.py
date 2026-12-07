@@ -26,6 +26,8 @@ from platform_data.result import Err, Ok, is_err, unwrap, unwrap_err
 FIXTURES = Path(__file__).parent / "fixtures" / "yfinance"
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 START, END = date(2026, 11, 30), date(2026, 12, 2)
+#: Expiry of the captured chain fixture (the first listed expiry at capture time).
+CHAIN_EXPIRY = date(2026, 12, 7)
 
 
 def _load(name: str):
@@ -122,20 +124,15 @@ def test_terms_are_recorded() -> None:
 
 def test_daily_success_has_provenance_and_flags() -> None:
     backend = _ok_backend()
-    result = _source(backend).daily("AAPL", START, END)
-    values = unwrap(result)
-    assert [o.as_of for o in values] == [
-        date(2026, 11, 30),
-        date(2026, 12, 1),
-        date(2026, 12, 2),
-    ]
-    assert values[0].value == Decimal("251.25")
-    assert values[2].value is None and "missing" in values[2].flags
+    values = unwrap(_source(backend).daily("AAPL", START, END))
+    assert len(values) == 20  # captured history fixture
+    assert values[-1].as_of == date(2026, 12, 4)
+    assert values[-1].value == Decimal("345.8699951171875")
+    assert all(o.value is not None for o in values)
     for obs in values:
         assert obs.source == "yfinance" and obs.series == "AAPL"
         assert obs.retrieved_at == NOW
         assert {"unofficial", "delayed"} <= obs.flags
-        assert obs.last_trade_time is None
     # end is exclusive in yfinance, so the adapter asks for end + 1 day.
     assert backend.calls == [("history", "AAPL", START, date(2026, 12, 3))]
 
@@ -191,20 +188,17 @@ def test_daily_rejects_inverted_range_without_calling_backend() -> None:
 # --------------------------------------------------------------- quote
 
 
-def test_quote_success_stores_last_trade_time() -> None:
-    values = unwrap(_source(_ok_backend()).quote("AAPL"))
-    assert len(values) == 1
-    obs = values[0]
-    assert obs.value == Decimal("252.8")
-    assert obs.last_trade_time == datetime.fromtimestamp(1764691200, tz=UTC)
-    assert obs.as_of == obs.last_trade_time.date()
+def test_quote_success_uses_trade_date_as_as_of() -> None:
+    obs = unwrap(_source(_ok_backend()).quote("AAPL"))[0]
+    assert obs.value == Decimal("345.87")
+    assert obs.as_of == datetime.fromtimestamp(1796418001, tz=UTC).date()
     assert {"unofficial", "delayed"} <= obs.flags
 
 
 def test_quote_without_price_is_missing_not_fabricated() -> None:
     backend = _ok_backend(info=_load("quote_no_price.json"))
     obs = unwrap(_source(backend).quote("AAPL"))[0]
-    assert obs.value is None and "missing" in obs.flags and obs.last_trade_time is None
+    assert obs.value is None and "missing" in obs.flags
 
 
 def test_quote_empty_info_is_not_found() -> None:
@@ -217,9 +211,11 @@ def test_quote_empty_info_is_not_found() -> None:
 
 def test_expiries_parse_to_dates() -> None:
     assert unwrap(_source(_ok_backend()).expiries("AAPL")) == [
-        date(2026, 12, 18),
-        date(2027, 1, 15),
-        date(2027, 2, 19),
+        date(2026, 12, 7),
+        date(2026, 12, 9),
+        date(2026, 12, 11),
+        date(2026, 12, 14),
+        date(2026, 12, 16),
     ]
 
 
@@ -236,38 +232,77 @@ def test_expiries_empty_is_not_found() -> None:
 # ---------------------------------------------------------------- chain
 
 
-def test_chain_contracts_store_last_trade_time_per_contract() -> None:
-    values = unwrap(_source(_ok_backend()).chain("AAPL", date(2026, 12, 18)))
-    by_symbol = {o.series: o for o in values}
-    assert set(by_symbol) == {
-        "AAPL261218C00250000",
-        "AAPL261218C00260000",
-        "AAPL261218P00250000",
-    }
-    call = by_symbol["AAPL261218C00250000"]
-    assert call.value == Decimal("6.45")
-    assert call.last_trade_time == datetime(2026, 12, 4, 15, 59, tzinfo=UTC)
+def test_chain_contracts_are_full_option_quotes() -> None:
+    quotes = unwrap(_source(_ok_backend()).chain("AAPL", CHAIN_EXPIRY))
+    assert len(quotes) == 10  # captured chain, trimmed to 6 calls and 4 puts
+    by_symbol = {q.occ_symbol: q for q in quotes}
+    call = by_symbol["AAPL261207C00270000"]
+    assert call.underlying == "AAPL"
+    assert call.expiry == CHAIN_EXPIRY
+    assert call.right == "C" and call.strike == Decimal("270.0")
+    assert call.bid == Decimal("75.05") and call.ask == Decimal("77.1")
+    assert call.last == Decimal("75.29")
+    assert call.volume == 56 and call.open_interest == 3
+    assert call.implied_vol is not None
+    assert call.last_trade_time == datetime(2026, 12, 4, 20, 53, 9, tzinfo=UTC)
     assert call.as_of == date(2026, 12, 4)
     assert {"unofficial", "delayed"} <= call.flags
-    never_traded = by_symbol["AAPL261218C00260000"]
-    assert never_traded.last_trade_time is None
-    assert never_traded.value is None and {"missing", "no_trades"} <= never_traded.flags
-    assert by_symbol["AAPL261218P00250000"].last_trade_time == datetime(
-        2026, 12, 3, 19, 30, tzinfo=UTC
-    )
+    assert call.source == "yfinance" and call.retrieved_at == NOW
+    put = by_symbol["AAPL261207P00270000"]
+    assert put.right == "P"
+    assert put.bid == Decimal("0.0")  # reported as 0 by the source, kept as 0
+    assert "missing" not in put.flags
+
+
+def test_chain_untraded_contract_has_no_trade_time_or_last() -> None:
+    spec = _load("chain_ok.json")
+    row = spec["calls"]["data"][0]
+    row[1] = None  # lastTradeDate
+    row[3] = None  # lastPrice
+    quote = unwrap(
+        _source(_ok_backend(chain=_chain_obj(spec))).chain("AAPL", CHAIN_EXPIRY)
+    )[0]
+    assert quote.last_trade_time is None and quote.last is None
+    assert quote.as_of == NOW.date()
+    assert "no_trades" in quote.flags
+
+
+def test_chain_missing_bid_or_ask_is_none_not_zero() -> None:
+    spec = _load("chain_ok.json")
+    spec["calls"]["data"][0][4] = None  # bid
+    spec["calls"]["data"][0][5] = None  # ask
+    backend = _ok_backend(chain=_chain_obj(spec))
+    quote = unwrap(_source(backend).chain("AAPL", CHAIN_EXPIRY))[0]
+    assert quote.bid is None and quote.ask is None
+    assert "missing" in quote.flags
+
+
+def test_chain_rejects_contract_for_another_expiry() -> None:
+    backend = _ok_backend()
+    result = _source(backend).chain("AAPL", date(2027, 1, 15))
+    assert unwrap_err(result).kind is ErrorKind.BAD_DATA
+
+
+def test_parse_occ_extracts_expiry_and_right() -> None:
+    from platform_data.adapters.yf import _parse_occ
+
+    assert _parse_occ("AAPL261218C00250000") == (date(2026, 12, 18), "C")
+    assert _parse_occ("AAPL261218P00250000") == (date(2026, 12, 18), "P")
+    with pytest.raises(ProviderError):
+        _parse_occ("AAPL-bad")
 
 
 def test_chain_passes_expiry_as_iso_string() -> None:
     backend = _ok_backend()
-    _source(backend).chain("AAPL", date(2026, 12, 18))
-    assert backend.calls == [("option_chain", "AAPL", "2026-12-18")]
+    _source(backend).chain("AAPL", CHAIN_EXPIRY)
+    assert backend.calls == [("option_chain", "AAPL", "2026-12-07")]
 
 
 def test_chain_empty_is_not_found() -> None:
     empty = SimpleNamespace(calls=pd.DataFrame(), puts=pd.DataFrame())
     backend = _ok_backend(chain=empty)
     assert (
-        unwrap_err(_source(backend).chain("AAPL", date(2026, 12, 18))).kind
+        unwrap_err(_source(backend).chain("AAPL", CHAIN_EXPIRY)).kind
         is ErrorKind.NOT_FOUND
     )
 
@@ -281,7 +316,7 @@ def test_chain_empty_is_not_found() -> None:
         lambda s: s.daily("", START, END),
         lambda s: s.quote(""),
         lambda s: s.expiries(""),
-        lambda s: s.chain("", date(2026, 12, 18)),
+        lambda s: s.chain("", CHAIN_EXPIRY),
     ],
 )
 def test_empty_arguments_return_err(call) -> None:
@@ -295,7 +330,7 @@ def test_unexpected_backend_exception_becomes_err() -> None:
     for result in (
         _source(backend).quote("AAPL"),
         _source(backend).expiries("AAPL"),
-        _source(backend).chain("AAPL", date(2026, 12, 18)),
+        _source(backend).chain("AAPL", CHAIN_EXPIRY),
     ):
         assert isinstance(result, Err)
         assert unwrap_err(result).kind is ErrorKind.BAD_DATA
