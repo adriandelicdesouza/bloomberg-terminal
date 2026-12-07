@@ -1,3 +1,5 @@
+import { lazy } from "react";
+
 // The code table (commands.md, "Code table"). Pages attach their component when they land.
 import type { CodeEntry, Registry } from "./registry";
 import type { RouteCtx } from "./route";
@@ -58,7 +60,15 @@ export const CODES: CodeEntry[] = [
   entry({ code: "GEO", scope: "global", aliases: ["GIS"], title: "GIS Map", context: fixed("Geo"), help: "GIS map" }),
   entry({ code: "JOBS", scope: "global", title: "Scheduler and Health", context: fixed("System"), help: "Jobs and data health" }),
   entry({ code: "HELP", scope: "global", title: "Command Codes", context: fixed("System"), help: "This list" }),
-  entry({ code: "SET", scope: "global", title: "Settings", context: fixed("System"), help: "Settings (also 96)" }),
+  entry({
+    code: "SET",
+    scope: "global",
+    title: "Settings",
+    context: fixed("System"),
+    help: "Settings (also 96)",
+    subtitle: fixed("THIS BROWSER ONLY · NOTHING HERE CHANGES THE SERVER"),
+    page: lazy(() => import("../pages/set/SetPage")),
+  }),
   entry({ code: "ALRT", scope: "global", title: "Alerts", context: fixed("System"), help: "Alerts", status: "planned", milestone: "M5" }),
   entry({
     code: "NEWS",
