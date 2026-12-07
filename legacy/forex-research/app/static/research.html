@@ -1,0 +1,89 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Success meters · forex-research</title>
+<style>
+body{margin:0;background:#111;color:#ddd;font:13px system-ui,sans-serif;padding:16px}
+h1{font-size:16px;margin:0 0 4px} h2{font-size:14px;margin:20px 0 6px;color:#9cf}
+a{color:#4aa3ff} .sub{color:#999;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;max-width:960px} th,td{padding:4px 8px;border-bottom:1px solid #2a2a2a;text-align:right}
+th:first-child,td:first-child{text-align:left} th{color:#999;font-weight:500}
+.yes{color:#7affc9} .no{color:#ff7a7a} .muted{color:#777}
+.bar{display:inline-block;height:8px;background:#333;width:120px;vertical-align:middle;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#4aa3ff}
+.rel{display:flex;gap:4px;align-items:flex-end;height:120px;max-width:960px;border-bottom:1px solid #444;padding-top:8px}
+.rel div{flex:1;position:relative;height:100%}
+.rel b{position:absolute;bottom:0;left:0;right:0;background:#4aa3ff55}
+.rel s{position:absolute;left:0;right:0;border-top:2px solid #f5b942}
+.lbl{display:flex;gap:4px;max-width:960px} .lbl span{flex:1;text-align:center;color:#777;font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;max-width:1200px}
+.card{border:1px solid #2a2a2a;padding:8px 12px;border-radius:4px}
+</style></head>
+<body>
+<h1>Success meters <span class="muted" id="stage"></span></h1>
+<div class="sub">Read-only view of the research ledger. <a href="/">Chart</a></div>
+<div id="out">Loading…</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = x => (100 * x).toFixed(1) + '%';
+const num = (x, d = 4) => x == null ? '–' : Number(x).toFixed(d);
+
+function barsTable(s) {
+  const rows = Object.entries(s.bars).map(([h, b]) => {
+    const pctDone = Math.min(100, 100 * b.beats / b.bar);
+    return `<tr><td>${esc(h)}</td><td>${b.beats} / ${b.scored} scored</td>
+      <td><span class="bar"><i style="width:${pctDone}%"></i></span> bar ${b.bar}</td>
+      <td class="${b.beats >= b.bar ? 'yes' : 'muted'}">${b.beats >= b.bar ? 'clears bar' : 'not yet'}</td></tr>`;
+  }).join('');
+  return `<h2>Pre-registered bar (beat both baselines, Brier and log loss)</h2>
+    <table><tr><th>Horizon</th><th>Runs beating baselines</th><th></th><th></th></tr>${rows}</table>`;
+}
+
+function runsTable(s) {
+  if (!s.runs.length) return '<p class="muted">No scored runs yet. Blocks are scored once and recorded in the ledger.</p>';
+  const hs = Object.keys(s.bars);
+  const head = hs.map(h => `<th colspan="2">${esc(h)}</th>`).join('');
+  const sub = hs.map(() => '<th>beat</th><th>skill</th>').join('');
+  const rows = s.runs.map(r => {
+    const cells = hs.map(h => {
+      const v = r.horizons[h];
+      if (!v || v.skipped) return `<td class="muted" colspan="2" title="${esc(v ? v.skipped : '')}">skipped</td>`;
+      return `<td class="${v.beats ? 'yes' : 'no'}">${v.beats ? 'yes' : 'no'}</td><td>${num(v.brier_skill, 4)}</td>`;
+    }).join('');
+    return `<tr><td>${r.run} · ${esc(r.test[0].slice(0, 10))} → ${esc(r.test[1].slice(0, 10))}</td>${cells}</tr>`;
+  }).join('');
+  return `<h2>Per-run results</h2><table><tr><th rowspan="2">Run · test block</th>${head}</tr><tr>${sub}</tr>${rows}</table>
+    <p class="muted">Skill is the Brier skill score against the training base rate (positive = better). Run 1 is warm-up and not counted.</p>`;
+}
+
+function latestBlock(s) {
+  const L = s.latest;
+  if (!L) return '';
+  const cards = Object.entries(L.horizons).map(([h, d]) => {
+    const meters = d.meters.map(m => `<tr><td>${esc(m.condition)}</td><td>${m.n_true}</td><td>${pct(m.p_up_true)}</td><td>${m.n_false}</td><td>${pct(m.p_up_false)}</td><td>${(100 * m.edge).toFixed(2)}</td></tr>`).join('');
+    const rel = d.reliability.length
+      ? `<div class="rel">${d.reliability.map(b => `<div title="bin ${b.bin}: n=${b.n}, predicted ${pct(b.mean_p)}, observed ${pct(b.freq)}"><b style="height:${100 * b.freq}%"></b><s style="bottom:${100 * b.mean_p}%"></s></div>`).join('')}</div>
+         <div class="lbl">${d.reliability.map(b => `<span>${Math.round(b.mean_p * 100)}</span>`).join('')}</div>
+         <p class="muted">Reliability: blue = observed frequency of up moves, orange line = predicted probability. Points on the orange line are perfectly calibrated.</p>`
+      : '<p class="muted">No reliability data.</p>';
+    return `<div class="card"><h2 style="margin-top:0">${esc(h)} · success meters (training block)</h2>
+      <table><tr><th>Condition</th><th>n true</th><th>P(up|true)</th><th>n false</th><th>P(up|false)</th><th>edge pp</th></tr>${meters}</table>
+      <h2>Calibration (test, run ${L.run})</h2>${rel}</div>`;
+  }).join('');
+  return `<h2>Latest scored run: ${L.run}</h2><div class="grid">${cards}</div>`;
+}
+
+(async () => {
+  try {
+    const r = await fetch('/api/research');
+    if (!r.ok) throw new Error(await r.text());
+    const s = await r.json();
+    $('stage').textContent = `· ${s.stage} · config ${s.hash} · ${s.frozen ? 'frozen' : 'NOT frozen'}`;
+    $('out').innerHTML = barsTable(s) + runsTable(s) + latestBlock(s);
+  } catch (e) {
+    $('out').textContent = 'Error: ' + e.message;
+  }
+})();
+</script>
+</body></html>

@@ -1,0 +1,2 @@
+{"name": "stage1-ema-sma", "ema_periods": [20, 50, 100], "sma_periods": [50, 200], "slope_lag": 5,
+ "horizons": ["15m", "1h", "4h", "1d"], "C": 1.0, "purge_bars": 96}
