@@ -26,6 +26,8 @@ export interface Column<R> {
   link?: (row: R) => string | undefined;
   /** Click dispatches this command string (same as typing it). */
   command?: (row: R) => string;
+  /** Custom content for an ok or stale value (e.g. a sparkline). Sorting still uses `field`. */
+  render?: (row: R) => ReactNode;
 }
 
 export interface Sort {
@@ -100,7 +102,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     const text = column.format(v.value);
     const href = column.link?.(row);
     const command = column.command?.(row);
-    content = command ? (
+    content = column.render ? column.render(row) : command ? (
       <CommandButton command={command}>{text}</CommandButton>
     ) : href ? (
       <a href={href} style={{ color: "inherit" }}>
@@ -120,10 +122,11 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     color: cssVar(first && v.status !== "unavailable" && v.status !== "warming_up" ? "text.label" : cellTone(column, v)),
   } as const;
   const flags = "value" in v ? (v.flags ?? []) : [];
-  const tip = flags.includes("quote_rejected") ? "Quote rejected" : flags.includes("model_mark") ? "Model mark" : undefined;
+  const flagTip = flags.includes("quote_rejected") ? "Quote rejected" : flags.includes("model_mark") ? "Model mark" : undefined;
   const prefix = n !== undefined ? `${rowNumber(n)} ` : "";
-  // Tooltip on an ok or stale value: its source and as-of date (the spec's per-cell tooltips).
-  const tip = "value" in v && v.source ? `${v.source}${v.as_of ? ` · as of ${v.as_of}` : ""}` : undefined;
+  // Tooltip on an ok or stale value: its source and as-of date (the spec's per-cell tooltips); a flag word wins.
+  const sourceTip = "value" in v && v.source ? `${v.source}${v.as_of ? ` · as of ${v.as_of}` : ""}` : undefined;
+  const tip = flagTip ?? sourceTip;
   return first ? (
     <th scope="row" className="num" style={{ ...style, fontWeight: 400 }} title={tip}>
       {prefix}

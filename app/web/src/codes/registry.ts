@@ -63,7 +63,7 @@ export class Registry {
     }
     const keys = new Set<string>();
     for (const k of entry.pageKeys ?? []) {
-      const ok = k.arg ? /^[A-Z]{2,8}$/.test(k.key) : k.key.length === 1 && !/[1-9]/.test(k.key);
+      const ok = k.key.length > 1 ? /^[A-Z]{2,8}$/.test(k.key) : !/[1-9]/.test(k.key);
       if (!ok) throw new Error(`bad page key ${k.key} on ${entry.code}`);
       if (keys.has(k.key)) throw new Error(`duplicate page key ${k.key} on ${entry.code}`);
       keys.add(k.key);

@@ -10,6 +10,9 @@ const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.in
 const fixed = (text: string) => () => text;
 
 const FX_BARS = ["15M", "1H", "4H", "1D"];
+const VOLS_SORT: Record<string, true> = { SYMBOL: true, LAST: true, IV30: true, IVR: true, IVP: true, RICH: true, TERM: true, SKEW: true, HV20: true, IVHV: true, EXP: true, ASOF: true };
+const ECO_TABS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"];
+const ECO_RANGES = ["1Y", "5Y", "10Y", "MAX"];
 const FX_RANGES = ["1W", "1M", "3M", "1Y"];
 
 /** The current global route with query keys set (null deletes one). Only a global page takes query commands. */
@@ -20,7 +23,7 @@ function pageQuery(r: RouteCtx, patch: Record<string, string | null>): Command {
     if (v === null) q.delete(k);
     else q.set(k, v);
   }
-  return { kind: "nav", route: { kind: "global", code: r.code, query: q.toString() } };
+  return { kind: "nav", route: { kind: "global", code: r.code, arg: r.arg, query: q.toString() } };
 }
 
 /** The next value of a list-valued query key, wrapping; a missing key counts as the fallback. */
@@ -263,8 +266,35 @@ export const CODES: CodeEntry[] = [
     ],
     page: lazy(() => import("../pages/rates/RatesPage")),
   }),
-  entry({ code: "WIRP", scope: "global", title: "Rate Probabilities", context: fixed("Fed Funds"), help: "Fed rate probabilities", page: lazy(() => import("../pages/wirp/WirpPage")) }),
-  entry({ code: "PRED", scope: "global", title: "Prediction Markets", context: fixed("Markets"), help: "Prediction markets", page: lazy(() => import("../pages/pred/PredPage")) }),
+  entry({
+    code: "WIRP",
+    scope: "global",
+    title: "Rate Probabilities",
+    context: fixed("Fed Funds"),
+    help: "Fed rate probabilities",
+    pageKeys: [
+      { key: "K", label: "Kalshi only", run: (r) => pageQuery(r, { venues: "kalshi" }) },
+      { key: "Y", label: "Polymarket only", run: (r) => pageQuery(r, { venues: "polymarket" }) },
+      { key: "B", label: "both venues", run: (r) => pageQuery(r, { venues: null }) },
+    ],
+    page: lazy(() => import("../pages/wirp/WirpPage")),
+  }),
+  entry({
+    code: "PRED",
+    scope: "global",
+    title: "Prediction Markets",
+    context: fixed("Markets"),
+    help: "Prediction markets",
+    pageKeys: [
+      { key: "F", label: "Fed category", run: (r) => pageQuery(r, { category: "fed" }) },
+      { key: "I", label: "economics category", run: (r) => pageQuery(r, { category: "economics" }) },
+      { key: "A", label: "all categories", run: (r) => pageQuery(r, { category: null }) },
+      { key: "CATEGORY", label: "category", run: hintOnly("CATEGORY ALL, FED, ECONOMICS, RATES or FX"), arg: (v, r) => pageWord(r, "category", ["ALL", "FED", "ECONOMICS", "RATES", "FX"], "CATEGORY ALL, FED, ECONOMICS, RATES or FX", v) },
+      { key: "VENUE", label: "venue", run: hintOnly("VENUE ALL, KALSHI or POLYMARKET"), arg: (v, r) => pageWord(r, "venue", ["ALL", "KALSHI", "POLYMARKET"], "VENUE ALL, KALSHI or POLYMARKET", v) },
+      { key: "CLOSING", label: "closing within", run: hintOnly("CLOSING 1W, 1M or ALL"), arg: (v, r) => pageWord(r, "closing", ["1W", "1M", "ALL"], "CLOSING 1W, 1M or ALL", v) },
+    ],
+    page: lazy(() => import("../pages/pred/PredPage")),
+  }),
   entry({
     code: "ECO",
     scope: "global",
@@ -272,6 +302,13 @@ export const CODES: CodeEntry[] = [
     context: fixed("Economics"),
     help: "Economic data; ECO <SERIES>",
     args: { text: "<SERIES>", check: (a) => a.length <= 1 },
+    pageTabs: ECO_TABS.map((label, i) => ({ n: i + 1, label })),
+    pageKeys: [
+      { key: "R", label: "next range", run: (r) => pageQuery(r, { range: nextOf(ECO_RANGES, r, "range", "5Y") }) },
+      { key: "0", label: "reset zoom", run: (r) => pageQuery(r, { z: String(Date.now()) }) },
+      { key: "RANGE", label: "range", run: hintOnly("RANGE 1Y, 5Y, 10Y or MAX"), arg: (v, r) => pageWord(r, "range", ECO_RANGES, "RANGE 1Y, 5Y, 10Y or MAX", v) },
+      { key: "MORE", label: "more rows", run: (r) => pageQuery(r, { more: `${new URLSearchParams(r.kind === "global" ? r.query : "").get("more") ?? ""}x` }) },
+    ],
     page: lazy(() => import("../pages/eco/EcoPage").then((m) => ({ default: m.EcoPage }))),
   }),
   entry({
@@ -285,6 +322,8 @@ export const CODES: CodeEntry[] = [
       { key: "R", label: "Only rich", run: () => ({ kind: "nav", route: { kind: "global", code: "VOLS", query: "filter=rich" } }) },
       { key: "H", label: "Only cheap", run: () => ({ kind: "nav", route: { kind: "global", code: "VOLS", query: "filter=cheap" } }) },
       { key: "A", label: "All", run: () => ({ kind: "nav", route: { kind: "global", code: "VOLS", query: "" } }) },
+      { key: "SORT", label: "sort by column", run: hintOnly("SORT SYMBOL, LAST, IV30, IVR, IVP, RICH, TERM, SKEW, HV20, IVHV, EXP or ASOF"), arg: (v, r) => pageWord(r, "sort", Object.keys(VOLS_SORT), "SORT SYMBOL, LAST, IV30, IVR, IVP, RICH, TERM, SKEW, HV20, IVHV, EXP or ASOF", v) },
+      { key: "UNIVERSE", label: "universe", run: hintOnly("UNIVERSE ALL, HOLDINGS, WATCHLIST or BOTH"), arg: (v, r) => pageWord(r, "universe", ["ALL", "HOLDINGS", "WATCHLIST", "BOTH"], "UNIVERSE ALL, HOLDINGS, WATCHLIST or BOTH", v) },
     ],
     page: lazy(() => import("../pages/vols/VolsPage").then((m) => ({ default: m.VolsPage }))),
   }),

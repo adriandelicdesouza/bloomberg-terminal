@@ -1,11 +1,11 @@
 // ECO: Economic Data (docs/spec/frontend/pages/ECO.md). Dashboards (ECO) and one series (ECO <SERIES>).
 // Body types come from schema.gen.ts. The indicator rows and the observation points are untyped in the
 // schema (Record<string, unknown>), so they stay PROPOSED here until the backend adds row models.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Val } from "../../api/val";
 import { LineChart, Sparkline } from "../../charts";
-import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, UnavailableState, ValueCell, type Column, type Sort } from "../../design";
+import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, UnavailableState, useDispatch, ValueCell, type Column, type Sort } from "../../design";
 import type { PageProps } from "../../codes/registry";
 import { count, date, price, pct, ratePct } from "../../format";
 import { cssVar } from "../../theme/tokens";
@@ -51,58 +51,82 @@ export function formatVal(v: Val<string>, f: (s: string) => string): Val<string>
 
 export const TAB_LABELS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"];
 
-const INDICATOR_COLUMNS: Column<IndicatorRow>[] = [
-  { key: "title", label: "Series", field: (r) => text(r.title), format: (s) => s, align: "left", sortable: true, sortAs: "text", link: (r) => `ECO ${r.series_id}` },
-  { key: "id", label: "ID", field: (r) => text(r.series_id), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
-  { key: "last", label: "Last", field: (r) => formatVal(r.last, FORMATTERS[r.format]), format: (s) => s, align: "right" },
-  { key: "prev", label: "Prev", field: (r) => formatVal(r.prev, FORMATTERS[r.format]), format: (s) => s, align: "right" },
-  { key: "chg", label: "Chg", field: (r) => formatVal(r.chg, signed(FORMATTERS[r.format])), format: (s) => s, align: "right", colour: "sign" },
-  { key: "period", label: "Period", field: (r) => text(r.period), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
-  { key: "released", label: "Released", field: (r) => text(date(r.released_at)), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
-  { key: "freq", label: "Freq", field: (r) => text(r.frequency), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
-  { key: "source", label: "Source", field: (r) => text(r.source), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
-];
+/** Rows 11-83 show first, then MORE adds 83 at a time (the page's MORE step, rows 11-93 in the spec). */
+export const ROWS_PER_PAGE = 83;
 
-/** One group's indicators (rows 11-93). The Trend sparkline is drawn per row beneath the table. */
-export function IndicatorPanel({ group, rows, state }: { group: string; rows: IndicatorRow[]; state: ReturnType<typeof loadedState> }) {
+const formatted = (v: Val<string>, f: (s: string) => string) => formatVal(v, f);
+
+/** Indicator columns. Sorting uses the raw API value (`field`); the cell shows the formatted one (`render`). */
+export function indicatorColumns(): Column<IndicatorRow>[] {
+  const shownVal = (v: Val<string>, f: (s: string) => string) => {
+    const x = formatted(v, f);
+    return x.status === "ok" || x.status === "stale" ? x.value : "n/a";
+  };
+  return [
+    { key: "title", label: "Series", field: (r) => text(r.title), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => `ECO ${r.series_id}` },
+    { key: "id", label: "ID", field: (r) => text(r.series_id), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+    { key: "last", label: "Last", field: (r) => r.last, format: (s) => s, align: "right", render: (r) => shownVal(r.last, FORMATTERS[r.format]) },
+    { key: "prev", label: "Prev", field: (r) => r.prev, format: (s) => s, align: "right", render: (r) => shownVal(r.prev, FORMATTERS[r.format]) },
+    { key: "chg", label: "Chg", field: (r) => r.chg, format: (s) => s, align: "right", colour: "sign", sortable: true, sortAs: "decimal", render: (r) => shownVal(r.chg, signed(FORMATTERS[r.format])) },
+    { key: "period", label: "Period", field: (r) => text(r.period), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+    { key: "released", label: "Released", field: (r) => text(date(r.released_at)), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+    { key: "freq", label: "Freq", field: (r) => text(r.frequency), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+    { key: "source", label: "Source", field: (r) => text(r.source), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+    {
+      key: "trend",
+      label: "Trend",
+      field: (r) => (r.spark.length > 0 ? text("trend") : { status: "unavailable", reason: "no trend data" }),
+      format: (s) => s,
+      align: "left",
+      render: (r) => <Sparkline points={r.spark.slice(-24)} ariaLabel={`${r.title} trend, last 24 points`} height={24} />,
+    },
+  ];
+}
+
+/** One group's indicators (rows 11-93 with MORE). */
+export function IndicatorPanel({ group, rows, state, shown = ROWS_PER_PAGE }: { group: string; rows: IndicatorRow[]; state: ReturnType<typeof loadedState>; shown?: number }) {
   const [sort, setSort] = useState<Sort>({ key: "period", dir: "desc" });
   return (
     <Panel title={`${group} Indicators ▾`} menu={[{ label: "Show vintages column", command: "ECO" }]} state={state}>
       {state.kind === "default" && (
-        <>
-          <DataTable columns={INDICATOR_COLUMNS} rows={rows} caption={`${group} indicators`} rowNumberStart={11} sort={sort} onSort={setSort} emptyMessage="No series in this group" />
-          {rows.map((r, i) => (
-            <div key={r.series_id} data-row={11 + i} style={{ display: "flex", gap: "8px", alignItems: "center", padding: "0 8px" }}>
-              <span style={{ color: cssVar("text.label") }}>{`${11 + i}) ${r.title} trend`}</span>
-              {r.spark.length > 0 ? (
-                <Sparkline points={r.spark.slice(-24)} ariaLabel={`${r.title} trend, last 24 points`} height={24} />
-              ) : (
-                <span style={{ color: cssVar("text.muted") }}>no trend data</span>
-              )}
-            </div>
-          ))}
-        </>
+        <DataTable columns={indicatorColumns()} rows={rows} caption={`${group} indicators`} rowNumberStart={11} sort={sort} onSort={setSort} shown={shown} emptyMessage="No series in this group" />
       )}
     </Panel>
   );
 }
 
-export function DashboardsView({ tab, groups }: { tab: number; groups: EcoGroup[] }) {
+/** A tab that dispatches its number as a command, as typing it would. */
+function CmdTab({ command, current, children }: { command: string; current: boolean; children: ReactNode }) {
+  const dispatch = useDispatch();
+  return (
+    <button
+      type="button"
+      data-cmd={command}
+      aria-current={current ? "page" : undefined}
+      onClick={() => dispatch(command)}
+      style={{ background: "none", border: 0, font: "inherit", padding: "0 2px", cursor: "pointer", color: cssVar(current ? "text.value" : "text.label") }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function DashboardsView({ tab, groups, shown }: { tab: number; groups: EcoGroup[]; shown?: number }) {
   const group = groups[tab - 1];
   const rows = useLoaded<{ rows: IndicatorRow[]; as_of: string }>(["eco", "group", group?.key ?? ""], group ? `/api/econ/dashboards/${group.key}` : null, 60 * 60 * 1000);
   return (
     <>
       <nav aria-label="Economic groups" style={{ display: "flex", gap: "6px", padding: "4px 8px" }}>
         {TAB_LABELS.map((label, i) => (
-          <a key={label} href={`?tab=${i + 1}`} aria-current={i + 1 === tab ? "page" : undefined} style={{ color: cssVar(i + 1 === tab ? "text.value" : "text.label") }}>
+          <CmdTab key={label} command={String(i + 1)} current={i + 1 === tab}>
             {`${i + 1}) ${label}`}
-          </a>
+          </CmdTab>
         ))}
       </nav>
       {!group ? (
         <EmptyState message={`No group ${tab} in the dashboards`} />
       ) : (
-        <IndicatorPanel group={group.label} state={loadedState(rows)} rows={rows.data?.kind === "ok" ? rows.data.data.rows : []} />
+        <IndicatorPanel group={group.label} state={loadedState(rows)} rows={rows.data?.kind === "ok" ? rows.data.data.rows : []} shown={shown} />
       )}
       <KeyHints hints={[{ key: "1-6", text: "groups", command: "ECO" }, { key: "11-93", text: "open a series", command: "ECO" }]} />
     </>
@@ -111,7 +135,7 @@ export function DashboardsView({ tab, groups }: { tab: number; groups: EcoGroup[
 
 const HOUR = 60 * 60 * 1000;
 
-export function SeriesView({ id, range, transform }: { id: string; range: string; transform: string }) {
+export function SeriesView({ id, range, transform, params = new URLSearchParams() }: { id: string; range: string; transform: string; params?: URLSearchParams }) {
   const enc = encodeURIComponent(id);
   const info = useLoaded<SeriesInfoBody>(["eco", "series", id], `/api/econ/series/${enc}`, HOUR);
   const obs = useLoaded<ObservationsBody>(
@@ -136,9 +160,10 @@ export function SeriesView({ id, range, transform }: { id: string; range: string
       </p>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 8px" }}>
         <div style={{ flex: "3 1 640px" }}>
-          <Panel title={`${id}${s ? ` · ${s.title}` : ""} ▾`} menu={[{ label: "Range: 1Y / 5Y / 10Y / Max", command: "R" }, { label: "Transform: level / YoY % / MoM %", command: "ECO" }]} state={loadedState(obs)} chart>
+          <Panel title={`${id}${s ? ` · ${s.title}` : ""} ▾`} menu={[{ label: "Range: 1Y", command: "RANGE 1Y" }, { label: "Range: 5Y", command: "RANGE 5Y" }, { label: "Range: 10Y", command: "RANGE 10Y" }, { label: "Range: Max", command: "RANGE MAX" }, { label: "Transform: level / YoY % / MoM %", command: "ECO" }]} state={loadedState(obs)} chart>
             {obs.data?.kind === "ok" && (
               <LineChart
+                key={params.get("z") ?? "0"}
                 ariaLabel={`${id} chart`}
                 height={260}
                 series={[{ name: id, points, colourToken: "chart.s1" }]}
@@ -226,11 +251,13 @@ export function EcoPage({ route }: PageProps) {
   const tab = TAB_LABELS.findIndex((_, i) => String(i + 1) === query.get("tab")) + 1 || 1;
   const range = query.get("range") ?? "5Y";
   const transform = query.get("transform") ?? "level";
+  // MORE adds one page per step; the query keeps one "x" per step (more=xx shows three pages).
+  const shown = ROWS_PER_PAGE * ((query.get("more") ?? "").length + 1);
   const dashboards = useLoaded<DashboardsBody>(["eco", "dashboards"], series ? null : "/api/econ/dashboards", HOUR);
-  if (series) return <SeriesView id={series} range={range} transform={transform} />;
+  if (series) return <SeriesView id={series} range={range} transform={transform} params={query} />;
   if (dashboards.data === undefined) return <p style={{ margin: "8px" }}>Loading…</p>;
   if (dashboards.data.kind === "unavailable") return <UnavailableState reason={dashboards.data.reason} />;
-  return <DashboardsView tab={tab} groups={dashboards.data.data.groups} />;
+  return <DashboardsView tab={tab} groups={dashboards.data.data.groups} shown={shown} />;
 }
 
 export { FORMATTERS };

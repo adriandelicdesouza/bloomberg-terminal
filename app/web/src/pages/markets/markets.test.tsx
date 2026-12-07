@@ -9,8 +9,9 @@ import { ok, unavailable, SAMPLE } from "../../fixtures/sample";
 import { FxView, type LedgerBody, type StoreBody } from "../fx/FxPage";
 import type { CurveBody, KeyBody } from "../../api/schema.gen";
 import { curveSeries, RatesView } from "../rates/RatesPage";
-import { WirpView, type WirpBody } from "../wirp/WirpPage";
-import { PredView, type PredBody } from "../pred/PredPage";
+import { MeetingsTable, pathSeries, WirpView, type WirpBody } from "../wirp/WirpPage";
+import { filterMarkets, PredView, type Filters, type PredBody } from "../pred/PredPage";
+const ALL: Filters = { category: "all", venue: "all", closing: "all" };
 import { MktView, type OverviewBody } from "../mkt/MktPage";
 import type { Loaded } from "./shared";
 
@@ -164,11 +165,11 @@ const pred: PredBody = {
 
 describe("PRED page", () => {
   it("shows the markets from the items route and the empty state", () => {
-    expect(render(<PredView body={loading} />)).not.toContain("Source:");
-    const html = render(<PredView body={okOf(pred)} />);
+    expect(render(<PredView body={loading} filters={ALL} now={0} />)).not.toContain("Source:");
+    const html = render(<PredView body={okOf(pred)} filters={ALL} now={0} />);
     expect(html).toContain("Fed cuts at the Jan 2027 FOMC?");
     expect(html).toContain("Kalshi");
-    expect(render(<PredView body={okOf({ ...pred, items: [] })} />)).toContain("No markets match these filters");
+    expect(render(<PredView body={okOf({ ...pred, items: [] })} filters={ALL} now={0} />)).toContain("No markets match these filters");
   });
 });
 
@@ -188,5 +189,43 @@ describe("MKT page", () => {
     expect(html).toContain("S&amp;P 500");
     expect(html).toContain("Alpha");
     expect(html).toContain("n/a");
+  });
+});
+
+describe("WIRP venue filters and path", () => {
+  const body = { ...wirp, path: [{ meeting: "2027-01-27", implied: ok("3.58") }, { meeting: "2027-03-17", implied: unavailable("no print") }] } as WirpBody;
+  it("K shows only Kalshi, Y only Polymarket; Atl Fed stays n/a with its reason", () => {
+    const k = render(<MeetingsTable body={body} venues="kalshi" />);
+    expect(k).toContain("Kalshi");
+    expect(k).not.toContain("Polymarket</th>");
+    expect(k).toContain("pending issue 204");
+    const y = render(<MeetingsTable body={body} venues="polymarket" />);
+    expect(y).toContain("Polymarket");
+    expect(y).not.toContain("Kalshi</th>");
+  });
+  it("the path plots only ok implied values, labelled MM/DD", () => {
+    expect(pathSeries(body)).toEqual([["01/27", "3.58"]]);
+  });
+  it("the path panel renders its chart", () => {
+    expect(render(<WirpView body={okOf(body)} venues="both" />)).toContain("Implied Rate Path");
+  });
+});
+
+describe("PRED filters", () => {
+  const items = [
+    { id: 1, venue: "kalshi", market_id: "A", event: "e", title: "Fed cut", close_time: "2026-12-20T00:00:00Z", linked_code: "WIRP", source: "K" },
+    { id: 2, venue: "polymarket", market_id: "B", event: "e", title: "CPI", close_time: "2027-06-01T00:00:00Z", linked_code: "ECO", source: "P" },
+    { id: 3, venue: "kalshi", market_id: "C", event: "e", title: "No date", close_time: null, linked_code: null, source: "K" },
+  ];
+  const now = Date.parse("2026-12-07T00:00:00Z");
+  const f = (o: Partial<Filters>): Filters => ({ category: "all", venue: "all", closing: "all", ...o });
+  it("category, venue and closing narrow the rows the API returned", () => {
+    expect(filterMarkets(items, f({}), now)).toHaveLength(3);
+    expect(filterMarkets(items, f({ category: "fed" }), now).map((r) => r.id)).toEqual([1]);
+    expect(filterMarkets(items, f({ venue: "polymarket" }), now).map((r) => r.id)).toEqual([2]);
+    expect(filterMarkets(items, f({ closing: "1W" }), now)).toEqual([]);
+  });
+  it("a market with no close date is left out of a closing window, never guessed", () => {
+    expect(filterMarkets(items, f({ closing: "1M" }), now).map((r) => r.id)).toEqual([1]);
   });
 });

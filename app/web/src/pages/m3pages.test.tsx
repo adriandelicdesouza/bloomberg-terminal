@@ -5,10 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchLoaded, loadedState, signed, text } from "./shared/apiData";
-import { IndicatorPanel } from "./eco/EcoPage";
-import { filterRows, VolsView } from "./vols/VolsPage";
+import { IndicatorPanel, indicatorColumns } from "./eco/EcoPage";
+import { filterRows, SORT_WORDS, VolsView } from "./vols/VolsPage";
 import { LayerPanel, GeoPage } from "./geo/GeoPage";
-import { RunHistory, ScheduledJobs, resultColour } from "./jobs/JobsPage";
+import { RunHistory, RunPopover, ScheduledJobs, resultColour } from "./jobs/JobsPage";
 import { ecoRows, jobRows, richCheapRows, SAMPLE_LABEL } from "../fixtures/m3";
 import { pct } from "../format";
 
@@ -75,6 +75,17 @@ describe("ECO indicators", () => {
   });
 });
 
+describe("ECO table columns", () => {
+  it("Trend is a column, Chg sorts on the raw value, and MORE appears past the shown rows", () => {
+    const cols = indicatorColumns();
+    expect(cols.find((c) => c.key === "trend")?.render).toBeTypeOf("function");
+    expect(cols.find((c) => c.key === "chg")?.sortable).toBe(true);
+    const out = html(<IndicatorPanel group="Inflation" rows={ecoRows} state={{ kind: "default" }} shown={1} />);
+    expect(out).toContain("Trend");
+    expect(out).toContain("type MORE");
+  });
+});
+
 describe("VOLS screener", () => {
   it("filters rich and cheap by the API word and leaves warming rows out of neither set wrongly", () => {
     expect(filterRows(richCheapRows, "all")).toHaveLength(2);
@@ -101,6 +112,17 @@ describe("VOLS screener", () => {
   });
 });
 
+describe("VOLS sort and universe", () => {
+  it("SORT words map to the column keys; an unknown word has none", () => {
+    expect(SORT_WORDS.IVR).toBe("ivr");
+    expect(SORT_WORDS.EXP).toBe("exp");
+    expect(SORT_WORDS.NOPE).toBeUndefined();
+  });
+  it("the universe shows in the panel header", () => {
+    expect(html(<VolsView rows={richCheapRows} asOf="2026-12-05" filter="all" universe="holdings" />)).toContain("Universe holdings");
+  });
+});
+
 describe("JOBS", () => {
   it("scheduled jobs list rows 11 onwards and colours the result word", () => {
     const out = html(<ScheduledJobs jobs={jobRows} state={{ kind: "default" }} onSelect={() => undefined} />);
@@ -116,6 +138,14 @@ describe("JOBS", () => {
   it("worker-down state shows the reason in place of rows", () => {
     const out = html(<ScheduledJobs jobs={[]} state={{ kind: "unavailable", reason: "worker not running" }} onSelect={() => undefined} />);
     expect(out).toContain("worker not running");
+  });
+
+  it("worker down: Next shows the reason, and run history is a dialog popover", () => {
+    const out = html(<ScheduledJobs jobs={jobRows} state={{ kind: "default" }} onSelect={() => undefined} workerRunning={false} />);
+    expect(out).toContain("n/a (worker not running)");
+    const pop = withQuery(<RunPopover name="prices_fx_close" onClose={() => undefined} />);
+    expect(pop).toContain('role="dialog"');
+    expect(pop).toContain("Close");
   });
 
   it("result colours by word", () => {
