@@ -110,10 +110,11 @@ input:focus{outline:1px solid #FFA028}
 <div style="background:#1E1E1E;padding:1px 6px;font-size:12px;display:flex;flex-wrap:wrap;gap:14px"><span><b style="color:#FFA028">C</b> chain</span><span><b style="color:#FFA028">P</b> price</span><span><b style="color:#FFA028">M</b> moneyness / delta</span><span><b style="color:#FFA028">E</b> listed / tenors</span><span><b style="color:#FFA028">drag</b> rotate</span><span><b style="color:#FFA028">0</b> reset view</span><span><b style="color:#FFA028">T</b> stored dates</span></div>
 </div>
 <div style="flex:2 1 380px;display:flex;flex-direction:column;gap:8px;min-width:0">
-<div style="border:1px solid #2B2B2B"><div style="background:#FFA028;color:#000;font-weight:700;padding:1px 6px">Term Structure · ATM ▾</div>
+<div style="border:1px solid #2B2B2B"><div style="background:#FFA028;color:#000;font-weight:700;padding:1px 6px">Volatility vs Term at {{hovLbl}} ▾</div>
 <div style="display:flex;gap:16px;padding:1px 6px;font-size:12px"><span><span style="color:#FFA028">Structure</span> Contango</span><span><span style="color:#FFA028">3M/30D</span> 1.06</span><span><span style="color:#FFA028">Spread</span> +1.4 pts</span></div>
 <svg width="100%" height="120" viewBox="0 0 360 120" role="img" aria-label="ATM implied volatility by tenor"><sc-for list="{{gridY}}" as="g" hint-placeholder-count="4"><line x1="30" x2="355" y1="{{g.y}}" y2="{{g.y}}" stroke="#333" stroke-dasharray="2 3"></line><text x="4" y="{{g.ty}}" fill="#C8C8C8" font-size="9">{{g.v}}</text></sc-for><polyline points="{{termPts}}" fill="none" stroke="#FF3B3B" stroke-width="1.6"></polyline><sc-for list="{{termLbl}}" as="l" hint-placeholder-count="8"><text x="{{l.x}}" y="117" fill="#C8C8C8" font-size="9" text-anchor="middle">{{l.t}}</text></sc-for><circle cx="{{termMark.x}}" cy="{{termMark.y}}" r="{{termMark.r}}" fill="#3FA9F5" stroke="#000"></circle></svg>
 <table><thead><tr><th>Tenor</th><th>IV %</th><th>Smile ({{surfAxisLabel}}) 3M</th><th>IV %</th></tr></thead><tbody><sc-for list="{{tenRows}}" as="r" hint-placeholder-count="5"><tr><td>{{r.a}}</td><td>{{r.b}}</td><td style="color:#FFA028;text-align:left">{{r.c}}</td><td>{{r.d}}</td></tr></sc-for></tbody></table></div>
+<div style="border:1px solid #2B2B2B"><div style="background:#FFA028;color:#000;font-weight:700;padding:1px 6px">Volatility vs {{surfAxisLabel}} at {{smileLbl}} ▾</div><svg width="100%" height="120" viewBox="0 0 360 120" role="img" aria-label="Implied volatility against the cursor's axis at the cursor's tenor"><sc-for list="{{gridY}}" as="g" hint-placeholder-count="4"><line x1="30" x2="355" y1="{{g.y}}" y2="{{g.y}}" stroke="#333" stroke-dasharray="2 3"></line><text x="4" y="{{g.ty}}" fill="#C8C8C8" font-size="9">{{g.v}}</text></sc-for><polyline points="{{smileSel}}" fill="none" stroke="#3FA9F5" stroke-width="1.6"></polyline><circle cx="{{selDot.x}}" cy="{{selDot.y}}" r="3.5" fill="#FFFFFF"></circle></svg></div>
 <div style="border:1px solid #2B2B2B"><div style="background:#FFA028;color:#000;font-weight:700;padding:1px 6px">Implied vs Realized · Lookback 1Y ▾</div>
 <table><thead><tr><th>Measure</th><th>Current</th><th>As of</th></tr></thead><tbody><sc-for list="{{measures}}" as="r" hint-placeholder-count="5"><tr><td>{{r.k}}</td><td>{{r.v}}</td><td style="color:#8C8C8C">12/05 close</td></tr></sc-for></tbody></table>
 <svg width="100%" height="90" viewBox="0 0 360 90" preserveAspectRatio="none" role="img" aria-label="IV 30 day versus HV 20 day history"><polyline points="{{ivHist}}" fill="none" stroke="#FFA028" stroke-width="1"></polyline><polyline points="{{hvHist}}" fill="none" stroke="#3FA9F5" stroke-width="1"></polyline></svg>
@@ -292,7 +293,7 @@ class Component extends DCLogic {
     const Y=(v)=>(105-Math.min(v,100)*1.6).toFixed(1);
     const termT=[[9/365,'9D'],[30/365,'30D'],[0.25,'3M'],[0.5,'6M'],[1,'1Y'],[2,'2Y']];
     const tx=(T)=>(30+325*Math.sqrt(T/2)).toFixed(1);
-    const termPts=termT.map(tt=>tx(tt[0])+','+Y(iv(1,tt[0]))).join(' ');
+    const termPts=termT.map(tt=>tx(tt[0])+','+Y(iv(s.hovI>=0&&s.hovJ>=0?mny[s.hovI]:1,tt[0]))).join(' ');
     const hasHov=s.hovI>=0&&s.hovJ>=0;
     let hov={x:0,y:0,r:0,tx:0,ty:0,label:''},xhMny='',xhTen='',termMark={x:0,y:0,r:0};
     let readout='Drag to rotate  ·  hover for crosshair  ·  0 resets view';
@@ -305,6 +306,13 @@ class Component extends DCLogic {
       termMark={x:tx(T),y:Y(iv(1,T)),r:3.5};
       readout=(delta?'Delta ':'Moneyness ')+mLbl+'  ·  Expiry '+ten[hj][1]+'  ·  IV '+v.toFixed(1)+'%  ·  ATM '+ten[hj][1]+' '+iv(1,T).toFixed(1)+'%';
     }
+    const hasHovSide=s.hovI>=0&&s.hovJ>=0;
+    const hovLbl=hasHovSide?(delta?dLbl[s.hovI]:Math.round(mny[s.hovI]*100)+'%'):'100%';
+    const sideI=hasHovSide?s.hovI:4, sideJ=hasHovSide?s.hovJ:2;
+    const smX=(i)=>(40+i*39).toFixed(1);
+    const smileSel=mny.map((m,i)=>smX(i)+','+Y(iv(m,ten[sideJ][0]))).join(' ');
+    const selDot={x:smX(sideI),y:Y(iv(mny[sideI],ten[sideJ][0]))};
+    const smileLbl=ten[sideJ][1];
     const smileM=[0.8,0.9,1.0,1.1,1.2];
     const tenRows=termT.slice(0,5).map((tt,i)=>({a:tt[1],b:iv(1,tt[0]).toFixed(2),c:delta?['25P','45P','ATM','45C','25C'][i]:Math.round(smileM[i]*100)+'%',d:iv(smileM[i],0.25).toFixed(2)}));
     const measures=num([['IV 30d ATM','23.6%'],['IV 90d ATM','25.0%'],['HV 20','21.9%'],['IV30 - HV20','+1.7'],['IV30 / IV90','0.94']].map(r=>({k:r[0],v:r[1]})),51);
@@ -344,7 +352,7 @@ class Component extends DCLogic {
       tabVal:s.tab==='VAL',tabOpt:s.tab==='OPT',tabSurf:s.tab==='SURF',tabOther:['DES','OWN'].includes(s.tab),tabFa:s.tab==='FA',tabNote:tabNames[s.tab]+' is designed in a later issue.',
       surfTabs:surfTabNames.map((n,i)=>({go:()=>this.nav({tab:'SURF',sub:i+1}),label:'3.'+(i+1)+') '+n,bg:(s.sub||2)===i+1?'#5A5A5A':'#2B2B2B',fg:(s.sub||2)===i+1?'#FFF':'#C8C8C8'})),
       surfAxisLabel:s.axis==='DELTA'?'Delta':'Moneyness',atmLabel:s.axis==='DELTA'?'50D':'100.0%',expMode:s.tenors?'○ Listed Exp  ● Tenors':'● Listed Exp  ○ Tenors',
-      quads,atmLine,wireDots,pin,axX,axT,axTitleX,axTitleT,legend,readout,xhMny,xhTen,hov,termMark,ptrDown:(e)=>this.ptrDown(e),ptrMove:(e)=>this.ptrMove(e),ptrUp:()=>this.ptrUp(),ptrLeave:()=>this.ptrLeave(),tenRows,measures,rich,calc,faYears,faRows,faRatios,own,curveRows,keyRates,wirp,wPath,wDots,pred,termPts,
+      quads,atmLine,smileSel,selDot,smileLbl,hovLbl,wireDots,pin,axX,axT,axTitleX,axTitleT,legend,readout,xhMny,xhTen,hov,termMark,ptrDown:(e)=>this.ptrDown(e),ptrMove:(e)=>this.ptrMove(e),ptrUp:()=>this.ptrUp(),ptrLeave:()=>this.ptrLeave(),tenRows,measures,rich,calc,faYears,faRows,faRatios,own,curveRows,keyRates,wirp,wPath,wDots,pred,termPts,
       tenLabel:s.tenors?'Tenor':'Listed Expiry',toggleAxis:()=>this.setState({axis:delta?'MNY':'DELTA'}),toggleTen:()=>this.setState({tenors:!s.tenors}),goBack:()=>this.back(),
       ivHist:hl(120,45,18,0),hvHist:hl(120,50,22,1.3),
       curveNow:curve(cN),curveW:curve(cW),curveY:curve(cY),rGrid:[3,3.5,4,4.5].map(v=>({v:v.toFixed(1),y:ry(v),ty:(+ry(v)+3).toFixed(1)})),rLbl:rT.filter((x,i)=>i!==1&&i!==5).map(tt=>({x:rx(tt[0]),t:tt[1]})),
