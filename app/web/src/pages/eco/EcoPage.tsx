@@ -1,0 +1,246 @@
+// ECO: Economic Data (docs/spec/frontend/pages/ECO.md). Dashboards (ECO) and one series (ECO <SERIES>).
+// Response shapes are the proposed ones in the page spec (issue 112). They are not in schema.gen.ts yet,
+// so they are declared here and must move to the generated types when the routes land.
+import { useState } from "react";
+
+import type { Val } from "../../api/val";
+import { LineChart, Sparkline } from "../../charts";
+import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, UnavailableState, ValueCell, type Column, type Sort } from "../../design";
+import type { PageProps } from "../../codes/registry";
+import { count, date, price, pct, ratePct } from "../../format";
+import { cssVar } from "../../theme/tokens";
+import { loadedState, signed, text, useLoaded } from "../shared/data";
+
+export interface EcoGroup {
+  key: string;
+  label: string;
+  series_ids: string[];
+}
+
+export type EcoFormat = "pct" | "count" | "ratePct" | "price";
+
+export interface IndicatorRow {
+  series_id: string;
+  title: string;
+  format: EcoFormat;
+  last: Val<string>;
+  prev: Val<string>;
+  chg: Val<string>;
+  period: string;
+  released_at: string;
+  frequency: "D" | "W" | "M" | "Q" | "A";
+  source: string;
+  spark: [string, string][];
+}
+
+export interface SeriesInfo {
+  series_id: string;
+  title: string;
+  units: string;
+  frequency: string;
+  seasonal_adjustment: string;
+  source: string;
+  last_updated: string;
+  next_release: string | null;
+  notes: string;
+  format: EcoFormat;
+  chart_hint: "line" | "bar";
+}
+
+export interface Observation {
+  date: string;
+  value: Val<string>;
+}
+
+const FORMATTERS: Record<EcoFormat, (s: string) => string> = { pct, count, ratePct, price };
+
+/** Maps the value inside a Val with a formatter. Only ok or stale values are formatted (val.ts display). */
+export function formatVal(v: Val<string>, f: (s: string) => string): Val<string> {
+  return v.status === "ok" || v.status === "stale" ? { ...v, value: f(v.value) } : v;
+}
+
+export const TAB_LABELS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"];
+
+const INDICATOR_COLUMNS: Column<IndicatorRow>[] = [
+  { key: "title", label: "Series", field: (r) => text(r.title), format: (s) => s, align: "left", sortable: true, sortAs: "text", link: (r) => `ECO ${r.series_id}` },
+  { key: "id", label: "ID", field: (r) => text(r.series_id), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+  { key: "last", label: "Last", field: (r) => formatVal(r.last, FORMATTERS[r.format]), format: (s) => s, align: "right" },
+  { key: "prev", label: "Prev", field: (r) => formatVal(r.prev, FORMATTERS[r.format]), format: (s) => s, align: "right" },
+  { key: "chg", label: "Chg", field: (r) => formatVal(r.chg, signed(FORMATTERS[r.format])), format: (s) => s, align: "right", colour: "sign" },
+  { key: "period", label: "Period", field: (r) => text(r.period), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+  { key: "released", label: "Released", field: (r) => text(date(r.released_at)), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+  { key: "freq", label: "Freq", field: (r) => text(r.frequency), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+  { key: "source", label: "Source", field: (r) => text(r.source), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
+];
+
+/** One group's indicators (rows 11-93). The Trend sparkline is drawn per row beneath the table. */
+export function IndicatorPanel({ group, rows, state }: { group: string; rows: IndicatorRow[]; state: ReturnType<typeof loadedState> }) {
+  const [sort, setSort] = useState<Sort>({ key: "period", dir: "desc" });
+  return (
+    <Panel title={`${group} Indicators ▾`} menu={[{ label: "Show vintages column", command: "ECO" }]} state={state}>
+      {state.kind === "default" && (
+        <>
+          <DataTable columns={INDICATOR_COLUMNS} rows={rows} caption={`${group} indicators`} rowNumberStart={11} sort={sort} onSort={setSort} emptyMessage="No series in this group" />
+          {rows.map((r, i) => (
+            <div key={r.series_id} data-row={11 + i} style={{ display: "flex", gap: "8px", alignItems: "center", padding: "0 8px" }}>
+              <span style={{ color: cssVar("text.label") }}>{`${11 + i}) ${r.title} trend`}</span>
+              {r.spark.length > 0 ? (
+                <Sparkline points={r.spark.slice(-24)} ariaLabel={`${r.title} trend, last 24 points`} height={24} />
+              ) : (
+                <span style={{ color: cssVar("text.muted") }}>no trend data</span>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+export function DashboardsView({ tab, groups }: { tab: number; groups: EcoGroup[] }) {
+  const group = groups[tab - 1];
+  const rows = useLoaded<{ rows: IndicatorRow[]; as_of: string }>(["eco", "group", group?.key ?? ""], group ? `/api/econ/dashboards/${group.key}` : null, 60 * 60 * 1000);
+  return (
+    <>
+      <nav aria-label="Economic groups" style={{ display: "flex", gap: "6px", padding: "4px 8px" }}>
+        {TAB_LABELS.map((label, i) => (
+          <a key={label} href={`?tab=${i + 1}`} aria-current={i + 1 === tab ? "page" : undefined} style={{ color: cssVar(i + 1 === tab ? "text.value" : "text.label") }}>
+            {`${i + 1}) ${label}`}
+          </a>
+        ))}
+      </nav>
+      {!group ? (
+        <EmptyState message={`No group ${tab} in the dashboards`} />
+      ) : (
+        <IndicatorPanel group={group.label} state={loadedState(rows)} rows={rows.data?.kind === "ok" ? rows.data.data.rows : []} />
+      )}
+      <KeyHints hints={[{ key: "1-6", text: "groups", command: "ECO" }, { key: "11-93", text: "open a series", command: "ECO" }]} />
+    </>
+  );
+}
+
+const HOUR = 60 * 60 * 1000;
+
+export function SeriesView({ id, range, transform }: { id: string; range: string; transform: string }) {
+  const enc = encodeURIComponent(id);
+  const info = useLoaded<SeriesInfo>(["eco", "series", id], `/api/econ/series/${enc}`, HOUR);
+  const obs = useLoaded<{ points: [string, Val<string>][]; vintage?: string }>(
+    ["eco", "obs", id, range, transform],
+    `/api/econ/series/${enc}/observations?range=${range}&transform=${transform}`,
+    HOUR,
+  );
+  const vints = useLoaded<{ vintages: string[] }>(["eco", "vint", id], `/api/econ/series/${enc}/vintages`, HOUR);
+
+  if (info.data?.kind === "unavailable" && info.data.status === 404) return <EmptyState message={`No series ${id} in the registry`} />;
+  const s = info.data?.kind === "ok" ? info.data.data : null;
+  const fmt = s ? FORMATTERS[s.format] : (x: string) => x;
+  const points: [string, string][] =
+    obs.data?.kind === "ok" ? obs.data.data.points.flatMap(([d, v]): [string, string][] => (v.status === "ok" || v.status === "stale" ? [[d, v.value]] : [])) : [];
+  const vintageState =
+    vints.data?.kind === "unavailable" && vints.data.status === 404 ? { kind: "empty" as const, message: "No vintages for this source" } : loadedState(vints);
+
+  return (
+    <>
+      <p style={{ margin: "4px 8px", color: cssVar("text.label") }}>
+        {s ? `${s.series_id} · ${s.title} · ${s.units} · ${s.frequency}` : id}
+      </p>
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 8px" }}>
+        <div style={{ flex: "3 1 640px" }}>
+          <Panel title={`${id}${s ? ` · ${s.title}` : ""} ▾`} menu={[{ label: "Range: 1Y / 5Y / 10Y / Max", command: "R" }, { label: "Transform: level / YoY % / MoM %", command: "ECO" }]} state={loadedState(obs)} chart>
+            {obs.data?.kind === "ok" && (
+              <LineChart
+                ariaLabel={`${id} chart`}
+                height={260}
+                series={[{ name: id, points, colourToken: "chart.s1" }]}
+                xType="time"
+                yFormat={fmt}
+                state={points.length ? { kind: "default" } : { kind: "empty", message: "No observations in this range" }}
+              />
+            )}
+            <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>
+              Range {range} · Transform {transform}
+            </p>
+          </Panel>
+          <Panel title="Observations ▾" state={loadedState(obs)}>
+            {obs.data?.kind === "ok" && (
+              <table>
+                <tbody>
+                  {obs.data.data.points
+                    .slice()
+                    .reverse()
+                    .slice(0, 93)
+                    .map(([d, v], i) => (
+                      <NumberedRow key={d} n={21 + i} label={date(d)}>
+                        <td>
+                          <ValueCell value={formatVal(v, fmt)} format={(x) => x} />
+                        </td>
+                      </NumberedRow>
+                    ))}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+        </div>
+        <div style={{ flex: "2 1 320px" }}>
+          <Panel title="Series Info ▾" menu={[{ label: "Open source page", command: "ECO" }]} state={loadedState(info)}>
+            {s && (
+              <table>
+                <tbody>
+                  <NumberedRow n={11} label="Title">
+                    <td>{s.title}</td>
+                  </NumberedRow>
+                  <NumberedRow n={12} label="Units">
+                    <td>{s.units}</td>
+                  </NumberedRow>
+                  <NumberedRow n={13} label="Frequency">
+                    <td>{s.frequency}</td>
+                  </NumberedRow>
+                  <NumberedRow n={14} label="Seasonal adjustment">
+                    <td>{s.seasonal_adjustment}</td>
+                  </NumberedRow>
+                  <NumberedRow n={15} label="Source">
+                    <td>{s.source}</td>
+                  </NumberedRow>
+                  <NumberedRow n={16} label="Last updated">
+                    <td>{date(s.last_updated)}</td>
+                  </NumberedRow>
+                  <NumberedRow n={17} label="Next release">
+                    <td>{s.next_release ? date(s.next_release) : "not known"}</td>
+                  </NumberedRow>
+                  <NumberedRow n={18} label="Notes">
+                    <td>{s.notes}</td>
+                  </NumberedRow>
+                </tbody>
+              </table>
+            )}
+          </Panel>
+          <Panel title="Vintages (ALFRED) ▾" state={vintageState}>
+            {vints.data?.kind === "ok" && (
+              <ul>
+                {vints.data.data.vintages.map((v) => (
+                  <li key={v}>{date(v)}</li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+      <KeyHints hints={[{ key: "R", text: "range", command: "R" }, { key: "V", text: "vintage picker", command: "V" }, { key: "0", text: "reset zoom", command: "0" }]} />
+    </>
+  );
+}
+
+export function EcoPage({ route }: PageProps) {
+  const query = new URLSearchParams(route.kind === "global" ? route.query : "");
+  const series = route.kind === "global" ? route.arg : undefined;
+  const tab = TAB_LABELS.findIndex((_, i) => String(i + 1) === query.get("tab")) + 1 || 1;
+  const range = query.get("range") ?? "5Y";
+  const transform = query.get("transform") ?? "level";
+  const dashboards = useLoaded<{ groups: EcoGroup[] }>(["eco", "dashboards"], series ? null : "/api/econ/dashboards", HOUR);
+  if (series) return <SeriesView id={series} range={range} transform={transform} />;
+  if (dashboards.data === undefined) return <p style={{ margin: "8px" }}>Loading…</p>;
+  if (dashboards.data.kind === "unavailable") return <UnavailableState reason={dashboards.data.reason} />;
+  return <DashboardsView tab={tab} groups={dashboards.data.data.groups} />;
+}
+
+export { FORMATTERS };
