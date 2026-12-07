@@ -19,7 +19,8 @@ ProviderError
   kind: unavailable | rate_limited | terms | not_found | bad_data
 ```
 
-Domain interfaces sit on top. Engines and pages call these and never call a provider directly:
+Domain interfaces sit on top. Engines and pages call these and never call a provider directly. Every domain method returns `Result[Sequence[T], ProviderError]` ([D30](01-decisions.md#d30)): a failure is returned as `Err(ProviderError)` and is never raised, so a caller handles domain and `fetch` failures the same way. `T` is the typed record for that domain, defined in `platform_data/records.py` or `platform_data/provider.py`: `Observation` for numeric series, `Headline` for news text, `FigiMapping` for identifier mappings and `CotRow` for COT positioning. Protocols live in `platform_data/interfaces.py`, and each adapter class satisfies the Protocol it backs (checked in `tests/adapters/test_domain_protocols.py`).
+
 
 | Interface | Methods | Backed by |
 |---|---|---|
@@ -29,7 +30,8 @@ Domain interfaces sit on top. Engines and pages call these and never call a prov
 | `CurveSource` | `curve(curve_id, date)` | FRED (DGS1MO … DGS30); Treasury Fiscal Data as primary for the par curve |
 | `SeriesSource` (the `economics` layer, [D7a](01-decisions.md#d7a)) | `meta(series_id)`, `observations(series_id, start, end, vintage=None)` | FRED CSV or API, ALFRED, BLS, BEA, BoC Valet, StatCan, ECB, World Bank, IMF, EIA |
 | `FilingsSource` | `submissions(cik)`, `companyfacts(cik)`, `frames(tag, unit, period)` | SEC EDGAR (ported from ERP `ingestion/sec*.py`) |
-| `OwnershipSource` | `holdings_13f(instrument)`, `insider_tx(instrument)`, `short_interest(instrument)` | SEC 13F, SEC Form 4, FINRA |
+| `InsiderTxSource` | `insider_tx(instrument)` | SEC Form 4 |
+| `OwnershipSource` | `holdings_13f(instrument)`, `short_interest(instrument)` | SEC 13F, FINRA |
 | `PredictionSource` | `markets(filter)`, `prices(market_ids)` | Kalshi, Polymarket |
 | `RateProbSource` | `fomc(meeting)` | Kalshi and Polymarket FOMC markets, Atlanta Fed MPT, NY Fed reference rates |
 | `VolIndexSource` | `daily(index)` | Cboe |

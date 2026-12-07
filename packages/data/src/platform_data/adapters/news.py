@@ -42,7 +42,6 @@ import random
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -51,6 +50,7 @@ import httpx
 
 from platform_data.provider import ErrorKind, ProviderError, RateLimit, Request
 from platform_data.ratelimit import RateLimiter
+from platform_data.records import Headline
 from platform_data.result import Err, Ok, Result
 from platform_data.retry import RetryPolicy, call_with_retry
 
@@ -76,18 +76,6 @@ YAHOO_FEEDS: tuple[tuple[str, str], ...] = (
 )
 RSS_RATE = RateLimit(per_second=0.5)
 _DEFAULT_RETRY = RetryPolicy()
-
-
-@dataclass(frozen=True, slots=True)
-class Headline:
-    """One headline with provenance. No article body."""
-
-    provider: str
-    source: str
-    title: str
-    link: str
-    published: datetime  # timezone-aware, UTC
-    retrieved_at: datetime  # timezone-aware, UTC
 
 
 def _classify(provider: str, response: httpx.Response) -> Result[bytes, ProviderError]:

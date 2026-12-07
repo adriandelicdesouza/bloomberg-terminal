@@ -17,7 +17,7 @@ from platform_data.adapters.sec import (
 )
 from platform_data.provider import ErrorKind, Provider, ProviderError
 from platform_data.ratelimit import RateLimiter
-from platform_data.result import Err, Ok
+from platform_data.result import Err, Ok, is_err, unwrap_err
 
 FIX = Path(__file__).parent / "fixtures" / "sec"
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -180,9 +180,10 @@ def test_bad_requests_send_nothing(request_):
     assert seen == []
 
 
-def test_domain_methods_raise_provider_error():
-    with pytest.raises(ProviderError):
-        _provider(status=404).companyfacts("320193")
+def test_domain_methods_return_err_provider_error():
+    result = _provider(status=404).companyfacts("320193")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 @pytest.mark.live

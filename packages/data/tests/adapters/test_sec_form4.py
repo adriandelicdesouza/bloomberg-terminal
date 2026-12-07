@@ -14,6 +14,7 @@ from platform_data.adapters.sec import SecProvider
 from platform_data.adapters.sec_form4 import Form4Source, parse_form4, raw_document
 from platform_data.provider import ErrorKind, ProviderError
 from platform_data.ratelimit import RateLimiter
+from platform_data.result import unwrap
 
 FIX = Path(__file__).parent / "fixtures" / "sec"
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -71,7 +72,7 @@ def test_source_reads_only_form4_filings_and_flags_missing_price():
             seen,
         )
     )
-    obs = src.insider_tx("320193")
+    obs = unwrap(src.insider_tx("320193"))
     assert seen == [SUB_URL, DOC_URL]  # 10-K and 10-Q documents are not fetched
     assert [o.series for o in obs] == [
         f"form4:0000320193:{ACC}:1:S",

@@ -42,6 +42,7 @@ from platform_data.provider import (
     ProviderError,
     RateLimit,
     Request,
+    values_of,
 )
 from platform_data.ratelimit import RateLimiter
 from platform_data.result import Err, Ok, Result
@@ -74,14 +75,6 @@ def _message(response: httpx.Response) -> str:
     if isinstance(payload, dict) and isinstance(payload.get("message"), str):
         return payload["message"]
     return ""
-
-
-def _unwrap_payload(result: Result[Payload, ProviderError]) -> Payload:
-    """Domain methods have no Result in their signature, so a failure is raised here,
-    at the domain boundary only. The public ``fetch`` never raises."""
-    if isinstance(result, Ok):
-        return result.value
-    raise result.error
 
 
 class BocValetProvider:
@@ -230,25 +223,24 @@ class BocValetProvider:
 
     # ----- domain SeriesSource (economics layer) ----------------------------
 
-    def meta(self, series_id: str) -> Observation:
+    def meta(self, series_id: str) -> Result[Sequence[Observation], ProviderError]:
         result = call_with_retry(
             lambda: self.fetch({"op": "meta", "series": series_id})
         )
-        return _unwrap_payload(result).values[0]
+        return values_of(result)
 
     def observations(
         self, series_id: str, start: date, end: date, vintage: date | None = None
-    ) -> Sequence[Observation]:
+    ) -> Result[Sequence[Observation], ProviderError]:
         if vintage is not None:
-            raise _error(ErrorKind.NOT_FOUND, "Valet does not publish vintages")
+            return Err(_error(ErrorKind.NOT_FOUND, "Valet does not publish vintages"))
         request: Request = {
             "op": "observations",
             "series": series_id,
             "start": start.isoformat(),
             "end": end.isoformat(),
         }
-        result = call_with_retry(lambda: self.fetch(request))
-        return _unwrap_payload(result).values
+        return values_of(call_with_retry(lambda: self.fetch(request)))
 
 
 def _parse_rows(data: dict[str, Any], series: str) -> list[tuple[date, str | None]]:

@@ -310,3 +310,20 @@ def test_live_endpoint_smoke() -> None:
     result = adapter.fetch({"market": MARKET, "weeks": "1"})
     payload = unwrap(result)
     assert payload.values
+
+
+# ------------------------------------------ domain PositioningSource (D30)
+
+
+def test_domain_cot_returns_one_row_per_report_date() -> None:
+    rows = unwrap(_success_adapter().cot(MARKET))
+    assert len(rows) == 2
+    assert rows[0].as_of > rows[1].as_of  # newest first, as the endpoint orders them
+    assert set(rows[0].positions) == set(SERIES_COLUMNS)
+    assert rows[0].market == MARKET and rows[0].source == "cftc"
+
+
+def test_domain_cot_error_is_returned_not_raised() -> None:
+    adapter = _adapter(_respond(200, _fixture("not_found_empty.json")))
+    result = adapter.cot(MARKET)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND

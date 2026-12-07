@@ -248,27 +248,31 @@ class TreasuryCurveSource:
         self._primary = primary
         self._fallback = fallback
 
-    def curve(self, curve_id: str, as_of: date) -> Sequence[Observation]:
-        """The par curve for ``as_of`` (percent). Raises ProviderError when neither
-        source has that date (NOT_FOUND), so no other date is substituted silently."""
+    def curve(
+        self, curve_id: str, as_of: date
+    ) -> Result[Sequence[Observation], ProviderError]:
+        """The par curve for ``as_of`` (percent). Returns Err when neither source has
+        that date (NOT_FOUND), so no other date is substituted silently."""
         if curve_id != CURVE_ID:
-            raise _error(ErrorKind.NOT_FOUND, f"unknown curve {curve_id!r}")
+            return Err(_error(ErrorKind.NOT_FOUND, f"unknown curve {curve_id!r}"))
         result = call_with_retry(lambda: self._primary.fetch({"month": _month(as_of)}))
         primary_error: ProviderError | None = None
         if isinstance(result, Ok):
             rows = [o for o in result.value.values if o.as_of == as_of]
             if rows:
-                return rows
+                return Ok(rows)
             primary_error = _error(
                 ErrorKind.NOT_FOUND, f"no Treasury curve for {as_of}"
             )
         else:
             primary_error = result.error
         if self._fallback is None:
-            raise primary_error
+            return Err(primary_error)
         return self._from_fred(as_of, primary_error)
 
-    def _from_fred(self, as_of: date, cause: ProviderError) -> list[Observation]:
+    def _from_fred(
+        self, as_of: date, cause: ProviderError
+    ) -> Result[Sequence[Observation], ProviderError]:
         out: list[Observation] = []
         assert self._fallback is not None
         for tenor, (_, _, fred_id) in TENORS.items():
@@ -281,7 +285,7 @@ class TreasuryCurveSource:
             }
             result = call_with_retry(lambda r=request: self._fallback.fetch(r))
             if isinstance(result, Err):
-                raise result.error
+                return Err(result.error)
             for o in result.value.values:
                 if o.as_of == as_of:
                     out.append(
@@ -296,5 +300,7 @@ class TreasuryCurveSource:
                         )
                     )
         if not any(o.value is not None for o in out):
-            raise _error(ErrorKind.NOT_FOUND, f"no curve for {as_of} ({cause.message})")
-        return out
+            return Err(
+                _error(ErrorKind.NOT_FOUND, f"no curve for {as_of} ({cause.message})")
+            )
+        return Ok(out)

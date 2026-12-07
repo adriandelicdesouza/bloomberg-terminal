@@ -21,9 +21,8 @@ from platform_data.provider import (
     Observation,
     Payload,
     Provider,
-    ProviderError,
 )
-from platform_data.result import Err, Ok
+from platform_data.result import Err, Ok, is_err, unwrap, unwrap_err
 from platform_data.zero_curve import bootstrap, discount_factor, zero_rate
 
 FIXTURES = Path(__file__).parent / "fixtures" / "treasury"
@@ -129,7 +128,7 @@ def test_curve_source_prefers_treasury_for_the_exact_date():
     src = TreasuryCurveSource(
         _provider(body=(FIXTURES / "par_202611.xml").read_bytes()), FakeFred()
     )
-    curve = src.curve(CURVE_ID, date(2026, 11, 3))
+    curve = unwrap(src.curve(CURVE_ID, date(2026, 11, 3)))
     assert {o.as_of for o in curve} == {date(2026, 11, 3)}
     assert all(o.source == "treasury" for o in curve)
 
@@ -137,7 +136,7 @@ def test_curve_source_prefers_treasury_for_the_exact_date():
 def test_curve_source_falls_back_to_fred_with_flag():
     fred = FakeFred()
     src = TreasuryCurveSource(_provider(status=404), fred)
-    curve = src.curve(CURVE_ID, date(2026, 11, 3))
+    curve = unwrap(src.curve(CURVE_ID, date(2026, 11, 3)))
     assert curve and all("fallback_fred" in o.flags for o in curve)
     assert {c["series_id"] for c in fred.calls} == {
         f for _, _, f in TENORS.values() if f
@@ -146,14 +145,15 @@ def test_curve_source_falls_back_to_fred_with_flag():
     src2 = TreasuryCurveSource(
         _provider(body=(FIXTURES / "par_202611.xml").read_bytes()), FakeFred()
     )
-    assert all(o.source == "fred" for o in src2.curve(CURVE_ID, date(2026, 11, 11)))
+    curve2 = unwrap(src2.curve(CURVE_ID, date(2026, 11, 11)))
+    assert all(o.source == "fred" for o in curve2)
 
 
-def test_curve_source_without_any_data_raises_not_found():
+def test_curve_source_without_any_data_returns_not_found_err():
     src = TreasuryCurveSource(_provider(status=404), FakeFred(value=None))
-    with pytest.raises(ProviderError) as exc:
-        src.curve(CURVE_ID, date(2026, 11, 3))
-    assert exc.value.kind is ErrorKind.NOT_FOUND
+    result = src.curve(CURVE_ID, date(2026, 11, 3))
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 def test_flat_par_curve_bootstraps_to_flat_zero_curve():

@@ -45,6 +45,7 @@ from platform_data.provider import (
     ProviderError,
     RateLimit,
     Request,
+    values_of,
 )
 from platform_data.ratelimit import RateLimiter
 from platform_data.result import Err, Ok, Result
@@ -458,18 +459,17 @@ class SecProvider:
 
     # ----- domain FilingsSource ----------------------------------------------
 
-    def _call(self, request: Request) -> Payload:
-        result = call_with_retry(lambda: self.fetch(request))
-        if isinstance(result, Err):
-            raise result.error
-        return result.value
+    def _call(self, request: Request) -> Result[Sequence[Observation], ProviderError]:
+        return values_of(call_with_retry(lambda: self.fetch(request)))
 
-    def submissions(self, cik: str) -> Sequence[Observation]:
-        return self._call({"op": "submissions", "cik": cik}).values
+    def submissions(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
+        return self._call({"op": "submissions", "cik": cik})
 
-    def companyfacts(self, cik: str) -> Sequence[Observation]:
-        return self._call({"op": "companyfacts", "cik": cik}).values
+    def companyfacts(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
+        return self._call({"op": "companyfacts", "cik": cik})
 
-    def frames(self, tag: str, unit: str, period: str) -> Sequence[Observation]:
+    def frames(
+        self, tag: str, unit: str, period: str
+    ) -> Result[Sequence[Observation], ProviderError]:
         request = {"op": "frames", "taxonomy": "us-gaap", "tag": tag, "unit": unit}
-        return self._call({**request, "period": period}).values
+        return self._call({**request, "period": period})

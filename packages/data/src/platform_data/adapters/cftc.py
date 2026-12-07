@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -47,6 +47,7 @@ from platform_data.provider import (
     Request,
 )
 from platform_data.ratelimit import RateLimiter
+from platform_data.records import CotRow
 from platform_data.result import Err, Ok, Result
 
 TERMS_CHECKED = date(2026, 12, 6)
@@ -209,6 +210,33 @@ class CftcCotAdapter:
                 )
             )
         return out
+
+    # ----------------------------------------------------- PositioningSource
+
+    def cot(self, market: str) -> Result[Sequence[CotRow], ProviderError]:
+        """The latest weekly report for ``market``, as one CotRow per report date.
+
+        Built on :meth:`fetch` with the default ``weeks`` of 1.
+        """
+        result = self.fetch({"market": market})
+        if isinstance(result, Err):
+            return result
+        prefix = f"cot.{market}."
+        by_date: dict[date, list[Observation]] = {}
+        for obs in result.value.values:
+            by_date.setdefault(obs.as_of, []).append(obs)
+        rows = tuple(
+            CotRow(
+                source=PROVIDER_ID,
+                market=market,
+                as_of=as_of,
+                retrieved_at=obs[0].retrieved_at,
+                positions={o.series.removeprefix(prefix): o.value for o in obs},
+                flags=frozenset().union(*(o.flags for o in obs)),
+            )
+            for as_of, obs in by_date.items()
+        )
+        return Ok(rows)
 
     @staticmethod
     def _err(kind: ErrorKind, message: str) -> Err[ProviderError]:

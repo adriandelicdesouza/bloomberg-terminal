@@ -21,10 +21,9 @@ Verified 2026-12-06 (``TERMS_CHECKED``):
 Prices are dollar strings on Kalshi (``last_price_dollars``); they are stored as
 :class:`~decimal.Decimal` probabilities in [0, 1]. Every value carries provenance
 (``source``, ``retrieved_at``, ``as_of`` from the market close date). Failures return
-``Err(ProviderError)`` from :meth:`KalshiSource.fetch`; the domain methods raise
-:class:`~platform_data.provider.ProviderError` instead of ever returning fake values,
-because their Protocol signatures return plain sequences. Raw archiving is not wired
-yet, so ``Payload.raw_ref`` is ``None``.
+``Err(ProviderError)`` from :meth:`KalshiSource.fetch`. The domain methods return the
+same ``Err`` (D30) and never fake values. Raw archiving is not wired yet, so
+``Payload.raw_ref`` is ``None``.
 """
 
 from __future__ import annotations
@@ -45,6 +44,7 @@ from platform_data.provider import (
     ProviderError,
     RateLimit,
     Request,
+    values_of,
 )
 from platform_data.result import Err, Ok, Result
 from platform_data.retry import RetryPolicy, call_with_retry
@@ -130,28 +130,23 @@ class KalshiSource:
 
     # ------------------------------------------------- domain interfaces
 
-    def markets(self, filter: str) -> Sequence[Observation]:
+    def markets(self, filter: str) -> Result[Sequence[Observation], ProviderError]:
         """Open markets in series ``filter`` (for example ``KXFED``)."""
-        return self._unwrap(self.fetch({"op": "markets", "series": filter}))
+        return values_of(self.fetch({"op": "markets", "series": filter}))
 
-    def prices(self, market_ids: Sequence[str]) -> Sequence[Observation]:
+    def prices(
+        self, market_ids: Sequence[str]
+    ) -> Result[Sequence[Observation], ProviderError]:
         """Last traded YES price for each market ticker."""
-        return self._unwrap(
-            self.fetch({"op": "prices", "tickers": ",".join(market_ids)})
-        )
+        return values_of(self.fetch({"op": "prices", "tickers": ",".join(market_ids)}))
 
-    def fomc(self, meeting: str) -> Sequence[Observation]:
+    def fomc(self, meeting: str) -> Result[Sequence[Observation], ProviderError]:
         """Fed funds rate-threshold markets for one meeting event (for example
         ``KXFED-26DEC``). Each value is the YES price, read as the probability that the
         rate is above that threshold."""
-        return self._unwrap(self.fetch({"op": "fomc", "meeting": meeting}))
+        return values_of(self.fetch({"op": "fomc", "meeting": meeting}))
 
     # --------------------------------------------------------- internals
-
-    def _unwrap(self, result: Result[Payload, ProviderError]) -> Sequence[Observation]:
-        if isinstance(result, Ok):
-            return result.value.values
-        raise result.error
 
     def _markets(self, series: str) -> list[Observation]:
         params: dict[str, str] = {"status": "open", "limit": str(PAGE_LIMIT)}

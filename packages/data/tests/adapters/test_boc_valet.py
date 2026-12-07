@@ -14,8 +14,8 @@ import pytest
 from platform_data.adapters import boc_valet
 from platform_data.adapters.boc_valet import BocValetProvider
 from platform_data.archive import RawArchive
-from platform_data.provider import ErrorKind, Provider, ProviderError
-from platform_data.result import Err, Ok
+from platform_data.provider import ErrorKind, Provider
+from platform_data.result import Err, Ok, is_err, unwrap, unwrap_err
 from platform_data.retry import call_with_retry
 
 FIXTURES = Path(__file__).parent / "fixtures" / "boc_valet"
@@ -103,16 +103,16 @@ def test_observations_success_parses_decimals_with_provenance(tmp_path: Path) ->
 
 def test_domain_observations_returns_sequence() -> None:
     provider = _provider(_obs_handler(_json_fixture("observations_ok.json")))
-    rows = provider.observations("V39079", START, END)
+    rows = unwrap(provider.observations("V39079", START, END))
     assert [r.as_of for r in rows][:2] == [date(2026, 11, 2), date(2026, 11, 3)]
     assert all(isinstance(r.value, Decimal) for r in rows)
 
 
 def test_domain_observations_rejects_vintage() -> None:
     provider = _provider(_obs_handler(_json_fixture("observations_ok.json")))
-    with pytest.raises(ProviderError) as info:
-        provider.observations("V39079", START, END, vintage=date(2026, 11, 5))
-    assert info.value.kind is ErrorKind.NOT_FOUND
+    result = provider.observations("V39079", START, END, vintage=date(2026, 11, 5))
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 def test_meta_success_returns_label_and_unit_in_payload() -> None:
@@ -128,7 +128,7 @@ def test_meta_success_returns_label_and_unit_in_payload() -> None:
 
 def test_domain_meta_returns_observation() -> None:
     provider = _provider(_obs_handler(_json_fixture("series_ok.json")))
-    obs = provider.meta("V39079")
+    (obs,) = unwrap(provider.meta("V39079"))
     assert obs.series == "V39079" and obs.value is None and obs.retrieved_at == NOW
 
 
