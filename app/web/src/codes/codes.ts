@@ -10,6 +10,7 @@ const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.in
 const fixed = (text: string) => () => text;
 
 const FX_BARS = ["15M", "1H", "4H", "1D"];
+const VOLS_SORT: Record<string, true> = { SYMBOL: true, LAST: true, IV30: true, IVR: true, IVP: true, RICH: true, TERM: true, SKEW: true, HV20: true, IVHV: true, EXP: true, ASOF: true };
 const ECO_TABS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"];
 const ECO_RANGES = ["1Y", "5Y", "10Y", "MAX"];
 const FX_RANGES = ["1W", "1M", "3M", "1Y"];
@@ -321,6 +322,8 @@ export const CODES: CodeEntry[] = [
       { key: "R", label: "Only rich", run: () => ({ kind: "nav", route: { kind: "global", code: "VOLS", query: "filter=rich" } }) },
       { key: "H", label: "Only cheap", run: () => ({ kind: "nav", route: { kind: "global", code: "VOLS", query: "filter=cheap" } }) },
       { key: "A", label: "All", run: () => ({ kind: "nav", route: { kind: "global", code: "VOLS", query: "" } }) },
+      { key: "SORT", label: "sort by column", run: hintOnly("SORT SYMBOL, LAST, IV30, IVR, IVP, RICH, TERM, SKEW, HV20, IVHV, EXP or ASOF"), arg: (v, r) => pageWord(r, "sort", Object.keys(VOLS_SORT), "SORT SYMBOL, LAST, IV30, IVR, IVP, RICH, TERM, SKEW, HV20, IVHV, EXP or ASOF", v) },
+      { key: "UNIVERSE", label: "universe", run: hintOnly("UNIVERSE ALL, HOLDINGS, WATCHLIST or BOTH"), arg: (v, r) => pageWord(r, "universe", ["ALL", "HOLDINGS", "WATCHLIST", "BOTH"], "UNIVERSE ALL, HOLDINGS, WATCHLIST or BOTH", v) },
     ],
     page: lazy(() => import("../pages/vols/VolsPage").then((m) => ({ default: m.VolsPage }))),
   }),

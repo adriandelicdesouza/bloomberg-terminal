@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchLoaded, loadedState, signed, text } from "./shared/apiData";
 import { IndicatorPanel, indicatorColumns } from "./eco/EcoPage";
-import { filterRows, VolsView } from "./vols/VolsPage";
+import { filterRows, SORT_WORDS, VolsView } from "./vols/VolsPage";
 import { LayerPanel, GeoPage } from "./geo/GeoPage";
 import { RunHistory, ScheduledJobs, resultColour } from "./jobs/JobsPage";
 import { ecoRows, jobRows, richCheapRows, SAMPLE_LABEL } from "../fixtures/m3";
@@ -109,6 +109,17 @@ describe("VOLS screener", () => {
   it("an empty filter names the filter", () => {
     const out = html(<VolsView rows={richCheapRows.slice(0, 1)} asOf="2026-12-05" filter="cheap" universe="all" />);
     expect(out).toContain("No cheap names in this universe");
+  });
+});
+
+describe("VOLS sort and universe", () => {
+  it("SORT words map to the column keys; an unknown word has none", () => {
+    expect(SORT_WORDS.IVR).toBe("ivr");
+    expect(SORT_WORDS.EXP).toBe("exp");
+    expect(SORT_WORDS.NOPE).toBeUndefined();
+  });
+  it("the universe shows in the panel header", () => {
+    expect(html(<VolsView rows={richCheapRows} asOf="2026-12-05" filter="all" universe="holdings" />)).toContain("Universe holdings");
   });
 });
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import type { RichCheapResponse as WireRichCheapResponse, RichCheapRow as WireRichCheapRow } from "../../api/schema.gen";
 import { fromWire, type Val } from "../../api/val";
-import { DataTable, EmptyState, KeyHints, Panel, type Column, type Sort } from "../../design";
+import { DataTable, EmptyState, KeyHints, Panel, type Column, type MenuItem, type Sort } from "../../design";
 import type { PageProps } from "../../codes/registry";
 import { date, pct, pctChg, price, ratio } from "../../format";
 import { cssVar } from "../../theme/tokens";
@@ -61,15 +61,33 @@ export function filterRows(rows: RichCheapRow[], filter: Filter): RichCheapRow[]
   return rows.filter((r) => (r.rich_cheap.status === "ok" || r.rich_cheap.status === "stale") && r.rich_cheap.value === word);
 }
 
-export function VolsView({ rows, asOf, filter, universe }: { rows: RichCheapRow[]; asOf: string; filter: Filter; universe: string }) {
-  const [sort, setSort] = useState<Sort>({ key: "ivr", dir: "desc" });
+/** SORT <COL> words (page-local, e.g. SORT IVR) and the column key each one sorts by. */
+export const SORT_WORDS: Record<string, string> = {
+  SYMBOL: "symbol",
+  LAST: "last",
+  IV30: "iv30",
+  IVR: "ivr",
+  IVP: "ivp",
+  RICH: "rich_cheap",
+  TERM: "term",
+  SKEW: "skew",
+  HV20: "hv20",
+  IVHV: "iv_hv",
+  EXP: "exp",
+  ASOF: "as_of",
+};
+export const UNIVERSES = ["all", "holdings", "watchlist", "both"] as const;
+export type Universe = (typeof UNIVERSES)[number];
+
+export function VolsView({ rows, asOf, filter, universe, sortWord = "IVR" }: { rows: RichCheapRow[]; asOf: string; filter: Filter; universe: string; sortWord?: string }) {
+  const [sort, setSort] = useState<Sort>({ key: SORT_WORDS[sortWord] ?? "ivr", dir: "desc" });
   const shown = filterRows(rows, filter);
   return (
     <>
       <p style={{ margin: "4px 8px", color: cssVar("text.label") }}>
         RICH / CHEAP · UNIVERSE {rows.length} NAMES · STORED {asOf ? date(asOf) : "n/a"}
       </p>
-      <Panel title={`Volatility Rich / Cheap · Universe ${universe} ▾`} menu={[{ label: "Only Rich", command: "R" }, { label: "Only Cheap", command: "H" }, { label: "All", command: "A" }]} state={{ kind: "default" }}>
+      <Panel title={`Volatility Rich / Cheap · Universe ${universe} ▾`} menu={VOLS_MENU} state={{ kind: "default" }}>
         {shown.length === 0 ? (
           <EmptyState message={rows.length === 0 ? "No surfaces stored yet · first snapshot after 16:45" : `No ${filter} names in this universe`} />
         ) : (
@@ -89,14 +107,25 @@ export function VolsView({ rows, asOf, filter, universe }: { rows: RichCheapRow[
   );
 }
 
+export const VOLS_MENU: MenuItem[] = [
+  { label: "Universe: all", command: "UNIVERSE ALL" },
+  { label: "Universe: holdings", command: "UNIVERSE HOLDINGS" },
+  { label: "Universe: watchlist", command: "UNIVERSE WATCHLIST" },
+  { label: "Universe: holdings + watchlist", command: "UNIVERSE BOTH" },
+  { label: "Only Rich", command: "R" },
+  { label: "Only Cheap", command: "H" },
+];
+
 export function VolsPage({ route }: PageProps) {
   const query = new URLSearchParams(route.kind === "global" ? route.query : "");
   const filter: Filter = query.get("filter") === "rich" ? "rich" : query.get("filter") === "cheap" ? "cheap" : "all";
-  const q = useLoaded<WireRichCheapResponse>(["vols", "richcheap"], "/api/surface/richcheap?universe=all&sort=iv_rank:desc&limit=500", TEN_MIN);
+  const universe: Universe = UNIVERSES.find((u) => u === query.get("universe")?.toLowerCase()) ?? "all";
+  const sortWord = SORT_WORDS[query.get("sort") ?? ""] ? (query.get("sort") as string) : "IVR";
+  const q = useLoaded<WireRichCheapResponse>(["vols", "richcheap", universe], `/api/surface/richcheap?universe=${universe}&sort=iv_rank:desc&limit=500`, TEN_MIN);
   const state = loadedState(q);
   if (state.kind !== "default") {
     return <Panel title="Volatility Rich / Cheap ▾" state={state} />;
   }
   if (q.data?.kind !== "ok") return null;
-  return <VolsView rows={q.data.data.rows.map(toVolRow)} asOf={q.data.data.as_of ?? ""} filter={filter} universe="all" />;
+  return <VolsView key={`${universe}-${sortWord}`} rows={q.data.data.rows.map(toVolRow)} asOf={q.data.data.as_of ?? ""} filter={filter} universe={universe} sortWord={sortWord} />;
 }
