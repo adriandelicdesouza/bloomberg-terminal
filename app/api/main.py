@@ -16,7 +16,9 @@ from app.api import auth
 from app.api.routers import (
     econ,
     forex,
+    geo,
     instruments,
+    jobs,
     markets,
     marks,
     options,
@@ -28,6 +30,7 @@ from app.api.routers import (
     surface,
     system,
     trades,
+    vols,
     wl,
 )
 from app.api.spa import DEFAULT_DIST, mount_spa
@@ -60,6 +63,9 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         rates,
         econ,
         pred,
+        vols,
+        jobs,
+        geo,
         wl,
         options,
         surface,
