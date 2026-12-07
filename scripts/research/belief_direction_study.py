@@ -1,27 +1,28 @@
-"""Belief direction count and hull-volume stability study (issue #66, carried from OPM #41).
+"""Belief direction count and hull-volume stability study (issue #66).
 
-Question: the output hull is built from support points found along `directions` search
-directions (support.py). Does the hull volume, and the output bounds, depend on how many
-directions are used, and how stable is it across seeds?
+Carried from options-pricing-model #41. Question: the output hull is built from support
+points found along `directions` search directions (support.py). Does the hull volume,
+and the output bounds, depend on how many directions are used, and how stable is it
+across seeds?
 
 Two model variants, both valued through erp_engine (EngineValuator, trace=False):
-  - base:     10 inputs (corner-hull range, the belief density uses corners)
-  - wacc_build: 14 inputs (the belief density switches to the support hull; directions matter)
+  - base: 10 inputs (the belief density uses box corners, so directions are inert)
+  - wacc_build: 14 inputs (the belief density switches to the support hull)
 
-Volume is reported two ways: `volume_raw` (the hull in output units, $/share, %, x EBITDA, so it
-mixes units and is not a meaningful size) and `volume_norm` (outputs divided by a fixed per-model
-scale, the span of the largest hull in the study, so it is dimensionless and comparable across
-direction counts).
+Volume is reported two ways. `volume_raw` is in output units ($/share, %, x EBITDA),
+which mix, so it is not a meaningful size. `volume_norm` divides the outputs by a fixed
+per-variant scale, so it is dimensionless and comparable across direction counts.
 
-Usage (repo root, shared venv, worktree sources first on the path):
-    PYTHONPATH=$PWD/packages/data/src:$PWD/packages/engine/src:$PWD/packages/options/src:\
-$PWD/packages/geometry/src:$PWD/packages/portfolio/src:$PWD/packages/geo/src:$PWD/packages/forex/src:$PWD \
+Usage (repo root, shared venv; the worktree sources go first on PYTHONPATH):
+    PYTHONPATH=$PWD/packages/data/src:$PWD/packages/engine/src:\
+    $PWD/packages/options/src:$PWD/packages/geometry/src:$PWD/packages/portfolio/src:\
+    $PWD/packages/geo/src:$PWD/packages/forex/src:$PWD \
     ~/bloomberg-terminal/.venv/bin/python scripts/research/belief_direction_study.py \
-    [--quick] [--out docs/research/belief-direction-count.json]
+        [--quick] [--out docs/research/belief-direction-count.json]
 
---quick runs a reduced grid for a smoke test. The full run takes roughly 10 to 15 minutes.
-The company is an offline synthetic stub (the same driver ranges as tests/nd_fixtures.py), so no
-network access and no secrets are involved.
+--quick runs a reduced grid as a smoke test. The full run takes about 9 minutes.
+The company is an offline synthetic stub (driver ranges from tests/nd_fixtures.py), so
+there is no network access and no secrets are involved.
 """
 
 from __future__ import annotations
@@ -32,12 +33,11 @@ import time
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial import ConvexHull
-
 from nd_geometry.dcf import company_model
 from nd_geometry.density import belief_density
 from nd_geometry.filings import CompanyInputs, DriverSpec
 from nd_geometry.support import support_polytope
+from scipy.spatial import ConvexHull
 
 
 def company_stub() -> CompanyInputs:
@@ -108,7 +108,8 @@ def run_support(model, directions: int, seed: int) -> dict:
 
 
 def run_belief(model, directions: int, seed: int, draws: int) -> dict:
-    """The feasible hull the belief density actually uses (corners when n <= 12, else support)."""
+    """The feasible hull the belief density actually uses (corners when n <= 12,
+    else support)."""
     t0 = time.perf_counter()
     density = belief_density(model, draws=draws, seed=seed, directions=directions)
     seconds = time.perf_counter() - t0
@@ -129,7 +130,8 @@ def run_belief(model, directions: int, seed: int, draws: int) -> dict:
 
 
 def summarise(runs: list[dict], scale: np.ndarray) -> dict:
-    """Per direction count: mean, sd and coefficient of variation of the normalised volume across
+    """Per direction count: mean, sd and coefficient of variation of the normalised
+    volume across
     seeds, and the bias against the largest direction count in the study."""
     by_d: dict[int, list[dict]] = {}
     for r in runs:
@@ -163,7 +165,8 @@ def main() -> None:
     ap.add_argument("--out", default="docs/research/belief-direction-count.json")
     args = ap.parse_args()
 
-    # (directions, seeds) per variant. Large direction counts get fewer seeds to fit the runtime cap.
+    # (directions, seeds) per variant. Large direction counts get fewer seeds to
+    # fit the runtime cap.
     if args.quick:
         grid = {"base": [(50, (0, 1)), (100, (0, 1))], "wacc_build": [(100, (0,))]}
         belief_draws = 500
@@ -225,7 +228,8 @@ def main() -> None:
         )
         for d, row in out["variants"][variant]["support_hull"]["by_directions"].items():
             print(
-                f"  D={d:>5} cv={row['volume_norm_cv']:.4f} bias={row['bias_vs_reference']:+.4f} "
+                f"  D={d:>5} cv={row['volume_norm_cv']:.4f} "
+                f"bias={row['bias_vs_reference']:+.4f} "
                 f"vertices={row['vertices_mean']:.1f} s={row['seconds_mean']:.1f}",
                 flush=True,
             )
