@@ -119,11 +119,22 @@ def _rewrite_style(style: Any) -> Any:
 
 
 def _attributes(payload: Any) -> Any:
-    """Shape a feature as {attributes: [{field, value}]}; refuse other payloads."""
+    """Shape a feature as {attributes: [{field, value}]}; refuse other payloads.
+
+    GIS /api/feature returns identity fields plus a ``values`` list. Each indicator
+    becomes one attribute row, so the page shows what GIS sent.
+    """
     if isinstance(payload, dict) and isinstance(payload.get("attributes"), list):
         return payload
-    props = payload.get("properties", payload) if isinstance(payload, dict) else None
-    if not isinstance(props, dict):
+    if isinstance(payload, dict) and isinstance(payload.get("properties"), dict):
+        props = payload["properties"]
+        return {
+            "attributes": [
+                {"field": str(k), "value": "" if v is None else str(v)}
+                for k, v in props.items()
+            ]
+        }
+    if not isinstance(payload, dict) or not isinstance(payload.get("values"), list):
         return JSONResponse(
             status_code=503,
             content=GeoUnavailableBody(
@@ -132,12 +143,29 @@ def _attributes(payload: Any) -> Any:
                 kind="bad_response",
             ).model_dump(),
         )
-    return {
-        "attributes": [
-            {"field": str(k), "value": "" if v is None else str(v)}
-            for k, v in props.items()
-        ]
-    }
+
+    def text(v: Any) -> str:
+        return "" if v is None else str(v)
+
+    rows = [
+        {"field": "Name", "value": text(payload.get("name"))},
+        {"field": "GEOID", "value": text(payload.get("geoid"))},
+        {"field": "Land area (km²)", "value": text(payload.get("landKm2"))},
+        {"field": "Water area (km²)", "value": text(payload.get("waterKm2"))},
+    ]
+    for v in payload["values"]:
+        if not isinstance(v, dict):
+            continue
+        label = text(v.get("label") or v.get("indicator"))
+        unit = text(v.get("unit"))
+        period = text(v.get("period"))
+        value = text(v.get("value"))
+        if unit:
+            value = f"{value} {unit}"
+        if period:
+            value = f"{value} ({period})"
+        rows.append({"field": label, "value": value})
+    return {"attributes": rows}
 
 
 @router.get("/style", response_model=None)
