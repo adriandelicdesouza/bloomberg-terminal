@@ -1,0 +1,29 @@
+{
+  "cik": "1234567",
+  "name": "EXAMPLE HOLDINGS INC",
+  "tickers": ["EXMP"],
+  "exchanges": ["NYSE"],
+  "sic": "3571",
+  "fiscalYearEnd": "0928",
+  "stateOfIncorporation": "DE",
+  "addresses": {
+    "mailing": {"street1": "PO BOX 1", "city": "NEW YORK", "stateOrCountry": "NY", "zipCode": "10001"},
+    "business": {
+      "street1": "1 INFINITE LOOP",
+      "street2": "SUITE 400",
+      "city": "CUPERTINO",
+      "stateOrCountry": "CA",
+      "stateOrCountryDescription": "CALIFORNIA",
+      "zipCode": "95014"
+    }
+  },
+  "filings": {
+    "recent": {
+      "accessionNumber": ["0001234567-26-000001"],
+      "form": ["10-K"],
+      "filingDate": ["2026-11-20"],
+      "reportDate": ["2026-09-26"],
+      "primaryDocument": ["exmp-10k.htm"]
+    }
+  }
+}
