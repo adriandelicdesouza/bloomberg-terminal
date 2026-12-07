@@ -9,6 +9,10 @@ One implementation scores every row: `backend/signals_engine.py` `score_row()`. 
 it, and so do the sliders on the page through `POST /api/signals/rescore`. The browser no longer
 re-scores anything (issue #12).
 
+The valuation family computes no DCF of its own (D8, issue #63). Each draw of the belief model is
+valued by `erp_engine` through `nd_geometry.valuator.EngineValuator` (`trace=False`). The signal row
+reads the belief mean and sd of those per-share values, and the base-case value, from that path.
+
 ## Families
 
 | Family | Inputs | How the z-score is formed | Calibration status |
