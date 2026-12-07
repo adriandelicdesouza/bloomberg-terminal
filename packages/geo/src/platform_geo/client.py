@@ -40,6 +40,9 @@ TTL_S: dict[str, float] = {
     "commute": 3600,
     "correlate": 3600,
 }
+# Routes added for the GEO page (#133). Kept out of TTL_S until their recordings are
+# captured (test_contract.py pins TTL_S to the 17 recorded routes).
+EXTRA_TTL_S: dict[str, float] = {"style": 3600, "feature_attributes": 600}
 
 _STATUS_KIND: dict[int, UnavailableKind] = {
     404: "not_found",
@@ -120,7 +123,7 @@ class GeoClient:
             )
         query = _clean(params or {})
         key = (route, path, tuple(sorted(query.items())))
-        ttl = TTL_S[route]
+        ttl = TTL_S.get(route, EXTRA_TTL_S.get(route, 0))
         if ttl:
             hit = self._cache.get(key)
             if hit is not None:
@@ -310,3 +313,20 @@ class GeoClient:
                 "y_period": y_period,
             },
         )
+
+    # --- map style and feature attributes (GEO page, #133) ---
+    # The upstream paths below are NOT verified against the GIS service's own API: the
+    # service's source is not in this repo. If GIS answers 404 here, the route reports
+    # GIS unavailable with kind not_found. Verify before relying on these routes.
+
+    def style(self) -> JSON | GeoUnavailable:
+        """MapLibre style JSON as GIS produces it. The route rewrites tile URLs."""
+        return self._json("style", "/api/style")
+
+    def feature_attributes(self, layer: str, feature_id: str) -> JSON | GeoUnavailable:
+        """One feature's attributes as GIS produces them. The route shapes them."""
+        return self._json("feature_attributes", f"/api/features/{layer}/{feature_id}")
+
+    @property
+    def base_url(self) -> str | None:
+        return str(self._http.base_url).rstrip("/") if self._http is not None else None

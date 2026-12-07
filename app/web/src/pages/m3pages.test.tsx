@@ -182,6 +182,6 @@ describe("GEO", () => {
     expect(out).toContain("Map ▾");
     expect(out).toContain("Portfolio Locations");
     expect(out).toContain("not wired yet (issue 111, O5)");
-    expect(out).toContain("Map embed not built yet");
+    expect(out).toContain("Loading map");
   });
 });

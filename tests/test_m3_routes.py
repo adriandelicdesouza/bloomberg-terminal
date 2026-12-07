@@ -495,3 +495,67 @@ def test_jobs_flags_reflect_env_read_only(monkeypatch):
         "AI_API_ADAPTER_ENABLED": False,
         "BOND_CREDIT_SPREAD_ENABLED": False,
     }
+
+
+def test_geo_style_rewrites_tile_urls_to_proxy_and_passes_the_rest():
+    gis_style = {
+        "version": 8,
+        "sources": {
+            "county": {
+                "type": "vector",
+                "tiles": ["http://gis.invalid/api/tiles/county/{z}/{x}/{y}.pbf"],
+            }
+        },
+        "layers": [{"id": "fill", "type": "fill", "source": "county"}],
+    }
+    client = _geo_client(FakeGeo(gis_style))
+    r = client.get("/api/geo/style")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["sources"]["county"]["tiles"] == [
+        "/api/geo/tiles/county/{z}/{x}/{y}.mvt"
+    ]
+    assert body["layers"] == gis_style["layers"]
+
+
+def test_geo_style_refuses_a_non_proxied_absolute_url():
+    gis_style = {
+        "version": 8,
+        "glyphs": "http://gis.invalid/fonts/{fontstack}/{range}.pbf",
+    }
+    r = _geo_client(FakeGeo(gis_style)).get("/api/geo/style")
+    assert r.status_code == 503
+    assert r.json()["reason"].startswith("GIS unavailable")
+
+
+def test_geo_style_down_is_503_with_reason():
+    r = _geo_client(FakeGeo(GeoUnavailable("style", "unreachable"))).get(
+        "/api/geo/style"
+    )
+    assert r.status_code == 503 and r.json()["kind"] == "unreachable"
+
+
+def test_geo_features_shapes_properties_to_field_value_rows():
+    fake = FakeGeo(
+        {"properties": {"name": "Los Angeles", "pop": 3898747, "note": None}}
+    )
+    r = _geo_client(fake).get("/api/geo/features/county/06037")
+    assert r.status_code == 200
+    assert r.json() == {
+        "attributes": [
+            {"field": "name", "value": "Los Angeles"},
+            {"field": "pop", "value": "3898747"},
+            {"field": "note", "value": ""},
+        ]
+    }
+    assert fake.calls[0][0] == "feature_attributes"
+    assert fake.calls[0][1] == ("county", "06037")
+
+
+def test_geo_features_down_is_503_and_a_non_mapping_payload_is_refused():
+    down = _geo_client(FakeGeo(GeoUnavailable("feature_attributes", "timeout"))).get(
+        "/api/geo/features/county/06037"
+    )
+    assert down.status_code == 503 and down.json()["kind"] == "timeout"
+    odd = _geo_client(FakeGeo([1, 2, 3])).get("/api/geo/features/county/06037")
+    assert odd.status_code == 503 and odd.json()["kind"] == "bad_response"

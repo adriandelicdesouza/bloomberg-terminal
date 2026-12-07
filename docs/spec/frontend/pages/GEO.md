@@ -39,6 +39,13 @@ GET /api/geo/features/{layer}/{id} -> {attributes: {field, value}[]}
 
 The proxy router is [#184](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/184), over [#110](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/110). Every failure returns `GeoUnavailable` (HTTP 503 with `{status: "unavailable", reason}`).
 
+## Status (issue 133)
+
+- `GET /api/geo/style` and `GET /api/geo/features/{layer}/{id}` exist. Their upstream GIS paths (`/api/style`, `/api/features/{layer}/{id}`) are not verified against the GIS service, which is not in this repo. Until they are, GIS answers 404 and the page shows `GIS unavailable: not_found`.
+- Tile URLs in the style are rewritten to `/api/geo/tiles/...`. A style that names any other absolute URL (sprites, glyphs) is refused with 503.
+- The map loads MapLibre lazily (maplibre-gl 5.24.1; 6.x is over the GEO chunk budget). Clicking a feature fills the Feature panel. Keyboard feature selection and the Basemap menu item are not built.
+- Portfolio Locations stay unavailable until issue 111 and O5 are decided.
+
 ## States
 
 - **GIS down:** a Banner `GIS unavailable: <reason>`. The map panel shows UnavailableState and the layer list is empty. Nothing is substituted.
