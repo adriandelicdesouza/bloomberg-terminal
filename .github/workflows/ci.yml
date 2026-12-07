@@ -83,8 +83,9 @@ jobs:
       - name: Install package alone
         run: |
           python -m pip install --upgrade pip
-          # platform-geometry depends on platform-options (not on PyPI): install it from the repo first.
-          if [ "${{ matrix.package }}" = "geometry" ]; then pip install -e packages/options; fi
+          # platform-geometry depends on platform-options and platform-engine (not on PyPI): install
+          # them from the repo first.
+          if [ "${{ matrix.package }}" = "geometry" ]; then pip install -e packages/options -e packages/engine; fi
           pip install -e packages/${{ matrix.package }}[test]
       - name: Test package
         run: pytest packages/${{ matrix.package }}

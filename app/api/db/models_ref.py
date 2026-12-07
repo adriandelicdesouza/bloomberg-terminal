@@ -209,3 +209,10 @@ class InstrumentLocation(_Provenance, Base):
     lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     lon: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     as_of: Mapped[dt.date | None] = mapped_column(Date)
+    # SEC business address (kind hq_sec); empty for manual locations (migration 0006).
+    street1: Mapped[str | None] = mapped_column(Text)
+    street2: Mapped[str | None] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(Text)
+    state_or_country: Mapped[str | None] = mapped_column(Text)
+    state_or_country_description: Mapped[str | None] = mapped_column(Text)
+    zip_code: Mapped[str | None] = mapped_column(Text)

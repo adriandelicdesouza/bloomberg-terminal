@@ -47,3 +47,20 @@ class Trace:
             }
             for k, n in sorted(self.nodes.items())
         }
+
+
+class NullTrace(Trace):
+    """A trace that records nothing. Used by ``run_valuation(trace=False)`` for fast draws."""
+
+    def record(
+        self,
+        node_id: str,
+        label: str,
+        value: Decimal,
+        *,
+        unit: str,
+        rule: str,
+        module: str,
+        inputs: tuple[str, ...] = (),
+    ) -> Decimal:
+        return value

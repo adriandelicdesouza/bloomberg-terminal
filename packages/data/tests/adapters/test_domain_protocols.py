@@ -15,9 +15,10 @@ from platform_data.adapters.atl_mpt import AtlMptProvider
 from platform_data.adapters.boc_valet import BocValetProvider
 from platform_data.adapters.cftc import CftcCotAdapter
 from platform_data.adapters.damodaran import DamodaranSource
-from platform_data.adapters.fred import FredProvider
+from platform_data.adapters.fred import FredProvider, FredVolIndexSource
 from platform_data.adapters.kalshi import KalshiSource
 from platform_data.adapters.ken_french import KenFrenchProvider
+from platform_data.adapters.news import GdeltNewsSource, RssNewsSource
 from platform_data.adapters.nyfed import NyFedAdapter
 from platform_data.adapters.openfigi import OpenFigiSource
 from platform_data.adapters.sec import SecProvider
@@ -29,11 +30,13 @@ from platform_data.interfaces import (
     FilingsSource,
     IdentifierSource,
     InsiderTxSource,
+    NewsSource,
     PositioningSource,
     PredictionSource,
     RateProbSource,
     ReferenceDataSource,
     SeriesSource,
+    VolIndexSource,
 )
 from platform_data.provider import Provider, ProviderError, RateLimit
 from platform_data.ratelimit import RateLimiter
@@ -116,8 +119,27 @@ def _treasury() -> TreasuryCurveSource:
     return TreasuryCurveSource(provider)
 
 
+def _gdelt() -> GdeltNewsSource:
+    return GdeltNewsSource(
+        httpx.Client(transport=_status(404)),
+        retry=RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0),
+        sleep=_no_sleep,
+    )
+
+
+def _rss() -> RssNewsSource:
+    return RssNewsSource(
+        httpx.Client(transport=_status(404)),
+        retry=RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0),
+        sleep=_no_sleep,
+    )
+
+
 CASES = [
     pytest.param(_fred, (SeriesSource,), id="fred"),
+    pytest.param(
+        lambda: FredVolIndexSource(_fred()), (VolIndexSource,), id="fred_vol_index"
+    ),
     pytest.param(_cftc, (PositioningSource,), id="cftc"),
     pytest.param(_ken_french, (FactorSource,), id="ken_french"),
     pytest.param(_kalshi, (PredictionSource, RateProbSource), id="kalshi"),
@@ -128,6 +150,8 @@ CASES = [
     pytest.param(_sec, (FilingsSource,), id="sec"),
     pytest.param(lambda: Form4Source(_sec()), (InsiderTxSource,), id="sec_form4"),
     pytest.param(_treasury, (CurveSource,), id="treasury_curve"),
+    pytest.param(_gdelt, (NewsSource,), id="gdelt_news"),
+    pytest.param(_rss, (NewsSource,), id="rss_news"),
     pytest.param(
         lambda: TreasuryCurveProvider(transport=_status(404), sleep=_no_sleep),
         (),
@@ -155,6 +179,15 @@ DOMAIN_CALLS = [
         ("DGS10", DAY, DAY),
         id="fred.observations",
     ),
+    pytest.param(
+        lambda: FredVolIndexSource(_fred()), "daily", ("VIX",), id="fred_vol.daily"
+    ),
+    pytest.param(
+        lambda: FredVolIndexSource(_fred()),
+        "daily",
+        ("VIX9D",),
+        id="fred_vol.daily_not_on_fred",
+    ),
     pytest.param(_cftc, "cot", ("13874A",), id="cftc.cot"),
     pytest.param(_ken_french, "factors", ("ff3", "monthly"), id="ken_french.factors"),
     pytest.param(_kalshi, "markets", ("KXFED",), id="kalshi.markets"),
@@ -171,6 +204,8 @@ DOMAIN_CALLS = [
         lambda: Form4Source(_sec()), "insider_tx", ("320193",), id="form4.insider_tx"
     ),
     pytest.param(_treasury, "curve", ("UST_PAR", DAY), id="treasury.curve"),
+    pytest.param(_gdelt, "headlines", ("fed", DAY), id="gdelt.headlines"),
+    pytest.param(_rss, "headlines", ("fed", DAY), id="rss.headlines"),
 ]
 
 

@@ -209,8 +209,8 @@ def test_parse_csv_rejects_bad_month() -> None:
 
 @pytest.mark.live
 @pytest.mark.skipif(
-    os.environ.get("PLATFORM_DATA_LIVE") != "1",
-    reason="live test: set PLATFORM_DATA_LIVE=1 to hit the Ken French library",
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live test: set PLATFORM_LIVE_TESTS=1 to hit the Ken French library",
 )
 def test_live_monthly_factors() -> None:
     result = KenFrenchProvider().fetch(MONTHLY)

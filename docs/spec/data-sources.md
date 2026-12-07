@@ -19,7 +19,7 @@ Before building an adapter, check the source's current terms, rate limits and en
 | Rate probabilities | Kalshi and Polymarket FOMC markets; Atlanta Fed Market Probability Tracker (daily, SOFR options) as cross-check | free | `WIRP`. CME FedWatch API is paid, so it is excluded |
 | Prediction markets | Kalshi public REST `https://external-api.kalshi.com/trade-api/v2` (markets, events, series, orderbook; no auth; cached a few seconds) | free | `PRED`, `WIRP`. Read only, no trading |
 | Prediction markets | Polymarket Gamma `https://gamma-api.polymarket.com` (discovery), CLOB `https://clob.polymarket.com` (prices, books) | free, public reads | `PRED`, `WIRP`. Read only, no trading |
-| Volatility indices | Cboe (VIX, VIX9D, VIX3M, VIX6M, SKEW) | free | Market vol context |
+| Volatility indices | FRED `VIXCLS` (VIX) and `VXVCLS` (VIX3M) only. No Cboe adapter: Cboe terms forbid storing its data without written consent (D39, #90). VIX9D, VIX6M and SKEW are not on FRED, so they show as unavailable | free (FRED) | Market vol context |
 | Positioning | CFTC Commitments of Traders (public API) | free | Futures positioning |
 | Factors | Ken French data library | free | Factor exposures and attribution |
 | Valuation inputs | Damodaran datasets (ERP, industry betas) | free | Engine defaults |

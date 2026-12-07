@@ -2,7 +2,14 @@
 
 import pytest
 
-from nd_geometry.dcf import dcf_value
+from nd_geometry.valuator import EngineValuator
+
+
+def dcf_value(v, revenues, *, shares, net_debt, mid_year=True):
+    """The erp_engine valuation of one draw (the Valuator the model uses)."""
+    valuator = EngineValuator(shares=shares, net_debt=net_debt, mid_year=mid_year)
+    return valuator.value(v, revenues)
+
 
 # Hand computation, two forecast years, mid-year discounting, WACC 10%, terminal growth 2%.
 #   revenue: 100 (base), 110, 121

@@ -8,7 +8,8 @@ the terminal-value share, and the equivalence of the per-year and WACC-build mod
 import pytest
 from nd_fixtures import company_stub
 
-from nd_geometry.dcf import company_model, dcf_value, project, wacc_of
+from nd_geometry.dcf import company_model, project, wacc_of
+from nd_geometry.valuator import EngineValuator
 
 HAND = {
     "ebit_margin": 0.20,
@@ -33,7 +34,7 @@ def test_projected_free_cash_flows_match_the_hand_computation():
 
 
 def test_terminal_value_share_matches_the_hand_computation():
-    out = dcf_value(HAND, REVENUES, shares=10.0, net_debt=20.0, mid_year=True)
+    out = EngineValuator(shares=10.0, net_debt=20.0, mid_year=True).value(HAND, REVENUES)
     terminal = 15.84 * 1.02 / (0.10 - 0.02)
     pv_tv = terminal / 1.1**1.5
     pv_fcf = 14.4 / 1.1**0.5 + 15.84 / 1.1**1.5

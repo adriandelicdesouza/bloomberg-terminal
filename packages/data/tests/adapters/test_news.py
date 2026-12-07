@@ -269,6 +269,66 @@ def test_rss_source_element_overrides_feed_name():
     assert result.value[0].source == "Reuters"
 
 
+def test_gdelt_headlines_returns_ok_with_query_and_since():
+    handler = responder(httpx.Response(200, content=fixture("gdelt_artlist.json")))
+    result = gdelt(client_for(handler)).headlines("federal reserve", date(2026, 12, 6))
+    assert isinstance(result, Ok)
+    assert len(result.value) == 2
+    assert all(isinstance(h, news.Headline) for h in result.value)
+    params = handler.seen[0].url.params
+    assert params["query"] == "federal reserve"
+    assert params["startdatetime"] == "20261206000000"
+
+
+def test_gdelt_headlines_since_filter_drops_older_rows():
+    handler = responder(httpx.Response(200, content=fixture("gdelt_artlist.json")))
+    result = gdelt(client_for(handler)).headlines("x", date(2026, 12, 7))
+    assert isinstance(result, Ok)
+    assert result.value == ()
+
+
+def test_gdelt_headlines_empty_is_err_not_found():
+    handler = responder(httpx.Response(200, content=fixture("gdelt_empty.json")))
+    result = gdelt(client_for(handler)).headlines("nothing", date(2026, 12, 6))
+    assert isinstance(result, Err)
+    assert result.error.kind is ErrorKind.NOT_FOUND
+
+
+def test_gdelt_headlines_never_raises_on_unexpected_exception():
+    source = gdelt(client_for(responder(httpx.Response(200, content=b"{}"))))
+
+    def boom(request):
+        raise RuntimeError("bug in a helper")
+
+    source.fetch = boom  # type: ignore[method-assign]
+    result = source.headlines("x", date(2026, 12, 6))
+    assert isinstance(result, Err)
+    assert result.error.kind is ErrorKind.BAD_DATA
+    assert "RuntimeError" in result.error.message
+
+
+def test_rss_headlines_returns_ok_and_ignores_query():
+    handler = responder(httpx.Response(200, content=fixture("yahoo_headlines.xml")))
+    result = rss(client_for(handler)).headlines("anything", date(2026, 12, 6))
+    assert isinstance(result, Ok)
+    assert len(result.value) == 3
+    assert all(h.provider == "rss" for h in result.value)
+    assert handler.seen[0].url.params.get("query") is None
+
+
+def test_rss_headlines_since_filter():
+    handler = responder(httpx.Response(200, content=fixture("yahoo_headlines.xml")))
+    later = rss(client_for(handler)).headlines("x", date(2026, 12, 7))
+    assert isinstance(later, Ok) and later.value == ()
+
+
+def test_rss_headlines_failure_is_err_not_raised():
+    handler = responder(httpx.Response(404, content=b"<html>gone</html>"))
+    result = rss(client_for(handler)).headlines("x", date(2026, 12, 6))
+    assert isinstance(result, Err)
+    assert result.error.kind is ErrorKind.NOT_FOUND
+
+
 def test_terms_metadata_recorded():
     assert news.TERMS_CHECKED == date(2026, 12, 6)
     assert len(news.TERMS_URLS) >= 2
@@ -277,7 +337,8 @@ def test_terms_metadata_recorded():
 
 @pytest.mark.live
 @pytest.mark.skipif(
-    os.environ.get("LIVE_NEWS") != "1", reason="live network test; set LIVE_NEWS=1"
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live network test; set PLATFORM_LIVE_TESTS=1 to run",
 )
 def test_live_gdelt_round_trip():
     with httpx.Client() as client:
