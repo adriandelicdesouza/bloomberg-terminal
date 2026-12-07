@@ -1,33 +1,34 @@
 // VOLS: Vol Screener (docs/spec/frontend/pages/VOLS.md). Rich/cheap rows across the universe.
-// The row shape is the proposed SURF rich/cheap shape (issue 215); it is not in schema.gen.ts yet.
+// Response types come from schema.gen.ts (GET /api/surface/richcheap).
 import { useState } from "react";
 
-import type { Val } from "../../api/val";
+import type { RichCheapResponse as WireRichCheapResponse, RichCheapRow as WireRichCheapRow } from "../../api/schema.gen";
+import { fromWire, type Val } from "../../api/val";
 import { DataTable, EmptyState, KeyHints, Panel, type Column, type Sort } from "../../design";
 import type { PageProps } from "../../codes/registry";
 import { date, pct, pctChg, price, ratio } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { loadedState, text, useLoaded } from "../shared/apiData";
 
-export interface RichCheapRow {
-  symbol: string;
-  last: Val<string>;
-  iv30: Val<string>;
-  ivr: Val<string>;
-  ivp: Val<string>;
-  rich_cheap: Val<string>;
-  term_30_90: Val<string>;
-  skew_25d: Val<string>;
-  hv20: Val<string>;
-  iv_hv: Val<string>;
-  exp_move_1m: Val<string>;
-  as_of: string;
-}
+/** The page's row model: every metric is a Val, converted from the generated wire row by toVolRow. */
+type VolVals = "last" | "iv30" | "ivr" | "ivp" | "rich_cheap" | "term_30_90" | "skew_25d" | "hv20" | "iv_hv" | "exp_move_1m";
+export type RichCheapRow = { symbol: string; as_of: string } & Record<VolVals, Val<string>>;
 
-export interface RichCheapResponse {
-  rows: RichCheapRow[];
-  next: string | null;
-  as_of: string;
+function toVolRow(r: WireRichCheapRow): RichCheapRow {
+  return {
+    symbol: r.symbol,
+    as_of: r.as_of ?? "",
+    last: fromWire(r.last),
+    iv30: fromWire(r.iv30),
+    ivr: fromWire(r.ivr),
+    ivp: fromWire(r.ivp),
+    rich_cheap: fromWire(r.rich_cheap),
+    term_30_90: fromWire(r.term_30_90),
+    skew_25d: fromWire(r.skew_25d),
+    hv20: fromWire(r.hv20),
+    iv_hv: fromWire(r.iv_hv),
+    exp_move_1m: fromWire(r.exp_move_1m),
+  };
 }
 
 export type Filter = "all" | "rich" | "cheap";
@@ -91,11 +92,11 @@ export function VolsView({ rows, asOf, filter, universe }: { rows: RichCheapRow[
 export function VolsPage({ route }: PageProps) {
   const query = new URLSearchParams(route.kind === "global" ? route.query : "");
   const filter: Filter = query.get("filter") === "rich" ? "rich" : query.get("filter") === "cheap" ? "cheap" : "all";
-  const q = useLoaded<RichCheapResponse>(["vols", "richcheap"], "/api/surface/richcheap?universe=all&sort=iv_rank:desc&limit=500", TEN_MIN);
+  const q = useLoaded<WireRichCheapResponse>(["vols", "richcheap"], "/api/surface/richcheap?universe=all&sort=iv_rank:desc&limit=500", TEN_MIN);
   const state = loadedState(q);
   if (state.kind !== "default") {
     return <Panel title="Volatility Rich / Cheap ▾" state={state} />;
   }
   if (q.data?.kind !== "ok") return null;
-  return <VolsView rows={q.data.data.rows} asOf={q.data.data.as_of} filter={filter} universe="all" />;
+  return <VolsView rows={q.data.data.rows.map(toVolRow)} asOf={q.data.data.as_of ?? ""} filter={filter} universe="all" />;
 }

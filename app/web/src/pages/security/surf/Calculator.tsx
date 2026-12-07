@@ -1,3 +1,4 @@
+import { fromWire } from "../../../api/val";
 // Option Calculator (SEC-SURF.md, Bottom row). The browser computes nothing: the outputs are the
 // API's Val values from POST /api/options/price, debounced 300 ms after the last edit.
 import { useEffect, useState } from "react";
@@ -79,7 +80,7 @@ export function Calculator() {
           <caption className="sr-only">Calculator outputs</caption>
           <tbody>
             {outputs.map((o, i) => {
-              const v: Val<string> | undefined = query.data?.[o.field];
+              const v: Val<string> | undefined = query.data && o.field !== "status" ? fromWire(query.data[o.field]) : undefined;
               return (
                 <tr key={o.label}>
                   <th scope="row" style={{ textAlign: "left", fontWeight: 400 }}>

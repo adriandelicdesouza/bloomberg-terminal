@@ -35,3 +35,41 @@ export function display<T>(v: Val<T>, fmt: (value: T) => string): string {
 export function reason<T>(v: Val<T>): string | null {
   return v.status === "ok" ? null : v.reason;
 }
+
+const FLAGS: ReadonlySet<string> = new Set<Flag>([
+  "stale",
+  "missing",
+  "non_us_filer",
+  "quote_rejected",
+  "model_mark",
+  "extrapolated",
+  "warming_up",
+  "fx_missing",
+  "conflict",
+  "venue_gap",
+  "projected",
+]);
+
+/** The wire shape of a Val as the generated schema types it: status is a plain string and value may be null.
+ *  Structurally matches every generated Val, OkVal, StaleVal and MissingVal type. */
+export interface WireVal<T = string> {
+  status: string;
+  value?: T | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+  flags?: string[];
+}
+
+/** Narrow a wire value to the Val union. An ok or stale status without a value is unavailable, never a guess. */
+export function fromWire<T = string>(w: WireVal<T>): Val<T> {
+  const flags = w.flags?.filter((f): f is Flag => FLAGS.has(f));
+  if (w.value != null && w.status === "ok") {
+    return { status: "ok", value: w.value, source: w.source ?? "", as_of: w.as_of ?? "", ...(flags ? { flags } : {}) };
+  }
+  if (w.value != null && w.status === "stale") {
+    return { status: "stale", value: w.value, source: w.source ?? "", as_of: w.as_of ?? "", reason: w.reason ?? "stale", ...(flags ? { flags } : {}) };
+  }
+  if (w.status === "warming_up") return { status: "warming_up", reason: w.reason ?? "warming up", source: w.source ?? undefined, as_of: w.as_of ?? undefined };
+  return { status: "unavailable", reason: w.reason ?? (w.status === "ok" || w.status === "stale" ? "no value" : "unavailable"), source: w.source ?? undefined, as_of: w.as_of ?? undefined };
+}

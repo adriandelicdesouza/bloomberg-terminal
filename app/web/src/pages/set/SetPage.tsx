@@ -3,20 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getVal } from "../../api/get";
-import { TOKEN_KEY } from "../../api/client";
+import type { Health, WhoAmI } from "../../api/schema.gen";
+import { getJson, TOKEN_KEY } from "../../api/client";
 import { NumberedRow, Panel } from "../../design";
 import { cssVar } from "../../theme/tokens";
-
-export interface WhoAmI {
-  access: "lan" | "tunnel" | "cf_access";
-  token_required_for_writes: boolean;
-}
-
-interface Health {
-  version: string;
-  engine_version: string;
-}
 
 export function readToken(): boolean {
   try {
@@ -39,7 +29,16 @@ export function SetPage() {
       return { status: "ok" as const, value: (await res.json()) as WhoAmI };
     },
   });
-  const health = useQuery({ queryKey: ["health"], queryFn: () => getVal<Health>("/api/health") });
+  const health = useQuery({
+    queryKey: ["health"],
+    queryFn: async () => {
+      try {
+        return { status: "ok" as const, value: await getJson<Health>("/api/health") };
+      } catch {
+        return { status: "unavailable" as const, reason: "API unreachable" };
+      }
+    },
+  });
 
   const save = async () => {
     const token = draft.trim();
@@ -78,8 +77,8 @@ export function SetPage() {
           ? "LAN (no token needed)"
           : "tunnel (token needed for changes)";
 
-  const apiVersion = health.data === undefined ? "loading" : "value" in health.data ? health.data.value.version : `unavailable (${health.data.reason})`;
-  const engineVersion = health.data === undefined ? "loading" : "value" in health.data ? health.data.value.engine_version : `unavailable (${health.data.reason})`;
+  const apiVersion = health.data === undefined ? "loading" : health.data.status === "ok" ? health.data.value.version : `unavailable (${health.data.reason})`;
+  const engineVersion = health.data === undefined ? "loading" : health.data.status === "ok" ? health.data.value.engine_version : `unavailable (${health.data.reason})`;
 
   return (
     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px" }}>

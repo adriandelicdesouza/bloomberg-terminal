@@ -1,30 +1,13 @@
 // MKT: Market Overview (docs/spec/frontend/pages/MKT.md, issue 225, FQ9(a) approved). Reads the market overview
 // route. No sample values outside fixtures: every number is a Val from the API.
-import type { Val } from "../../api/val";
+import type { IndexRow, MoverRow, SectorRow, Val_OverviewBody_ } from "../../api/schema.gen";
+import { fromWire } from "../../api/val";
 import { price, pctChg } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { Cell, MarketPanel, MIN, Table, Text, useLoaded, type Loaded } from "../markets/shared";
 
-export interface IndexRow {
-  name: string;
-  last: Val<string>;
-  chg_pct: Val<string>;
-}
-export interface MoverRow {
-  symbol: string;
-  name: string;
-  chg_pct: Val<string>;
-  kind: "gainer" | "loser";
-}
-export interface SectorRow {
-  name: string;
-  chg_pct: Val<string>;
-}
-export interface OverviewBody {
-  indices: IndexRow[];
-  movers: MoverRow[];
-  sectors: SectorRow[];
-}
+/** The overview body is the value of the route's Val wrapper (schema Val_OverviewBody_). */
+export type OverviewBody = NonNullable<Val_OverviewBody_["value"]>;
 
 export function IndicesTable({ rows }: { rows: IndexRow[] }) {
   return (
@@ -34,8 +17,8 @@ export function IndicesTable({ rows }: { rows: IndexRow[] }) {
           <Text>
             {String(11 + i).padStart(2, "0")}) {r.name}
           </Text>
-          <Cell v={r.last} fmt={price} />
-          <Cell v={r.chg_pct} fmt={pctChg} colour="sign" />
+          <Cell v={fromWire(r.last)} fmt={price} />
+          <Cell v={fromWire(r.chg_pct)} fmt={pctChg} colour="sign" />
         </tr>
       ))}
     </Table>
@@ -51,7 +34,7 @@ export function MoversTable({ rows }: { rows: MoverRow[] }) {
             {String(21 + i).padStart(2, "0")}) {r.symbol}
           </Text>
           <Text>{r.name}</Text>
-          <Cell v={r.chg_pct} fmt={pctChg} colour="sign" />
+          <Cell v={fromWire(r.chg_pct)} fmt={pctChg} colour="sign" />
         </tr>
       ))}
     </Table>
@@ -66,7 +49,7 @@ export function SectorsTable({ rows }: { rows: SectorRow[] }) {
           <Text>
             {String(31 + i).padStart(2, "0")}) {r.name}
           </Text>
-          <Cell v={r.chg_pct} fmt={pctChg} colour="sign" />
+          <Cell v={fromWire(r.chg_pct)} fmt={pctChg} colour="sign" />
         </tr>
       ))}
     </Table>

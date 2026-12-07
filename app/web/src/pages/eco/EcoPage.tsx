@@ -1,6 +1,6 @@
 // ECO: Economic Data (docs/spec/frontend/pages/ECO.md). Dashboards (ECO) and one series (ECO <SERIES>).
-// Response shapes are the proposed ones in the page spec (issue 112). They are not in schema.gen.ts yet,
-// so they are declared here and must move to the generated types when the routes land.
+// Body types come from schema.gen.ts. The indicator rows and the observation points are untyped in the
+// schema (Record<string, unknown>), so they stay PROPOSED here until the backend adds row models.
 import { useState } from "react";
 
 import type { Val } from "../../api/val";
@@ -9,16 +9,17 @@ import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, UnavailableState, 
 import type { PageProps } from "../../codes/registry";
 import { count, date, price, pct, ratePct } from "../../format";
 import { cssVar } from "../../theme/tokens";
+import type { DashboardGroup, DashboardsBody, SeriesInfoBody, VintagesBody } from "../../api/schema.gen";
 import { loadedState, signed, text, useLoaded } from "../shared/apiData";
 
-export interface EcoGroup {
-  key: string;
-  label: string;
-  series_ids: string[];
-}
+export type EcoGroup = DashboardGroup;
 
 export type EcoFormat = "pct" | "count" | "ratePct" | "price";
 
+const ECO_FORMATS: readonly string[] = ["pct", "count", "ratePct", "price"];
+const isEcoFormat = (f: string | null | undefined): f is EcoFormat => f != null && ECO_FORMATS.includes(f);
+
+/** PROPOSED row shape: GET /api/econ/dashboards/{group} is untyped in schema.gen.ts. */
 export interface IndicatorRow {
   series_id: string;
   title: string;
@@ -33,23 +34,12 @@ export interface IndicatorRow {
   spark: [string, string][];
 }
 
-export interface SeriesInfo {
-  series_id: string;
-  title: string;
-  units: string;
-  frequency: string;
-  seasonal_adjustment: string;
-  source: string;
-  last_updated: string;
-  next_release: string | null;
-  notes: string;
-  format: EcoFormat;
-  chart_hint: "line" | "bar";
-}
-
-export interface Observation {
-  date: string;
-  value: Val<string>;
+/** PROPOSED: GET /api/econ/series/{id}/observations is untyped in schema.gen.ts. */
+export interface ObservationsBody {
+  status?: string | null;
+  reason?: string | null;
+  points: [string, Val<string>][];
+  vintage?: string;
 }
 
 const FORMATTERS: Record<EcoFormat, (s: string) => string> = { pct, count, ratePct, price };
@@ -123,17 +113,17 @@ const HOUR = 60 * 60 * 1000;
 
 export function SeriesView({ id, range, transform }: { id: string; range: string; transform: string }) {
   const enc = encodeURIComponent(id);
-  const info = useLoaded<SeriesInfo>(["eco", "series", id], `/api/econ/series/${enc}`, HOUR);
-  const obs = useLoaded<{ points: [string, Val<string>][]; vintage?: string }>(
+  const info = useLoaded<SeriesInfoBody>(["eco", "series", id], `/api/econ/series/${enc}`, HOUR);
+  const obs = useLoaded<ObservationsBody>(
     ["eco", "obs", id, range, transform],
     `/api/econ/series/${enc}/observations?range=${range}&transform=${transform}`,
     HOUR,
   );
-  const vints = useLoaded<{ vintages: string[] }>(["eco", "vint", id], `/api/econ/series/${enc}/vintages`, HOUR);
+  const vints = useLoaded<VintagesBody>(["eco", "vint", id], `/api/econ/series/${enc}/vintages`, HOUR);
 
   if (info.data?.kind === "unavailable" && info.data.status === 404) return <EmptyState message={`No series ${id} in the registry`} />;
   const s = info.data?.kind === "ok" ? info.data.data : null;
-  const fmt = s ? FORMATTERS[s.format] : (x: string) => x;
+  const fmt = s && isEcoFormat(s.format) ? FORMATTERS[s.format] : (x: string) => x;
   const points: [string, string][] =
     obs.data?.kind === "ok" ? obs.data.data.points.flatMap(([d, v]): [string, string][] => (v.status === "ok" || v.status === "stale" ? [[d, v.value]] : [])) : [];
   const vintageState =
@@ -196,19 +186,19 @@ export function SeriesView({ id, range, transform }: { id: string; range: string
                     <td>{s.frequency}</td>
                   </NumberedRow>
                   <NumberedRow n={14} label="Seasonal adjustment">
-                    <td>{s.seasonal_adjustment}</td>
+                    <td>{s.seasonal_adjustment ?? "n/a"}</td>
                   </NumberedRow>
                   <NumberedRow n={15} label="Source">
                     <td>{s.source}</td>
                   </NumberedRow>
                   <NumberedRow n={16} label="Last updated">
-                    <td>{date(s.last_updated)}</td>
+                    <td>{s.last_updated ? date(s.last_updated) : "n/a"}</td>
                   </NumberedRow>
                   <NumberedRow n={17} label="Next release">
-                    <td>{s.next_release ? date(s.next_release) : "not known"}</td>
+                    <td>{"not in the series route"}</td>
                   </NumberedRow>
                   <NumberedRow n={18} label="Notes">
-                    <td>{s.notes}</td>
+                    <td>{s.notes ?? "n/a"}</td>
                   </NumberedRow>
                 </tbody>
               </table>
@@ -236,7 +226,7 @@ export function EcoPage({ route }: PageProps) {
   const tab = TAB_LABELS.findIndex((_, i) => String(i + 1) === query.get("tab")) + 1 || 1;
   const range = query.get("range") ?? "5Y";
   const transform = query.get("transform") ?? "level";
-  const dashboards = useLoaded<{ groups: EcoGroup[] }>(["eco", "dashboards"], series ? null : "/api/econ/dashboards", HOUR);
+  const dashboards = useLoaded<DashboardsBody>(["eco", "dashboards"], series ? null : "/api/econ/dashboards", HOUR);
   if (series) return <SeriesView id={series} range={range} transform={transform} />;
   if (dashboards.data === undefined) return <p style={{ margin: "8px" }}>Loading…</p>;
   if (dashboards.data.kind === "unavailable") return <UnavailableState reason={dashboards.data.reason} />;

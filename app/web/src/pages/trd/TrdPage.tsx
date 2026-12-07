@@ -9,6 +9,7 @@ import { Banner, DataTable, FormField, Panel, type Column, type PanelState } fro
 import { money } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { useFieldNumbers } from "../../shell/context";
+import type { ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
 
 export interface TradeRow {
@@ -26,17 +27,54 @@ export interface TradeRow {
   order_id: string | null;
 }
 
+/**
+ * PROPOSED: GET /api/trades is untyped in schema.gen.ts. The item fields are what the route returns today
+ * (app/api/routers/trades.py). Market value and order fields are not in that response, so they show unavailable.
+ */
+export interface TradeItem {
+  id: number;
+  account: string;
+  instrument_id: number;
+  side: "buy" | "sell" | "sell_short" | "buy_to_cover";
+  quantity: string;
+  price: string;
+  fees: string | null;
+  currency: string | null;
+  trade_date: string;
+  settle_date: string | null;
+  fx_to_usd: string | null;
+  fx_source: string | null;
+  note: string | null;
+}
+export interface TradesBody {
+  status?: string;
+  items: TradeItem[];
+}
 export interface TradesResponse {
   rows: TradeRow[];
   next: string | null;
 }
 
-export interface InstrumentMatch {
-  instrument_id: string;
-  display_name: string;
-  exchange: string;
-  currency: string;
+const NOT_IN_ROUTE = (reason: string): Val<string> => ({ status: "unavailable", reason });
+
+function toTradeRow(t: TradeItem): TradeRow {
+  return {
+    id: String(t.id),
+    trade_date: t.trade_date,
+    side: t.side === "buy" || t.side === "buy_to_cover" ? "BUY" : "SELL",
+    display_name: `Instrument ${t.instrument_id}`,
+    instrument_id: String(t.instrument_id),
+    qty: t.quantity,
+    price: t.price,
+    currency: t.currency ?? "",
+    fx_usd: t.fx_to_usd === null ? NOT_IN_ROUTE("no FX rate on this trade") : { status: "ok", value: t.fx_to_usd, source: t.fx_source ?? "", as_of: t.trade_date },
+    value_usd: NOT_IN_ROUTE("not in /api/trades"),
+    status: "booked",
+    order_id: null,
+  };
 }
+
+type InstrumentMatch = ResolveMatch;
 
 export interface TradeForm {
   side: "BUY" | "SELL";
@@ -176,6 +214,7 @@ export function TrdPage() {
   const inFlight = useRef(false);
   const [message, setMessage] = useState("");
   const [resolved, setResolved] = useState("");
+  const [resolvedId, setResolvedId] = useState<number | null>(null);
 
   const who = useQuery({
     queryKey: ["whoami"],
@@ -197,7 +236,10 @@ export function TrdPage() {
 
   const trades = useQuery({
     queryKey: ["trades"],
-    queryFn: () => getJson<TradesResponse>("/api/trades?limit=200&kind=all"),
+    queryFn: async (): Promise<TradesResponse> => {
+      const body = await getJson<TradesBody>("/api/trades?limit=200");
+      return { rows: body.items.map(toTradeRow), next: null };
+    },
     staleTime: 0,
     refetchOnMount: "always",
   });
@@ -220,12 +262,13 @@ export function TrdPage() {
     const q = form.instrument.trim();
     if (!q) return setResolved("");
     try {
-      const body = await getJson<{ matches: InstrumentMatch[] }>(`/api/instruments/resolve?q=${encodeURIComponent(q)}`);
+      const body = await getJson<ResolveResponse>(`/api/instruments/resolve?q=${encodeURIComponent(q)}`);
+      setResolvedId(null);
       if (body.matches.length === 1) {
         const m = body.matches[0] as InstrumentMatch;
-        setResolved(`${m.display_name} · ${m.exchange} · ${m.currency}`);
-        set("currency", m.currency);
-      } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.display_name} (${m.exchange})`).join(", ")}`);
+        setResolvedId(m.id);
+        setResolved(`${m.name} · ${m.exchange ?? "n/a"} · currency not in resolve response`);
+      } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");
     } catch (e) {
       setResolved(e instanceof ApiError ? `Lookup failed: ${e.message}` : "Lookup unavailable");
@@ -244,7 +287,21 @@ export function TrdPage() {
     inFlight.current = true;
     setBooking(true);
     try {
-      const body = { ...form, fx_usd: fxValue };
+      if (resolvedId === null) {
+        setMessage("Resolve the instrument first (one match)");
+        return;
+      }
+      const body = {
+        account: form.account_id,
+        instrument_id: resolvedId,
+        side: form.side === "BUY" ? "buy" : "sell",
+        quantity: form.qty,
+        price: form.price,
+        fees: form.fees,
+        currency: form.currency,
+        trade_date: form.trade_date,
+        fx_to_usd: fxValue === "" ? null : fxValue,
+      };
       const res = await apiFetch("/api/trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (res.ok) {
         const out = (await res.json()) as { id: string };

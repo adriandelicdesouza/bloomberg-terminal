@@ -1,6 +1,7 @@
 // OPT / 2 / C from SURF: the option chain (docs/spec/frontend/pages/SEC-OPT.md).
 // Every value is a Val from the API. The browser formats and sorts; it computes nothing.
 import { useEffect } from "react";
+import { fromWire } from "../../../api/val";
 
 import type { PageProps } from "../../../codes/registry";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
@@ -29,17 +30,17 @@ export function calcHref(sec: string, label: string): string {
 export function chainColumns(sec: string): Column<ChainRow>[] {
   return [
     { key: "label", label: "Strike", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none", link: (r) => calcHref(sec, r.label) },
-    { key: "bid", label: "Bid", field: (r) => r.bid, format: price },
-    { key: "ask", label: "Ask", field: (r) => r.ask, format: price },
-    { key: "mid", label: "Mid", field: (r) => r.mid, format: price },
-    { key: "model", label: "Model", field: (r) => r.model, format: price },
-    { key: "iv", label: "IV", field: (r) => r.iv, format: (s) => pct(s, "iv") },
-    { key: "gap", label: "Gap", field: (r) => r.gap, format: signed(price), colour: "sign", sortable: true, sortAs: "decimal" },
-    { key: "delta", label: "Delta", field: (r) => r.delta, format: (s) => greek(s, 2, true) },
-    { key: "gamma", label: "Gamma", field: (r) => r.gamma, format: (s) => greek(s, 3) },
-    { key: "theta", label: "Theta", field: (r) => r.theta, format: (s) => greek(s, 2, true) },
-    { key: "vega", label: "Vega", field: (r) => r.vega, format: (s) => greek(s, 2) },
-    { key: "quote", label: "Quote", field: (r) => r.quote_status, format: (s) => s, colour: "none" },
+    { key: "bid", label: "Bid", field: (r) => fromWire(r.bid), format: price },
+    { key: "ask", label: "Ask", field: (r) => fromWire(r.ask), format: price },
+    { key: "mid", label: "Mid", field: (r) => fromWire(r.mid), format: price },
+    { key: "model", label: "Model", field: (r) => fromWire(r.model), format: price },
+    { key: "iv", label: "IV", field: (r) => fromWire(r.iv), format: (s) => pct(s, "iv") },
+    { key: "gap", label: "Gap", field: (r) => fromWire(r.gap), format: signed(price), colour: "sign", sortable: true, sortAs: "decimal" },
+    { key: "delta", label: "Delta", field: (r) => fromWire(r.delta), format: (s) => greek(s, 2, true) },
+    { key: "gamma", label: "Gamma", field: (r) => fromWire(r.gamma), format: (s) => greek(s, 3) },
+    { key: "theta", label: "Theta", field: (r) => fromWire(r.theta), format: (s) => greek(s, 2, true) },
+    { key: "vega", label: "Vega", field: (r) => fromWire(r.vega), format: (s) => greek(s, 2) },
+    { key: "quote", label: "Quote", field: (r) => fromWire(r.quote_status), format: (s) => s, colour: "none" },
   ];
 }
 
@@ -58,9 +59,9 @@ export function ChainPanel({ state, title, sec, rows }: { state: PanelState; tit
 export function ModelInputsPanel({ state, inputs }: { state: PanelState; inputs: InputRow[] }) {
   const columns: Column<InputRow>[] = [
     { key: "label", label: "Input", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
-    { key: "value", label: "Value", field: (r) => r.value, format: (s) => s },
-    { key: "source", label: "Source", field: (r) => text(r.source), format: (s) => s, align: "left", colour: "none" },
-    { key: "as_of", label: "As of", field: (r) => text(r.as_of), format: (s) => s, align: "left", colour: "none" },
+    { key: "value", label: "Value", field: (r) => fromWire(r.value), format: (s) => s },
+    { key: "source", label: "Source", field: (r) => text(r.source ?? ""), format: (s) => s, align: "left", colour: "none" },
+    { key: "as_of", label: "As of", field: (r) => text(r.as_of ?? ""), format: (s) => s, align: "left", colour: "none" },
   ];
   return (
     <Panel title="Model Inputs ▾" state={state} flex="1 1 320px">
@@ -72,7 +73,7 @@ export function ModelInputsPanel({ state, inputs }: { state: PanelState; inputs:
 export function SummaryPanel({ state, rows }: { state: PanelState; rows: SummaryRow[] }) {
   const columns: Column<SummaryRow>[] = [
     { key: "label", label: "Measure", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
-    { key: "value", label: "Value", field: (r) => r.value, format: (s) => s },
+    { key: "value", label: "Value", field: (r) => fromWire(r.value), format: (s) => s },
   ];
   return (
     <Panel title="Model vs Market Summary ▾" state={state} flex="1 1 320px">

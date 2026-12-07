@@ -3,28 +3,9 @@
 import { bp, rateRange, ratePct } from "../../format";
 import { Panel } from "../../design";
 import { cssVar } from "../../theme/tokens";
-import type { Val } from "../../api/val";
-import { Cell, MarketPanel, MIN, Table, Text, useLoaded, type Loaded } from "../markets/shared";
-
-export interface CurveRow {
-  tenor: Val<string>;
-  yield: Val<string>;
-  chg_1w_bp: Val<string>;
-  chg_1y_bp: Val<string>;
-}
-export interface CurveBody {
-  rows: CurveRow[];
-}
-export interface KeyRow {
-  label: string;
-  series_id: string;
-  value: Val<string>;
-  chg_bp: Val<string>;
-  source: string;
-}
-export interface KeyBody {
-  rows: KeyRow[];
-}
+import type { CurveBody, KeyBody } from "../../api/schema.gen";
+import { display, fromWire } from "../../api/val";
+import { Cell, MarketPanel, MIN, Table, Text, useBodyLoaded, type Loaded } from "../markets/shared";
 
 export function CurveTable({ body }: { body: CurveBody }) {
   return (
@@ -32,11 +13,11 @@ export function CurveTable({ body }: { body: CurveBody }) {
       {body.rows.map((r, i) => (
         <tr key={i} data-row={11 + i}>
           <Text>
-            {String(11 + i).padStart(2, "0")}) {"value" in r.tenor ? r.tenor.value : "n/a"}
+            {String(11 + i).padStart(2, "0")}) {display(fromWire(r.tenor), (t) => t)}
           </Text>
-          <Cell v={r.yield} fmt={ratePct} />
-          <Cell v={r.chg_1w_bp} fmt={(s) => bp(s)} colour="sign" />
-          <Cell v={r.chg_1y_bp} fmt={(s) => bp(s)} colour="sign" />
+          <Cell v={fromWire(r.yield)} fmt={ratePct} />
+          <Cell v={fromWire(r.chg_1w_bp)} fmt={(s) => bp(s)} colour="sign" />
+          <Cell v={fromWire(r.chg_1y_bp)} fmt={(s) => bp(s)} colour="sign" />
         </tr>
       ))}
     </Table>
@@ -70,8 +51,8 @@ export function KeyTable({ body }: { body: KeyBody }) {
             <Text>
               {String(31 + i).padStart(2, "0")}) {r.label}
             </Text>
-            <Cell v={r.value} fmt={keyValue} />
-            <Cell v={r.chg_bp} fmt={(s) => bp(s)} colour="sign" />
+            <Cell v={fromWire(r.value)} fmt={keyValue} />
+            <Cell v={fromWire(r.chg_bp)} fmt={(s) => bp(s)} colour="sign" />
             <Text align="right">{r.source}</Text>
           </tr>
         ))}
@@ -99,7 +80,7 @@ export function RatesView({ curve, keys }: { curve: Loaded<CurveBody>; keys: Loa
 }
 
 export default function RatesPage() {
-  const curve = useLoaded<CurveBody>("rates-curve", "/api/rates/curve?curve=ust_par&date=latest", { staleTime: 30 * MIN });
-  const keys = useLoaded<KeyBody>("rates-key", "/api/rates/key", { staleTime: 30 * MIN });
+  const curve = useBodyLoaded<CurveBody>("rates-curve", "/api/rates/curve?curve=ust_par&date=latest", { staleTime: 30 * MIN });
+  const keys = useBodyLoaded<KeyBody>("rates-key", "/api/rates/key", { staleTime: 30 * MIN });
   return <RatesView curve={curve} keys={keys} />;
 }

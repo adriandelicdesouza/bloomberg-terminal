@@ -21,7 +21,14 @@ export async function fetchLoaded<T>(url: string): Promise<Loaded<T>> {
       }
       return { kind: "unavailable", reason, status: res.status };
     }
-    return { kind: "ok", data: (await res.json()) as T };
+    const body = (await res.json()) as T;
+    // Body-shaped routes carry their own state: an unavailable or warming_up body shows its reason.
+    const st = (body as { status?: unknown; reason?: unknown }).status;
+    if (st === "unavailable" || st === "warming_up") {
+      const reason = (body as { reason?: unknown }).reason;
+      return { kind: "unavailable", reason: typeof reason === "string" ? reason : "unavailable", status: res.status };
+    }
+    return { kind: "ok", data: body };
   } catch {
     return { kind: "unavailable", reason: "API unreachable", status: null };
   }
