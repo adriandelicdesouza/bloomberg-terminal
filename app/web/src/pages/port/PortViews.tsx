@@ -1,7 +1,7 @@
 // PORT tab 1: Holdings, Allocation and Holding Warnings (docs/spec/frontend/pages/PORT.md).
 // Response shapes are Proposed in PORT.md (issue #112 owns /api/pf/*). Every value is a Val from the API.
 import type { Val } from "../../api/val";
-import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Column, type PanelState } from "../../design";
+import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Column, type MenuItem, type PanelState } from "../../design";
 import { money, pct, pctChg, price, qty } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { asVal, missingVal } from "../shared/data";
@@ -101,12 +101,31 @@ function TotalsLine({ totals, excluded }: { totals: HoldingsResponse["totals"]; 
   );
 }
 
-export function HoldingsPanel({ state, data }: { state: PanelState; data?: HoldingsResponse }) {
+export const GROUP_BY = ["class", "currency", "none"] as const;
+export type GroupBy = (typeof GROUP_BY)[number];
+
+export function HoldingsPanel({
+  state,
+  data,
+  menu = [],
+  group = "none",
+  closed = false,
+}: {
+  state: PanelState;
+  data?: HoldingsResponse;
+  menu?: MenuItem[];
+  group?: GroupBy;
+  closed?: boolean;
+}) {
   const excluded = data ? data.rows.filter((r) => r.last.status === "unavailable" || r.last.status === "warming_up").length : 0;
   return (
-    <Panel title="Holdings - Based on Ledger ▾" state={state} flex="999 1 700px">
+    <Panel title="Holdings - Based on Ledger ▾" state={state} flex="999 1 700px" menu={menu}>
       {data && (
         <>
+          {/* The holdings route is not built yet, so grouping and closed positions are stated, not applied. */}
+          <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>
+            Group by {group} · {closed ? "closed positions shown" : "closed positions hidden"}
+          </p>
           {data.rows.length === 0 ? (
             <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No positions · type TRD to book a trade</p>
           ) : (
@@ -126,7 +145,7 @@ export function HoldingsPanel({ state, data }: { state: PanelState; data?: Holdi
   );
 }
 
-export function AllocationPanel({ state, data, by }: { state: PanelState; data?: AllocationResponse; by: string }) {
+export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelState; data?: AllocationResponse; by: string; menu?: MenuItem[] }) {
   const columns: Column<AllocRow>[] = [
     { key: "bucket", label: "Class", field: (r) => asVal(r.bucket), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
     { key: "current", label: "Curr", field: (r) => r.current_pct, format: (s) => pct(s) },
@@ -134,7 +153,7 @@ export function AllocationPanel({ state, data, by }: { state: PanelState; data?:
     { key: "diff", label: "Diff", field: (r) => r.diff_pct ?? missingVal("no target set"), format: (s) => pctChg(s), colour: "sign" },
   ];
   return (
-    <Panel title={`${allocTitle(by)} ▾`} state={state}>
+    <Panel title={`${allocTitle(by)} ▾`} state={state} menu={menu}>
       {data && (data.rows.length === 0 ? <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No allocation yet</p> : <DataTable caption={allocTitle(by)} columns={columns} rows={data.rows} rowNumberStart={ALLOC_FIRST} emptyMessage="No allocation yet" />)}
     </Panel>
   );

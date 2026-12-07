@@ -7,10 +7,11 @@ import { useEffect, useState } from "react";
 import { apiFetch, getJson, ApiError } from "../../api/client";
 import type { ResolveResponse } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
-import { DataTable, FormField, Panel, type Column, type PanelState } from "../../design";
+import { DataTable, FormField, Panel, type Column, type MenuItem, type PanelState } from "../../design";
 import type { PageProps } from "../../codes/registry";
 import { count, pct, pctChg, price } from "../../format";
 import { cssVar } from "../../theme/tokens";
+import { useQueryParam } from "../../shell/context";
 import { asVal, missingVal, queryState } from "../shared/data";
 
 export interface WatchRow {
@@ -88,10 +89,14 @@ export const watchColumns: Column<WatchRow>[] = [
   { key: "added", label: "Added", field: (r) => asVal(r.added_at), format: (s) => s, sortable: true, sortAs: "text" },
 ];
 
-export function WatchlistPanel({ state, rows }: { state: PanelState; rows?: WatchRow[] }) {
-  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "name", dir: "asc" });
+export type WlSort = { key: string; dir: "asc" | "desc" };
+
+export function WatchlistPanel({ state, rows, menu = [], sort: sortProp, onSort: onSortProp }: { state: PanelState; rows?: WatchRow[]; menu?: MenuItem[]; sort?: WlSort; onSort?: (s: WlSort) => void }) {
+  const [localSort, setLocalSort] = useState<WlSort>({ key: "name", dir: "asc" });
+  const sort = sortProp ?? localSort;
+  const setSort = onSortProp ?? setLocalSort;
   return (
-    <Panel title="Watchlist ▾" state={state}>
+    <Panel title="Watchlist ▾" state={state} menu={menu}>
       {rows && (
         <DataTable
           caption="Watchlist"
@@ -130,13 +135,39 @@ export function AddPanel(p: { ticker: string; tags: string; onTicker: (v: string
   );
 }
 
-/** Keys the same as the command line: WL ADD <TICKER> [TAG...] and WL DEL <TICKER>. */
-export function parseArg(arg: string | undefined): { op: "ADD" | "DEL"; ticker: string; tags: string[] } | null {
+/** Keys the same as the command line: WL ADD <TICKER> [TAG...], WL DEL <TICKER> and WL TAG <TICKER> <TAG>. */
+export function parseArg(arg: string | undefined): { op: "ADD" | "DEL" | "TAG"; ticker: string; tags: string[] } | null {
   const t = (arg ?? "").trim().split(/\s+/).filter(Boolean);
   if (t.length < 2) return null;
   const op = t[0];
-  if (op !== "ADD" && op !== "DEL") return null;
+  if (op !== "ADD" && op !== "DEL" && op !== "TAG") return null;
+  if (op === "TAG" && t.length !== 3) return null;
   return { op, ticker: t[1] as string, tags: t.slice(2) };
+}
+
+/** Typed-Y confirmation for WL DEL: the Remove happens only when the typed text is exactly Y. */
+export function DeleteConfirm({ ticker, text, busy, onText, onConfirm, onCancel }: { ticker: string; text: string; busy: boolean; onText: (v: string) => void; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <form
+      aria-label={`Remove ${ticker}`}
+      style={{ display: "flex", gap: "8px", alignItems: "center", padding: "0 8px", flexWrap: "wrap" }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text === "Y") onConfirm();
+      }}
+    >
+      <label>
+        Type Y to remove {ticker}{" "}
+        <input aria-label={`Type Y to remove ${ticker}`} value={text} onChange={(e) => onText(e.target.value)} style={{ background: cssVar("bg.input"), color: cssVar("text.value"), border: 0, font: "inherit", width: "3ch" }} />
+      </label>
+      <button type="submit" disabled={busy || text !== "Y"} aria-disabled={busy || text !== "Y" || undefined}>
+        {busy ? "Removing…" : "Remove"}
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
+  );
 }
 
 export function WlPage({ route }: PageProps) {
@@ -144,6 +175,12 @@ export function WlPage({ route }: PageProps) {
   const [ticker, setTicker] = useState("");
   const [tags, setTags] = useState("");
   const [message, setMessage] = useState("");
+  const [sort, setSort] = useState<WlSort>({ key: "name", dir: "asc" });
+  const [tagFilter, setTagFilter] = useQueryParam("tag", "");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filterDraft, setFilterDraft] = useState("");
+  const [pendingDel, setPendingDel] = useState<WatchRow | null>(null);
+  const [delText, setDelText] = useState("");
   const wl = useQuery({
     queryKey: ["wl"],
     queryFn: async (): Promise<WatchResponse> => {
@@ -152,6 +189,13 @@ export function WlPage({ route }: PageProps) {
     },
     staleTime: REFRESH_MS,
   });
+
+  /** Find a watchlist row by typed ticker: resolve it first, then match the instrument id. */
+  const findRow = async (typed: string): Promise<WatchRow | undefined> => {
+    const found = await getJson<ResolveResponse>(`/api/instruments/resolve?q=${encodeURIComponent(typed)}`);
+    const id = found.matches[0]?.id;
+    return (queryClient.getQueryData<WatchResponse>(["wl"])?.rows ?? []).find((r) => r.instrument_id !== "" && String(id) === r.instrument_id);
+  };
 
   const add = useMutation({
     mutationFn: async (v: { ticker: string; tags: string[] }) => {
@@ -209,11 +253,33 @@ export function WlPage({ route }: PageProps) {
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["wl"] }),
   });
 
-  // The command line form: WL ADD <TICKER> [TAG...] runs at once; WL DEL needs the Remove button (not the typed Y yet).
+  // WL TAG <TICKER> <TAG>: the route replaces the tag list, so the new list is the old tags plus this one.
+  const tag = useMutation({
+    mutationFn: async (v: { ticker: string; tag: string }) => {
+      const row = await findRow(v.ticker);
+      if (!row) throw new ApiError(404, null, `${v.ticker} is not on the watchlist`);
+      const next = row.tags.includes(v.tag) ? row.tags : [...row.tags, v.tag];
+      const res = await apiFetch(`/api/wl/${encodeURIComponent(row.instrument_id)}/tags`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tags: next }) });
+      if (!res.ok) throw new ApiError(res.status, null, `HTTP ${res.status}`);
+    },
+    onError: (err, v) => setMessage(`Tag ${v.tag} on ${v.ticker} not saved: ${err instanceof ApiError ? err.message : "API unreachable"}`),
+    onSuccess: (_d, v) => setMessage(`Tagged ${v.ticker} ${v.tag}`),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["wl"] }),
+  });
+
+  // Typed commands: WL ADD / TAG run at once; WL DEL opens the typed-Y confirmation for that name.
   const typed = parseArg(route.kind === "global" ? route.arg : undefined);
   const typedKey = typed ? `${typed.op} ${typed.ticker} ${typed.tags.join(" ")}` : "";
   useEffect(() => {
-    if (typed?.op === "ADD") add.mutate({ ticker: typed.ticker, tags: typed.tags });
+    if (!typed) return;
+    if (typed.op === "ADD") add.mutate({ ticker: typed.ticker, tags: typed.tags });
+    else if (typed.op === "TAG") tag.mutate({ ticker: typed.ticker, tag: typed.tags[0] ?? "" });
+    else {
+      void findRow(typed.ticker).then((row) => {
+        if (row) setPendingDel(row);
+        else setMessage(`${typed.ticker} is not on the watchlist`);
+      });
+    }
     // Runs once per typed command; the key identifies it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typedKey]);
@@ -226,19 +292,54 @@ export function WlPage({ route }: PageProps) {
     add.mutate({ ticker: t, tags: tags.split(/[,\s]+/).filter(Boolean) });
   };
 
+  const rows = (wl.data?.rows ?? []).filter((r) => tagFilter === "" || r.tags.includes(tagFilter));
+  const menu: MenuItem[] = [
+    { label: "Filter by tag…", onSelect: () => setFilterOpen(true) },
+    { label: "Clear tag filter", onSelect: () => setTagFilter("") },
+    { label: "Sort by Security", onSelect: () => setSort({ key: "name", dir: "asc" }) },
+    { label: "Sort by Day", onSelect: () => setSort({ key: "day", dir: "desc" }) },
+    { label: "Sort by Signal", onSelect: () => setSort({ key: "signal", dir: "asc" }) },
+    { label: "Sort by Added", onSelect: () => setSort({ key: "added", dir: "desc" }) },
+  ];
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px" }}>
-      {typed?.op === "DEL" && <p role="status" style={{ margin: "0 8px", color: cssVar("text.muted") }}>Remove {typed.ticker}: press its Remove button below</p>}
       <AddPanel ticker={ticker} tags={tags} onTicker={setTicker} onTags={setTags} onAdd={onAdd} busy={add.isPending} message={message} />
-      <WatchlistPanel state={queryState(wl)} rows={wl.data?.rows} />
-      {wl.data && wl.data.rows.length > 0 && (
-        <nav aria-label="Remove a watchlist name" style={{ padding: "0 8px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          {wl.data.rows.map((r) => (
-            <button key={r.id} type="button" disabled={remove.isPending || r.instrument_id === ""} onClick={() => remove.mutate(r)} style={{ font: "inherit", fontSize: "12px" }}>
-              Remove {r.ticker}
-            </button>
-          ))}
-        </nav>
+      {filterOpen && (
+        <form
+          aria-label="Filter by tag"
+          style={{ display: "flex", gap: "8px", alignItems: "center", padding: "0 8px" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTagFilter(filterDraft.trim());
+            setFilterOpen(false);
+          }}
+        >
+          <label>
+            Tag{" "}
+            <input aria-label="Tag to filter by" value={filterDraft} onChange={(e) => setFilterDraft(e.target.value)} style={{ background: cssVar("bg.input"), color: cssVar("text.value"), border: 0, font: "inherit" }} />
+          </label>
+          <button type="submit">Filter</button>
+        </form>
+      )}
+      {tagFilter !== "" && <p style={{ margin: "0 8px", color: cssVar("text.label") }}>Filtered by tag {tagFilter}</p>}
+      <WatchlistPanel state={queryState(wl)} rows={wl.data ? rows : undefined} menu={menu} sort={sort} onSort={setSort} />
+      {pendingDel && (
+        <DeleteConfirm
+          ticker={pendingDel.ticker}
+          text={delText}
+          busy={remove.isPending}
+          onText={setDelText}
+          onCancel={() => {
+            setPendingDel(null);
+            setDelText("");
+          }}
+          onConfirm={() => {
+            remove.mutate(pendingDel);
+            setPendingDel(null);
+            setDelText("");
+          }}
+        />
       )}
     </div>
   );

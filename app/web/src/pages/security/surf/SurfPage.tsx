@@ -1,6 +1,8 @@
 // SURF / 3 / 3.n: the vol surface shell (docs/spec/frontend/pages/SEC-SURF.md). Layout, control row,
 // sub-tab bodies, side column and the bottom row that every sub-tab shares. View state lives in the URL
 // query and changes with replaceState (useQueryParam), so BACK leaves the page and reload restores it.
+import { useCallback } from "react";
+
 import { fromWire } from "../../../api/val";
 import type { Val } from "../../../api/val";
 import type { PageProps } from "../../../codes/registry";
@@ -8,6 +10,7 @@ import { display } from "../../../api/val";
 import { UnavailableState, type PanelState } from "../../../design";
 import { pct } from "../../../format";
 import { useQueryParam } from "../../../shell/context";
+import { usePageKey } from "../common";
 import { secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState } from "../shared/state";
@@ -103,6 +106,15 @@ export function SurfPage({ route }: PageProps) {
   const [asof, setAsof] = useQueryParam("asof", "");
   const [match, setMatch] = useQueryParam("match", "on");
   const [strikes, setStrikes] = useQueryParam("strikes", "off");
+  // M and E toggle the axis and expiry mode through the same replaceState setters as the controls (SEC-SURF.md, Keys).
+  const onKey = useCallback(
+    (key: string) => {
+      if (key === "M") setAxis(axis === "delta" ? "mny" : "delta");
+      if (key === "E") setExp(exp === "listed" ? "tenors" : "listed");
+    },
+    [axis, exp, setAxis, setExp],
+  );
+  usePageKey(onKey);
   const base = sec ? `/api/surface/${enc(sec)}` : null;
   const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
   const grid = useApi<SurfaceGridResponse>(

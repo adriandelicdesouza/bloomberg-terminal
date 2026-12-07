@@ -1,15 +1,15 @@
 // SURF page keys (SEC-SURF.md, "Keys"). Each returns the navigation its key means.
-import type { RouteCtx } from "../../../codes/route";
+import type { Command, RouteCtx } from "../../../codes/route";
 import { getParam, info, nav, setParam } from "../shared/query";
 
-/** M: moneyness and delta (moneyness is the default, so it is left out of the URL). */
-export function toggleAxis(r: RouteCtx) {
-  return nav(setParam(r, "axis", getParam(r, "axis") === "delta" ? null : "delta"));
+/** M: moneyness and delta. Handled by SurfPage, which writes the URL with replaceState (no history entry). */
+export function toggleAxis(): Command {
+  return { kind: "local", key: "M" };
 }
 
-/** E: tenors (default) and listed expiries. */
-export function toggleExp(r: RouteCtx) {
-  return nav(setParam(r, "exp", getParam(r, "exp") === "listed" ? null : "listed"));
+/** E: tenors and listed expiries. Handled by SurfPage with replaceState. */
+export function toggleExp(): Command {
+  return { kind: "local", key: "E" };
 }
 
 /** C: the chain, OPT, with the current expiry. */
