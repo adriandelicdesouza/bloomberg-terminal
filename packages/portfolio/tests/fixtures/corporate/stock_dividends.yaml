@@ -1,0 +1,41 @@
+# Stock dividends add shares. A declared value adds to cost; no value adds shares at zero cost.
+- name: declared value adds to cost basis
+  events:
+    - {type: trade, id: 1, account: A, instrument: T, side: buy, qty: 10, price: 100, date: 2026-01-05}
+    - {type: stock_dividend, id: 2, instrument: T, ratio: 0.5, value: 100, date: 2026-03-01}
+  expect:
+    positions:
+      - {account: A, instrument: T, direction: long, qty: 15, cost_basis: 1500, avg_cost: 100}
+    lots:
+      1: {open: 10, closed: 0}
+      2: {open: 5, closed: 0}
+
+- name: selling after a declared stock dividend realises against the new average
+  events:
+    - {type: trade, id: 1, account: A, instrument: T, side: buy, qty: 10, price: 100, date: 2026-01-05}
+    - {type: stock_dividend, id: 2, instrument: T, ratio: 0.5, value: 100, date: 2026-03-01}
+    - {type: trade, id: 3, account: A, instrument: T, side: sell, qty: 5, price: 120, date: 2026-04-01}
+  expect:
+    positions:
+      - {account: A, instrument: T, direction: long, qty: 10, cost_basis: 1000, avg_cost: 100}
+    realized:
+      3: 100
+
+- name: stock dividend without value adds shares at zero cost
+  events:
+    - {type: trade, id: 1, account: A, instrument: T, side: buy, qty: 10, price: 100, date: 2026-01-05}
+    - {type: stock_dividend, id: 2, instrument: T, ratio: 0.1, date: 2026-03-01}
+  expect:
+    positions:
+      - {account: A, instrument: T, direction: long, qty: 11, cost_basis: 1000}
+    lots:
+      1: {open: 10, closed: 0}
+      2: {open: 1, closed: 0}
+
+- name: short owes the new shares, so net proceeds fall by the declared value
+  events:
+    - {type: trade, id: 1, account: A, instrument: T, side: sell_short, qty: 10, price: 100, date: 2026-01-05}
+    - {type: stock_dividend, id: 2, instrument: T, ratio: 0.1, value: 50, date: 2026-03-01}
+  expect:
+    positions:
+      - {account: A, instrument: T, direction: short, qty: 11, cost_basis: 950}

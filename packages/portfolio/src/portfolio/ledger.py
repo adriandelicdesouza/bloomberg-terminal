@@ -20,6 +20,11 @@ Model:
   exercise closes the option without realising it. Its premium moves into the
   cash flow of the underlying leg, which trades at the strike. This is the
   usual tax treatment.
+- Cash: every non-voided trade produces one cash flow (fees included), assignment
+  produces the strike leg, and a cash dividend pays the position held at the ex-date
+  (negative for a short). Expiry produces no cash. Stock dividends add shares and,
+  with a declared value, add that value to the pool cost (a short's cost is
+  reduced). They create a lot with no cash flow.
 - Corrections: a reversing trade (`corrects_id` = the original trade, with the
   mirror side and the same economics) cancels the original. Both rows stay in
   the input. Replay skips both, so the corrected history is what the view shows.
@@ -35,6 +40,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+
+from portfolio.cash import CashFlow
 
 Q8 = Decimal("0.00000001")
 ZERO = Decimal(0)
@@ -73,8 +80,11 @@ class Trade:
     fees: Decimal = ZERO
     multiplier: Decimal = ONE
     corrects_id: int | None = None
+    cash_kind: str = "trade"  # "trade" or "option_premium"
 
     def __post_init__(self) -> None:
+        if self.cash_kind not in ("trade", "option_premium"):
+            raise LedgerError(f"trade {self.id}: bad cash kind {self.cash_kind!r}")
         if self.side not in TRADE_SIDES:
             raise LedgerError(f"trade {self.id}: bad side {self.side!r}")
         if self.quantity <= 0:
@@ -134,7 +144,37 @@ class Split:
     trade_date: date
 
 
-Event = Trade | Expire | Assign | Split
+@dataclass(frozen=True)
+class CashDividend:
+    """Cash dividend per share. `trade_date` is the ex-date (sets the holding)."""
+
+    id: int
+    instrument: str
+    amount: Decimal
+    trade_date: date
+    currency: str = "USD"
+    pay_date: date | None = None
+
+
+@dataclass(frozen=True)
+class StockDividend:
+    """Stock dividend. `ratio` = new shares per share held (0.1 is 10%).
+
+    `value_per_share` is the declared value of each new share, in `currency`.
+    None or zero adds shares with no cost. `fx_to_usd` is its rate on the
+    ex-date. The `corporate_actions.amount` column holds the declared value.
+    """
+
+    id: int
+    instrument: str
+    ratio: Decimal
+    trade_date: date
+    value_per_share: Decimal | None = None
+    currency: str = "USD"
+    fx_to_usd: Decimal = ONE
+
+
+Event = Trade | Expire | Assign | Split | CashDividend | StockDividend
 
 
 @dataclass
@@ -230,6 +270,7 @@ class LedgerResult:
     lot_closures: list[LotClosure]
     realized_native: dict[str, Decimal]
     realized_usd: Decimal
+    cash_flows: list[CashFlow] = field(default_factory=list)
 
 
 def find_voided(events: Iterable[Event]) -> set[int]:
@@ -281,6 +322,7 @@ class _Engine:
         self.pools: dict[tuple[str, str], _Pool] = {}
         self.realizations: list[Realization] = []
         self.lot_closures: list[LotClosure] = []
+        self.cash: list[CashFlow] = []
 
     def run(self, events: list[Event]) -> LedgerResult:
         voided = find_voided(events)
@@ -309,6 +351,7 @@ class _Engine:
                 e.currency,
                 e.fx_to_usd,
                 e.trade_date,
+                cash_kind=e.cash_kind,
             )
         elif isinstance(e, Expire):
             pool = self._existing(e.account, e.instrument, e.id)
@@ -330,6 +373,10 @@ class _Engine:
             self._assign(e)
         elif isinstance(e, Split):
             self._split(e)
+        elif isinstance(e, CashDividend):
+            self._cash_dividend(e)
+        elif isinstance(e, StockDividend):
+            self._stock_dividend(e)
         else:  # pragma: no cover
             raise LedgerError(f"unknown event {e!r}")
 
@@ -371,6 +418,7 @@ class _Engine:
             e.fx_to_usd,
             e.trade_date,
             adjust=adjust,
+            cash_kind="assignment",
         )
 
     def _split(self, e: Split) -> None:
@@ -385,6 +433,58 @@ class _Engine:
                 lot.closed_quantity *= e.ratio
                 lot.cost_per_unit /= e.ratio
                 lot.cost_per_unit_usd /= e.ratio
+
+    def _cash_dividend(self, e: CashDividend) -> None:
+        if e.amount < 0:
+            raise LedgerError(f"dividend {e.id}: amount must not be negative")
+        for pool in self.pools.values():
+            if pool.instrument != e.instrument or pool.direction is None:
+                continue
+            if pool.currency != e.currency:
+                raise LedgerError(f"event {e.id}: currency changed for {e.instrument}")
+            sign = ONE if pool.direction == "long" else -ONE
+            amount = _q(sign * pool.quantity * e.amount)
+            if amount != ZERO:
+                self.cash.append(
+                    CashFlow(
+                        pool.account,
+                        pool.currency,
+                        amount,
+                        "dividend",
+                        e.pay_date or e.trade_date,
+                        corporate_action_id=e.id,
+                    )
+                )
+
+    def _stock_dividend(self, e: StockDividend) -> None:
+        value = e.value_per_share if e.value_per_share is not None else ZERO
+        if e.ratio <= 0 or value < 0:
+            raise LedgerError(f"stock dividend {e.id}: bad ratio or value")
+        for pool in self.pools.values():
+            if pool.instrument != e.instrument or pool.direction is None:
+                continue
+            if pool.currency != e.currency:
+                raise LedgerError(f"event {e.id}: currency changed for {e.instrument}")
+            sign = ONE if pool.direction == "long" else -ONE
+            new_qty = pool.quantity * e.ratio
+            cost = sign * value * new_qty
+            cost_usd = cost * e.fx_to_usd
+            pool.lots.append(
+                _Lot(
+                    e.id,
+                    pool.account,
+                    pool.instrument,
+                    pool.direction,
+                    e.trade_date,
+                    new_qty,
+                    ZERO,
+                    sign * value,
+                    sign * value * e.fx_to_usd,
+                )
+            )
+            pool.quantity += new_qty
+            pool.cost += cost
+            pool.cost_usd += cost_usd
 
     # --- trades ----------------------------------------------------------
 
@@ -410,7 +510,25 @@ class _Engine:
         fx: Decimal,
         trade_date: date,
         adjust: Decimal = ZERO,
+        cash_kind: str | None = None,
     ) -> None:
+        if cash_kind is not None:
+            gross = qty * price * mult
+            if side in ("buy", "buy_to_cover"):
+                amount = _q(-(gross + fees))
+            else:
+                amount = _q(gross - fees)
+            if amount != ZERO:
+                self.cash.append(
+                    CashFlow(
+                        account,
+                        currency,
+                        amount,
+                        cash_kind,
+                        trade_date,
+                        trade_id=event_id,
+                    )
+                )
         key = (account, instrument)
         pool = self.pools.setdefault(key, _Pool(account, instrument))
         if pool.currency is not None and pool.currency != currency:
@@ -649,6 +767,7 @@ class _Engine:
             lot_closures=list(self.lot_closures),
             realized_native={c: _q(v) for c, v in realized_native.items()},
             realized_usd=_q(sum((r.realized_usd for r in self.realizations), ZERO)),
+            cash_flows=list(self.cash),
         )
 
 

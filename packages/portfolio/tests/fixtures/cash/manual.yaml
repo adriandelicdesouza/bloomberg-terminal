@@ -1,0 +1,30 @@
+# Manual entries: deposits, withdrawals, fees, coupons, interest, FX conversion legs.
+- name: deposits fees coupons interest and FX legs
+  events:
+    - {type: cash, id: 101, account: A, currency: USD, amount: 10000, kind: deposit, date: 2026-01-02}
+    - {type: cash, id: 102, account: A, currency: USD, amount: -15, kind: fee, date: 2026-01-31}
+    - {type: cash, id: 103, account: A, currency: CAD, amount: 25, kind: coupon, date: 2026-02-01}
+    - {type: cash, id: 104, account: A, currency: USD, amount: 3, kind: interest, date: 2026-02-01}
+    - {type: cash, id: 105, account: A, currency: USD, amount: -1000, kind: fx_conversion, date: 2026-02-02}
+    - {type: cash, id: 106, account: A, currency: CAD, amount: 1370, kind: fx_conversion, date: 2026-02-02}
+  expect:
+    cash:
+      - {account: A, currency: CAD, balance: 1395}
+      - {account: A, currency: USD, balance: 8988}
+
+- name: withdrawal in another account stays separate
+  events:
+    - {type: cash, id: 101, account: A, currency: USD, amount: 500, kind: deposit, date: 2026-01-02}
+    - {type: cash, id: 102, account: B, currency: USD, amount: -200, kind: withdrawal, date: 2026-01-03}
+  expect:
+    cash:
+      - {account: A, currency: USD, balance: 500}
+      - {account: B, currency: USD, balance: -200}
+
+- name: reversing entry cancels the original
+  events:
+    - {type: cash, id: 101, account: A, currency: USD, amount: 500, kind: deposit, date: 2026-01-02}
+    - {type: cash, id: 102, account: A, currency: USD, amount: -500, kind: deposit, date: 2026-01-03, corrects: 101}
+  expect:
+    cash:
+      - {account: A, currency: USD, balance: 0}

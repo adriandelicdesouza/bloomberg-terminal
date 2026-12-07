@@ -40,6 +40,8 @@ Postgres is the system of record ([D13](01-decisions.md#d13)). This file describ
 | `targets` | allocation targets by group (class, currency, custom group). Carried from portfolio v2 `targets` and `groups` |
 | `watchlist` | instrument, added_at, note, tags. Its union with holdings is the job universe ([D6](01-decisions.md#d6)) |
 
+**Cash and corporate actions (#100, D31).** `packages/portfolio/src/portfolio/cash.py` and `ledger.py`. Trade cash includes fees (`trade`, or `option_premium` for options). Assignment books the strike leg (`assignment`); expiry books no cash. Cash dividends pay the holding at the ex-date, negative for a short (`dividend`). Stock dividends add shares and, with a declared value in `corporate_actions.amount`, add that value to cost; a short's cost is reduced. Manual rows (deposit, withdrawal, fee, coupon, interest, fx_conversion) are supplied by the caller. Reversals are append-only: a manual row with `corrects_id` cancels a manual row or a cash dividend, per account. Gaps: `corporate_actions` has no return-of-capital kind, so ROC is not implemented; `cash_ledger` has no FX column, so USD cash needs the rate at the view layer.
+
 **Positions are derived.** A position is the sum of open lots by account and instrument. A view or materialised view `pf.positions_v` exposes quantity, average cost, FIFO cost, last mark and its source, market value in native and USD, and unrealised P&L in native and USD.
 
 **Daily snapshots.** `pf.nav_daily` records, per account and date, NAV in USD, cash per currency, and day and total P&L. It is written by the nightly job, so history never depends on today's prices.
