@@ -1,0 +1,39 @@
+# Short positions. Pool = net sale proceeds.
+# sell_short 10 @50 -> proceeds 500. cover 4 @40 fee 1 -> close cost 161,
+#   removed 500*4/10 = 200, realised 39. Left: 6 short, proceeds 300.
+# sell_short 6 @60 -> 12 short, proceeds 660 (avg 55). cover 12 @45 -> cost 540, realised 120.
+- name: short partial cover
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: sell_short, qty: 10, price: 50, date: 2026-01-05}
+    - {type: trade, id: 2, account: A, instrument: AAPL, side: buy_to_cover, qty: 4, price: 40, fees: 1, date: 2026-01-10}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: short, qty: 6, cost_basis: 300, avg_cost: 50, cost_basis_usd: 300, avg_cost_usd: 50}
+    realized:
+      2: 39
+    lots:
+      1: {open: 10, closed: 4}
+
+- name: short add-on, then full cover
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: sell_short, qty: 10, price: 50, date: 2026-01-05}
+    - {type: trade, id: 2, account: A, instrument: AAPL, side: buy_to_cover, qty: 4, price: 40, fees: 1, date: 2026-01-10}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell_short, qty: 6, price: 60, date: 2026-01-15}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: short, qty: 12, cost_basis: 660, avg_cost: 55}
+    realized:
+      2: 39
+
+- name: short fully covered at average proceeds
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: sell_short, qty: 10, price: 50, date: 2026-01-05}
+    - {type: trade, id: 2, account: A, instrument: AAPL, side: buy_to_cover, qty: 4, price: 40, fees: 1, date: 2026-01-10}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell_short, qty: 6, price: 60, date: 2026-01-15}
+    - {type: trade, id: 4, account: A, instrument: AAPL, side: buy_to_cover, qty: 12, price: 45, date: 2026-01-20}
+  expect:
+    positions_count: 0
+    realized:
+      2: 39
+      4: 120
+    realized_native: {USD: 159}

@@ -1,0 +1,59 @@
+# Options use multiplier 100. Expiry closes at zero. Assignment or exercise closes the
+# option without realising it; its premium moves into the underlying leg (strike x 100).
+- name: expiry of a short option realises the premium
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL C100, side: sell_short, qty: 2, price: 3, mult: 100, date: 2026-01-05}
+    - {type: expire, id: 2, account: A, instrument: AAPL C100, qty: 2, mult: 100, date: 2026-01-16}
+  expect:
+    positions_count: 0
+    realized:
+      2: 600
+
+- name: expiry of a long option realises the loss of premium
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL C100, side: buy, qty: 1, price: 2, mult: 100, date: 2026-01-05}
+    - {type: expire, id: 2, account: A, instrument: AAPL C100, qty: 1, mult: 100, date: 2026-01-16}
+  expect:
+    positions_count: 0
+    realized:
+      2: -200
+
+- name: assigned short put buys stock at strike, net of premium
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL P95, side: sell_short, qty: 1, price: 2.5, mult: 100, date: 2026-01-05}
+    - {type: assign, id: 2, account: A, option: AAPL P95, underlying: AAPL, right: put, qty: 1, strike: 95, mult: 100, date: 2026-01-16}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: long, qty: 100, cost_basis: 9250, avg_cost: 92.5}
+    realized:
+      2: 0
+
+- name: exercised long call buys stock at strike, plus premium
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL C100, side: buy, qty: 1, price: 4, mult: 100, date: 2026-01-05}
+    - {type: assign, id: 2, account: A, option: AAPL C100, underlying: AAPL, right: call, qty: 1, strike: 100, mult: 100, date: 2026-01-16}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: long, qty: 100, cost_basis: 10400, avg_cost: 104}
+    realized:
+      2: 0
+
+- name: exercised long put sells stock at strike, net of premium
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: buy, qty: 100, price: 100, date: 2026-01-05}
+    - {type: trade, id: 2, account: A, instrument: AAPL P95, side: buy, qty: 1, price: 1, mult: 100, date: 2026-01-05}
+    - {type: assign, id: 3, account: A, option: AAPL P95, underlying: AAPL, right: put, qty: 1, strike: 95, mult: 100, date: 2026-01-16}
+  expect:
+    positions_count: 0
+    realized:
+      3: -600
+
+- name: assigned short call sells stock short at strike, plus premium
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL C100, side: sell_short, qty: 1, price: 3, mult: 100, date: 2026-01-05}
+    - {type: assign, id: 2, account: A, option: AAPL C100, underlying: AAPL, right: call, qty: 1, strike: 100, mult: 100, date: 2026-01-16}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: short, qty: 100, cost_basis: 10300, avg_cost: 103}
+    realized:
+      2: 0
