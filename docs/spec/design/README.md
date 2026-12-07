@@ -61,6 +61,8 @@ layout, colours, codes and panel contents. Every number in it is sample data.
   - Local Vol, Strikes and Match Scales;
   - IV30, IV rank and IV percentile;
   - Side, Date (Live or stored) and As-of.
+- **Cursor slicing**: hovering a surface cell sets the slice. A white line runs along tenor at the cursor's moneyness, and a blue line runs along the axis at the cursor's tenor. The pin shows the selected point. The side panels follow it: "Volatility vs Term" at the cursor's moneyness or delta, and "Volatility vs Moneyness (or Delta)" at the cursor's tenor.
+- **Drag to rotate** and a hover crosshair are part of the same surface (PR #232).
 - **3D surface**: coloured by IV level green to red, with a legend. The ATM line is highlighted, raw quotes show as dots, and the region beyond the last listed expiry is shaded and labelled as extrapolated.
   - **Rotate**: press and drag on the surface to rotate it (horizontal drag turns it, vertical drag tilts it). Faces are painted back to front. `0` resets the view.
   - **Crosshair**: move the cursor over the surface and the nearest grid vertex is marked. Two dashed lines run across the surface: one along the moneyness or delta axis at that expiry, and one along the expiry axis at that moneyness. The readout line below the chart gives the axis value, expiry, IV and the ATM IV for that expiry.
