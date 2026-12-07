@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,4 +77,62 @@ class CotRow:
     as_of: date
     retrieved_at: datetime
     positions: Mapping[str, Decimal | None]
+    flags: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class Holding13F:
+    """One 13F information-table line: one filer's position in one CUSIP.
+
+    Source: SEC quarterly Form 13F data sets (D36). ``value`` is in whole US dollars:
+    filings before 2023-01-03 reported thousands and are converted (flag
+    ``value_from_thousands``). ``period`` is the report period (PERIODOFREPORT) and
+    ``filed`` the filing date. Amendments are kept and flagged ``amendment``.
+    """
+
+    source: str
+    cusip: str
+    instrument: str
+    filer_cik: str
+    filer_name: str | None
+    accession: str
+    form_type: str
+    period: date
+    filed: date
+    shares: Decimal | None
+    shares_type: str | None
+    put_call: str | None
+    value: Decimal | None
+    source_url: str
+    retrieved_at: datetime
+    flags: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class OptionQuote:
+    """One listed option contract with its quote (yfinance chain, D30).
+
+    ``bid`` and ``ask`` are ``None`` when the source does not report them, never
+    zero. ``implied_vol`` is the source's own estimate and is not
+    authoritative. ``last_trade_time`` is timezone-aware UTC, or ``None`` when the
+    contract has not traded. ``as_of`` is the date of the last trade, or the retrieval
+    date when there was none. Each record carries the same provenance flags as
+    :class:`~platform_data.provider.Observation`.
+    """
+
+    source: str
+    underlying: str
+    occ_symbol: str
+    expiry: date
+    strike: Decimal
+    right: Literal["C", "P"]
+    bid: Decimal | None
+    ask: Decimal | None
+    last: Decimal | None
+    volume: int | None
+    open_interest: int | None
+    implied_vol: Decimal | None  # the source's own estimate, not authoritative
+    last_trade_time: datetime | None
+    as_of: date
+    retrieved_at: datetime
     flags: frozenset[str] = frozenset()

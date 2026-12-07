@@ -1,0 +1,4 @@
+[
+  {"id": "1001", "question": "Will the Fed cut rates at the December 2026 meeting?", "slug": "fed-decision-dec-2026-cut", "endDate": "2026-12-16T19:00:00Z", "active": true, "closed": false, "outcomes": "[\"Yes\", \"No\"]", "outcomePrices": "[\"0.4200\", \"0.5800\"]", "clobTokenIds": "[\"111\", \"112\"]", "volume": "12500.0"},
+  {"id": "1002", "question": "Will it rain in Lisbon on 2026-12-20?", "slug": "lisbon-rain-2026-12-20", "endDate": "2026-12-20T23:59:00Z", "active": true, "closed": false, "outcomes": "[\"Yes\", \"No\"]", "outcomePrices": "[\"0.1000\", \"0.9000\"]", "clobTokenIds": "[\"221\", \"222\"]", "volume": "0"}
+]

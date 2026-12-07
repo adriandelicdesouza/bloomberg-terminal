@@ -94,6 +94,21 @@ def _error(kind: ErrorKind, message: str) -> ProviderError:
     return ProviderError(PROVIDER_ID, kind, message)
 
 
+def _raise_for_status(status: int) -> None:
+    if status == 200:
+        return
+    if status == 429:
+        raise _error(ErrorKind.RATE_LIMITED, "HTTP 429")
+    if status >= 500:
+        raise _error(ErrorKind.UNAVAILABLE, f"HTTP {status}")
+    if status == 404:
+        raise _error(ErrorKind.NOT_FOUND, "HTTP 404")
+    if status == 403:
+        # SEC answers 403 to undeclared or blocked clients.
+        raise _error(ErrorKind.TERMS, "HTTP 403 (User-Agent refused or rate exceeded)")
+    raise _error(ErrorKind.BAD_DATA, f"HTTP {status}")
+
+
 def validate_user_agent(value: str | None) -> str:
     """The owner's contact string, or ProviderError(TERMS). Never echoes the value."""
     if value is None or not value.strip():
@@ -429,21 +444,32 @@ class SecProvider:
             raise _error(ErrorKind.UNAVAILABLE, f"timeout: {exc}") from exc
         except httpx.TransportError as exc:
             raise _error(ErrorKind.UNAVAILABLE, f"network: {exc}") from exc
-        status = response.status_code
-        if status == 429:
-            raise _error(ErrorKind.RATE_LIMITED, "HTTP 429")
-        if status >= 500:
-            raise _error(ErrorKind.UNAVAILABLE, f"HTTP {status}")
-        if status == 404:
-            raise _error(ErrorKind.NOT_FOUND, "HTTP 404")
-        if status == 403:
-            # SEC answers 403 to undeclared or blocked clients.
-            raise _error(
-                ErrorKind.TERMS, "HTTP 403 (User-Agent refused or rate exceeded)"
-            )
-        if status != 200:
-            raise _error(ErrorKind.BAD_DATA, f"HTTP {status}")
+        _raise_for_status(response.status_code)
         return response.content
+
+    def download(self, url: str, dest: Path) -> None:
+        """Stream a bulk file (e.g. a 13F data set ZIP) to ``dest`` without holding it
+        in memory. Written to ``dest.part`` and renamed on success. Same User-Agent,
+        shared limiter and error mapping as :meth:`_get`."""
+        client = self._http()
+        self._limiter.acquire()
+        part = dest.with_name(dest.name + ".part")
+        try:
+            with client.stream("GET", url) as response:
+                _raise_for_status(response.status_code)
+                with part.open("wb") as fh:
+                    for chunk in response.iter_bytes():
+                        fh.write(chunk)
+        except httpx.TimeoutException as exc:
+            part.unlink(missing_ok=True)
+            raise _error(ErrorKind.UNAVAILABLE, f"timeout: {exc}") from exc
+        except httpx.TransportError as exc:
+            part.unlink(missing_ok=True)
+            raise _error(ErrorKind.UNAVAILABLE, f"network: {exc}") from exc
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        part.replace(dest)
 
     def _raw_ref(self, body: bytes) -> str | None:
         return (
