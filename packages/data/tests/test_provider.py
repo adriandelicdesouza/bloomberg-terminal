@@ -208,7 +208,7 @@ def test_archive_round_trip_and_layout(tmp_path) -> None:
     stored = archive.store("fred", b"DATE,VALUE\n2026-01-02,4.1\n")
     assert stored.already_present is False
     assert stored.relative_path.startswith("fred/")
-    assert stored.relative_path.endswith(f"/{stored.sha256}.gz")
+    assert stored.relative_path.endswith(f"/{stored.sha256}.zst")  # zstd default (D43)
     assert (tmp_path / stored.relative_path).exists()
     assert (
         archive.load(stored.relative_path, stored.sha256)
