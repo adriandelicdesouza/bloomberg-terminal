@@ -159,6 +159,7 @@ export const CODES: CodeEntry[] = [
     pageKeys: [
       { key: "L", label: "Line chart", run: () => ({ kind: "local", key: "L" }) },
       { key: "K", label: "Candles", run: () => ({ kind: "local", key: "K" }) },
+      { key: "0", label: "Reset view", run: () => ({ kind: "local", key: "0" }) },
     ],
     page: lazy(() => import("../pages/security/gp/GpPage")),
   }),
