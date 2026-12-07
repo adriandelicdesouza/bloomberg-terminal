@@ -29,6 +29,8 @@ Domain interfaces sit on top. Engines and pages call these and never call a prov
 | `FxRateSource` | `daily(base, quote, start, end)` | FRED H.10 series (DEXCAUS, DEXUSEU, …); yfinance as fallback |
 | `CurveSource` | `curve(curve_id, date)` | FRED (DGS1MO … DGS30); Treasury Fiscal Data as primary for the par curve |
 | `SeriesSource` (the `economics` layer, [D7a](01-decisions.md#d7a)) | `meta(series_id)`, `observations(series_id, start, end, vintage=None)` | FRED CSV or API, ALFRED, BLS, BEA, BoC Valet, StatCan, ECB, World Bank, IMF, EIA |
+
+The facade (`platform_data/economics.py`, issue #77) routes `PREFIX:NATIVE` ids (`FRED:DGS10`, `BOC:V39079`) only when the id is registered in `econ.series`. The seed (migration 0007) is FRED C14 plus BoC V39079. Metadata in the seed is unverified against the source pages and is flagged in the notes column.
 | `FilingsSource` | `submissions(cik)`, `companyfacts(cik)`, `frames(tag, unit, period)` | SEC EDGAR (ported from ERP `ingestion/sec*.py`) |
 | `InsiderTxSource` | `insider_tx(instrument)` | SEC Form 4 |
 | `OwnershipSource` | `holdings_13f(instrument)`, `short_interest(instrument)` | SEC 13F, FINRA |

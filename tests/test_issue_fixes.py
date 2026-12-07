@@ -81,7 +81,7 @@ def test_all_failed_macro_not_cached(monkeypatch):
     monkeypatch.setattr(
         main, "cache_set", lambda table, key, val: stored.setdefault(key, val)
     )
-    monkeypatch.setattr(main, "fetch_fred_series", lambda sid, limit=24: [])
+    monkeypatch.setattr(main, "_macro_rows", lambda sid, limit=24: [])
     monkeypatch.setattr(main, "fetch_boc_rate", lambda: {})
     out = main.get_macro_data()
     assert "all_macro" not in stored
@@ -99,7 +99,7 @@ def test_macro_fetch_is_concurrent_and_cached_on_success(monkeypatch):
         time.sleep(0.2)
         return [{"date": "2026-01-01", "value": 1.0}]
 
-    monkeypatch.setattr(main, "fetch_fred_series", slow)
+    monkeypatch.setattr(main, "_macro_rows", slow)
     monkeypatch.setattr(main, "fetch_boc_rate", lambda: {})
     n = len({**main.FRED_SERIES, **main.EXTRA_FRED_SERIES})
     t0 = time.time()

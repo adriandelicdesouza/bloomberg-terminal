@@ -4,6 +4,7 @@ FastAPI + SQLite + yfinance + FRED + RSS
 """
 
 import asyncio
+import functools
 import json
 import logging
 import math
@@ -12,6 +13,7 @@ import sqlite3
 import time
 import urllib.parse
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 import uvicorn
@@ -19,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from platform_data.result import Err
 
 # SEC asks for a contact in the User-Agent ("Name you@example.com"); www.sec.gov answers 403
 # without one, and the geometry package refuses to call SEC without an "@". It comes from
@@ -486,20 +489,50 @@ def fetch_fred_series(series_id: str, limit: int = 24) -> list:
                 return []
 
 
+MACRO_HISTORY_START = date(1900, 1, 1)
+
+
+@functools.lru_cache(maxsize=1)
+def _econ_source():
+    """The economics layer (issue #77), shared so the per-provider rate limiters hold.
+    FRED key from env or secrets dir, else keyless CSV."""
+    from platform_data.adapters.boc_valet import BocValetProvider
+    from platform_data.adapters.fred import FredProvider, load_api_key
+    from platform_data.economics import EconSeries, SeedRegistry
+
+    return EconSeries(
+        SeedRegistry(),
+        {"FRED": FredProvider(api_key=load_api_key()), "BOC": BocValetProvider()},
+    )
+
+
+def _macro_rows(series_id: str, limit: int = 24) -> list:
+    """Last ``limit`` non-missing observations for a registered series, as the
+    ``{"date", "value"}`` dicts this route has always returned."""
+    result = _econ_source().observations(series_id, MACRO_HISTORY_START, date.today())
+    if isinstance(result, Err):
+        log.error(f"macro series {series_id} failed: {result.error.message}")
+        return []
+    rows = [o for o in result.value if o.value is not None]
+    return [
+        {"date": o.as_of.isoformat(), "value": float(o.value)} for o in rows[-limit:]
+    ]
+
+
 def fetch_boc_rate() -> dict:
     cached = cache_get("macro_cache", "boc_rate", CACHE_TTL["macro"])
     if cached:
         return cached
-    try:
-        url = "https://www.bankofcanada.ca/valet/observations/V39079/json?recent=1"
-        with urllib.request.urlopen(url, timeout=15) as r:
-            obs = json.loads(r.read().decode("utf-8"))["observations"][-1]
-        result = {"date": obs["d"], "value": float(obs["V39079"]["v"])}
-        cache_set("macro_cache", "boc_rate", result)
-        return result
-    except Exception as e:
-        log.error(f"BoC rate fetch failed: {e}")
+    result = _econ_source().observations(
+        "BOC:V39079", MACRO_HISTORY_START, date.today()
+    )
+    if isinstance(result, Err) or not result.value or result.value[-1].value is None:
+        log.error("BoC rate fetch failed")
         return {}
+    last = result.value[-1]
+    out = {"date": last.as_of.isoformat(), "value": float(last.value)}
+    cache_set("macro_cache", "boc_rate", out)
+    return out
 
 
 def get_macro_data() -> dict:
@@ -515,7 +548,8 @@ def get_macro_data() -> dict:
             zip(
                 all_series,
                 pool.map(
-                    lambda sid: fetch_fred_series(sid, limit=24), all_series.values()
+                    lambda native: _macro_rows(f"FRED:{native}", limit=24),
+                    all_series.values(),
                 ),
             )
         )
