@@ -75,6 +75,13 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
     if (key && ctx.route) return key.run(ctx.route);
   }
 
+  // 1b. Page-local two-word commands (`SORT IVR`, `BARS 4H`): the key must take an argument.
+  if (toks.length === 2 && ctx.route && rest[0] !== undefined) {
+    const entry = currentEntry(ctx, reg);
+    const key = entry?.pageKeys?.find((k) => k.key === first && k.arg);
+    if (key?.arg) return key.arg(rest[0], ctx.route);
+  }
+
   // 2. Numbers
   if (toks.length === 1 && (TAB_REF.test(first) || ROW_REF.test(first))) return numberRef(first, ctx, reg);
 

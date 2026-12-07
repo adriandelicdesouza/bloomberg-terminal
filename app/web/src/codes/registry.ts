@@ -15,6 +15,8 @@ export interface PageKey {
   key: string;
   label: string;
   run: (ctx: RouteCtx) => Command;
+  /** Two-word form `KEY <ARG>` (e.g. `SORT IVR`, `BARS 4H`). The key is a word then; receives the word after the key. */
+  arg?: (value: string, ctx: RouteCtx) => Command;
 }
 
 export interface ArgSpec {
@@ -61,7 +63,8 @@ export class Registry {
     }
     const keys = new Set<string>();
     for (const k of entry.pageKeys ?? []) {
-      if (k.key.length !== 1 || /[1-9]/.test(k.key)) throw new Error(`bad page key ${k.key} on ${entry.code}`);
+      const ok = k.arg ? /^[A-Z]{2,8}$/.test(k.key) : k.key.length === 1 && !/[1-9]/.test(k.key);
+      if (!ok) throw new Error(`bad page key ${k.key} on ${entry.code}`);
       if (keys.has(k.key)) throw new Error(`duplicate page key ${k.key} on ${entry.code}`);
       keys.add(k.key);
     }
