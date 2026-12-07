@@ -5,6 +5,7 @@ The single ``live`` test is skipped unless PLATFORM_LIVE_TESTS=1 (tests/conftest
 
 from __future__ import annotations
 
+import json
 import random
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -54,19 +55,32 @@ def _respond(body: bytes, status: int = 200):
     return handler
 
 
-def _route(gamma: bytes, clob: bytes, clob_status: int = 200, seen=None):
-    """Gamma /markets serves ``gamma`` on page one; CLOB serves ``clob``."""
+def _route(gamma: bytes, clob: bytes, clob_status: int = 200, seen=None, events=None):
+    """Gamma /markets serves ``gamma`` on page one, /events serves ``events`` (default
+    the recorded live fixture); CLOB serves ``clob``."""
+    if events is None:
+        events = _fixture("fed_events_live.json")
 
     def handler(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(request)
         if request.url.host == "gamma-api.polymarket.com":
+            if request.url.path == "/events":
+                return httpx.Response(200, content=events)
             offset = request.url.params.get("offset", "0")
             body = gamma if offset == "0" else b"[]"
             return httpx.Response(200, content=body)
         return httpx.Response(clob_status, content=clob)
 
     return handler
+
+
+def _events_source(events: bytes) -> PolymarketSource:
+    return _source(_route(b"[]", b"{}", events=events))
+
+
+def _fed_event(events: list, title: str) -> dict:
+    return next(e for e in events if e["title"] == title)
 
 
 # ---------------------------------------------------------- metadata
@@ -156,21 +170,69 @@ def test_prices_success_uses_clob_midpoint() -> None:
     assert seen[0].url.params["token_id"] == "111"
 
 
-def test_fomc_success_reads_yes_price_of_fed_markets() -> None:
-    source = _source(_respond(_fixture("gamma_markets_ok.json")))
+def test_fomc_success_returns_one_observation_per_outcome() -> None:
+    seen: list[httpx.Request] = []
+    source = _source(_route(b"[]", b"{}", seen=seen))
     obs = unwrap(source.fomc("December"))
-    assert len(obs) == 1
-    assert obs[0].value == Decimal("0.4200")
+    assert len(obs) == 5
+    by_slug = {o.series: o for o in obs}
+    cut25 = by_slug[
+        "will-the-fed-decrease-interest-rates-by-25-bps-after-the-december-2026-meeting-20260729232808634"
+    ]
+    assert cut25.value == Decimal("0.0045")
+    assert cut25.as_of == date(2026, 12, 9)
+    assert cut25.source == "polymarket"
+    assert cut25.retrieved_at == NOW
+    assert seen[0].url.path == "/events"
+    assert seen[0].url.params["tag_slug"] == "fed-rates"
+    assert all("january" not in o.series for o in obs)
+
+
+def test_fomc_ignores_dissent_and_multi_meeting_events() -> None:
+    obs = unwrap(_events_source(_fixture("fed_events_live.json")).fomc("December"))
+    assert all("dissent" not in o.series for o in obs)
+    assert all("next-three" not in o.series for o in obs)
+
+
+def test_fomc_accepts_year_that_matches_outcome_question() -> None:
+    obs = unwrap(_events_source(_fixture("fed_events_live.json")).fomc("December 2026"))
+    assert len(obs) == 5
+
+
+def test_fomc_year_mismatch_is_not_found() -> None:
+    result = _events_source(_fixture("fed_events_live.json")).fomc("December 2027")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
+
+
+def test_fomc_ambiguous_month_without_year_is_bad_data() -> None:
+    events = json.loads(_fixture("fed_events_live.json"))
+    january = _fed_event(events, "Fed Decision in January?")
+    copy = json.loads(json.dumps(january))
+    for market in copy["markets"]:
+        market["question"] = market["question"].replace("2027", "2028")
+    events.append(copy)
+    result = _events_source(json.dumps(events).encode()).fomc("January")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.BAD_DATA
+    assert unwrap(_events_source(json.dumps(events).encode()).fomc("January 2028"))
+
+
+def test_fomc_bad_meeting_string_is_bad_data() -> None:
+    for meeting in ("", "Smarch", "2026"):
+        result = _events_source(_fixture("fed_events_live.json")).fomc(meeting)
+        assert is_err(result), meeting
+        assert unwrap_err(result).kind is ErrorKind.BAD_DATA
+
+
+def test_fomc_no_matching_event_is_not_found() -> None:
+    source = _events_source(_fixture("fed_events_live.json"))
+    result = source.fomc("March 2026")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 # --------------------------------------------------------- not found
-
-
-def test_fomc_no_matching_market_is_not_found() -> None:
-    source = _source(_respond(_fixture("gamma_markets_ok.json")))
-    result = source.fomc("March")
-    assert is_err(result)
-    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 def test_clob_unknown_token_404_is_not_found_without_retry() -> None:
@@ -251,10 +313,11 @@ def test_unparseable_midpoint_is_bad_data_not_zero() -> None:
     assert unwrap_err(result).kind is ErrorKind.BAD_DATA
 
 
-def test_mismatched_outcomes_are_bad_data() -> None:
-    result = _source(_respond(_fixture("gamma_markets_bad_outcomes.json"))).fomc(
-        "December"
-    )
+def test_event_outcome_without_yes_is_bad_data() -> None:
+    events = json.loads(_fixture("fed_events_live.json"))
+    december = _fed_event(events, "Fed Decision in December?")
+    december["markets"][0]["outcomes"] = '["Up", "Down"]'
+    result = _events_source(json.dumps(events).encode()).fomc("December")
     assert is_err(result)
     assert unwrap_err(result).kind is ErrorKind.BAD_DATA
 
@@ -282,6 +345,18 @@ def test_fetch_success_returns_ok_payload() -> None:
 
 
 # --------------------------------------------------------------- live
+
+
+@pytest.mark.live
+def test_live_fomc_december_events() -> None:
+    source = PolymarketSource()
+    try:
+        result = source.fomc("December")
+    finally:
+        source.close()
+    assert isinstance(result, Ok)
+    assert result.value
+    assert all(o.series.startswith("will-") for o in result.value)
 
 
 @pytest.mark.live

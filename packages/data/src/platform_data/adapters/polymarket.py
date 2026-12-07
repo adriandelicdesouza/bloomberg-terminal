@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
@@ -73,6 +74,12 @@ USER_AGENT = "platform-data/0.0 (read-only market data)"
 RATE_LIMIT = RateLimit(per_second=2.0)
 PROVIDER_ID = "polymarket"
 PAGE_LIMIT = 500
+FED_EVENTS_PARAMS = {
+    "tag_slug": "fed-rates",
+    "active": "true",
+    "closed": "false",
+    "limit": "100",
+}
 MAX_PAGES = 20
 
 _KIND_FOR_STATUS: Mapping[int, ErrorKind] = {
@@ -104,7 +111,12 @@ class PolymarketSource:
         rng: random.Random | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+        headers = {
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+            # /events with limit above 50 is served gzip only (live check 2026-12-07).
+            "Accept-Encoding": "gzip",
+        }
         self._gamma = httpx.Client(
             base_url=gamma_url, transport=transport, timeout=10.0, headers=headers
         )
@@ -194,20 +206,31 @@ class PolymarketSource:
         return out
 
     def _fomc(self, meeting: str) -> list[Observation]:
-        if not meeting:
-            raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, "meeting is required")
-        needle = meeting.casefold()
-        found = [
-            m
-            for m in self._open_markets()
-            if "fed" in _text_field(m, "question").casefold()
-            and needle in _text_field(m, "question").casefold()
-        ]
-        if not found:
+        month, year = _parse_meeting(meeting)
+        events = _market_list(self._get_json(self._gamma, "/events", FED_EVENTS_PARAMS))
+        matches: list[list[dict[str, Any]]] = []
+        for event in events:
+            title = event.get("title")
+            if not isinstance(title, str):
+                continue
+            found = _FED_TITLE.match(title)
+            if found is None or found.group(1)[:3].casefold() != month:
+                continue
+            markets = _market_list(event.get("markets"))
+            if year is not None and _meeting_year(markets) != year:
+                continue
+            matches.append(markets)
+        if not matches:
             raise ProviderError(
-                PROVIDER_ID, ErrorKind.NOT_FOUND, f"no open Fed market for {meeting}"
+                PROVIDER_ID, ErrorKind.NOT_FOUND, f"no Fed decision event for {meeting}"
             )
-        return [self._yes_observation(m) for m in found]
+        if len(matches) > 1:
+            raise ProviderError(
+                PROVIDER_ID,
+                ErrorKind.BAD_DATA,
+                f"ambiguous meeting {meeting!r}: pass the year",
+            )
+        return [self._yes_observation(m) for m in matches[0]]
 
     def _open_markets(self) -> list[dict[str, Any]]:
         collected: list[dict[str, Any]] = []
@@ -289,6 +312,32 @@ class PolymarketSource:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+_MONTHS = frozenset(
+    {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
+)
+_MEETING = re.compile(r"^([A-Za-z]+)\.?(?:\s+(\d{4}))?$")
+_FED_TITLE = re.compile(r"^Fed Decision in ([A-Za-z]+)\?$")
+_MEETING_YEAR = re.compile(r"\b(\d{4}) meeting\b")
+
+
+def _parse_meeting(meeting: str) -> tuple[str, str | None]:
+    """Split ``December`` or ``December 2026`` into a three letter month and an
+    optional year. Anything else is bad data."""
+    found = _MEETING.match(meeting.strip())
+    if found is None or found.group(1)[:3].casefold() not in _MONTHS:
+        raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, f"bad meeting {meeting!r}")
+    return found.group(1)[:3].casefold(), found.group(2)
+
+
+def _meeting_year(markets: Sequence[Mapping[str, Any]]) -> str:
+    """Year in an outcome question such as 'after the December 2026 meeting'."""
+    question = _text_field(markets[0], "question") if markets else ""
+    found = _MEETING_YEAR.search(question)
+    if found is None:
+        raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, "no meeting year")
+    return found.group(1)
 
 
 def _split(raw: str) -> list[str]:
