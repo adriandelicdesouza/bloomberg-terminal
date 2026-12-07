@@ -185,3 +185,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node ../../scripts/check_bundle.mjs
+      # Dev-only catalogue (#211). Not imported by src/, so it is outside the production bundle.
+      - name: Component catalogue builds
+        run: npm run catalogue:build
+      # e2e, visual and axe (#212, #213). No secrets: /api is mocked by route interception.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Playwright e2e and axe
+        run: npx playwright test --trace off

@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run",
-    "check:bundle": "node ../../scripts/check_bundle.mjs"
+    "check:bundle": "node ../../scripts/check_bundle.mjs",
+    "catalogue": "ladle serve",
+    "catalogue:build": "ladle build",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.104.5",
@@ -19,7 +22,10 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "10.0.1",
+    "@ladle/react": "^5.1.1",
+    "@playwright/test": "^1.65.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
