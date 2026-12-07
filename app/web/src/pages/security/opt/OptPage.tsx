@@ -1,13 +1,14 @@
 // OPT / 2 / C from SURF: the option chain (docs/spec/frontend/pages/SEC-OPT.md).
 // Every value is a Val from the API. The browser formats and sorts; it computes nothing.
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { fromWire } from "../../../api/val";
 
 import type { PageProps } from "../../../codes/registry";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { signOf } from "../../../design/ValueCell";
 import { greek, pct, price } from "../../../format";
-import { useQueryParam } from "../../../shell/context";
+import type { Command } from "../../../codes/route";
+import { useQueryParam, useRowNumbers } from "../../../shell/context";
 import { getParam, secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState, text } from "../shared/state";
@@ -126,6 +127,16 @@ export default function OptPage({ route }: PageProps) {
   const title = `Chain ${shortDate(expiry)}${chosen ? ` (${chosen.days}d)` : ""} - Model vs Market ▾`;
   const state = chainPanelState(expiries, chain, expiry !== "");
   const data = chain.data;
+  const chainRows = useMemo(() => data?.rows ?? [], [data]);
+  // Typing 31-NN opens that contract on SURF with the calculator prefilled (the same route as the strike link).
+  const rowCommands = useMemo(() => {
+    const out: Record<number, Command> = {};
+    chainRows.forEach((r, i) => {
+      out[31 + i] = { kind: "nav", route: { kind: "security", sec, func: "SURF", query: `calc=${encodeURIComponent(r.label)}` } } as Command;
+    });
+    return out;
+  }, [chainRows, sec]);
+  useRowNumbers(rowCommands);
   return (
     <div>
       {expiries.data && expiries.data.expiries.length > 0 && (

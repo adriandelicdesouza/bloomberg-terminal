@@ -11,6 +11,7 @@ import { FaView, amountFormat, faRowCommands, ratioRows } from "./fa/FaPage";
 import type { FaLine } from "./types";
 import { holderRows, INSIDER_CODE_WORD, OwnView, insiderRows } from "./own/OwnPage";
 import { fairValueRows, valRowCommands, ValView } from "./val/ValPage";
+import { chainColumns } from "./opt/OptPage";
 import { formatVal, mapVal, panelState, queryWith, resolveSecurity } from "./common";
 import type { Audit, Belief, Draft, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
 
@@ -429,5 +430,24 @@ describe("M3 group B gaps: FA flags, years and cell tooltips, GP menu", () => {
   it("GP price panel shows the ▾ trigger for Line and Candles", () => {
     const out = html(<GpView data={undefined} type="candles" range="1Y" sec="AAPL US" />);
     expect(out).toContain("Price · 1Y ▾");
+  });
+});
+
+describe("GP MORE and OPT row commands", () => {
+  const bars = (n: number) =>
+    Array.from({ length: n }, (_, i) => [`2026-01-${String(i + 1).padStart(2, "0")}`, "1", "2", "0.5", "1.5", "100"] as [string, string, string, string, string, string]);
+  const many: Val<PriceBars> = { status: "ok", value: { bars: bars(90), source: "SAMPLE DATA", adjusted: false, as_of: "x" }, source: "SAMPLE DATA", as_of: "x" };
+  const few: Val<PriceBars> = { status: "ok", value: { bars: bars(3), source: "SAMPLE DATA", adjusted: false, as_of: "x" }, source: "SAMPLE DATA", as_of: "x" };
+
+  it("offers MORE only when history is longer than the first 83 rows, and shows the full history after it", () => {
+    expect(html(<GpView data={many} type="candles" range="1Y" sec="AAPL US" />)).toContain("MORE</button>");
+    expect(html(<GpView data={few} type="candles" range="1Y" sec="AAPL US" />)).not.toContain("MORE</button>");
+    const full = html(<GpView data={many} type="candles" range="1Y" sec="AAPL US" more />);
+    expect(full).not.toContain("MORE</button>");
+    expect(full.match(/<tr/g)?.length ?? 0).toBeGreaterThan(html(<GpView data={many} type="candles" range="1Y" sec="AAPL US" />).match(/<tr/g)?.length ?? 0);
+  });
+
+  it("the strike link opens SURF with the calculator prefilled", () => {
+    expect(chainColumns("AAPL US")[0]?.link?.({ label: "230C" } as never)).toBe("/AAPL%20US/SURF?calc=230C");
   });
 });

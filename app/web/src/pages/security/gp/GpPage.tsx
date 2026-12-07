@@ -31,7 +31,10 @@ export interface GpViewProps {
   type: GraphType;
   range: string;
   sec: string;
+  /** Price History shows every stored bar (MORE), not the first HISTORY_ROWS. */
+  more?: boolean;
   onRange?: (range: string) => void;
+  onMore?: () => void;
 }
 
 interface HistoryRow {
@@ -64,12 +67,13 @@ const HISTORY_COLUMNS: Column<HistoryRow>[] = [
   { key: "volume", label: "Volume", field: (r) => r.volume, format: plain },
 ];
 
-export function GpView({ data, type, range, sec, onRange }: GpViewProps) {
+export function GpView({ data, type, range, sec, more = false, onRange, onMore }: GpViewProps) {
   const body = data && (data.status === "ok" || data.status === "stale") ? data.value : undefined;
   const bars = body ? body.bars : [];
   const empty = body !== undefined && bars.length === 0;
   const state = empty ? { kind: "empty" as const, message: "No price history" } : panelState(data);
-  const history = body ? [...bars].reverse().slice(0, HISTORY_ROWS).map((b) => vals(body.source, body.as_of, b)) : [];
+  const shown = more ? bars.length : HISTORY_ROWS;
+  const history = body ? [...bars].reverse().slice(0, shown).map((b) => vals(body.source, body.as_of, b)) : [];
   const chartBars = bars.map((b) => [b[0], b[1], b[2], b[3], b[4]] as [string, string, string, string, string]);
   const linePoints = bars.map((b) => [b[0], b[4]] as [string, string]);
   return (
@@ -104,6 +108,11 @@ export function GpView({ data, type, range, sec, onRange }: GpViewProps) {
       </Panel>
       <Panel title="Price History" menu={[]} state={state}>
         <DataTable columns={HISTORY_COLUMNS} rows={history} caption="Price history, newest first" rowNumberStart={11} emptyMessage="No price history" />
+        {body && bars.length > HISTORY_ROWS && !more && (
+          <button type="button" onClick={() => onMore?.()} style={{ background: "none", border: 0, font: "inherit", padding: "2px 8px", cursor: "pointer", color: cssVar("text.label") }}>
+            MORE
+          </button>
+        )}
       </Panel>
       <p style={{ margin: 0 }}>
         <KeyHints hints={HINTS} />
@@ -118,6 +127,7 @@ export default function GpPage({ route }: PageProps) {
   const q = new URLSearchParams(query);
   const range = (RANGES as readonly string[]).includes(q.get("range") ?? "") ? (q.get("range") as string) : "1Y";
   const type: GraphType = q.get("type") === "line" ? "line" : "candles";
+  const more = q.get("more") === "1";
   const id = useSecurityId(sec);
   const data = useSecData<PriceBars>(id, `gp-prices-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const api = useShellApi();
@@ -125,10 +135,13 @@ export default function GpPage({ route }: PageProps) {
     (key: string) => {
       if (key === "L") api.setQuery(queryWith(query, "type", "line"));
       if (key === "K") api.setQuery(queryWith(query, "type", null));
+      // 0 resets the view to its defaults (1Y, candles, first 83 history rows). The graph has no zoom to reset.
+      if (key === "0") api.setQuery("");
     },
     [api, query],
   );
   usePageKey(onKey);
   const onRange = useCallback((r: string) => api.setQuery(queryWith(query, "range", r === "1Y" ? null : r)), [api, query]);
-  return <GpView data={data} type={type} range={range} sec={sec} onRange={onRange} />;
+  const onMore = useCallback(() => api.setQuery(queryWith(query, "more", "1")), [api, query]);
+  return <GpView data={data} type={type} range={range} sec={sec} more={more} onRange={onRange} onMore={onMore} />;
 }
