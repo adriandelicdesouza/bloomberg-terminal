@@ -21,6 +21,7 @@ from platform_data.adapters.ken_french import KenFrenchProvider
 from platform_data.adapters.news import GdeltNewsSource, RssNewsSource
 from platform_data.adapters.nyfed import NyFedAdapter
 from platform_data.adapters.openfigi import OpenFigiSource
+from platform_data.adapters.polymarket import PolymarketSource
 from platform_data.adapters.sec import SecProvider
 from platform_data.adapters.sec_13f import Form13FSource
 from platform_data.adapters.sec_form4 import Form4Source
@@ -77,6 +78,15 @@ def _kalshi() -> KalshiSource:
     return KalshiSource(
         transport=_status(404),
         retry=RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0),
+        sleep=_no_sleep,
+    )
+
+
+def _polymarket() -> PolymarketSource:
+    return PolymarketSource(
+        transport=_status(404),
+        retry=RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0),
+        limiter=_limiter(),
         sleep=_no_sleep,
     )
 
@@ -153,6 +163,7 @@ CASES = [
     pytest.param(_ken_french, (FactorSource,), id="ken_french"),
     pytest.param(_kalshi, (PredictionSource, RateProbSource), id="kalshi"),
     pytest.param(_nyfed, (SeriesSource, RateProbSource), id="nyfed"),
+    pytest.param(_polymarket, (PredictionSource, RateProbSource), id="polymarket"),
     pytest.param(_boc, (SeriesSource,), id="boc_valet"),
     pytest.param(_openfigi, (IdentifierSource,), id="openfigi"),
     pytest.param(_damodaran, (ReferenceDataSource,), id="damodaran"),
@@ -203,6 +214,9 @@ DOMAIN_CALLS = [
     pytest.param(_kalshi, "markets", ("KXFED",), id="kalshi.markets"),
     pytest.param(_kalshi, "prices", (["A-1"],), id="kalshi.prices"),
     pytest.param(_kalshi, "fomc", ("KXFED-26DEC",), id="kalshi.fomc"),
+    pytest.param(_polymarket, "markets", ("fed",), id="polymarket.markets"),
+    pytest.param(_polymarket, "prices", (["111"],), id="polymarket.prices"),
+    pytest.param(_polymarket, "fomc", ("December",), id="polymarket.fomc"),
     pytest.param(_nyfed, "meta", ("EFFR",), id="nyfed.meta"),
     pytest.param(_nyfed, "fomc", ("2026-12-16",), id="nyfed.fomc"),
     pytest.param(_boc, "meta", ("V39079",), id="boc.meta"),
