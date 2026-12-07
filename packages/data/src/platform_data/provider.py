@@ -81,6 +81,9 @@ class Observation:
     retrieved_at: datetime
     vintage: date | None = None
     flags: frozenset[str] = frozenset()
+    #: Time of the last trade behind the value, timezone-aware (UTC). Set by sources
+    #: that quote per instrument (option contracts, quotes); ``None`` otherwise.
+    last_trade_time: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

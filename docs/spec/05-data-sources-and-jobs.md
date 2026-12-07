@@ -117,3 +117,5 @@ Flags are stored per value or per run in `jobs.data_quality`. They are shown on 
 | `conflict` | Two sources disagree beyond tolerance (ERP D13 pattern) |
 | `venue_gap` | Kalshi and Polymarket FOMC probabilities differ by more than 5 points |
 | `projected` | A projected dividend, not an announced one |
+| `unofficial` | Value from an unofficial source (yfinance, [D32](01-decisions.md#d32)); may break and is not for redistribution |
+| `delayed` | Quote or trade value that may lag the exchange (yfinance) |

@@ -23,7 +23,9 @@ from platform_data.adapters.openfigi import OpenFigiSource
 from platform_data.adapters.sec import SecProvider
 from platform_data.adapters.sec_form4 import Form4Source
 from platform_data.adapters.treasury import TreasuryCurveProvider, TreasuryCurveSource
+from platform_data.adapters.yf import YFinanceSource
 from platform_data.interfaces import (
+    ChainSource,
     CurveSource,
     FactorSource,
     FilingsSource,
@@ -31,6 +33,7 @@ from platform_data.interfaces import (
     InsiderTxSource,
     PositioningSource,
     PredictionSource,
+    PriceSource,
     RateProbSource,
     ReferenceDataSource,
     SeriesSource,
@@ -116,6 +119,19 @@ def _treasury() -> TreasuryCurveSource:
     return TreasuryCurveSource(provider)
 
 
+def _yfinance() -> YFinanceSource:
+    class _Down:
+        def _fail(self, *_args):
+            raise ConnectionError("offline")
+
+        history = info = expiries = option_chain = _fail
+
+    return YFinanceSource(
+        backend=_Down(),
+        limiter=RateLimiter(RateLimit(per_second=1000), sleep=_no_sleep),
+    )
+
+
 CASES = [
     pytest.param(_fred, (SeriesSource,), id="fred"),
     pytest.param(_cftc, (PositioningSource,), id="cftc"),
@@ -128,6 +144,7 @@ CASES = [
     pytest.param(_sec, (FilingsSource,), id="sec"),
     pytest.param(lambda: Form4Source(_sec()), (InsiderTxSource,), id="sec_form4"),
     pytest.param(_treasury, (CurveSource,), id="treasury_curve"),
+    pytest.param(_yfinance, (PriceSource, ChainSource), id="yfinance"),
     pytest.param(
         lambda: TreasuryCurveProvider(transport=_status(404), sleep=_no_sleep),
         (),
@@ -171,6 +188,10 @@ DOMAIN_CALLS = [
         lambda: Form4Source(_sec()), "insider_tx", ("320193",), id="form4.insider_tx"
     ),
     pytest.param(_treasury, "curve", ("UST_PAR", DAY), id="treasury.curve"),
+    pytest.param(_yfinance, "daily", ("AAPL", DAY, DAY), id="yfinance.daily"),
+    pytest.param(_yfinance, "quote", ("AAPL",), id="yfinance.quote"),
+    pytest.param(_yfinance, "expiries", ("AAPL",), id="yfinance.expiries"),
+    pytest.param(_yfinance, "chain", ("AAPL", DAY), id="yfinance.chain"),
 ]
 
 

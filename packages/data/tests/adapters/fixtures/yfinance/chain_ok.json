@@ -1,0 +1,7 @@
+{"calls": {"index": [0, 1],
+   "columns": ["contractSymbol", "lastTradeDate", "strike", "lastPrice", "bid", "ask", "volume", "openInterest"],
+   "data": [["AAPL261218C00250000", "2026-12-04T15:59:00+00:00", 250.0, 6.45, 6.3, 6.5, 120, 900],
+            ["AAPL261218C00260000", null, 260.0, null, 0.0, 0.05, null, 40]]},
+ "puts": {"index": [0],
+   "columns": ["contractSymbol", "lastTradeDate", "strike", "lastPrice", "bid", "ask", "volume", "openInterest"],
+   "data": [["AAPL261218P00250000", "2026-12-03T19:30:00+00:00", 250.0, 3.1, 3.0, 3.2, 55, 700]]}}
