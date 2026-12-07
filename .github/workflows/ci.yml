@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
       - name: Install ruff
         run: pip install ruff
-      # Whole repo. legacy/ and backend/vendor are excluded in pyproject.toml
+      # Whole repo. legacy/ is excluded in pyproject.toml
       # ([tool.ruff] extend-exclude); legacy debt in backend/ and tests/ is
       # ignored per file in [tool.ruff.lint.per-file-ignores].
       - name: ruff check
