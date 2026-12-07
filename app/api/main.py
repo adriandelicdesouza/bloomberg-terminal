@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from app.api import auth
 from app.api.routers import (
     econ,
+    forex,
     instruments,
     markets,
     marks,
@@ -22,6 +23,7 @@ from app.api.routers import (
     pf_views,
     pred,
     rates,
+    sec,
     system,
     trades,
     wl,
@@ -57,6 +59,8 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         econ,
         pred,
         wl,
+        sec,
+        forex,
     ):
         app.include_router(module.router)
     # The React build is served last, so API routes always match first (#135).
