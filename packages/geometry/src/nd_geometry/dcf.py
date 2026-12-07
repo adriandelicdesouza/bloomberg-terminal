@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from .filings import CompanyInputs
 from .model import Input, Model, Output
 from .revenue_build import RevenueBuild, TopDownBuild
+from .valuator import EngineValuator, Valuator
 
 FINANCIAL_DRIVERS = (
     "ebit_margin",
@@ -83,36 +84,6 @@ def project(v: Mapping[str, float], revenues: Sequence[float]) -> dict[str, list
     return out
 
 
-def dcf_value(
-    v: Mapping[str, float],
-    revenues: Sequence[float],
-    *,
-    shares: float,
-    net_debt: float,
-    mid_year: bool = True,
-) -> dict[str, float]:
-    wacc, tg = wacc_of(v), v["terminal_growth"]
-    if wacc <= tg:
-        raise ValueError("WACC must be greater than terminal growth.")
-    path = project(v, revenues)
-    n = len(path["fcf"])
-    shift = 0.5 if mid_year else 0.0
-    pv_fcf = sum(f / (1 + wacc) ** (t - shift) for t, f in enumerate(path["fcf"], 1))
-    tv = path["fcf"][-1] * (1 + tg) / (wacc - tg)
-    pv_tv = tv / (1 + wacc) ** (n - shift)
-    ev = pv_fcf + pv_tv
-    ebitda_n = path["ebitda"][-1]
-    return {
-        "implied_price": (ev - net_debt) / shares,
-        "enterprise_value": ev,
-        # At extreme corners of a wide box the enterprise value can be zero or negative; the output
-        # polytope needs finite numbers, so the terminal-value share is 1 (all of the value is
-        # terminal) and the exit multiple 0.
-        "tv_share": pv_tv / ev if ev > 0 else 1.0,
-        "exit_multiple": tv / ebitda_n if ebitda_n > 0 else 0.0,
-    }
-
-
 WACC_BUILD_DRIVERS = tuple(item.name for item in WACC_PARTS) + ("tax_rate",)
 
 
@@ -172,6 +143,7 @@ def company_model(
     wacc_build: bool = False,
     per_year: bool = False,
     input_overrides: Mapping[str, Sequence[float]] | None = None,
+    valuator: Valuator | None = None,
 ) -> tuple[Model, RevenueBuild]:
     """A Model for one company: the revenue build's drivers first, then the financial drivers.
 
@@ -181,6 +153,8 @@ def company_model(
     year.
     input_overrides: input name -> (low, base, high), applied to any final input (WACC parts,
     per-year, build).
+    valuator: values each draw. Defaults to the erp_engine valuator (D8) for these shares and net
+    debt, with the convention set by mid_year.
     """
     if build is None:
         g, f = company.drivers["revenue_growth"], company.drivers["growth_fade_to"]
@@ -214,10 +188,13 @@ def company_model(
             else i
             for i in inputs
         )
-    shares, net_debt = company.shares, company.net_debt
+    if valuator is None:
+        valuator = EngineValuator(
+            shares=company.shares, net_debt=company.net_debt, mid_year=mid_year
+        )
 
     def function(v: dict[str, float]) -> dict[str, float]:
-        out = dcf_value(v, build.revenues(v), shares=shares, net_debt=net_debt, mid_year=mid_year)
+        out = valuator.value(v, build.revenues(v))
         return {o.name: out[o.name] for o in OUTPUTS}
 
     return Model(

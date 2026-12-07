@@ -13,6 +13,8 @@ dependencies = [
     "plotly",
     # nd_geometry.option_combine uses the BSM price and IV solver from options_platform.
     "platform-options",
+    # nd_geometry values draws through erp_engine (D8).
+    "platform-engine",
 ]
 
 [project.optional-dependencies]

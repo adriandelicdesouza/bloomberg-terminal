@@ -22,7 +22,7 @@ from erp_engine.core.errors import EngineError
 from erp_engine.core.numbers import calc
 from erp_engine.core.registry import Context, Module, execute
 from erp_engine.core.timeline import cash_flow_times, period_ends, year_fraction
-from erp_engine.core.trace import Trace
+from erp_engine.core.trace import NullTrace, Trace
 from erp_engine.core.validation import Severity, ValidationReport
 from erp_engine.dcf import flows as flows_mod
 from erp_engine.dcf.discounting import present_values
@@ -250,14 +250,20 @@ def _modules(inp: ValuationInputs) -> list[Module]:
 
 
 @calc
-def run_valuation(inp: ValuationInputs) -> ValuationResult:
-    report, trace = ValidationReport(), Trace()
-    ctx: Context = {"report": report, "trace": trace}
+def run_valuation(inp: ValuationInputs, *, trace: bool = True) -> ValuationResult:
+    """Run the valuation. ``trace=False`` skips building the calculation trace and the input and
+    output hashes (``trace``, ``input_hash`` and ``output_hash`` come back empty). Every number is
+    identical either way."""
+    report = ValidationReport()
+    calc_trace: Trace = Trace() if trace else NullTrace()
+    ctx: Context = {"report": report, "trace": calc_trace}
     order = execute(_modules(inp), ctx)
     if ctx["equity_v"].value < 0:
         report.add("negative_equity_value", Severity.INFO, "Equity value is negative (shown).")
     pvs = ctx["pvs"]
     dil: dilution.DilutionResult = ctx["dilution"]
+    if not trace:
+        return _result(inp, ctx, order, pvs, dil, report, {}, "", "")
     result_core = {
         "primary": ctx["primary"].value,
         "equity_b": ctx["equity_b"].value,
@@ -267,6 +273,37 @@ def run_valuation(inp: ValuationInputs) -> ValuationResult:
         "pv_tv": ctx["pv_tv"],
         "flows": list(ctx["stream"]),
     }
+    return _result(
+        inp,
+        ctx,
+        order,
+        pvs,
+        dil,
+        report,
+        calc_trace.to_dict(),
+        digest(inp),
+        digest(
+            {
+                "result": result_core,
+                "trace": calc_trace.to_dict(),
+                "engine": ENGINE_VERSION,
+                "modules": MODULE_VERSIONS,
+            }
+        ),
+    )
+
+
+def _result(
+    inp: ValuationInputs,
+    ctx: Context,
+    order: list[Module],
+    pvs: list[tuple[Decimal, Decimal]],
+    dil: dilution.DilutionResult,
+    report: ValidationReport,
+    trace_dict: dict[str, dict[str, object]],
+    input_hash: str,
+    output_hash: str,
+) -> ValuationResult:
     return ValuationResult(
         method=inp.method,
         primary=ctx["primary"],
@@ -281,18 +318,11 @@ def run_valuation(inp: ValuationInputs) -> ValuationResult:
         terminal=ctx["terminal"],
         pv_terminal=ctx["pv_tv"],
         diluted_shares=dil.diluted_shares,
-        trace=trace.to_dict(),
+        trace=trace_dict,
         validation=report,
         engine_version=ENGINE_VERSION,
         module_versions=dict(MODULE_VERSIONS),
         module_order=tuple(m.name for m in order),
-        input_hash=digest(inp),
-        output_hash=digest(
-            {
-                "result": result_core,
-                "trace": trace.to_dict(),
-                "engine": ENGINE_VERSION,
-                "modules": MODULE_VERSIONS,
-            }
-        ),
+        input_hash=input_hash,
+        output_hash=output_hash,
     )
