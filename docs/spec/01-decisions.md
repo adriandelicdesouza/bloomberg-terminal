@@ -396,6 +396,8 @@ Adrian answered FQ1 to FQ7 on 2026-12-07 with the recommended option on each. FQ
 
 **D49. `croniter` is an approved runtime dependency of the worker** (extends [O15](#o15); #299, option A). It parses the cron expressions of the scheduled jobs in `app/worker/jobs.py`. It is pinned in `app/worker/requirements.txt`.
 
+**D50. FQ9 old-UI features, at the recommended options** (FQ9 in [frontend/open-questions.md](frontend/open-questions.md); approved by Adrian 2026-12-07, "deliver the fqs and os for me"). (a) `MKT` is a global code for the market overview (indices, movers, sector table), issue #225. (b) PORT has function tabs `1) Holdings`, `2) Stats`, `3) History`, `4) Checks`, and the group pie is a table, issue #226. (c) `<TICKER> DCF` is a security code, not a numbered tab. It shows the engine inputs as an editable form, and results come from the API calculator (an open POST). Nothing is stored, issue #227. Forex paper trading, replay and backtest stay dropped under D11 and O8.
+
 ### Rules carried over from equity-research-platform (binding)
 
 - Python for all authoritative financial calculations, with exact Decimal in the engine. The browser does no financial calculations (ERP D25).

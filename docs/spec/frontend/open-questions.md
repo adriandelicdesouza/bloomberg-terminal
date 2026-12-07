@@ -2,7 +2,7 @@
 
 The frontend choices this spec could not settle from the approved docs. Each has a recommended answer. **Blocking** questions hold their issues at `needs-decision`. **Non-blocking** ones use the recommended default until Adrian says otherwise, so their issues stay `agent-ready`.
 
-**Status (2026-12-07):** FQ1 to FQ7 are decided as recommended, recorded in [D47](../01-decisions.md#d47). FQ8 is decided as [D35](../01-decisions.md#d35). FQ9 and FQ10 are unchanged here.
+**Status (2026-12-07):** FQ1 to FQ7 are decided as recommended, recorded in [D47](../01-decisions.md#d47). FQ8 is decided as [D35](../01-decisions.md#d35). FQ9 is decided as recommended, recorded in [D50](../01-decisions.md#d50). FQ10 is decided in [D42](../01-decisions.md#d42).
 
 When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) with a new D-number, update the file this question links to, and relabel the listed issues.
 
@@ -58,7 +58,7 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
 - Blocks: #125, #219, #220 and #221. #222 (the bottom row) does not depend on numbering, but it waits on #125.
 
 <a id="fq9"></a>
-**FQ9. Old-UI features the spec does not place.** **Blocking** for the three proposed issues only.
+**FQ9. Old-UI features the spec does not place.** **Decided: [D50](../01-decisions.md#d50)** (the recommended option for each of (a), (b) and (c)).
 - The vanilla terminal has these, and no M3 page covers them:
   - **(a) Market overview (`MKT`).** Indices, movers and the ticker strip from `/api/market/overview`. **Recommended:** a new global code `MKT` (M3), with an indices table, movers and a sector table.
   - **(b) Portfolio extras.** STATS (weights, risk share), history (NAV chart), checks and the group pie. **Recommended:** PORT function tabs `1) Holdings`, `2) Stats`, `3) History` and `4) Checks`. The group pie becomes a table, because the spec avoids pie charts.
