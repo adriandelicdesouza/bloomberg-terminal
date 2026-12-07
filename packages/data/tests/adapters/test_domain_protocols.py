@@ -26,7 +26,9 @@ from platform_data.adapters.sec import SecProvider
 from platform_data.adapters.sec_13f import Form13FSource
 from platform_data.adapters.sec_form4 import Form4Source
 from platform_data.adapters.treasury import TreasuryCurveProvider, TreasuryCurveSource
+from platform_data.adapters.yf import YFinanceSource
 from platform_data.interfaces import (
+    ChainSource,
     CurveSource,
     FactorSource,
     FilingsSource,
@@ -35,6 +37,7 @@ from platform_data.interfaces import (
     NewsSource,
     PositioningSource,
     PredictionSource,
+    PriceSource,
     RateProbSource,
     ReferenceDataSource,
     SeriesSource,
@@ -138,6 +141,19 @@ def _treasury() -> TreasuryCurveSource:
     return TreasuryCurveSource(provider)
 
 
+def _yfinance() -> YFinanceSource:
+    class _Down:
+        def _fail(self, *_args):
+            raise ConnectionError("offline")
+
+        history = info = expiries = option_chain = _fail
+
+    return YFinanceSource(
+        backend=_Down(),
+        limiter=RateLimiter(RateLimit(per_second=1000), sleep=_no_sleep),
+    )
+
+
 def _gdelt() -> GdeltNewsSource:
     return GdeltNewsSource(
         httpx.Client(transport=_status(404)),
@@ -171,6 +187,7 @@ CASES = [
     pytest.param(lambda: Form4Source(_sec()), (InsiderTxSource,), id="sec_form4"),
     pytest.param(_form13f, (), id="sec_13f"),
     pytest.param(_treasury, (CurveSource,), id="treasury_curve"),
+    pytest.param(_yfinance, (PriceSource, ChainSource), id="yfinance"),
     pytest.param(_gdelt, (NewsSource,), id="gdelt_news"),
     pytest.param(_rss, (NewsSource,), id="rss_news"),
     pytest.param(
@@ -229,6 +246,10 @@ DOMAIN_CALLS = [
     ),
     pytest.param(_form13f, "holdings_13f", ("MSFT",), id="sec_13f.holdings_13f"),
     pytest.param(_treasury, "curve", ("UST_PAR", DAY), id="treasury.curve"),
+    pytest.param(_yfinance, "daily", ("AAPL", DAY, DAY), id="yfinance.daily"),
+    pytest.param(_yfinance, "quote", ("AAPL",), id="yfinance.quote"),
+    pytest.param(_yfinance, "expiries", ("AAPL",), id="yfinance.expiries"),
+    pytest.param(_yfinance, "chain", ("AAPL", DAY), id="yfinance.chain"),
     pytest.param(_gdelt, "headlines", ("fed", DAY), id="gdelt.headlines"),
     pytest.param(_rss, "headlines", ("fed", DAY), id="rss.headlines"),
 ]
