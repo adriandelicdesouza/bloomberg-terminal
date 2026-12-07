@@ -10,11 +10,14 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from pathlib import Path
+
 from app.api import auth
 from app.api.routers import econ, instruments, marks, pf, pred, rates, trades, wl
+from app.api.spa import DEFAULT_DIST, mount_spa
 
 
-def create_app(session_factory=None) -> FastAPI:
+def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
     app = FastAPI(title="Platform API", version="0.1.0")
     app.state.session_factory = session_factory
 
@@ -32,6 +35,8 @@ def create_app(session_factory=None) -> FastAPI:
 
     for module in (pf, trades, instruments, marks, rates, econ, pred, wl):
         app.include_router(module.router)
+    # The React build is served last, so API routes always match first (#135).
+    mount_spa(app, web_dist or DEFAULT_DIST)
     return app
 
 
