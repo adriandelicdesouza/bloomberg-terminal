@@ -1,0 +1,144 @@
+// OPT / 2 / C from SURF: the option chain (docs/spec/frontend/pages/SEC-OPT.md).
+// Every value is a Val from the API. The browser formats and sorts; it computes nothing.
+import { useEffect } from "react";
+
+import type { PageProps } from "../../../codes/registry";
+import { DataTable, Panel, type Column, type PanelState } from "../../../design";
+import { signOf } from "../../../design/ValueCell";
+import { greek, pct, price } from "../../../format";
+import { useQueryParam } from "../../../shell/context";
+import { getParam, secId } from "../shared/query";
+import { enc, useApi } from "../shared/request";
+import { requestState, text } from "../shared/state";
+import type { ChainResponse, ChainRow, ExpiriesResponse, InputRow, SummaryRow } from "../shared/types";
+import { expiryCache } from "./expiries";
+
+/** MM/DD/YY from an ISO date (string split only, no Date maths). */
+export function shortDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[2]}/${m[3]}/${(m[1] ?? "").slice(2)}` : iso;
+}
+
+const signed = (fmt: (s: string) => string) => (s: string) => (signOf(s) > 0 ? `+${fmt(s)}` : fmt(s));
+
+/** Calculator link for a contract: SURF with ?calc=<contract> (SEC-SURF.md, Option Calculator). */
+export function calcHref(sec: string, label: string): string {
+  return `/${enc(sec)}/SURF?calc=${enc(label)}`;
+}
+
+export function chainColumns(sec: string): Column<ChainRow>[] {
+  return [
+    { key: "label", label: "Strike", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none", link: (r) => calcHref(sec, r.label) },
+    { key: "bid", label: "Bid", field: (r) => r.bid, format: price },
+    { key: "ask", label: "Ask", field: (r) => r.ask, format: price },
+    { key: "mid", label: "Mid", field: (r) => r.mid, format: price },
+    { key: "model", label: "Model", field: (r) => r.model, format: price },
+    { key: "iv", label: "IV", field: (r) => r.iv, format: (s) => pct(s, "iv") },
+    { key: "gap", label: "Gap", field: (r) => r.gap, format: signed(price), colour: "sign", sortable: true, sortAs: "decimal" },
+    { key: "delta", label: "Delta", field: (r) => r.delta, format: (s) => greek(s, 2, true) },
+    { key: "gamma", label: "Gamma", field: (r) => r.gamma, format: (s) => greek(s, 3) },
+    { key: "theta", label: "Theta", field: (r) => r.theta, format: (s) => greek(s, 2, true) },
+    { key: "vega", label: "Vega", field: (r) => r.vega, format: (s) => greek(s, 2) },
+    { key: "quote", label: "Quote", field: (r) => r.quote_status, format: (s) => s, colour: "none" },
+  ];
+}
+
+export const CHAIN_MENU = [{ label: "Calls / Puts / Both", command: "C" }];
+
+export function ChainPanel({ state, title, sec, rows }: { state: PanelState; title: string; sec: string; rows: ChainRow[] }) {
+  return (
+    <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px">
+      {state.kind === "default" && (
+        <DataTable columns={chainColumns(sec)} rows={rows} caption="Option chain" rowNumberStart={31} emptyMessage={`No listed options for ${sec}`} />
+      )}
+    </Panel>
+  );
+}
+
+export function ModelInputsPanel({ state, inputs }: { state: PanelState; inputs: InputRow[] }) {
+  const columns: Column<InputRow>[] = [
+    { key: "label", label: "Input", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
+    { key: "value", label: "Value", field: (r) => r.value, format: (s) => s },
+    { key: "source", label: "Source", field: (r) => text(r.source), format: (s) => s, align: "left", colour: "none" },
+    { key: "as_of", label: "As of", field: (r) => text(r.as_of), format: (s) => s, align: "left", colour: "none" },
+  ];
+  return (
+    <Panel title="Model Inputs ▾" state={state} flex="1 1 320px">
+      {state.kind === "default" && <DataTable columns={columns} rows={inputs} caption="Model inputs" rowNumberStart={11} />}
+    </Panel>
+  );
+}
+
+export function SummaryPanel({ state, rows }: { state: PanelState; rows: SummaryRow[] }) {
+  const columns: Column<SummaryRow>[] = [
+    { key: "label", label: "Measure", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
+    { key: "value", label: "Value", field: (r) => r.value, format: (s) => s },
+  ];
+  return (
+    <Panel title="Model vs Market Summary ▾" state={state} flex="1 1 320px">
+      {state.kind === "default" && <DataTable columns={columns} rows={rows} caption="Model vs market summary" rowNumberStart={21} />}
+    </Panel>
+  );
+}
+
+export function ExpirySelect({ expiries, value, onChange }: { expiries: ExpiriesResponse; value: string; onChange: (v: string) => void }) {
+  return (
+    <label style={{ fontSize: "12px" }}>
+      Expiry{" "}
+      <select aria-label="Expiry" value={value} onChange={(e) => onChange(e.target.value)} style={{ font: "inherit" }}>
+        {expiries.expiries.map((x) => (
+          <option key={x.date} value={x.date}>
+            {shortDate(x.date)} ({x.days}d){x.listed ? "" : " not listed"}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Panel state for the chain: loading until both requests settle, then the first failure or the data. */
+export function chainPanelState(expiries: ReturnType<typeof useApi<ExpiriesResponse>>, chain: ReturnType<typeof useApi<ChainResponse>>, hasExpiry: boolean): PanelState {
+  if (expiries.isError) return requestState(expiries) ?? { kind: "loading" };
+  if (!hasExpiry) return expiries.data && expiries.data.expiries.length === 0 ? { kind: "empty", message: "No listed options" } : { kind: "loading" };
+  if (chain.isError) return requestState(chain) ?? { kind: "loading" };
+  if (!chain.data) return { kind: "loading" };
+  return { kind: "default" };
+}
+
+export default function OptPage({ route }: PageProps) {
+  const sec = secId(route);
+  const [expiryParam, setExpiry] = useQueryParam("expiry", "");
+  const expiries = useApi<ExpiriesResponse>(["options", sec, "expiries"], sec ? `/api/options/${enc(sec)}/expiries` : null);
+  const dates = expiries.data?.expiries.map((e) => e.date) ?? [];
+  const dateKey = dates.join("|");
+  useEffect(() => {
+    expiryCache.dates = dates;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the joined list
+  }, [dateKey]);
+  const expiry = expiryParam || dates[0] || "";
+  const type = getParam(route, "type") ?? "both";
+  const chain = useApi<ChainResponse>(
+    ["options", sec, "chain", expiry, type],
+    sec && expiry ? `/api/options/${enc(sec)}/chain?expiry=${enc(expiry)}&side=${type}&model=crr` : null,
+  );
+  const chosen = expiries.data?.expiries.find((e) => e.date === expiry);
+  const title = `Chain ${shortDate(expiry)}${chosen ? ` (${chosen.days}d)` : ""} - Model vs Market ▾`;
+  const state = chainPanelState(expiries, chain, expiry !== "");
+  const data = chain.data;
+  return (
+    <div>
+      {expiries.data && expiries.data.expiries.length > 0 && (
+        <div style={{ padding: "2px 8px" }}>
+          <ExpirySelect expiries={expiries.data} value={expiry} onChange={setExpiry} />
+        </div>
+      )}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "0 8px" }}>
+        <ChainPanel state={state} title={title} sec={sec} rows={data?.rows ?? []} />
+        <div style={{ display: "flex", flex: "1 1 320px", flexDirection: "column", gap: "8px" }}>
+          <ModelInputsPanel state={state} inputs={data?.inputs ?? []} />
+          <SummaryPanel state={state} rows={data?.summary ?? []} />
+        </div>
+      </div>
+    </div>
+  );
+}

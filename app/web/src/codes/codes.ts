@@ -3,6 +3,8 @@ import { lazy } from "react";
 // The code table (commands.md, "Code table"). Pages attach their component when they land.
 import type { CodeEntry, Registry } from "./registry";
 import type { RouteCtx } from "./route";
+import { nearestExpiry, nextExpiry, nextSide } from "../pages/security/opt/keys";
+import { resetView, storedDates, toChain, toggleAxis, toggleExp, toPrices } from "../pages/security/surf/keys";
 
 const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.includes(" ") ? "" : " US"} Equity` : "");
 const fixed = (text: string) => () => text;
@@ -27,8 +29,56 @@ export const SURF_SUBTABS = [
 
 export const CODES: CodeEntry[] = [
   entry({ code: "VAL", scope: "security", tab: 1, tabLabel: "Valuation", title: "Valuation", context: secContext, strip: "quote", help: "Valuation: engine value, belief band, audit" }),
-  entry({ code: "OPT", scope: "security", tab: 2, tabLabel: "Options", title: "Options", context: secContext, strip: "quote", help: "Option chain" }),
-  entry({ code: "SURF", scope: "security", tab: 3, tabLabel: "Vol Surface", title: "Vol Surface", context: secContext, strip: "quote", subtabs: SURF_SUBTABS, help: "Implied volatility surface" }),
+  entry({
+    code: "OPT",
+    scope: "security",
+    tab: 2,
+    tabLabel: "Options",
+    title: "Options",
+    context: secContext,
+    strip: "quote",
+    help: "Option chain",
+    hints: [
+      { key: "X", text: "next expiry", command: "X" },
+      { key: "C", text: "calls/puts", command: "C" },
+      { key: "3", text: "vol surface", command: "3" },
+      { key: "31-93", text: "contract", command: "31" },
+    ],
+    pageKeys: [
+      { key: "X", label: "next expiry", run: nextExpiry },
+      { key: "C", label: "calls/puts/both", run: nextSide },
+      { key: "0", label: "nearest expiry", run: nearestExpiry },
+    ],
+    page: lazy(() => import("../pages/security/opt/OptPage")),
+  }),
+  entry({
+    code: "SURF",
+    scope: "security",
+    tab: 3,
+    tabLabel: "Vol Surface",
+    title: "Vol Surface",
+    context: secContext,
+    strip: "quote",
+    subtabs: SURF_SUBTABS,
+    help: "Implied volatility surface",
+    hints: [
+      { key: "C", text: "chain", command: "C" },
+      { key: "P", text: "price", command: "P" },
+      { key: "M", text: "moneyness / delta", command: "M" },
+      { key: "E", text: "listed / tenors", command: "E" },
+      { key: "0", text: "reset view", command: "0" },
+      { key: "T", text: "stored dates", command: "T" },
+    ],
+    pageKeys: [
+      { key: "C", label: "chain", run: toChain },
+      { key: "P", label: "price", run: toPrices },
+      { key: "M", label: "moneyness / delta", run: toggleAxis },
+      { key: "E", label: "listed / tenors", run: toggleExp },
+      { key: "0", label: "reset view", run: resetView },
+      { key: "T", label: "stored dates", run: storedDates },
+    ],
+    page: lazy(() => import("../pages/security/surf/SurfPage")),
+  }),
   entry({ code: "DES", scope: "security", tab: 4, tabLabel: "Description", title: "Description", context: secContext, strip: "quote", help: "Company description" }),
   entry({ code: "FA", scope: "security", tab: 5, tabLabel: "Financials", title: "Financials", context: secContext, strip: "quote", help: "Financial statements from filings" }),
   entry({ code: "OWN", scope: "security", tab: 6, tabLabel: "Ownership", title: "Ownership", context: secContext, strip: "quote", help: "13F holders, insiders, short interest" }),
