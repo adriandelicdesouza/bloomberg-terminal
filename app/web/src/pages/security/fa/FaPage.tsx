@@ -1,0 +1,169 @@
+// Security tab 5: FA (Financials). docs/spec/frontend/pages/SEC-FA.md.
+// Q toggles annual or quarterly, S cycles the statements. Both live in the URL query (commands.md).
+import { useCallback } from "react";
+
+import type { Val } from "../../../api/val";
+import { DataTable, KeyHints, Panel, type Column } from "../../../design";
+import { count, millions, price, ratio, pct } from "../../../format";
+import type { PageProps } from "../../../codes/registry";
+import type { Command } from "../../../codes/route";
+import { useRowNumbers, useShellApi } from "../../../shell/context";
+import { ONE_HOUR, mapVal, panelState, queryWith, useSecData, useSecurityId, usePageKey } from "../common";
+import type { FaCell, FaLine, OwnershipSummary, RatioRow, Ratios, Statement, Statements } from "../types";
+
+export type Period = "annual" | "quarterly";
+export type StatementFilter = "all" | Statement;
+
+const STATEMENT_ORDER: StatementFilter[] = ["income", "balance", "cashflow", "all"];
+const STATEMENT_TITLE: Record<Statement, string> = { income: "Income statement", balance: "Balance sheet", cashflow: "Cash flow" };
+const HINTS = [
+  { key: "Q", text: "annual / quarterly", command: "Q" },
+  { key: "S", text: "statement", command: "S" },
+  { key: "11-93", text: "open filing", command: "11" },
+];
+
+const plain = (s: string) => s;
+
+/** Financial lines: millions, except per-share lines in price format. Values are formatted, never computed. */
+export function amountFormat(line: FaLine): (s: string) => string {
+  return PER_SHARE.test(`${line.key} ${line.label}`) ? price : (s) => millions(s);
+}
+
+const PER_SHARE = /per[ _-]?share|\beps\b/i;
+
+function cellVal(cell: FaCell | undefined, fmt: (s: string) => string): Val<string> {
+  if (!cell) return { status: "unavailable", reason: "not reported in this filing" };
+  const marked = cell.status === "ok" || cell.status === "stale" ? { ...cell, value: cell.conflict ? `${fmt(cell.value)} ≠` : fmt(cell.value) } : cell;
+  return marked as Val<string>;
+}
+
+export function statementColumns(periods: string[]): Column<FaLine>[] {
+  return periods.map((p) => ({
+    key: p,
+    label: p,
+    field: (row: FaLine) => cellVal(row.cells[p], amountFormat(row)),
+    format: plain,
+    link: (row: FaLine) => row.cells[p]?.filing_url,
+  }));
+}
+
+const RATIO_FORMAT: Record<string, (s: string) => string> = {
+  pct,
+  ratio: (s) => ratio(s),
+  multiple: (s) => ratio(s, true),
+  count9: (s) => `${count(s)}/9`,
+};
+
+export function ratioRows(rows: RatioRow[]): { label: string; value: Val<string> }[] {
+  return rows.map((r) => ({ label: r.label, value: mapVal(r.value, RATIO_FORMAT[r.format] ?? plain) }));
+}
+
+const RATIO_COLUMNS: Column<{ label: string; value: Val<string> }>[] = [
+  { key: "label", label: "Ratio", field: (r) => ({ status: "ok", value: r.label, source: "ratios", as_of: "" }), format: plain, align: "left" },
+  { key: "value", label: "Value", field: (r) => r.value, format: plain },
+];
+
+export interface FaViewProps {
+  period: Period;
+  statements: StatementFilter;
+  data?: Val<Statements>;
+  ratios?: Val<Ratios>;
+  ownership?: Val<OwnershipSummary>;
+}
+
+function sortedFor(lines: FaLine[], filter: StatementFilter): FaLine[] {
+  return lines.filter((l) => filter === "all" || l.statement === filter);
+}
+
+export function FaView({ period, statements, data, ratios, ownership }: FaViewProps) {
+  const body = data && (data.status === "ok" || data.status === "stale") ? data.value : undefined;
+  const lines = body ? sortedFor(body.lines, statements) : [];
+  const groups = (["income", "balance", "cashflow"] as Statement[]).filter((g) => lines.some((l) => l.statement === g));
+  const title = `Financials · ${period === "annual" ? "Annual" : "Quarterly"} · SEC ${period === "annual" ? "10-K" : "10-Q"} XBRL (us-gaap) ▾`;
+  const ratioView = ratios && (ratios.status === "ok" || ratios.status === "stale") ? ratioRows(ratios.value.rows) : [];
+  const ownRows = ownership && (ownership.status === "ok" || ownership.status === "stale") ? ownership.value.rows : [];
+  let start = 11;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-start" }}>
+      <div style={{ flex: "3 1 640px", minWidth: 0 }}>
+        <Panel title={title} menu={[{ label: "Annual / Quarterly", command: "Q" }, { label: "Income / Balance / Cash flow / All", command: "S" }]} state={panelState(data)}>
+          {groups.map((g) => {
+            const gl = lines.filter((l) => l.statement === g);
+            const first = start;
+            start += gl.length;
+            return (
+              <div key={g}>
+                <p style={{ margin: "4px 8px 0", fontWeight: 700 }}>{STATEMENT_TITLE[g]}</p>
+                <DataTable
+                  columns={[{ key: "label", label: body ? `${body.unit} (${body.currency})` : "USD m", field: (r: FaLine) => ({ status: "ok", value: r.label, source: "", as_of: "" }), format: plain, align: "left" }, ...statementColumns(body?.periods ?? [])]}
+                  rows={gl}
+                  caption={`${STATEMENT_TITLE[g]}, ${period}`}
+                  rowNumberStart={first}
+                  emptyMessage="No lines for this filter"
+                />
+              </div>
+            );
+          })}
+        </Panel>
+      </div>
+      <div style={{ flex: "2 1 320px", minWidth: 0, display: "grid", gap: "8px" }}>
+        <Panel title="Ratios and Quality" state={panelState(ratios)}>
+          <DataTable columns={RATIO_COLUMNS} rows={ratioView} caption="Ratios and quality" rowNumberStart={31} emptyMessage="No ratios" />
+        </Panel>
+        <Panel title="Ownership and Insiders (SEC 13F / Form 4) ▾" menu={[{ label: "Open OWN", command: "6" }]} state={panelState(ownership)}>
+          <DataTable
+            columns={RATIO_COLUMNS}
+            rows={ownRows.map((r) => ({ label: r.label, value: r.value }))}
+            caption="Ownership and insiders summary"
+            rowNumberStart={41}
+            emptyMessage="No ownership summary"
+          />
+        </Panel>
+      </div>
+      <p style={{ width: "100%", margin: 0 }}>
+        <KeyHints hints={HINTS} />
+      </p>
+    </div>
+  );
+}
+
+/** Row commands: typing NN on FA shows that line's source (the filing link is on the cell). */
+export function faRowCommands(data: Val<Statements> | undefined, statements: StatementFilter): Record<number, Command> {
+  const out: Record<number, Command> = {};
+  if (!data || (data.status !== "ok" && data.status !== "stale")) return out;
+  let n = 11;
+  for (const g of ["income", "balance", "cashflow"] as Statement[]) {
+    for (const l of data.value.lines.filter((x) => x.statement === g && (statements === "all" || statements === g))) {
+      const cell = Object.values(l.cells).find((c) => c.status === "ok" || c.status === "stale");
+      out[n] = { kind: "info", message: cell?.filing_url ? `${l.label}: ${cell.filing_url}` : `${l.label}: no filing link` };
+      n += 1;
+    }
+  }
+  return out;
+}
+
+export default function FaPage({ route }: PageProps) {
+  const api = useShellApi();
+  const query = route.kind === "security" ? route.query : "";
+  const period: Period = new URLSearchParams(query).get("period") === "quarterly" ? "quarterly" : "annual";
+  const statements = (new URLSearchParams(query).get("statements") ?? "all") as StatementFilter;
+  const sec = route.kind === "security" ? route.sec : "";
+  const id = useSecurityId(sec);
+  const data = useSecData<Statements>(id, `fa-statements-${period}`, (i) => `/api/fa/${i}/statements?period=${period}&statements=all&years=5`, ONE_HOUR);
+  const ratios = useSecData<Ratios>(id, "fa-ratios", (i) => `/api/fa/${i}/ratios`, ONE_HOUR);
+  const ownership = useSecData<OwnershipSummary>(id, "fa-ownership", (i) => `/api/fa/${i}/ownership/summary`, ONE_HOUR);
+  useRowNumbers(faRowCommands(data, statements));
+  const onKey = useCallback(
+    (key: string) => {
+      if (key === "Q") api.setQuery(queryWith(query, "period", period === "annual" ? "quarterly" : null));
+      if (key === "S") {
+        const next = STATEMENT_ORDER[(STATEMENT_ORDER.indexOf(statements) + 1) % STATEMENT_ORDER.length] ?? "all";
+        api.setQuery(queryWith(query, "statements", next === "all" ? null : next));
+      }
+    },
+    [api, query, period, statements],
+  );
+  usePageKey(onKey);
+  return <FaView period={period} statements={statements} data={data} ratios={ratios} ownership={ownership} />;
+}
+

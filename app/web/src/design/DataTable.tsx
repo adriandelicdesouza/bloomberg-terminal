@@ -21,7 +21,8 @@ export interface Column<R> {
   colour?: "sign" | "flag" | "none";
   /** For colour "flag": word -> text token (e.g. Rich -> text.down). The word is always printed. */
   flagColours?: Record<string, TextToken>;
-  link?: (row: R) => string;
+  /** Target of the cell's link; undefined or empty means no link (no empty href). */
+  link?: (row: R) => string | undefined;
 }
 
 export interface Sort {
@@ -85,8 +86,9 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     );
   } else {
     const text = column.format(v.value);
-    content = column.link ? (
-      <a href={column.link(row)} style={{ color: "inherit" }}>
+    const href = column.link?.(row);
+    content = href ? (
+      <a href={href} style={{ color: "inherit" }}>
         {text}
       </a>
     ) : (
