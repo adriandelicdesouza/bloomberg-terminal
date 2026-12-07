@@ -76,7 +76,7 @@ docker compose --env-file infra/env/prod.env \
 ```
 
 The `api` and `worker` services are defined in `compose.yaml`. The API is published on
-`127.0.0.1:${API_HOST_PORT}` (default 8093) (container 8080) so it does not clash with the legacy terminal on host
+`127.0.0.1:${API_HOST_PORT}` (default 8197) (container 8080) so it does not clash with the legacy terminal on host
 8080. Moving the public route to the API is a cutover that needs Adrian's explicit approval.
 
 ## Migrations without Compose

@@ -95,7 +95,7 @@ services:
         condition: service_completed_successfully
 
   api:
-    # Platform API on the container's 8080 (O14). Published on loopback port ${API_HOST_PORT} (default 8093; 8081 was already in use on the host) so it
+    # Platform API on the container's 8080 (O14). Published on loopback port ${API_HOST_PORT} (default 8197; 8081 was already in use on the host) so it
     # does not clash with the legacy terminal on host port 8080, which the existing
     # Cloudflare route still points at. Cutover (moving the route to this API) needs
     # Adrian's explicit approval. Nothing is exposed to the LAN or the internet here.
@@ -113,7 +113,7 @@ services:
       PGUSER: ${POSTGRES_USER:-platform}
       PGPASSWORD_FILE: /run/secrets/postgres_password
     ports:
-      - "127.0.0.1:${API_HOST_PORT:-8093}:8080"
+      - "127.0.0.1:${API_HOST_PORT:-8197}:8080"
     secrets:
       - postgres_password
     healthcheck:
