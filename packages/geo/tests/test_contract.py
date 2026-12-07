@@ -53,26 +53,25 @@ CALLS: dict[str, Any] = {
     "health": lambda c: c.health(),
     "layers": lambda c: c.layers(),
     "tile": lambda c: c.tile(
-        "county", 5, 8, 12, indicator="median_income", period=date(2023, 1, 1)
+        "county", 5, 8, 12, indicator="median_hh_income", period=date(2023, 12, 31)
     ),
-    "breaks": lambda c: c.breaks("county", "median_income"),
-    "periods": lambda c: c.periods("county", "median_income"),
+    # Layer ids from /api/layers carry the `ind-` prefix; the client must send bare ids.
+    "breaks": lambda c: c.breaks("county", "ind-median_hh_income"),
+    "periods": lambda c: c.periods("county", "ind-median_hh_income"),
     "feature": lambda c: c.feature("county", "06037"),
-    "series": lambda c: c.series("county", "06037", "median_income"),
+    "series": lambda c: c.series("county", "06037", "ind-median_hh_income"),
     "news": lambda c: c.news("county", "06037"),
     "live_events": lambda c: c.live_events(
         bbox=(-118.7, 33.7, -117.6, 34.4), types=["fire", "quake"]
     ),
     "live_events_status": lambda c: c.live_events_status(),
-    "live_event": lambda c: c.live_event(42),
+    "live_event": lambda c: c.live_event(47741),
     "search": lambda c: c.search("Los"),
     "interstates": lambda c: c.interstates((-118.7, 33.7, -117.6, 34.4)),
     "interstate_tile": lambda c: c.interstate_tile(6, 10, 24),
     "interstate_breaks": lambda c: c.interstate_breaks(),
     "commute": lambda c: c.commute("06037"),
-    "correlate": lambda c: c.correlate(
-        "median_income", "unemployment", period=date(2023, 1, 1)
-    ),
+    "correlate": lambda c: c.correlate("ind-fred_unemployment", "ind-fred_pcpi"),
 }
 
 
