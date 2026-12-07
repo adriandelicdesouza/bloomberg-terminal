@@ -75,6 +75,18 @@ The limits below are starting points to confirm, not verified facts.
 | Dukascopy | Public bi5 downloads, used by forex today | No new bars; the research suite is unaffected |
 | GIS (internal) | Own service ([D7b](01-decisions.md#d7b)) | "GIS unavailable" |
 
+### Economics adapter status (issues #80 to #82, checked 2026-12-07)
+
+| Source | Status | Reason |
+|---|---|---|
+| BLS (v2) | Built, `packages/data/.../adapters/bls.py` | Terms page has no use restriction; 500 queries/day with key |
+| World Bank | Built, `adapters/intl.py` | Website terms, no key; no limit published (client limit 2 req/s) |
+| EIA (v2) | Built, `adapters/eia.py` | Free key, reuse with attribution; limits unspecified (client limit 1 req/s) |
+| BEA | Not built | Terms PDF unreadable in the check; limits only from a secondary source. Re-check before building |
+| IMF | Not built | IMF terms prohibit bulk download by automated technology without permission |
+| StatCan | Not built | Open licence verified; WDS endpoint and limits not confirmed in this check |
+| ECB | Not built | Data Portal returned HTTP 503 during the check; reuse policy OK, endpoint and limits unconfirmed |
+
 Not available free, and labelled so in the UI: options flow, real-time quotes, full historical option chains and CME FedWatch.
 
 ## Schedule ([D20](01-decisions.md#d20))
