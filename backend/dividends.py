@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import math
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 log = logging.getLogger("terminal")
 
@@ -31,7 +31,7 @@ def from_info(info: dict, price: float | None) -> dict | None:
     ex_date = None
     if isinstance(ex, (int, float)) and ex > 0:
         try:
-            ex_date = datetime.fromtimestamp(ex, tz=timezone.utc).date().isoformat()
+            ex_date = datetime.fromtimestamp(ex, tz=UTC).date().isoformat()
         except (OverflowError, OSError, ValueError):
             ex_date = None
     rate = info.get("trailingAnnualDividendRate")
@@ -39,8 +39,13 @@ def from_info(info: dict, price: float | None) -> dict | None:
         try:
             r = float(rate)
             if math.isfinite(r) and r >= 0:
-                return {"value": r / float(price), "source": "Yahoo trailing 12m dividends / price",
-                        "dividend_per_share": r, "as_of": as_of, "ex_dividend_date": ex_date}
+                return {
+                    "value": r / float(price),
+                    "source": "Yahoo trailing 12m dividends / price",
+                    "dividend_per_share": r,
+                    "as_of": as_of,
+                    "ex_dividend_date": ex_date,
+                }
         except (TypeError, ValueError):
             pass
     y = info.get("trailingAnnualDividendYield")
@@ -48,8 +53,12 @@ def from_info(info: dict, price: float | None) -> dict | None:
         try:
             yv = float(y)
             if math.isfinite(yv) and 0 <= yv < 1:
-                return {"value": yv, "source": "Yahoo trailingAnnualDividendYield", "as_of": as_of,
-                        "ex_dividend_date": ex_date}
+                return {
+                    "value": yv,
+                    "source": "Yahoo trailingAnnualDividendYield",
+                    "as_of": as_of,
+                    "ex_dividend_date": ex_date,
+                }
         except (TypeError, ValueError):
             pass
     return None
@@ -64,7 +73,12 @@ def from_history(dividends, price: float, today: date | None = None) -> dict | N
     paid = []
     for idx, amount in dividends.items():
         d = idx.date() if hasattr(idx, "date") else idx
-        if start < d <= today and amount is not None and math.isfinite(float(amount)) and float(amount) > 0:
+        if (
+            start < d <= today
+            and amount is not None
+            and math.isfinite(float(amount))
+            and float(amount) > 0
+        ):
             paid.append((d, float(amount)))
     total = sum(a for _, a in paid)
     last = max((d for d, _ in paid), default=None)
@@ -72,8 +86,11 @@ def from_history(dividends, price: float, today: date | None = None) -> dict | N
         "value": total / price,
         "dividend_per_share": total,
         "payments": len(paid),
-        "source": ("Yahoo dividend history, last 12 months" if paid
-                   else "Yahoo dividend history: no dividends in the last 12 months"),
+        "source": (
+            "Yahoo dividend history, last 12 months"
+            if paid
+            else "Yahoo dividend history: no dividends in the last 12 months"
+        ),
         "as_of": today.isoformat(),
         "last_payment": last.isoformat() if last else None,
     }

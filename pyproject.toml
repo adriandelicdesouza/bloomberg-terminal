@@ -7,6 +7,16 @@ extend-exclude = ["legacy", "backend/vendor"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+# Legacy debt in backend/ and tests/ (issue #248). These rules are ignored there
+# rather than rewritten, because the fixes would change behaviour or churn
+# legacy code:
+#   E501  long lines left after `ruff format` (long strings, comments, SQL text)
+#   B905  zip() without strict=; adding strict= changes runtime behaviour on
+#         length mismatch, so each call site needs a deliberate decision
+[tool.ruff.lint.per-file-ignores]
+"backend/**" = ["E501", "B905"]
+"tests/**" = ["E501", "B905"]
+
 # Import contracts (docs/spec/02-architecture.md, package boundaries).
 # Checked by `lint-imports` in the import-linter job of .github/workflows/ci.yml.
 # Contracts still to add as packages are extracted: "portfolio depends on

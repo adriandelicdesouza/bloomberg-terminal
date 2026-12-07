@@ -22,8 +22,12 @@ class RecordingChannel:
 
 @pytest.mark.parametrize(
     "env,expected",
-    [({}, False), ({"NOTIFY_OUTBOUND_ENABLED": "0"}, False), ({"NOTIFY_OUTBOUND_ENABLED": "yes"}, False),
-     ({"NOTIFY_OUTBOUND_ENABLED": "1"}, True)],
+    [
+        ({}, False),
+        ({"NOTIFY_OUTBOUND_ENABLED": "0"}, False),
+        ({"NOTIFY_OUTBOUND_ENABLED": "yes"}, False),
+        ({"NOTIFY_OUTBOUND_ENABLED": "1"}, True),
+    ],
 )
 def test_flag_defaults_off(env, expected):
     assert outbound_enabled(env) is expected
@@ -63,7 +67,9 @@ def test_flag_off_suppresses_and_makes_no_network_call(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", no_network)
     channels = [RecordingChannel("email"), RecordingChannel("push")]
     conn = FakeConn()
-    counts = record_event(conn, Event(None, "warning", {"title": "AAPL near stop"}), channels, env={})
+    counts = record_event(
+        conn, Event(None, "warning", {"title": "AAPL near stop"}), channels, env={}
+    )
     assert counts == {"suppressed": 2, "sent": 0, "failed": 0}
     assert all(c.sent == [] for c in channels)
     statuses = [p[2] for t, p in conn.log if t == "notify.outbound"]
@@ -73,7 +79,12 @@ def test_flag_off_suppresses_and_makes_no_network_call(monkeypatch):
 def test_flag_on_sends_and_records_failures():
     ok, bad = RecordingChannel("email"), RecordingChannel("push", fail=True)
     conn = FakeConn()
-    counts = record_event(conn, Event(1, "info", {"text": "hi"}), [ok, bad], env={"NOTIFY_OUTBOUND_ENABLED": "1"})
+    counts = record_event(
+        conn,
+        Event(1, "info", {"text": "hi"}),
+        [ok, bad],
+        env={"NOTIFY_OUTBOUND_ENABLED": "1"},
+    )
     assert counts == {"suppressed": 0, "sent": 1, "failed": 1}
     assert ok.sent == [("info alert", "hi")]
     errors = [p[4] for t, p in conn.log if t == "notify.outbound"]
@@ -94,7 +105,9 @@ def test_rows_in_postgres():
     conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
     try:
         rule = create_rule(conn, "threshold", "AAPL", {"above": "300"})
-        record_event(conn, Event(rule, "warning", {"title": "x"}), [RecordingChannel()], env={})
+        record_event(
+            conn, Event(rule, "warning", {"title": "x"}), [RecordingChannel()], env={}
+        )
         row = conn.execute(
             "SELECT o.status, o.attempted_at FROM notify.outbound o "
             "JOIN notify.events e ON e.id = o.event_id WHERE e.rule_id = %s",

@@ -10,37 +10,19 @@ def mock_dcf_data():
     years = [str(year) for year in range(2016, 2026)]
 
     # Revenue deliberately increases by a different amount each year.
-    revenue = {
-        year: (i + 1) * 1000
-        for i, year in enumerate(years)
-    }
+    revenue = {year: (i + 1) * 1000 for i, year in enumerate(years)}
 
     # Each metric has a deliberately distinct value by year so that
     # selecting the wrong historical period produces a different average.
-    ebit = {
-        year: revenue[year] * ((10 + i) / 100)
-        for i, year in enumerate(years)
-    }
+    ebit = {year: revenue[year] * ((10 + i) / 100) for i, year in enumerate(years)}
 
-    da = {
-        year: revenue[year] * ((2 + i) / 100)
-        for i, year in enumerate(years)
-    }
+    da = {year: revenue[year] * ((2 + i) / 100) for i, year in enumerate(years)}
 
-    capex = {
-        year: revenue[year] * ((3 + i) / 100)
-        for i, year in enumerate(years)
-    }
+    capex = {year: revenue[year] * ((3 + i) / 100) for i, year in enumerate(years)}
 
-    pretax = {
-        year: revenue[year] * 0.8
-        for year in years
-    }
+    pretax = {year: revenue[year] * 0.8 for year in years}
 
-    tax = {
-        year: pretax[year] * ((15 + i) / 100)
-        for i, year in enumerate(years)
-    }
+    tax = {year: pretax[year] * ((15 + i) / 100) for i, year in enumerate(years)}
 
     return {
         "revenue": revenue,
@@ -143,7 +125,9 @@ def test_older_5_year_window_unavailable_with_ten_revenue_years(dcf_result):
     assert defaults["history_older_5yr_avg"] is None
     g1 = defaults["rev_growth_1_5"]["avg"]
     assert defaults["terminal_growth"] == vd.TERMINAL_GROWTH
-    assert defaults["rev_growth_6_10"]["avg"] == pytest.approx(round((g1 + vd.TERMINAL_GROWTH) / 2, 2))
+    assert defaults["rev_growth_6_10"]["avg"] == pytest.approx(
+        round((g1 + vd.TERMINAL_GROWTH) / 2, 2)
+    )
 
 
 def test_older_5_year_window_uses_five_rates_with_eleven_years(monkeypatch):
@@ -154,12 +138,16 @@ def test_older_5_year_window_uses_five_rates_with_eleven_years(monkeypatch):
     for key in ("ebit", "da", "capex", "pretax", "tax"):
         data[key]["2016"] = None
     monkeypatch.setattr(main, "fetch_sec_historicals", lambda ticker: data)
-    monkeypatch.setattr(main, "fetch_fred_series", lambda series, limit=1: [{"value": 4.5}])
+    monkeypatch.setattr(
+        main, "fetch_fred_series", lambda series, limit=1: [{"value": 4.5}]
+    )
     mock_yfinance(monkeypatch)
     result = main.fetch_dcf_historicals("TEST11")
     # Revenues 500, 1000, 2000, ... 10000: rates 6-10 years back are 100, 100, 50, 33.3, 25.
     expected = (100.0 + 100.0 + 50.0 + 100 / 3 + 25.0) / 5
-    assert result["defaults"]["history_older_5yr_avg"] == pytest.approx(expected, rel=1e-6)
+    assert result["defaults"]["history_older_5yr_avg"] == pytest.approx(
+        expected, rel=1e-6
+    )
 
 
 @pytest.mark.parametrize(
@@ -300,6 +288,7 @@ def test_cagr_does_not_depend_on_frontend_row_order(dcf_result):
     # SEC revenue is sorted chronologically before CAGR calculation.
     # The frontend rows are independently returned newest first.
     assert assumptions["cagr"] > 0
+
 
 def test_cagr_trailing_missing_value_uses_valid_span():
     assert main.calculate_cagr([100, 121, None]) == pytest.approx(21.0, rel=1e-9)

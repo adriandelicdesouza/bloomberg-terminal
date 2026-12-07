@@ -29,12 +29,34 @@ TOKEN_FILE = Path(__file__).resolve().parent.parent / "data" / "api_token"
 
 # POST endpoints that only compute from the request body or saved results: no state change,
 # no outbound request.
-OPEN_POSTS = {"/api/dcf/calculate", "/api/dcf/wacc", "/api/options/price", "/api/options/iv",
-              "/api/signals/rescore"}
-PROXY_HEADERS = ("cf-connecting-ip", "cf-ray", "x-forwarded-for", "forwarded", "x-real-ip")
-TRUSTED_NETS = [ipaddress.ip_network(n) for n in (
-    "127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
-    "fd00::/8", "fe80::/10", "fd7a:115c:a1e0::/48")]
+OPEN_POSTS = {
+    "/api/dcf/calculate",
+    "/api/dcf/wacc",
+    "/api/options/price",
+    "/api/options/iv",
+    "/api/signals/rescore",
+}
+PROXY_HEADERS = (
+    "cf-connecting-ip",
+    "cf-ray",
+    "x-forwarded-for",
+    "forwarded",
+    "x-real-ip",
+)
+TRUSTED_NETS = [
+    ipaddress.ip_network(n)
+    for n in (
+        "127.0.0.0/8",
+        "::1/128",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "fd00::/8",
+        "fe80::/10",
+        "fd7a:115c:a1e0::/48",
+    )
+]
 
 
 def configured_token() -> str | None:
@@ -49,8 +71,11 @@ def configured_token() -> str | None:
 
 
 def needs_write_auth(method: str, path: str) -> bool:
-    return (method.upper() not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/")
-            and path.rstrip("/") not in OPEN_POSTS)
+    return (
+        method.upper() not in ("GET", "HEAD", "OPTIONS")
+        and path.startswith("/api/")
+        and path.rstrip("/") not in OPEN_POSTS
+    )
 
 
 def presented_token(headers) -> str | None:
@@ -85,7 +110,9 @@ def check(method: str, path: str, client_host: str | None, headers) -> tuple[boo
         return True, "token"
     if direct_from_trusted_network(client_host, headers):
         return True, "trusted_network"
-    if os.environ.get("TERMINAL_TRUST_CF_ACCESS") == "1" and headers.get("cf-access-jwt-assertion"):
+    if os.environ.get("TERMINAL_TRUST_CF_ACCESS") == "1" and headers.get(
+        "cf-access-jwt-assertion"
+    ):
         return True, "cloudflare_access"
     if got:
         return False, "bad_token"
