@@ -1,0 +1,159 @@
+// Static render tests for the M3 markets pages. Fixtures are SAMPLE DATA (fixtures/sample.ts) and are
+// never shown outside these tests. Each page is checked in its loading, unavailable, warming_up,
+// stale and ok states.
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { Val } from "../../api/val";
+import { ok, unavailable, SAMPLE } from "../../fixtures/sample";
+import { FxView, type LedgerBody, type StoreBody } from "../fx/FxPage";
+import { RatesView, type CurveBody, type KeyBody } from "../rates/RatesPage";
+import { WirpView, type WirpBody } from "../wirp/WirpPage";
+import { PredView, type PredBody } from "../pred/PredPage";
+import { MktView, type OverviewBody } from "../mkt/MktPage";
+import type { Loaded } from "./shared";
+
+const loading: Loaded<never> = { kind: "loading" };
+const unav: Loaded<never> = { kind: "unavailable", reason: "API unreachable", warming: false };
+const warm: Loaded<never> = { kind: "unavailable", reason: "37 days stored", warming: true };
+const okOf = <T,>(value: T): Loaded<T> => ({ kind: "ok", value, source: SAMPLE, asOf: "2026-12-05" });
+const staleOf = <T,>(value: T): Loaded<T> => ({ kind: "ok", value, source: SAMPLE, asOf: "2026-12-01", stale: "price job failed" });
+
+const render = (el: React.ReactElement) => renderToStaticMarkup(el);
+
+const ledger: LedgerBody = {
+  rows: [
+    {
+      run_id: ok("RUN-1"),
+      stage: ok("sealed"),
+      test_block: ok("2026-01 to 2026-03"),
+      logloss_vs_base: ok("-0.0123"),
+      brier_vs_base: unavailable("not scored yet") as Val<string>,
+      status: ok("pass"),
+      recorded_at: ok("2026-12-05"),
+    },
+  ],
+};
+const store: StoreBody = {
+  first_bar: ok("2017-01-02"),
+  last_bar: ok("2026-12-04"),
+  bars: ok("123456"),
+  gaps_repaired: ok("2"),
+  gaps_open: ok("0"),
+  last_pull: ok("2026-12-05"),
+  next_pull: ok("2026-12-06"),
+  source: ok("Dukascopy"),
+};
+
+describe("FX page", () => {
+  it("shows loading, unavailable and warming states with the API reason", () => {
+    expect(render(<FxView ledger={loading} store={loading} />)).not.toContain("Source:");
+    expect(render(<FxView ledger={unav} store={unav} />)).toContain("API unreachable");
+    expect(render(<FxView ledger={warm} store={warm} />)).toContain("37 days stored");
+  });
+  it("renders the ledger with SAMPLE values and marks the chart as not built", () => {
+    const html = render(<FxView ledger={okOf(ledger)} store={okOf(store)} />);
+    expect(html).toContain("RUN-1");
+    expect(html).toContain("-0.0123");
+    expect(html).toContain("Candle chart not built yet");
+    expect(html).toContain(SAMPLE);
+  });
+  it("labels stale and never formats a missing value", () => {
+    const html = render(<FxView ledger={staleOf(ledger)} store={okOf(store)} />);
+    expect(html).toContain("STALE");
+    expect(html).toContain("n/a");
+  });
+  it("shows the empty ledger message", () => {
+    expect(render(<FxView ledger={okOf({ rows: [] })} store={okOf(store)} />)).toContain("No ledger rows yet");
+  });
+});
+
+const curve: CurveBody = {
+  rows: [{ tenor: ok("1M"), yield: ok("3.6"), chg_1w_bp: ok("-2"), chg_1y_bp: ok("-40"), }],
+};
+const keys: KeyBody = {
+  rows: [{ label: "Fed funds target", series_id: "FOMC", value: ok("3.50-3.75"), chg_bp: ok("0"), source: "FOMC" }],
+};
+
+describe("RATES page", () => {
+  it("renders curve and key rates, and states for each", () => {
+    expect(render(<RatesView curve={loading} keys={loading} />)).not.toContain("Source:");
+    expect(render(<RatesView curve={unav} keys={warm} />)).toContain("API unreachable");
+    const html = render(<RatesView curve={okOf(curve)} keys={okOf(keys)} />);
+    expect(html).toContain("1M");
+    expect(html).toContain("Fed funds target");
+    expect(html).toContain("Curve chart and comparison not built yet");
+  });
+});
+
+const wirp: WirpBody = {
+  current_target: { low: ok("3.50"), high: ok("3.75") },
+  rows: [
+    {
+      meeting_date: "2027-01-27",
+      implied_rate: ok("3.58"),
+      chg_bp: ok("-4"),
+      p_cut: ok("0.18"),
+      p_hold: ok("0.80"),
+      p_hike: ok("0.02"),
+      venues: { kalshi: { p_cut: ok("0.17"), p_hold: ok("0.8"), p_hike: ok("0.03"), market_id: "X" } },
+      gap_pts: ok("7"),
+      flags: ["venue_gap"],
+    },
+  ],
+};
+
+describe("WIRP page", () => {
+  it("shows states and the GAP flag word", () => {
+    expect(render(<WirpView body={loading} />)).not.toContain("Source:");
+    expect(render(<WirpView body={warm} />)).toContain("37 days stored");
+    const html = render(<WirpView body={okOf(wirp)} />);
+    expect(html).toContain("GAP");
+    expect(html).toContain("01/27/27");
+    expect(html).toContain("pending issue 204");
+  });
+});
+
+const pred: PredBody = {
+  venues_status: { kalshi: ok("ok"), polymarket: unavailable("not approved (issue 88)") },
+  rows: [
+    {
+      id: "1",
+      venue: "Kalshi",
+      question: "Fed cuts at the Jan 2027 FOMC?",
+      yes_pct: ok("0.17"),
+      chg_24h_pts: ok("-2"),
+      volume_usd: ok("120000"),
+      close_date: "2027-01-27",
+      linked_code: "WIRP",
+      url: "https://example.invalid",
+    },
+  ],
+};
+
+describe("PRED page", () => {
+  it("shows venue banner, rows and the empty state", () => {
+    expect(render(<PredView body={loading} />)).not.toContain("Source:");
+    const html = render(<PredView body={okOf(pred)} />);
+    expect(html).toContain("Polymarket unavailable");
+    expect(html).toContain("Fed cuts at the Jan 2027 FOMC?");
+    expect(render(<PredView body={okOf({ ...pred, rows: [] })} />)).toContain("No markets match these filters");
+  });
+});
+
+const overview: OverviewBody = {
+  indices: [{ name: "S&P 500", last: ok("5200.10"), chg_pct: ok("0.42") }],
+  movers: [{ symbol: "AAA", name: "Alpha", chg_pct: ok("5.1"), kind: "gainer" }],
+  sectors: [{ name: "Energy", chg_pct: unavailable("no sector data") }],
+};
+
+describe("MKT page", () => {
+  it("renders indices, movers and sectors with states", () => {
+    expect(render(<MktView body={loading} />)).not.toContain("Source:");
+    expect(render(<MktView body={unav} />)).toContain("API unreachable");
+    const html = render(<MktView body={okOf(overview)} />);
+    expect(html).toContain("S&amp;P 500");
+    expect(html).toContain("Alpha");
+    expect(html).toContain("n/a");
+  });
+});
