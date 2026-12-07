@@ -129,9 +129,10 @@ IV rank and percentile need 252 stored days and return `warming_up` until then. 
 
 All of this lives in `packages/portfolio`, and all arithmetic uses Decimal.
 
-- **Ledger.** Trades become lots (FIFO, [O1](01-decisions.md#o1)), closures and realized P&L, in native currency and USD.
+- **Ledger.** Realized P&L and cost basis use **average cost**, the Canadian adjusted cost base ([D31](01-decisions.md#d31)). FIFO is not used. Lots stay one row per opening trade, with closures allocated pro rata by remaining quantity. Shorts keep a net-proceeds pool. Splits scale quantities and keep pool cost. Option expiry realises at zero. Assignment or exercise moves the premium into the underlying leg at the strike. Corrections are reversing trades (`corrects_id`), and replay skips both rows. Realized P&L is in native currency and USD.
   - USD cost uses the FX rate on the trade date (from `fx_daily`, or a rate entered with the trade).
   - Realized USD P&L uses the close-date rate.
+  - Average-cost view per position: cost basis and average cost per unit, native and USD.
 - **Valuation.** Each position is marked by its kind:
   - equities and ETFs: the daily close;
   - options: `OptionMarker`;

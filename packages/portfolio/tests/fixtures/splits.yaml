@@ -1,0 +1,27 @@
+# Splits scale quantity and lots; pool cost is unchanged.
+- name: forward split then partial sell
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: buy, qty: 10, price: 100, date: 2026-01-05}
+    - {type: split, id: 2, instrument: AAPL, ratio: 2, date: 2026-02-01}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell, qty: 5, price: 60, date: 2026-03-01}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: long, qty: 15, cost_basis: 750, avg_cost: 50}
+    realized:
+      3: 50
+    lots:
+      1: {open: 20, closed: 5}
+
+- name: reverse split keeps cost basis
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: buy, qty: 10, price: 100, date: 2026-01-05}
+    - {type: split, id: 2, instrument: AAPL, ratio: 2, date: 2026-02-01}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell, qty: 5, price: 60, date: 2026-03-01}
+    - {type: split, id: 4, instrument: AAPL, ratio: 0.5, date: 2026-04-01}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: long, qty: 7.5, cost_basis: 750, avg_cost: 100}
+    realized:
+      3: 50
+    lots:
+      1: {open: 10, closed: 2.5}

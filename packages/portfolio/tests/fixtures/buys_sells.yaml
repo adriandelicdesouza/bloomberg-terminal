@@ -1,0 +1,42 @@
+# Long positions, average cost. Hand computed:
+# buy 10 @100 fee 5 -> cost 1005 (avg 100.5). sell 4 @120 fee 2 -> proceeds 478,
+#   removed 1005*4/10 = 402, realised 76. Left: 6 sh, cost 603.
+# buy 10 @90 -> cost 1503 over 16 sh (avg 93.9375). sell 16 @100 -> realised 1600-1503 = 97.
+- name: average cost partial and full close
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: buy, qty: 10, price: 100, fees: 5, date: 2026-01-05}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell, qty: 4, price: 120, fees: 2, date: 2026-02-01}
+    - {type: trade, id: 2, account: A, instrument: AAPL, side: buy, qty: 10, price: 90, date: 2026-02-10}
+    - {type: trade, id: 4, account: A, instrument: AAPL, side: sell, qty: 16, price: 100, date: 2026-03-01}
+  expect:
+    positions_count: 0
+    realized:
+      3: 76
+      4: 97
+    realized_native: {USD: 173}
+    realized_usd_total: 173
+
+- name: partial close leaves the lot open
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: buy, qty: 10, price: 100, fees: 5, date: 2026-01-05}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell, qty: 4, price: 120, fees: 2, date: 2026-02-01}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: long, qty: 6, cost_basis: 603, avg_cost: 100.5, cost_basis_usd: 603, avg_cost_usd: 100.5}
+    realized:
+      3: 76
+    lots:
+      1: {open: 10, closed: 4}
+
+- name: CAD buy and sell carry USD cost at trade-date FX and USD P&L at close-date FX
+  events:
+    - {type: trade, id: 1, account: A, instrument: SHOP, side: buy, qty: 10, price: 50, date: 2026-01-05, currency: CAD, fx: 0.75}
+    - {type: trade, id: 2, account: A, instrument: SHOP, side: sell, qty: 10, price: 60, date: 2026-02-05, currency: CAD, fx: 0.8}
+  expect:
+    positions_count: 0
+    realized:
+      2: 100
+    realized_usd:
+      2: 105
+    realized_native: {CAD: 100}
+    realized_usd_total: 105

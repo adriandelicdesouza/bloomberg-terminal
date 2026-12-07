@@ -1,0 +1,12 @@
+# Trade 2 was entered at 200 and should be 110. Trade 3 reverses it, trade 4 replaces it.
+# Replay skips 2 and 3, so the view is as if trade 2 had been 110.
+- name: reversing trade cancels the original
+  events:
+    - {type: trade, id: 1, account: A, instrument: AAPL, side: buy, qty: 10, price: 100, date: 2026-01-05}
+    - {type: trade, id: 2, account: A, instrument: AAPL, side: buy, qty: 10, price: 200, date: 2026-01-06}
+    - {type: trade, id: 3, account: A, instrument: AAPL, side: sell, qty: 10, price: 200, date: 2026-01-07, corrects: 2}
+    - {type: trade, id: 4, account: A, instrument: AAPL, side: buy, qty: 10, price: 110, date: 2026-01-07}
+  expect:
+    positions:
+      - {account: A, instrument: AAPL, direction: long, qty: 20, cost_basis: 2100, avg_cost: 105}
+    realized: {}
