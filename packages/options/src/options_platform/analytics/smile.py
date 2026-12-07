@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from options_platform.data.quotes import MAX_RELATIVE_SPREAD, checked_mid
 from options_platform.domain import OptionType
 from options_platform.pricing.bsm import bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
@@ -55,7 +56,7 @@ QUOTE_FIELDS = ("call_bid", "call_ask", "put_bid", "put_ask")
 
 @dataclass(frozen=True)
 class SmileConfig:
-    max_spread_frac: float = 0.25  # spread (ask - bid) as a fraction of mid
+    max_spread_frac: float = MAX_RELATIVE_SPREAD  # spread (ask - bid) as a fraction of mid
     parity_tol_frac: float = 0.005  # parity gap tolerance as a fraction of spot
     iv_agreement_tol: float = (
         0.02  # call and put vols at one strike may differ by this much (0.02 = 2 vol points)
@@ -275,20 +276,12 @@ def _chain_from_handle(handle: TextIO) -> Chain:
 # ---------------------------------------------------------------- analysis
 
 
-def _mid(bid: float | None, ask: float | None, cfg: SmileConfig) -> tuple[float | None, str | None]:
+def _mid(
+    bid: float | None, ask: float | None, cfg: SmileConfig, spot: float, strike: float, ot
+) -> tuple[float | None, str | None]:
     if bid is None or ask is None:
         return None, "missing bid or ask"
-    if bid <= 0:
-        return None, "zero bid"
-    if ask <= 0:
-        return None, "zero ask"
-    if bid > ask:
-        return None, f"crossed market (bid {bid:g} above ask {ask:g})"
-    mid = 0.5 * (bid + ask)
-    spread = (ask - bid) / mid
-    if spread > cfg.max_spread_frac:
-        return None, f"spread {spread:.0%} of mid exceeds {cfg.max_spread_frac:.0%}"
-    return mid, None
+    return checked_mid(bid, ask, spot, strike, ot, cfg.max_spread_frac)
 
 
 def _implied_vol(
@@ -324,7 +317,7 @@ def analyse(chain: Chain, config: SmileConfig | None = None) -> SmileResult:
             ("call", OptionType.CALL, row.call_bid, row.call_ask),
             ("put", OptionType.PUT, row.put_bid, row.put_ask),
         ):
-            mid, reason = _mid(bid, ask, config)
+            mid, reason = _mid(bid, ask, config, S, row.strike, ot)
             if reason:
                 warnings.append(DataWarning(row.strike, side, f"quote dropped: {reason}"))
             prices[row.strike][side] = mid

@@ -78,10 +78,12 @@ One function, `options.data.quotes.checked_mid`, decides whether a quote is usab
 
 - the bid or ask is missing or zero;
 - the market is crossed;
-- the relative spread is above `MAX_RELATIVE_SPREAD` (0.25 proposed, [O11](01-decisions.md#o11));
-- the mid is below intrinsic value.
+- the relative spread is above `MAX_RELATIVE_SPREAD` = 0.25 ([D34](01-decisions.md#d34), was O11);
+- the mid is below its lower bound: undiscounted intrinsic value for American exercise (the default), or the discounted European bound when `exercise="european"` is passed.
 
-Surface building also applies `MIN_MID_PRICE = 0.05`, the moneyness band (0.6–1.6) and the IV range (0.02–2.0). Every caller uses this function. The METHODOLOGY text is corrected to match.
+The METHODOLOGY section 2 limit of 50% in `legacy/options-pricing-model/docs/METHODOLOGY.md` is superseded by D34 (0.25). That legacy copy is not edited.
+
+Surface building also applies `MIN_MID_PRICE = 0.05`, the moneyness band (0.6–1.6) and the IV range (0.02–2.0). Every caller uses this function, with the one constant. `vol_diagnostic` passes `exercise="european"` by default because its chain is BSM-priced.
 
 ### Option marks
 
