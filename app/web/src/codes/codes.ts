@@ -307,7 +307,7 @@ export const CODES: CodeEntry[] = [
       { key: "R", label: "next range", run: (r) => pageQuery(r, { range: nextOf(ECO_RANGES, r, "range", "5Y") }) },
       { key: "0", label: "reset zoom", run: (r) => pageQuery(r, { z: String(Date.now()) }) },
       { key: "RANGE", label: "range", run: hintOnly("RANGE 1Y, 5Y, 10Y or MAX"), arg: (v, r) => pageWord(r, "range", ECO_RANGES, "RANGE 1Y, 5Y, 10Y or MAX", v) },
-      { key: "MORE", label: "more rows", run: (r) => pageQuery(r, { more: String(Number(new URLSearchParams(r.kind === "global" ? r.query : "").get("more") ?? "0") + 1) }) },
+      { key: "MORE", label: "more rows", run: (r) => pageQuery(r, { more: `${new URLSearchParams(r.kind === "global" ? r.query : "").get("more") ?? ""}x` }) },
     ],
     page: lazy(() => import("../pages/eco/EcoPage").then((m) => ({ default: m.EcoPage }))),
   }),

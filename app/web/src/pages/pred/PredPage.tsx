@@ -123,18 +123,18 @@ const COLUMNS: Column<Row>[] = [
   },
 ];
 
-export function MarketsTable({ body, filters }: { body: PredBody; filters: Filters }) {
+export function MarketsTable({ body, filters, now }: { body: PredBody; filters: Filters; now: number }) {
   const [sort, setSort] = useState<Sort>({ key: "close", dir: "asc" });
-  const rows = filterMarkets(body.items, filters, Date.now()).map(toRow);
+  const rows = filterMarkets(body.items, filters, now).map(toRow);
   if (rows.length === 0) return <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No markets match these filters</p>;
   return <DataTable columns={COLUMNS} rows={rows} caption="Prediction markets" rowNumberStart={11} sort={sort} onSort={setSort} emptyMessage="No markets" />;
 }
 
-export function PredView({ body, filters }: { body: Loaded<PredBody>; filters: Filters }) {
+export function PredView({ body, filters, now }: { body: Loaded<PredBody>; filters: Filters; now: number }) {
   return (
     <>
       <MarketPanel title="Prediction Markets - Economics and Policy" menu={VENUE_MENU} load={body}>
-        {(b) => <MarketsTable body={b} filters={filters} />}
+        {(b) => <MarketsTable body={b} filters={filters} now={now} />}
       </MarketPanel>
       <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>Read-only public market data. No trading.</p>
     </>
@@ -151,6 +151,8 @@ export default function PredPage({ route }: PageProps) {
     venue: pick<VenueId>(["all", "kalshi", "polymarket"], q.get("venue"), "all"),
     closing: pick<Closing>(["all", "1W", "1M"], q.get("closing"), "all"),
   };
+  // The closing window is measured from when the page was opened (a stable value per mount).
+  const [now] = useState(() => Date.now());
   const body = useBodyLoaded<PredBody>("pred-markets", "/api/pred/markets", { staleTime: MIN, refetchInterval: 5 * MIN });
-  return <PredView body={body} filters={filters} />;
+  return <PredView body={body} filters={filters} now={now} />;
 }

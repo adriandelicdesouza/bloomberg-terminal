@@ -251,7 +251,8 @@ export function EcoPage({ route }: PageProps) {
   const tab = TAB_LABELS.findIndex((_, i) => String(i + 1) === query.get("tab")) + 1 || 1;
   const range = query.get("range") ?? "5Y";
   const transform = query.get("transform") ?? "level";
-  const shown = ROWS_PER_PAGE * (Number(query.get("more") ?? "0") + 1);
+  // MORE adds one page per step; the query keeps one "x" per step (more=xx shows three pages).
+  const shown = ROWS_PER_PAGE * ((query.get("more") ?? "").length + 1);
   const dashboards = useLoaded<DashboardsBody>(["eco", "dashboards"], series ? null : "/api/econ/dashboards", HOUR);
   if (series) return <SeriesView id={series} range={range} transform={transform} params={query} />;
   if (dashboards.data === undefined) return <p style={{ margin: "8px" }}>Loading…</p>;

@@ -165,11 +165,11 @@ const pred: PredBody = {
 
 describe("PRED page", () => {
   it("shows the markets from the items route and the empty state", () => {
-    expect(render(<PredView body={loading} filters={ALL} />)).not.toContain("Source:");
-    const html = render(<PredView body={okOf(pred)} filters={ALL} />);
+    expect(render(<PredView body={loading} filters={ALL} now={0} />)).not.toContain("Source:");
+    const html = render(<PredView body={okOf(pred)} filters={ALL} now={0} />);
     expect(html).toContain("Fed cuts at the Jan 2027 FOMC?");
     expect(html).toContain("Kalshi");
-    expect(render(<PredView body={okOf({ ...pred, items: [] })} filters={ALL} />)).toContain("No markets match these filters");
+    expect(render(<PredView body={okOf({ ...pred, items: [] })} filters={ALL} now={0} />)).toContain("No markets match these filters");
   });
 });
 
