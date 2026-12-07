@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.api import auth
-from app.api.routers import econ, instruments, marks, pf, pred, rates, trades
+from app.api.routers import econ, instruments, marks, pf, pred, rates, trades, wl
 
 
 def create_app(session_factory=None) -> FastAPI:
@@ -30,7 +30,7 @@ def create_app(session_factory=None) -> FastAPI:
             )
         return await call_next(request)
 
-    for module in (pf, trades, instruments, marks, rates, econ, pred):
+    for module in (pf, trades, instruments, marks, rates, econ, pred, wl):
         app.include_router(module.router)
     return app
 

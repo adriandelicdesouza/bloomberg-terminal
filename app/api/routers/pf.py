@@ -9,16 +9,17 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from platform_data.result import Err
 from portfolio.ledger import build_ledger
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.db.fx_daily import fx_to_usd
 from app.api.db.models_market import Mark
-from app.api.db.models_pf import Account
+from app.api.db.models_pf import Account, NavDaily, Target
 from app.api.db.pf_loader import LoaderError, load_events
-from app.api.deps import SessionDep, money, not_found, unavailable
+from app.api.deps import DecimalStr, SessionDep, dec, money, not_found, unavailable
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
 
@@ -120,4 +121,87 @@ def overview(session: SessionDep, account: str = "MAIN") -> dict:
         "realized_usd": money(ledger.realized_usd),
         "realized_native": {k: money(v) for k, v in ledger.realized_native.items()},
         "positions": items,
+    }
+
+
+class TargetIn(BaseModel):
+    # Target weight as a decimal string in [0, 1]. Null or "0" removes the target.
+    value: DecimalStr | None = None
+
+
+@router.put("/targets/{ticker}")
+def set_target(
+    ticker: str, body: TargetIn, session: SessionDep, account: str = "MAIN"
+) -> dict:
+    """Set or clear a per-ticker target weight (legacy PUT /api/pf/targets).
+
+    Stored as a ``custom`` target group keyed by the ticker, the same row the
+    Postgres target table uses for any group. Write route: token or trusted LAN.
+    """
+    acct = session.scalar(select(Account).where(Account.name == account))
+    if acct is None:
+        raise not_found(f"account {account}")
+    key = ticker.strip().upper()
+    if not key:
+        raise HTTPException(422, {"code": "bad_ticker", "detail": "ticker required"})
+    row = session.scalar(
+        select(Target).where(
+            Target.account_id == acct.id,
+            Target.group_kind == "custom",
+            Target.group_key == key,
+        )
+    )
+    raw = body.value
+    if raw is None or dec(raw) == 0:
+        if row is not None:
+            session.delete(row)
+            session.commit()
+        return {"status": "ok", "ticker": key, "target_weight": None}
+    weight = dec(raw)
+    if weight < 0 or weight > 1:
+        raise HTTPException(
+            422, {"code": "bad_weight", "detail": "target weight must be in [0, 1]"}
+        )
+    if row is None:
+        row = Target(
+            account_id=acct.id,
+            group_kind="custom",
+            group_key=key,
+            target_weight=weight,
+        )
+        session.add(row)
+    else:
+        row.target_weight = weight
+    session.commit()
+    return {"status": "ok", "ticker": key, "target_weight": money(weight)}
+
+
+@router.get("/nav-history")
+def nav_history(session: SessionDep, account: str = "MAIN", limit: int = 365) -> dict:
+    """Stored end-of-day NAV rows, oldest first. Empty means unavailable, not zero."""
+    acct = session.scalar(select(Account).where(Account.name == account))
+    if acct is None:
+        raise not_found(f"account {account}")
+    rows = session.scalars(
+        select(NavDaily)
+        .where(NavDaily.account_id == acct.id)
+        .order_by(NavDaily.as_of_date.desc())
+        .limit(min(max(limit, 1), 3650))
+    ).all()
+    if not rows:
+        return unavailable("no NAV rows stored for this account")
+    rows = sorted(rows, key=lambda r: r.as_of_date)
+    return {
+        "status": "ok",
+        "account": acct.name,
+        "items": [
+            {
+                "as_of_date": r.as_of_date.isoformat(),
+                "nav_usd": money(r.nav_usd),
+                "day_pnl_usd": money(r.day_pnl_usd),
+                "total_pnl_usd": money(r.total_pnl_usd),
+                "cash_by_currency": r.cash_by_currency or {},
+            }
+            for r in rows
+        ],
     }

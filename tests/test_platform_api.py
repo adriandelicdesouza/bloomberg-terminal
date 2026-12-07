@@ -209,6 +209,10 @@ WRITE_ROUTES = [
             "source": "t",
         },
     ),
+    ("/api/wl", {"instrument_id": 1}),
+    ("/api/wl/1/tags", {"tags": ["x"]}),
+    ("/api/pf/targets/ANF", {"value": "0.1"}),
+    ("/api/trades/1/reverse", {"trade_date": "2026-12-02"}),
 ]
 
 
@@ -523,6 +527,90 @@ def test_pred_markets_and_prices(client):
     assert client.get("/api/pred/markets/999999/prices").status_code == 404
 
 
+@needs_db
+def test_watchlist_add_tag_list_remove(client):
+    iid = _instrument(client, "WLX")
+    r = client.post(
+        "/api/wl", json={"instrument_id": iid, "tags": ["Core", "core", " "]}
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["item"]["tags"] == ["core"]
+    assert client.post("/api/wl", json={"instrument_id": iid}).status_code == 409
+    assert client.post("/api/wl", json={"instrument_id": 999999}).status_code == 404
+    r = client.put(f"/api/wl/{iid}/tags", json={"tags": ["Energy"]})
+    assert r.json()["item"]["tags"] == ["energy"]
+    listed = client.get("/api/wl").json()["items"]
+    assert [w["instrument_id"] for w in listed] == [iid]
+    assert client.delete(f"/api/wl/{iid}").json()["deleted"] == iid
+    assert client.delete(f"/api/wl/{iid}").status_code == 404
+
+
+@needs_db
+def test_watchlist_write_from_public_address_is_refused(session_factory):
+    c = TestClient(
+        create_app(session_factory=session_factory), client=("203.0.113.9", 4000)
+    )
+    assert c.delete("/api/wl/1").json()["reason"] == "no_token"
+
+
+@needs_db
+def test_target_set_and_clear(client):
+    r = client.put("/api/pf/targets/anf", json={"value": "0.25"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"status": "ok", "ticker": "ANF", "target_weight": "0.25"}
+    assert client.put("/api/pf/targets/ANF", json={"value": "1.5"}).status_code == 422
+    assert client.put("/api/pf/targets/ANF", json={"value": 0.2}).status_code == 422
+    cleared = client.put("/api/pf/targets/ANF", json={"value": None})
+    assert cleared.json()["target_weight"] is None
+
+
+@needs_db
+def test_nav_history_unavailable_when_empty(client):
+    r = client.get("/api/pf/nav-history?account=MAIN")
+    assert r.status_code == 200
+    assert r.json()["status"] == "unavailable"
+
+
+@needs_db
+def test_trade_reversal_appends_opposite_and_refuses_twice(client):
+    iid = _instrument(client, "REV")
+    made = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "5",
+            "price": "20",
+            "trade_date": "2026-12-01",
+        },
+    ).json()["item"]
+    r = client.post(
+        f"/api/trades/{made['id']}/reverse", json={"trade_date": "2026-12-03"}
+    )
+    assert r.status_code == 201, r.text
+    rev = r.json()["item"]
+    assert rev["side"] == "sell" and rev["quantity"] == made["quantity"]
+    assert (
+        client.post(
+            f"/api/trades/{made['id']}/reverse", json={"trade_date": "2026-12-03"}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/trades/{rev['id']}/reverse", json={"trade_date": "2026-12-04"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/trades/999999/reverse", json={"trade_date": "2026-12-03"}
+        ).status_code
+        == 404
+    )
+
+
 def test_openapi_schema_lists_every_route():
     schema = create_app(session_factory=None).openapi()
     paths = set(schema["paths"])
@@ -539,5 +627,11 @@ def test_openapi_schema_lists_every_route():
         "/api/econ/series/{series_id}/observations",
         "/api/pred/markets",
         "/api/pred/markets/{market_id}/prices",
+        "/api/wl",
+        "/api/wl/{instrument_id}",
+        "/api/wl/{instrument_id}/tags",
+        "/api/pf/targets/{ticker}",
+        "/api/pf/nav-history",
+        "/api/trades/{trade_id}/reverse",
     ]:
         assert expected in paths

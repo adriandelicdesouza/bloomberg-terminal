@@ -1,0 +1,101 @@
+"""Watchlist routes (#112, legacy watchlist contract on Postgres).
+
+A watchlist entry is one instrument with an optional note and free tags. The
+table is ``pf.watchlist``, keyed by ``instrument_id``. Writes are behind the
+same token, LAN and rejection rules as every non-GET ``/api`` route (app.api.auth).
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.api.db.models_pf import WatchlistItem
+from app.api.db.models_ref import Instrument
+from app.api.deps import SessionDep, iso, not_found
+
+router = APIRouter(prefix="/api/wl", tags=["watchlist"])
+
+
+class WatchIn(BaseModel):
+    instrument_id: int
+    note: str | None = Field(default=None, max_length=500)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class TagsIn(BaseModel):
+    tags: list[str] = Field(max_length=20)
+
+
+def _json(w: WatchlistItem) -> dict:
+    return {
+        "instrument_id": w.instrument_id,
+        "note": w.note,
+        "tags": list(w.tags or []),
+        "added_at": iso(w.added_at),
+    }
+
+
+def _clean_tags(tags: list[str]) -> list[str]:
+    out: list[str] = []
+    for t in tags:
+        t = t.strip().lower()
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+@router.get("")
+def list_watchlist(session: SessionDep) -> dict:
+    rows = session.scalars(
+        select(WatchlistItem).order_by(
+            WatchlistItem.added_at, WatchlistItem.instrument_id
+        )
+    ).all()
+    return {"status": "ok", "items": [_json(w) for w in rows]}
+
+
+@router.post("", status_code=201)
+def add_watch(body: WatchIn, session: SessionDep) -> dict:
+    if session.get(Instrument, body.instrument_id) is None:
+        raise not_found(f"instrument {body.instrument_id}")
+    if session.get(WatchlistItem, body.instrument_id) is not None:
+        raise HTTPException(409, {"code": "exists", "detail": "already watched"})
+    item = WatchlistItem(
+        instrument_id=body.instrument_id,
+        note=body.note,
+        tags=_clean_tags(body.tags),
+    )
+    session.add(item)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            409, {"code": "constraint", "detail": str(exc.orig)[:300]}
+        ) from exc
+    session.refresh(item)
+    return {"status": "ok", "item": _json(item)}
+
+
+@router.put("/{instrument_id}/tags")
+def set_tags(instrument_id: int, body: TagsIn, session: SessionDep) -> dict:
+    item = session.get(WatchlistItem, instrument_id)
+    if item is None:
+        raise not_found(f"watchlist {instrument_id}")
+    item.tags = _clean_tags(body.tags)
+    session.commit()
+    session.refresh(item)
+    return {"status": "ok", "item": _json(item)}
+
+
+@router.delete("/{instrument_id}")
+def remove_watch(instrument_id: int, session: SessionDep) -> dict:
+    item = session.get(WatchlistItem, instrument_id)
+    if item is None:
+        raise not_found(f"watchlist {instrument_id}")
+    session.delete(item)
+    session.commit()
+    return {"status": "ok", "deleted": instrument_id}
