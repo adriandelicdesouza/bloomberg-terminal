@@ -97,6 +97,7 @@ describe("SURF panels", () => {
   });
   it("3.1 vol table: default renders the heatmap with its aria label", () => {
     const grid = {
+      status: "ok" as const,
       header: { iv30: ok("23.6"), iv_rank: warming(), iv_pctl: ok("47"), source: "yfinance chain", as_of: "12/06 16:15" },
       rows: ["1M"],
       cols: ["90", "100"],
@@ -107,11 +108,11 @@ describe("SURF panels", () => {
     expect(out).toContain("Implied volatility table");
   });
   it("term and IV vs realized panels: default and warming up", () => {
-    const term = { term: [{ tenor: "3M", iv: ok("23.9") }], smile: [{ x_label: "100", iv: ok("23.1") }], structure: ok("Contango"), ratio_3m_30d: ok("1.06"), spread_pts: ok("1.4") };
+    const term = { status: "ok" as const, term: [{ tenor: "3M", years: null, iv: ok("23.9") }], smile: [{ x_label: "100", iv: ok("23.1") }], structure: ok("Contango"), ratio_3m_30d: ok("1.06"), spread_pts: ok("1.4") };
     const out = html(<TermPanel state={{ kind: "default" }} term={term} />);
     expect(out).toContain("23.90%");
     expect(out).toContain("Contango");
-    const iv = html(<IvHvPanel state={{ kind: "default" }} data={{ measures: [{ label: "IV 30d ATM", value: warming("IV rank needs 1Y") }] }} />);
+    const iv = html(<IvHvPanel state={{ kind: "default" }} data={{ status: "ok" as const, series: {}, measures: [{ label: "IV 30d ATM", value: warming("IV rank needs 1Y") }] }} />);
     expect(iv).toContain("IV 30d ATM");
     expect(iv).toContain("history starts at first stored snapshot");
   });
@@ -135,7 +136,7 @@ describe("SURF panels", () => {
   });
   it("rich/cheap: warming-up cells show warming up, rich is printed in words", () => {
     const rows = [
-      { ticker: ok("AAPL"), iv30: ok("23.6"), iv_rank: warming(), iv_pctl: ok("47"), verdict: ok("Rich"), term_30_90: ok("-1.4"), skew_25d: ok("2.1"), hv20: ok("21.9"), iv_hv: ok("1.08") },
+      { symbol: "AAPL", last: ok("100"), iv30: ok("23.6"), ivr: warming(), ivp: ok("47"), rich_cheap: ok("Rich"), term_30_90: ok("-1.4"), skew_25d: ok("2.1"), hv20: ok("21.9"), iv_hv: ok("1.08"), exp_move_1m: ok("5") },
     ];
     const out = html(<RichCheapPanel state={{ kind: "default" }} rows={rows} />);
     expect(out).toContain("61) ");

@@ -3,7 +3,7 @@
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { Heatmap } from "../../../charts";
 import { pct, pts, ratio } from "../../../format";
-import type { Val } from "../../../api/val";
+import { fromWire, type Val } from "../../../api/val";
 import { naText, text, valState } from "../shared/state";
 import type { IvHvResponse, SurfaceGridResponse, TermResponse, TermPoint, SmilePoint } from "../shared/types";
 
@@ -35,8 +35,8 @@ export function VolTablePanel({ state, grid, axis, expMode }: { state: PanelStat
         ariaLabel="Implied volatility table: tenors by moneyness"
         rows={grid.rows}
         cols={grid.cols}
-        cells={grid.cells}
-        legend={grid.legend}
+        cells={grid.cells.map((row) => row.map((c) => fromWire(c)))}
+        legend={{ min: grid.legend.min ?? "", max: grid.legend.max ?? "" }}
         format={(s) => pct(s, "iv")}
         height={320}
       />
@@ -47,18 +47,18 @@ export function VolTablePanel({ state, grid, axis, expMode }: { state: PanelStat
 export function TermPanel({ state, term }: { state: PanelState; term: TermResponse | undefined }) {
   const termCols: Column<TermPoint>[] = [
     { key: "tenor", label: "Tenor", field: (r) => text(r.tenor), format: (s) => s, align: "left", colour: "none" },
-    { key: "iv", label: "IV %", field: (r) => r.iv, format: (s) => pct(s, "yield") },
+    { key: "iv", label: "IV %", field: (r) => fromWire(r.iv), format: (s) => pct(s, "yield") },
   ];
   const smileCols: Column<SmilePoint>[] = [
     { key: "x", label: "Smile (Moneyness) 3M", field: (r) => text(r.x_label), format: (s) => s, align: "left", colour: "none" },
-    { key: "iv", label: "IV %", field: (r) => r.iv, format: (s) => pct(s, "yield") },
+    { key: "iv", label: "IV %", field: (r) => fromWire(r.iv), format: (s) => pct(s, "yield") },
   ];
   return (
     <Panel title="Term Structure · ATM ▾" state={state} flex="2 1 380px">
       {state.kind === "default" && term && (
         <div>
           <p style={{ margin: "2px 8px" }}>
-            {naText(term.structure, (s) => s)} · 3M/30D {naText(term.ratio_3m_30d, (s) => ratio(s))} · Spread {naText(term.spread_pts, pts)}
+            {naText(fromWire(term.structure), (s) => s)} · 3M/30D {naText(fromWire(term.ratio_3m_30d), (s) => ratio(s))} · Spread {naText(fromWire(term.spread_pts), pts)}
           </p>
           <DataTable columns={termCols} rows={term.term} caption="Term structure ATM IV" />
           <DataTable columns={smileCols} rows={term.smile} caption="Smile at the 3M tenor" />
@@ -71,13 +71,13 @@ export function TermPanel({ state, term }: { state: PanelState; term: TermRespon
 export function IvHvPanel({ state, data }: { state: PanelState; data: IvHvResponse | undefined }) {
   const cols: Column<{ label: string; value: Val }>[] = [
     { key: "label", label: "Measure", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
-    { key: "value", label: "Current", field: (r) => r.value, format: (s) => s },
+    { key: "value", label: "Current", field: (r) => fromWire(r.value), format: (s) => s },
   ];
   return (
     <Panel title="Implied vs Realized · Lookback 1Y ▾" state={state} flex="2 1 380px">
       {state.kind === "default" && data && (
         <>
-          <DataTable columns={cols} rows={data.measures} caption="Implied vs realized" rowNumberStart={51} />
+          <DataTable columns={cols} rows={data.measures.map((m) => ({ label: m.label, value: fromWire(m.value) }))} caption="Implied vs realized" rowNumberStart={51} />
           <p style={{ margin: "2px 8px", color: "inherit" }}>history starts at first stored snapshot</p>
         </>
       )}

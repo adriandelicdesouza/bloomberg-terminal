@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import type { Val } from "../../api/val";
 import { ok, unavailable, SAMPLE } from "../../fixtures/sample";
 import { FxView, type LedgerBody, type StoreBody } from "../fx/FxPage";
-import { RatesView, type CurveBody, type KeyBody } from "../rates/RatesPage";
+import type { CurveBody, KeyBody } from "../../api/schema.gen";
+import { RatesView } from "../rates/RatesPage";
 import { WirpView, type WirpBody } from "../wirp/WirpPage";
 import { PredView, type PredBody } from "../pred/PredPage";
 import { MktView, type OverviewBody } from "../mkt/MktPage";
@@ -22,6 +23,8 @@ const staleOf = <T,>(value: T): Loaded<T> => ({ kind: "ok", value, source: SAMPL
 const render = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 const ledger: LedgerBody = {
+  status: "ok",
+  as_of: null,
   rows: [
     {
       run_id: ok("RUN-1"),
@@ -64,15 +67,19 @@ describe("FX page", () => {
     expect(html).toContain("n/a");
   });
   it("shows the empty ledger message", () => {
-    expect(render(<FxView ledger={okOf({ rows: [] })} store={okOf(store)} />)).toContain("No ledger rows yet");
+    expect(render(<FxView ledger={okOf({ status: "ok", as_of: null, rows: [] })} store={okOf(store)} />)).toContain("No ledger rows yet");
   });
 });
 
 const curve: CurveBody = {
+  status: "ok",
+  curve_id: "ust_par",
+  curves: [],
   rows: [{ tenor: ok("1M"), yield: ok("3.6"), chg_1w_bp: ok("-2"), chg_1y_bp: ok("-40"), }],
 };
 const keys: KeyBody = {
-  rows: [{ label: "Fed funds target", series_id: "FOMC", value: ok("3.50-3.75"), chg_bp: ok("0"), source: "FOMC" }],
+  status: "ok",
+  rows: [{ key: "ff", label: "Fed funds target", series_id: "FOMC", value: ok("3.50-3.75"), chg_bp: ok("0"), source: "FOMC" }],
 };
 
 describe("RATES page", () => {
@@ -87,6 +94,9 @@ describe("RATES page", () => {
 });
 
 const wirp: WirpBody = {
+  status: "ok",
+  as_of: null,
+  venues_status: {},
   current_target: { low: ok("3.50"), high: ok("3.75") },
   rows: [
     {
@@ -115,33 +125,34 @@ describe("WIRP page", () => {
 });
 
 const pred: PredBody = {
-  venues_status: { kalshi: ok("ok"), polymarket: unavailable("not approved (issue 88)") },
-  rows: [
+  status: "ok",
+  items: [
     {
-      id: "1",
-      venue: "Kalshi",
-      question: "Fed cuts at the Jan 2027 FOMC?",
-      yes_pct: ok("0.17"),
-      chg_24h_pts: ok("-2"),
-      volume_usd: ok("120000"),
-      close_date: "2027-01-27",
+      id: 1,
+      venue: "kalshi",
+      market_id: "KX-1",
+      event: "FOMC",
+      title: "Fed cuts at the Jan 2027 FOMC?",
+      close_time: "2027-01-27T00:00:00Z",
       linked_code: "WIRP",
-      url: "https://example.invalid",
+      source: "kalshi",
     },
   ],
 };
 
 describe("PRED page", () => {
-  it("shows venue banner, rows and the empty state", () => {
+  it("shows the markets from the items route and the empty state", () => {
     expect(render(<PredView body={loading} />)).not.toContain("Source:");
     const html = render(<PredView body={okOf(pred)} />);
-    expect(html).toContain("Polymarket unavailable");
     expect(html).toContain("Fed cuts at the Jan 2027 FOMC?");
-    expect(render(<PredView body={okOf({ ...pred, rows: [] })} />)).toContain("No markets match these filters");
+    expect(html).toContain("Kalshi");
+    expect(render(<PredView body={okOf({ ...pred, items: [] })} />)).toContain("No markets match these filters");
   });
 });
 
 const overview: OverviewBody = {
+  indices_reason: "",
+  sectors_reason: "",
   indices: [{ name: "S&P 500", last: ok("5200.10"), chg_pct: ok("0.42") }],
   movers: [{ symbol: "AAA", name: "Alpha", chg_pct: ok("5.1"), kind: "gainer" }],
   sectors: [{ name: "Energy", chg_pct: unavailable("no sector data") }],

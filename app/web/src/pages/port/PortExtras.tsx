@@ -2,28 +2,14 @@
 // The routes are Proposed in PORT.md and owned by #112. A 404 shows "API route not available yet".
 import { useQuery } from "@tanstack/react-query";
 
-import type { Val } from "../../api/val";
+import type { ChecksResponse, HistoryResponse, StatsResponse } from "../../api/schema.gen";
 import { getJson } from "../../api/client";
+import { fromWire } from "../../api/val";
 import { DataTable, Panel, type Column, type PanelState } from "../../design";
 import { cssVar } from "../../theme/tokens";
 import { money, pct } from "../../format";
 import { asVal, queryState } from "../shared/data";
 import { type AllocationResponse } from "./PortViews";
-
-export interface StatsResponse {
-  rows: { id: string; display_name: string; weight: Val<string>; risk_share: Val<string> }[];
-  as_of: string;
-}
-
-export interface HistoryResponse {
-  rows: { date: string; nav_usd: Val<string>; day_pnl_usd: Val<string> }[];
-  as_of: string;
-}
-
-export interface ChecksResponse {
-  rows: { id: string; check: string; status: "pass" | "warn" | "fail"; message: string }[];
-  as_of: string;
-}
 
 const REFRESH_MS = 60_000;
 
@@ -34,8 +20,8 @@ function Empty({ text }: { text: string }) {
 export function StatsPanel({ state, data }: { state: PanelState; data?: StatsResponse }) {
   const columns: Column<StatsResponse["rows"][number]>[] = [
     { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
-    { key: "weight", label: "Weight", field: (r) => r.weight, format: (s) => pct(s), sortable: true },
-    { key: "risk", label: "Risk share", field: (r) => r.risk_share, format: (s) => pct(s), sortable: true },
+    { key: "weight", label: "Weight", field: (r) => fromWire(r.weight), format: (s) => pct(s), sortable: true },
+    { key: "risk", label: "Risk share", field: (r) => fromWire(r.risk_share), format: (s) => pct(s), sortable: true },
   ];
   return (
     <Panel title="Weights and Risk Share ▾" state={state}>
@@ -60,8 +46,8 @@ export function GroupPanel({ state, data }: { state: PanelState; data?: Allocati
 export function HistoryPanel({ state, data }: { state: PanelState; data?: HistoryResponse }) {
   const columns: Column<HistoryResponse["rows"][number]>[] = [
     { key: "date", label: "Date", field: (r) => asVal(r.date), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
-    { key: "nav", label: "NAV USD", field: (r) => r.nav_usd, format: (s) => money(s), sortable: true },
-    { key: "day", label: "Day P&L USD", field: (r) => r.day_pnl_usd, format: (s) => money(s), colour: "sign" },
+    { key: "nav", label: "NAV USD", field: (r) => fromWire(r.nav_usd), format: (s) => money(s), sortable: true },
+    { key: "day", label: "Day P&L USD", field: (r) => fromWire(r.day_pnl_usd), format: (s) => money(s), colour: "sign" },
   ];
   return (
     <Panel title="NAV History ▾" state={state}>

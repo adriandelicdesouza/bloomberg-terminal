@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { ok, SAMPLE, stale, unavailable, warming } from "../../fixtures/sample";
 import { HoldingsPanel, AllocationPanel, WarningsPanel, type HoldingsResponse, type Holding, type WarningsResponse, type AllocationResponse } from "./PortViews";
-import { ChecksPanel, HistoryPanel, StatsPanel, type ChecksResponse, type HistoryResponse, type StatsResponse } from "./PortExtras";
+import { ChecksPanel, HistoryPanel, StatsPanel } from "./PortExtras";
+import type { ChecksResponse, HistoryResponse, StatsResponse } from "../../api/schema.gen";
 import { failureState, queryState } from "../shared/data";
 import { ApiError } from "../../api/client";
 

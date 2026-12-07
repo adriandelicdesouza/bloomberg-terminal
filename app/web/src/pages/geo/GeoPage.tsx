@@ -12,6 +12,11 @@ export interface LegendItem {
   label: string;
 }
 
+/**
+ * PROPOSED: GET /api/geo/layers is typed as dict in schema.gen.ts, and its body is passed through from the external
+ * GIS service (packages/geo). GET /api/geo/style has no route, so the page shows its 404 reason. A 503 from the
+ * route carries GeoUnavailableBody.reason, which the page shows as GIS unavailable.
+ */
 export interface LayerRow {
   id: string;
   label: string;

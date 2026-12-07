@@ -141,6 +141,7 @@ describe("FA view", () => {
   const statements: Val<Statements> = {
     status: "ok",
     value: {
+      status: "ok",
       periods: ["FY25", "FY26"],
       lines: [
         {
@@ -193,7 +194,7 @@ describe("FA view", () => {
       { key: "piot", label: "Piotroski F", value: ok("7"), format: "count9" },
     ]);
     expect(rows[1]?.value).toMatchObject({ value: "7/9" });
-    const ratios: Val<Ratios> = { status: "ok", value: { rows: [{ key: "gm", label: "Gross margin", value: ok("45.2"), format: "pct" }], flags: [], as_of: "x" }, source: "s", as_of: "x" };
+    const ratios: Val<Ratios> = { status: "ok", value: { status: "ok", rows: [{ key: "gm", label: "Gross margin", value: ok("45.2"), format: "pct" }], flags: [], as_of: "x" }, source: "s", as_of: "x" };
     const own: Val<OwnershipSummary> = { status: "ok", value: { rows: [{ key: "short", label: "Short interest % float (FINRA)", value: unavail("pending #86") }], as_of: "x" }, source: "s", as_of: "x" };
     const out = html(<FaView period="annual" statements="all" data={statements} ratios={ratios} ownership={own} />);
     expect(out).toContain("31) Gross margin");
@@ -212,6 +213,7 @@ describe("OWN view", () => {
     const holders: Val<Holders> = {
       status: "ok",
       value: {
+        status: "ok",
         quarter: "2026Q3",
         as_of: "2026-11-14",
         rows: [
@@ -234,7 +236,7 @@ describe("OWN view", () => {
     expect(INSIDER_CODE_WORD.S).toBe("S sale");
     const insiders: Val<Insiders> = {
       status: "ok",
-      value: { as_of: "x", rows: [{ tx_date: ok("2026-11-01"), name: ok("A. Exec"), role: ok("CFO"), code: ok("S"), shares: ok("-1000"), price: ok("231.4"), owned_after: ok("9000"), filing_url: "" }] },
+      value: { status: "ok", as_of: "x", rows: [{ tx_date: ok("2026-11-01"), name: ok("A. Exec"), role: ok("CFO"), code: ok("S"), shares: ok("-1000"), price: ok("231.4"), owned_after: ok("9000"), filing_url: "" }] },
       source: "s",
       as_of: "x",
     };
@@ -249,7 +251,7 @@ describe("OWN view", () => {
 
   it("states: loading and empty holder list", () => {
     expect(html(<OwnView />)).toContain("Institutional Holders");
-    const empty: Val<Holders> = { status: "ok", value: { quarter: "2026Q3", rows: [], as_of: "x" }, source: "s", as_of: "x" };
+    const empty: Val<Holders> = { status: "ok", value: { status: "ok", quarter: "2026Q3", rows: [], as_of: "x" }, source: "s", as_of: "x" };
     expect(html(<OwnView holders={empty} />)).toContain("No 13F holders found for 2026Q3");
   });
 

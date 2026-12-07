@@ -1,7 +1,15 @@
-// Response shapes for the security tabs, as proposed in docs/spec/frontend/pages/SEC-*.md.
+// Response shapes for the security tabs. Bodies that the schema types come from schema.gen.ts. Row shapes the
+// schema types as Record<string, unknown>, and routes that have no generated type (or no route at all), are
+// PROPOSED here and marked as such.
 // They are not in api/schema.gen.ts yet: the routes are built by #112 and #216, and
 // scripts/gen_api_types.py only emits routes that exist in the backend OpenAPI schema. When the
 // routes land, regenerate schema.gen.ts and import these from there instead.
+import type {
+  Holders as HoldersWire,
+  Insiders as InsidersWire,
+  Ratios as RatiosWire,
+  Statements as StatementsWire,
+} from "../../api/schema.gen";
 import type { Val } from "../../api/val";
 
 // VAL
@@ -94,14 +102,8 @@ export interface FaLine {
   cells: Record<string, FaCell>;
 }
 
-export interface Statements {
-  periods: string[];
-  lines: FaLine[];
-  unit: string;
-  currency: string;
-  form: string;
-  as_of: string;
-}
+/** Body from schema.gen.ts (GET /api/fa/{id}/statements); its rows are PROPOSED (schema types lines as Record). */
+export type Statements = Omit<StatementsWire, "lines"> & { lines: FaLine[] };
 
 export interface RatioRow {
   key: string;
@@ -110,11 +112,8 @@ export interface RatioRow {
   format: string;
 }
 
-export interface Ratios {
-  rows: RatioRow[];
-  flags: string[];
-  as_of: string;
-}
+/** Body from schema.gen.ts (GET /api/fa/{id}/ratios); its rows are PROPOSED (schema types rows as Record). */
+export type Ratios = Omit<RatiosWire, "rows"> & { rows: RatioRow[] };
 
 export interface OwnershipSummary {
   rows: { key: string; label: string; value: Val<string> }[];
@@ -133,11 +132,8 @@ export interface HolderRow {
   filing_url?: string;
 }
 
-export interface Holders {
-  rows: HolderRow[];
-  quarter: string;
-  as_of: string;
-}
+/** Body from schema.gen.ts (GET /api/fa/{id}/holders); its rows are PROPOSED (schema types rows as Record). */
+export type Holders = Omit<HoldersWire, "rows"> & { rows: HolderRow[] };
 
 export interface InsiderRow {
   tx_date: Val<string>;
@@ -150,10 +146,8 @@ export interface InsiderRow {
   filing_url?: string;
 }
 
-export interface Insiders {
-  rows: InsiderRow[];
-  as_of: string;
-}
+/** Body from schema.gen.ts (GET /api/fa/{id}/insiders); its rows are PROPOSED (schema types rows as Record). */
+export type Insiders = Omit<InsidersWire, "rows"> & { rows: InsiderRow[] };
 
 export interface ShortInterest {
   short_interest: Val<string>;

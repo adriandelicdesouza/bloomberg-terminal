@@ -1,11 +1,16 @@
 // FX: FX Research (docs/spec/frontend/pages/FX.md, issue 127). Read-only: no P&L, orders or paper trading (D11).
 // Candle chart is not in this PR; panel 1 says so instead of drawing sample bars.
+import type { Ledger } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
 import { date } from "../../format";
 import { Panel } from "../../design";
 import { cssVar } from "../../theme/tokens";
-import { Cell, MarketPanel, MIN, Table, Text, useLoaded, type Loaded } from "../markets/shared";
+import { Cell, MarketPanel, MIN, Table, Text, useBodyLoaded, type Loaded } from "../markets/shared";
 
+/**
+ * PROPOSED row shape. schema.gen.ts types the ledger rows as Record<string, unknown> because the backend
+ * route (GET /api/fx/ledger) has no row model. Replace with the generated row type when the backend adds one.
+ */
 export interface LedgerRow {
   run_id: Val<string>;
   stage: Val<string>;
@@ -15,10 +20,15 @@ export interface LedgerRow {
   status: Val<string>;
   recorded_at: Val<string>;
 }
-export interface LedgerBody {
-  rows: LedgerRow[];
-}
+/** The ledger body from schema.gen.ts (status, reason, as_of) with the PROPOSED rows above. */
+export type LedgerBody = Omit<Ledger, "rows"> & { rows: LedgerRow[] };
+/**
+ * PROPOSED: GET /api/fx/status is typed in schema.gen.ts as Status, whose fields are all Record<string, unknown>.
+ * Replace with the generated type when the backend types each field.
+ */
 export interface StoreBody {
+  status?: string | null;
+  reason?: string | null;
   first_bar: Val<string>;
   last_bar: Val<string>;
   bars: Val<string>;
@@ -100,8 +110,8 @@ export function FxView({ ledger, store }: { ledger: Loaded<LedgerBody>; store: L
 }
 
 export default function FxPage() {
-  const ledger = useLoaded<LedgerBody>("fx-ledger", "/api/fx/ledger", { staleTime: MIN });
-  const store = useLoaded<StoreBody>("fx-status", "/api/fx/status", { staleTime: MIN, refetchInterval: 5 * MIN });
+  const ledger = useBodyLoaded<LedgerBody>("fx-ledger", "/api/fx/ledger", { staleTime: MIN });
+  const store = useBodyLoaded<StoreBody>("fx-status", "/api/fx/status", { staleTime: MIN, refetchInterval: 5 * MIN });
   return (
     <>
       <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>FX research: read only. Keys: 0 reset zoom. Rows 11-39 open run detail.</p>

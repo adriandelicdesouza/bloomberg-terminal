@@ -1,10 +1,11 @@
 // WIRP: Rate Probabilities (docs/spec/frontend/pages/WIRP.md, issue 129). Meetings table only; the implied-path
 // chart and the K/Y/B venue filters are not built in this PR. Atl Fed shows n/a (pending issue 204).
+import type { FomcBody } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
 import { prob, pts, ratePct, bp } from "../../format";
 import { Panel } from "../../design";
 import { cssVar } from "../../theme/tokens";
-import { Cell, MarketPanel, MIN, Table, Text, useLoaded, type Loaded } from "../markets/shared";
+import { Cell, MarketPanel, MIN, Table, Text, useBodyLoaded, type Loaded } from "../markets/shared";
 
 export interface Venue {
   p_cut: Val<string>;
@@ -12,6 +13,10 @@ export interface Venue {
   p_hike: Val<string>;
   market_id: string;
 }
+/**
+ * PROPOSED row shape. schema.gen.ts types GET /api/pred/fomc rows and current_target as Record<string, unknown>
+ * because the route has no row model. Replace with the generated row type when the backend adds one.
+ */
 export interface MeetingRow {
   meeting_date: string;
   implied_rate: Val<string>;
@@ -23,10 +28,11 @@ export interface MeetingRow {
   gap_pts: Val<string>;
   flags: string[];
 }
-export interface WirpBody {
+/** The FOMC body from schema.gen.ts (status, reason, venues_status, as_of) with the PROPOSED rows and target above. */
+export type WirpBody = Omit<FomcBody, "rows" | "current_target"> & {
   current_target: { low: Val<string>; high: Val<string> };
   rows: MeetingRow[];
-}
+};
 
 const MD_YY = (iso: string) => {
   const [y, m, d] = iso.slice(0, 10).split("-");
@@ -78,6 +84,6 @@ export function WirpView({ body }: { body: Loaded<WirpBody> }) {
 }
 
 export default function WirpPage() {
-  const body = useLoaded<WirpBody>("wirp-fomc", "/api/pred/fomc", { staleTime: MIN, refetchInterval: 5 * MIN });
+  const body = useBodyLoaded<WirpBody>("wirp-fomc", "/api/pred/fomc", { staleTime: MIN, refetchInterval: 5 * MIN });
   return <WirpView body={body} />;
 }

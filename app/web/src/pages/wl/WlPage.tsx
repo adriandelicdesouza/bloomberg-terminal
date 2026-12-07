@@ -1,9 +1,11 @@
 // WL: Watchlist (docs/spec/frontend/pages/WL.md). Add and remove are optimistic with rollback on error.
-// Proposed routes (owned by #112): GET /api/wl, POST /api/wl, DELETE /api/wl/{instrument_id}.
+// Routes: GET /api/wl (untyped dict in schema.gen.ts), POST /api/wl {instrument_id, tags}, DELETE /api/wl/{instrument_id}.
+// Adding resolves the typed ticker with GET /api/instruments/resolve first. The route returns no market data.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { apiFetch, getJson, ApiError } from "../../api/client";
+import type { ResolveResponse } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
 import { DataTable, FormField, Panel, type Column, type PanelState } from "../../design";
 import type { PageProps } from "../../codes/registry";
@@ -30,6 +32,35 @@ export interface WatchRow {
 export interface WatchResponse {
   rows: WatchRow[];
   as_of: string;
+}
+
+/**
+ * PROPOSED: GET /api/wl is untyped in schema.gen.ts. The item fields are what the route returns today
+ * (app/api/routers/wl.py). The route has no ticker or market data, so the page shows those as unavailable.
+ */
+export interface WatchBody {
+  status?: string;
+  items: { instrument_id: number; note: string | null; tags: string[]; added_at: string }[];
+}
+
+function toWatchRow(item: WatchBody["items"][number]): WatchRow {
+  const none = (reason: string): Val<string> => ({ status: "unavailable", reason });
+  const id = String(item.instrument_id);
+  return {
+    id,
+    instrument_id: id,
+    ticker: `#${id}`,
+    display_name: `Instrument ${id}`,
+    tags: item.tags,
+    last: none("not in /api/wl"),
+    day_pct: none("not in /api/wl"),
+    spark_1m: none("not in /api/wl"),
+    fv_gap_pct: none("not in /api/wl"),
+    iv30: none("not in /api/wl"),
+    iv_rank: none("not in /api/wl"),
+    verdict: none("not in /api/wl"),
+    added_at: item.added_at,
+  };
 }
 
 const WL_FIRST = 11;
@@ -113,11 +144,21 @@ export function WlPage({ route }: PageProps) {
   const [ticker, setTicker] = useState("");
   const [tags, setTags] = useState("");
   const [message, setMessage] = useState("");
-  const wl = useQuery({ queryKey: ["wl"], queryFn: () => getJson<WatchResponse>("/api/wl"), staleTime: REFRESH_MS });
+  const wl = useQuery({
+    queryKey: ["wl"],
+    queryFn: async (): Promise<WatchResponse> => {
+      const body = await getJson<WatchBody>("/api/wl");
+      return { rows: body.items.map(toWatchRow), as_of: "" };
+    },
+    staleTime: REFRESH_MS,
+  });
 
   const add = useMutation({
     mutationFn: async (v: { ticker: string; tags: string[] }) => {
-      const res = await apiFetch("/api/wl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instrument: v.ticker, tags: v.tags }) });
+      const found = await getJson<ResolveResponse>(`/api/instruments/resolve?q=${encodeURIComponent(v.ticker)}`);
+      const match = found.matches[0];
+      if (!match) throw new ApiError(404, null, `no instrument matches ${v.ticker}`);
+      const res = await apiFetch("/api/wl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instrument_id: match.id, tags: v.tags }) });
       if (!res.ok) throw new ApiError(res.status, null, `HTTP ${res.status}`);
     },
     onMutate: async (v) => {

@@ -1,52 +1,18 @@
-// JOBS: Scheduler and Health (docs/spec/frontend/pages/JOBS.md). Read-only. The response shapes are
-// the proposed ones in the page spec (issue 137); they are not in schema.gen.ts yet.
+// JOBS: Scheduler and Health (docs/spec/frontend/pages/JOBS.md). Read-only. Response types come from
+// schema.gen.ts.
 import { useState } from "react";
 
+import type { DqRowOut, FlagRowOut, JobRowOut, JobsBody, ProviderRowOut, RunRowOut } from "../../api/schema.gen";
 import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, type Column } from "../../design";
 import { cssVar } from "../../theme/tokens";
 import { loadedState, text, useLoaded } from "../shared/apiData";
 
-export interface JobRow {
-  name: string;
-  label: string;
-  schedule: string;
-  last_run_at: string | null;
-  last_result: string;
-  next_run_at: string | null;
-}
-
-export interface RunRow {
-  started_at: string;
-  duration_s: number | null;
-  status: string;
-  counts: string;
-  error: string | null;
-}
-
-export interface ProviderRow {
-  provider: string;
-  status: string;
-  last_ok_at: string | null;
-  terms_checked: string | null;
-  rate_limit: string;
-}
-
-export interface FlagRow {
-  name: string;
-  on: boolean;
-}
-
-export interface DqRow {
-  flag: string;
-  count: number;
-  oldest: string | null;
-  example_link: string | null;
-}
-
-export interface JobsResponse {
-  worker: { status: "running" | "not running"; since: string | null };
-  rows: JobRow[];
-}
+export type JobRow = JobRowOut;
+export type ProviderRow = ProviderRowOut;
+export type FlagRow = FlagRowOut;
+export type DqRow = DqRowOut;
+export type RunRow = RunRowOut;
+export type JobsResponse = JobsBody;
 
 const REFRESH = 30 * 1000;
 const STALE = 15 * 1000;
@@ -90,7 +56,7 @@ export function ScheduledJobs({ jobs, state, onSelect }: { jobs: JobRow[]; state
                   <td>{j.schedule}</td>
                   <td>{dash(j.last_run_at)}</td>
                   <td style={{ color: cssVar(resultColour(j.last_result)) }}>{j.last_result}</td>
-                  <td>{dash(j.next_run_at)}</td>
+                  <td>{dash(j.next_run_at ?? null)}</td>
                 </NumberedRow>
               ))}
             </tbody>
@@ -125,7 +91,7 @@ export function RunHistory({ name }: { name: string }) {
                   <td>{r.started_at}</td>
                   <td>{r.duration_s === null ? "—" : `${r.duration_s}s`}</td>
                   <td style={{ color: cssVar(resultColour(r.status)) }}>{r.status}</td>
-                  <td>{r.counts}</td>
+                  <td>{JSON.stringify(r.counts)}</td>
                   <td>{r.error ?? ""}</td>
                 </tr>
               ))}

@@ -54,6 +54,35 @@ export function useLoaded<T>(key: string, url: string, opts: { staleTime: number
   return toLoaded<T>(q);
 }
 
+/** Body-shaped endpoints (status and reason in the body, not a Val wrapper). A body whose status is
+ *  unavailable or warming_up is shown as that state with the API's reason; a 404 means the route is not built. */
+export interface BodyStatus {
+  status?: string | null;
+  reason?: string | null;
+  as_of?: string | null;
+}
+
+export async function getBody<T extends BodyStatus>(url: string): Promise<T | { status: "unavailable"; reason: string }> {
+  try {
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) return { status: "unavailable", reason: res.status === 404 ? "API route not built yet (HTTP 404)" : `HTTP ${res.status}` };
+    return (await res.json()) as T;
+  } catch {
+    return { status: "unavailable", reason: "API unreachable" };
+  }
+}
+
+export function useBodyLoaded<T extends BodyStatus>(key: string, url: string, opts: { staleTime: number; refetchInterval?: number }): Loaded<T> {
+  const q = useQuery({ queryKey: [key], queryFn: () => getBody<T>(url), staleTime: opts.staleTime, refetchInterval: opts.refetchInterval });
+  if (q.isPending) return { kind: "loading" };
+  if (q.isError || !q.data) return { kind: "error" };
+  const b = q.data;
+  if (b.status === "unavailable" || b.status === "warming_up") {
+    return { kind: "unavailable", reason: b.reason ?? "unavailable", warming: b.status === "warming_up" };
+  }
+  return { kind: "ok", value: b as T, source: "API", asOf: (b as BodyStatus).as_of ?? "" };
+}
+
 export const MIN = 60_000;
 
 /** One panel: the state is shown in place of the body when the load is not ok. */

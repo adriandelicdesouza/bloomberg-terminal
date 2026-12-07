@@ -77,8 +77,8 @@ export const richCheapRows: RichCheapRow[] = [
 ];
 
 export const jobRows: JobRow[] = [
-  { name: "prices_fx_close", label: "Prices and FX close", schedule: "Daily 17:30", last_run_at: "2026-12-05 17:30", last_result: "OK", next_run_at: "2026-12-08 17:30" },
-  { name: "ai_digest", label: "AI digest (Haiku)", schedule: "Daily 07:00", last_run_at: null, last_result: "DISABLED", next_run_at: null },
+  { name: "prices_fx_close", label: "Prices and FX close", schedule: "Daily 17:30", enabled: true, last_run_at: "2026-12-05 17:30", last_result: "OK", next_run_at: "2026-12-08 17:30" },
+  { name: "ai_digest", label: "AI digest (Haiku)", schedule: "Daily 07:00", enabled: true, last_run_at: null, last_result: "DISABLED", next_run_at: null },
 ];
 
 export const providerRows: ProviderRow[] = [

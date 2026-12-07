@@ -1,6 +1,7 @@
 // SURF / 3 / 3.n: the vol surface shell (docs/spec/frontend/pages/SEC-SURF.md). Layout, control row,
 // sub-tab bodies, side column and the bottom row that every sub-tab shares. View state lives in the URL
 // query and changes with replaceState (useQueryParam), so BACK leaves the page and reload restores it.
+import { fromWire } from "../../../api/val";
 import type { Val } from "../../../api/val";
 import type { PageProps } from "../../../codes/registry";
 import { display } from "../../../api/val";
@@ -72,8 +73,8 @@ export function ControlRow({ header, axis, exp, side, asof, onAxis, onExp, onSid
       <ToggleBtn label="Strikes" on={strikes} onToggle={() => onStrikes(!strikes)} />
       <ToggleBtn label="Match Scales" on={match} onToggle={() => onMatch(!match)} />
       <span>
-        <HeaderValue label="IV30" v={header?.iv30} fmt={(s) => pct(s, "iv")} /> <HeaderValue label="IV rank" v={header?.iv_rank} fmt={(s) => s} />{" "}
-        <HeaderValue label="IV pctl" v={header?.iv_pctl} fmt={(s) => s} />
+        <HeaderValue label="IV30" v={header && fromWire(header.iv30)} fmt={(s) => pct(s, "iv")} /> <HeaderValue label="IV rank" v={header && fromWire(header.iv_rank)} fmt={(s) => s} />{" "}
+        <HeaderValue label="IV pctl" v={header && fromWire(header.iv_pctl)} fmt={(s) => s} />
       </span>
       <span>Source {header?.source ?? "n/a"}</span>
       <Choice label="Side" options={SIDES} value={side} onPick={onSide} names={{ bid: "Bid", mid: "Mid", ask: "Ask" }} />
