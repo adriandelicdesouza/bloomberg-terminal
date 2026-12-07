@@ -296,12 +296,34 @@ def _seed_curves(factory) -> None:
 
 
 @needs_db
-def test_econ_dashboards_are_unavailable_not_invented(db):
+def test_econ_dashboards_list_six_tabs_and_unavailable_without_data(db):
     client = _client(db)
     body = client.get("/api/econ/dashboards").json()
-    assert body["status"] == "unavailable" and body["groups"] == []
+    assert body["status"] == "ok" and len(body["groups"]) == 6
     group = client.get("/api/econ/dashboards/inflation").json()
     assert group["status"] == "unavailable" and group["rows"] == []
+    assert client.get("/api/econ/dashboards/nope").status_code == 404
+
+
+@needs_db
+def test_econ_dashboard_rows_use_stored_values_only(db):
+    _seed_econ(db)
+    client = _client(db)
+    group = client.get("/api/econ/dashboards/markets").json()
+    assert group["status"] == "ok"
+    row = next(r for r in group["rows"] if r["series_id"] == "FRED:DGS10")
+    assert row["last"] == {
+        "status": "ok",
+        "value": "4.10",
+        "source": "test",
+        "as_of": NOW.isoformat(),
+    }
+    assert row["prev"]["value"] == "4.05"
+    assert row["chg"]["value"] == "0.05"
+    assert row["period"] == "2026-12-04"
+    # A series with no observations stays unavailable, never zero.
+    missing = [r for r in group["rows"] if r["series_id"] != "FRED:DGS10"]
+    assert all(r["last"]["status"] == "unavailable" for r in missing)
 
 
 @needs_db

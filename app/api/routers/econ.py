@@ -6,12 +6,15 @@ no stored observations is ``unavailable``.
 
 from __future__ import annotations
 
+import datetime as dt
+
 from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.db.models_econ import Observation, Series
 from app.api.deps import SessionDep, iso, money, not_found, unavailable
+from app.api.val_str import missing, ok
 
 router = APIRouter(prefix="/api/econ", tags=["econ"])
 
@@ -50,24 +53,187 @@ class VintagesBody(BaseModel):
     vintages: list[str]
 
 
-_NO_GROUPS = "no dashboard groups defined (economics layer #77 not stored)"
+# Dashboard groups for the ECO tabs (spec ECO.md, decision D7a). The series lists
+# and display formats are a proposal in code, so they are reviewable in one place.
+# A format is a display choice: ratePct for policy and yield rates, pct for
+# percent changes and rates of unemployment, count for counts, price for index
+# and level values. Each series must exist in platform_data.economics.SERIES_SEED.
+GROUPS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
+    (
+        "inflation",
+        "Inflation",
+        (
+            ("FRED:CPIAUCSL", "price"),
+            ("FRED:PCEPILFE", "price"),
+            ("FRED:T10YIE", "ratePct"),
+        ),
+    ),
+    (
+        "labour",
+        "Labour",
+        (
+            ("FRED:UNRATE", "pct"),
+            ("FRED:PAYEMS", "count"),
+            ("FRED:ICSA", "count"),
+        ),
+    ),
+    (
+        "growth",
+        "Growth",
+        (
+            ("FRED:A191RL1Q225SBEA", "pct"),
+            ("FRED:INDPRO", "price"),
+            ("FRED:UMCSENT", "price"),
+            ("FRED:RSXFS", "count"),
+        ),
+    ),
+    ("energy", "Energy", (("FRED:DCOILWTICO", "price"),)),
+    ("canada", "Canada", (("BOC:V39079", "ratePct"),)),
+    (
+        "markets",
+        "Markets",
+        (
+            ("FRED:DGS2", "ratePct"),
+            ("FRED:DGS10", "ratePct"),
+            ("FRED:T10Y2Y", "ratePct"),
+            ("FRED:BAMLH0A0HYM2", "ratePct"),
+            ("FRED:VIXCLS", "price"),
+            ("FRED:DTWEXBGS", "price"),
+        ),
+    ),
+)
+
+_FREQ_CODE = {
+    "Daily": "D",
+    "Weekly": "W",
+    "Monthly": "M",
+    "Quarterly": "Q",
+    "Annual": "A",
+    "D": "D",
+    "W": "W",
+    "M": "M",
+    "Q": "Q",
+    "A": "A",
+}
+_SPARK_POINTS = 24
+
+
+def _group(key: str) -> tuple[str, tuple[tuple[str, str], ...]] | None:
+    for k, label, members in GROUPS:
+        if k == key:
+            return label, members
+    return None
+
+
+def _period(obs_date: dt.date, freq: str) -> str:
+    if freq in ("M", "Q"):
+        return obs_date.strftime("%Y-%m")
+    if freq == "A":
+        return obs_date.strftime("%Y")
+    return obs_date.isoformat()
+
+
+def _indicator_row(session, series_id: str, fmt: str) -> dict:
+    s = session.get(Series, series_id)
+    if s is None:
+        return {
+            "series_id": series_id,
+            "title": series_id,
+            "format": fmt,
+            "last": missing(f"{series_id} is not in the registry"),
+            "prev": missing("not in the registry"),
+            "chg": missing("not in the registry"),
+            "period": None,
+            "released_at": None,
+            "frequency": None,
+            "source": None,
+            "spark": [],
+        }
+    freq = _FREQ_CODE.get(s.frequency, s.frequency)
+    rows = session.scalars(
+        select(Observation)
+        .where(Observation.series_id == series_id, Observation.value.is_not(None))
+        .order_by(Observation.obs_date.desc(), Observation.vintage.desc())
+        .limit(400)
+    ).all()
+    # One value per observation date: the latest vintage, as the rows are ordered.
+    seen: set[dt.date] = set()
+    points: list[Observation] = []
+    for r in rows:
+        if r.obs_date not in seen:
+            seen.add(r.obs_date)
+            points.append(r)
+    base = {
+        "series_id": s.id,
+        "title": s.title,
+        "format": fmt,
+        "frequency": freq,
+        "source": s.source,
+    }
+    if not points:
+        return {
+            **base,
+            "last": missing(f"no stored observations for {series_id}", s.source),
+            "prev": missing("no prior observation"),
+            "chg": missing("no prior observation"),
+            "period": None,
+            "released_at": None,
+            "spark": [],
+        }
+    last = points[0]
+    prev = points[1] if len(points) > 1 else None
+    chg = (
+        missing("no prior observation", s.source)
+        if prev is None
+        else ok(format(last.value - prev.value, "f"), s.source, iso(last.retrieved_at))
+    )
+    spark = [
+        [r.obs_date.isoformat(), format(r.value, "f")]
+        for r in reversed(points[:_SPARK_POINTS])
+    ]
+    return {
+        **base,
+        "last": ok(format(last.value, "f"), s.source, iso(last.retrieved_at)),
+        "prev": (
+            missing("no prior observation", s.source)
+            if prev is None
+            else ok(format(prev.value, "f"), s.source, iso(prev.retrieved_at))
+        ),
+        "chg": chg,
+        "period": _period(last.obs_date, freq),
+        "released_at": iso(last.retrieved_at),
+        "spark": spark,
+    }
 
 
 @router.get("/dashboards", response_model=DashboardsBody)
 def dashboards() -> dict:
-    # Dashboard group membership is not stored anywhere yet. Returning an
-    # invented grouping would be fabricated structure, so the list is unavailable.
-    return {"status": "unavailable", "reason": _NO_GROUPS, "groups": []}
+    return {
+        "status": "ok",
+        "reason": None,
+        "groups": [
+            {"key": k, "label": label, "series_ids": [sid for sid, _ in members]}
+            for k, label, members in GROUPS
+        ],
+    }
 
 
 @router.get("/dashboards/{group}", response_model=dict)
-def dashboard(group: str) -> dict:
-    return {
-        "status": "unavailable",
-        "reason": _NO_GROUPS,
-        "group": group,
-        "rows": [],
-    }
+def dashboard(group: str, session: SessionDep) -> dict:
+    found = _group(group)
+    if found is None:
+        raise not_found(f"dashboard group {group}")
+    label, members = found
+    rows = [_indicator_row(session, sid, fmt) for sid, fmt in members]
+    if not any(r["last"]["status"] == "ok" for r in rows):
+        return {
+            "status": "unavailable",
+            "reason": f"no stored observations for the {label} group",
+            "group": group,
+            "label": label,
+            "rows": [],
+        }
+    return {"status": "ok", "group": group, "label": label, "rows": rows}
 
 
 @router.get("/series/{series_id}", response_model=SeriesInfoBody)
