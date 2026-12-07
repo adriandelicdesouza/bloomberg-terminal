@@ -1,0 +1,467 @@
+{
+  "basket": {
+    "description": "Pre-registered calibration basket (issue #8). Sorted tickers: even positions are development, odd positions are held-out. Do not edit after results are recorded.",
+    "tickers": [
+      "AAPL",
+      "ADBE",
+      "AMGN",
+      "AMZN",
+      "CAT",
+      "COST",
+      "CRM",
+      "CSCO",
+      "DIS",
+      "GOOGL",
+      "HD",
+      "IBM",
+      "INTC",
+      "JNJ",
+      "KO",
+      "LOW",
+      "MCD",
+      "META",
+      "MSFT",
+      "NFLX",
+      "NKE",
+      "NVDA",
+      "ORCL",
+      "PEP",
+      "PG",
+      "QCOM",
+      "TXN",
+      "UNP",
+      "WMT",
+      "XOM"
+    ],
+    "target_coverage": 0.8,
+    "widths": [
+      0.5,
+      0.75,
+      1.0,
+      1.5,
+      2.0,
+      3.0
+    ],
+    "horizons": [
+      1,
+      2,
+      3
+    ],
+    "draws": 3000
+  },
+  "development": [
+    "AAPL",
+    "AMGN",
+    "CAT",
+    "CRM",
+    "DIS",
+    "HD",
+    "INTC",
+    "KO",
+    "MCD",
+    "MSFT",
+    "NKE",
+    "ORCL",
+    "PG",
+    "TXN",
+    "WMT"
+  ],
+  "held_out": [
+    "ADBE",
+    "AMZN",
+    "COST",
+    "CSCO",
+    "GOOGL",
+    "IBM",
+    "JNJ",
+    "LOW",
+    "META",
+    "NFLX",
+    "NVDA",
+    "PEP",
+    "QCOM",
+    "UNP",
+    "XOM"
+  ],
+  "cache_files": 31,
+  "cache_sha256": {
+    "0503e5d3a363aedbe5c8bff4c6914102b63fdc68.bin": "8815957bbed4b0e3fedfd885ab4f8eba03cecf735a67aca37f6e7c0467541fbe",
+    "19b4e9beb5dfad3b12ec5f2ba801a25b96312daa.bin": "f87bc183f74b45ecf9a0933e0e0a1b6b97ead51a9d29367a7dae436574e1c1d0",
+    "224d084ab6d1159603331ffe962c014116474c61.bin": "5ac0e3044f2368fe3dcce665440317bda9ce766feb27fd382e563593192ee80d",
+    "2592a2b5c4ce70c1c3d6779261c0acd5fd1d3b8d.bin": "4a734cc934f3cf9f129fc15657589d4c6c82138f1bd889023c11170d97990d8d",
+    "2c20c98ccbca58c9f955031bf003bea8f195bd2b.bin": "87a4173fcd3d662d18d19e0e885095aa5e3812b74c54d1ee55808ff1540a8081",
+    "2dadca60b2ea3fcfc2e95772b06e193169419fd3.bin": "fc0346d9b99fb7e42d6d7a4c1f2c674c89a41002ee7c7bc3656e980b3d8d0c75",
+    "3002815649376a6704ed54087826558bdb9da345.bin": "19ef503a5770f5660964b3c3aea6937579d9b359da344afe6a9adf59c63d26ff",
+    "33f715f3ea6d35be66e091c52e3b6cc76d712394.bin": "fd31bc147b36495f6912e063188aea71434077236f4e995268620b47fda99e61",
+    "3d9a0874ec51a58e1e1f1f4a26de03c6643a1cfd.bin": "10fa1fafa25440b2159e2054dfe47628ba4ed353a258f526704cf9beda432bb8",
+    "4aa291bf62962044de8da5090ea9aa3b30e2f11f.bin": "0ad87b2eccbaeb0c2685e9aa7de2d79142b3885986a3a94ee64de2e3eb1b5d6f",
+    "645cb8834d77476d9dad5b92cd7659d6596af22b.bin": "f737e2272b6fb76cda801a8a5d493621a917ad4f73e0752b4ab14ffda694a57b",
+    "65147c0bbed6c8984ada6b10aba7af9322f8ecd8.bin": "aaf03befa1695d87ce1252bc08ca278b65be63782e46dc0b2858aab7a32c1be2",
+    "6900629cb23d2624230453634e2f43ab8acdd3e4.bin": "9c568557a91cfbc234c999183d6434f8bbf7b8ebf2f29577f28d761a9becb59d",
+    "6c4e4890a51cd548aaf7bf7516870890c3cb8059.bin": "fe93b258bc0ba8f3076ddebb5d8bb91c46deaa1f7b06d2ff2e3eaed85fee8a63",
+    "6e00de068b43940f5646d4c1d52b7bb1d7d68c87.bin": "426688e51562a0bf08a4ede782fbaa7ff97eed5c18477bcffab165b3d5743359",
+    "722bc90a47d585451c17e48364cca1b757ea2827.bin": "86a5689aa9aa7b0f9e95be21b48b0305376e014c8dbf3b8bb3b4b131f1b6a0c4",
+    "76c5b41ceb787a699ea6f1da7272f420d4ece71d.bin": "9ce98e50414e9a6704eaf485e1868c2298c6ae36acc85a82c0a3737485303be7",
+    "7716353e0f8e58511d21178604a48fbb961ca7c4.bin": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+    "8d9bbce5b4cc0a69edc6eb4e25015d4fdbd51fe2.bin": "a89be8715e056f1cadffdcd9616676ec1949107233b11f430a8183f88ca4ae15",
+    "9104d82c9874f357fcf452bc9aea7046f1b7652c.bin": "391effc6a807ae1752c9d2c351dbecab8f15aa1c59b035a9a28f7955a94feb0f",
+    "9430bfe1258308def2cda6200618d90e6c9678be.bin": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea",
+    "9c1f837ba8ce5ae43b64b24b2fe1905e48f356fe.bin": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+    "9fc0746dd6416670079502a6fd29ea48720c0ac0.bin": "a645889498c0edf616388372a882fc895a0ed1e6f0e5e3892b99388302552d21",
+    "aafd51cdbe9850b26bc14da6194d3c058f39730a.bin": "c6ae61e012a2b4aadeaa49400847842dd637a4a4a03cbdf4dfff27dffd78f8d1",
+    "b6cacec66edfa5b76d449e0df520af13435762cf.bin": "d7aeceae21e6649e163d195729849349b27d909ab1a6eb4630a7c0c227acd890",
+    "c4d2959c86e2b171e016eb5794a1fd68b833574f.bin": "49330f98609f70fcef4054edc90bc811398a58c4bf26dc0b218d607967a8dbe4",
+    "d92c9b9c2713af5695a7bee377be36f79fe48c99.bin": "69ccd0bc491edf4ef2191e8813ebc1766c0daf00c9e3d1aaa182d24b2e39e0df",
+    "dcaa32535f85d1279978b4bb4ca659b2f69321e2.bin": "7912551d61433f5e7e863ac602ebf24ee1484699e10aa556534f0055fff2ea7d",
+    "df68a185631942a0af8bbcc4afc9eaea053a307c.bin": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+    "ee8d6a51974d86514be9e98f3a038f4d58820390.bin": "b675ced201b27ede2b0d26ca6fd873befe96a1afa9679339a2d0b964187dcdff",
+    "f94b97dc5a5fc0a6712d38cbb4824af11117d626.bin": "0fe50d57bf90ee91f2997ca309353b4b86c2adc192ba9c469623ea7c2f52cfb7"
+  },
+  "run_started": "2026-12-07T01:01:42",
+  "protocol": {
+    "development_sweep": [
+      {
+        "width": 0.5,
+        "coverage_80": 0.2730496453900709
+      },
+      {
+        "width": 0.75,
+        "coverage_80": 0.35726950354609927
+      },
+      {
+        "width": 1.0,
+        "coverage_80": 0.4228723404255319
+      },
+      {
+        "width": 1.5,
+        "coverage_80": 0.5345744680851063
+      },
+      {
+        "width": 2.0,
+        "coverage_80": 0.6037234042553191
+      },
+      {
+        "width": 3.0,
+        "coverage_80": 0.6835106382978723
+      }
+    ],
+    "chosen_width": 3.0,
+    "target_met_on_development": false,
+    "held_out_coverage_80": 0.6493506493506493,
+    "held_out_ci95": [
+      0.5481649340419158,
+      0.7430819904402842
+    ],
+    "held_out_forecasts": 1078,
+    "held_out_skipped": {
+      "GOOGL": "ValueError: GOOGL: no share count in the filings, so a per-share DCF cannot be built",
+      "IBM": "no forecast origin had enough history and a realised outcome",
+      "JNJ": "no forecast origin had enough history and a realised outcome",
+      "XOM": "no forecast origin had enough history and a realised outcome"
+    },
+    "held_out_by_metric": {
+      "forecasts": 1078,
+      "skipped": {
+        "GOOGL": "ValueError: GOOGL: no share count in the filings, so a per-share DCF cannot be built",
+        "IBM": "no forecast origin had enough history and a realised outcome",
+        "JNJ": "no forecast origin had enough history and a realised outcome",
+        "XOM": "no forecast origin had enough history and a realised outcome"
+      },
+      "revenue_h1": {
+        "n": 140,
+        "coverage_80": 0.6,
+        "coverage_50": 0.32857142857142857,
+        "mean_pit": 0.4030666666666667,
+        "share_below_p10": 0.2785714285714286,
+        "share_above_p90": 0.12142857142857143
+      },
+      "revenue_h2": {
+        "n": 130,
+        "coverage_80": 0.4846153846153846,
+        "coverage_50": 0.26153846153846155,
+        "mean_pit": 0.47425128205128214,
+        "share_below_p10": 0.27692307692307694,
+        "share_above_p90": 0.23846153846153847
+      },
+      "revenue_h3": {
+        "n": 119,
+        "coverage_80": 0.4117647058823529,
+        "coverage_50": 0.25210084033613445,
+        "mean_pit": 0.5506498599439776,
+        "share_below_p10": 0.23529411764705882,
+        "share_above_p90": 0.35294117647058826
+      },
+      "ebit_h1": {
+        "n": 140,
+        "coverage_80": 0.7857142857142857,
+        "coverage_50": 0.5928571428571429,
+        "mean_pit": 0.5355642857142858,
+        "share_below_p10": 0.08571428571428572,
+        "share_above_p90": 0.12857142857142856
+      },
+      "ebit_h2": {
+        "n": 130,
+        "coverage_80": 0.6923076923076923,
+        "coverage_50": 0.5230769230769231,
+        "mean_pit": 0.5450769230769232,
+        "share_below_p10": 0.13076923076923078,
+        "share_above_p90": 0.17692307692307693
+      },
+      "ebit_h3": {
+        "n": 119,
+        "coverage_80": 0.7058823529411765,
+        "coverage_50": 0.4957983193277311,
+        "mean_pit": 0.5857002801120449,
+        "share_below_p10": 0.1092436974789916,
+        "share_above_p90": 0.18487394957983194
+      },
+      "cash_flow_proxy_h1": {
+        "n": 108,
+        "coverage_80": 0.7777777777777778,
+        "coverage_50": 0.6111111111111112,
+        "mean_pit": 0.5241944444444444,
+        "share_below_p10": 0.07407407407407407,
+        "share_above_p90": 0.14814814814814814
+      },
+      "cash_flow_proxy_h2": {
+        "n": 100,
+        "coverage_80": 0.72,
+        "coverage_50": 0.54,
+        "mean_pit": 0.5363766666666666,
+        "share_below_p10": 0.11,
+        "share_above_p90": 0.17
+      },
+      "cash_flow_proxy_h3": {
+        "n": 92,
+        "coverage_80": 0.6956521739130435,
+        "coverage_50": 0.5,
+        "mean_pit": 0.5728514492753625,
+        "share_below_p10": 0.07608695652173914,
+        "share_above_p90": 0.22826086956521738
+      }
+    }
+  },
+  "diagnostics": {
+    "extended_development_sweep": [
+      {
+        "width": 0.5,
+        "coverage_80": 0.2730496453900709
+      },
+      {
+        "width": 0.75,
+        "coverage_80": 0.35726950354609927
+      },
+      {
+        "width": 1.0,
+        "coverage_80": 0.4228723404255319
+      },
+      {
+        "width": 1.5,
+        "coverage_80": 0.5345744680851063
+      },
+      {
+        "width": 2.0,
+        "coverage_80": 0.6037234042553191
+      },
+      {
+        "width": 3.0,
+        "coverage_80": 0.6835106382978723
+      },
+      {
+        "width": 4.0,
+        "coverage_80": 0.7464539007092199
+      },
+      {
+        "width": 6.0,
+        "coverage_80": 0.8182624113475178
+      }
+    ],
+    "extended_choice_width": 6.0,
+    "extended_target_met_on_development": true,
+    "extended_held_out_coverage_80": 0.74860853432282,
+    "extended_held_out_ci95": [
+      0.6541190666021242,
+      0.8204465371467966
+    ],
+    "held_out_at_chosen_by_metric": {
+      "forecasts": 1078,
+      "skipped": {
+        "GOOGL": "ValueError: GOOGL: no share count in the filings, so a per-share DCF cannot be built",
+        "IBM": "no forecast origin had enough history and a realised outcome",
+        "JNJ": "no forecast origin had enough history and a realised outcome",
+        "XOM": "no forecast origin had enough history and a realised outcome"
+      },
+      "revenue_h1": {
+        "n": 140,
+        "coverage_80": 0.6,
+        "coverage_50": 0.32857142857142857,
+        "mean_pit": 0.4030666666666667,
+        "share_below_p10": 0.2785714285714286,
+        "share_above_p90": 0.12142857142857143
+      },
+      "revenue_h2": {
+        "n": 130,
+        "coverage_80": 0.4846153846153846,
+        "coverage_50": 0.26153846153846155,
+        "mean_pit": 0.47425128205128214,
+        "share_below_p10": 0.27692307692307694,
+        "share_above_p90": 0.23846153846153847
+      },
+      "revenue_h3": {
+        "n": 119,
+        "coverage_80": 0.4117647058823529,
+        "coverage_50": 0.25210084033613445,
+        "mean_pit": 0.5506498599439776,
+        "share_below_p10": 0.23529411764705882,
+        "share_above_p90": 0.35294117647058826
+      },
+      "ebit_h1": {
+        "n": 140,
+        "coverage_80": 0.7857142857142857,
+        "coverage_50": 0.5928571428571429,
+        "mean_pit": 0.5355642857142858,
+        "share_below_p10": 0.08571428571428572,
+        "share_above_p90": 0.12857142857142856
+      },
+      "ebit_h2": {
+        "n": 130,
+        "coverage_80": 0.6923076923076923,
+        "coverage_50": 0.5230769230769231,
+        "mean_pit": 0.5450769230769232,
+        "share_below_p10": 0.13076923076923078,
+        "share_above_p90": 0.17692307692307693
+      },
+      "ebit_h3": {
+        "n": 119,
+        "coverage_80": 0.7058823529411765,
+        "coverage_50": 0.4957983193277311,
+        "mean_pit": 0.5857002801120449,
+        "share_below_p10": 0.1092436974789916,
+        "share_above_p90": 0.18487394957983194
+      },
+      "cash_flow_proxy_h1": {
+        "n": 108,
+        "coverage_80": 0.7777777777777778,
+        "coverage_50": 0.6111111111111112,
+        "mean_pit": 0.5241944444444444,
+        "share_below_p10": 0.07407407407407407,
+        "share_above_p90": 0.14814814814814814
+      },
+      "cash_flow_proxy_h2": {
+        "n": 100,
+        "coverage_80": 0.72,
+        "coverage_50": 0.54,
+        "mean_pit": 0.5363766666666666,
+        "share_below_p10": 0.11,
+        "share_above_p90": 0.17
+      },
+      "cash_flow_proxy_h3": {
+        "n": 92,
+        "coverage_80": 0.6956521739130435,
+        "coverage_50": 0.5,
+        "mean_pit": 0.5728514492753625,
+        "share_below_p10": 0.07608695652173914,
+        "share_above_p90": 0.22826086956521738
+      }
+    },
+    "held_out_extended_by_metric": {
+      "forecasts": 1078,
+      "skipped": {
+        "GOOGL": "ValueError: GOOGL: no share count in the filings, so a per-share DCF cannot be built",
+        "IBM": "no forecast origin had enough history and a realised outcome",
+        "JNJ": "no forecast origin had enough history and a realised outcome",
+        "XOM": "no forecast origin had enough history and a realised outcome"
+      },
+      "revenue_h1": {
+        "n": 140,
+        "coverage_80": 0.6428571428571429,
+        "coverage_50": 0.4357142857142857,
+        "mean_pit": 0.3670238095238095,
+        "share_below_p10": 0.2714285714285714,
+        "share_above_p90": 0.08571428571428572
+      },
+      "revenue_h2": {
+        "n": 130,
+        "coverage_80": 0.6,
+        "coverage_50": 0.3769230769230769,
+        "mean_pit": 0.4307435897435897,
+        "share_below_p10": 0.26153846153846155,
+        "share_above_p90": 0.13846153846153847
+      },
+      "revenue_h3": {
+        "n": 119,
+        "coverage_80": 0.48739495798319327,
+        "coverage_50": 0.2857142857142857,
+        "mean_pit": 0.5134929971988795,
+        "share_below_p10": 0.23529411764705882,
+        "share_above_p90": 0.2773109243697479
+      },
+      "ebit_h1": {
+        "n": 140,
+        "coverage_80": 0.8857142857142857,
+        "coverage_50": 0.7428571428571429,
+        "mean_pit": 0.527702380952381,
+        "share_below_p10": 0.05714285714285714,
+        "share_above_p90": 0.05714285714285714
+      },
+      "ebit_h2": {
+        "n": 130,
+        "coverage_80": 0.8076923076923077,
+        "coverage_50": 0.6538461538461539,
+        "mean_pit": 0.5341102564102563,
+        "share_below_p10": 0.07692307692307693,
+        "share_above_p90": 0.11538461538461539
+      },
+      "ebit_h3": {
+        "n": 119,
+        "coverage_80": 0.8067226890756303,
+        "coverage_50": 0.6470588235294118,
+        "mean_pit": 0.567655462184874,
+        "share_below_p10": 0.058823529411764705,
+        "share_above_p90": 0.13445378151260504
+      },
+      "cash_flow_proxy_h1": {
+        "n": 108,
+        "coverage_80": 0.8888888888888888,
+        "coverage_50": 0.7685185185185185,
+        "mean_pit": 0.5277530864197529,
+        "share_below_p10": 0.05555555555555555,
+        "share_above_p90": 0.05555555555555555
+      },
+      "cash_flow_proxy_h2": {
+        "n": 100,
+        "coverage_80": 0.85,
+        "coverage_50": 0.69,
+        "mean_pit": 0.5383833333333333,
+        "share_below_p10": 0.04,
+        "share_above_p90": 0.11
+      },
+      "cash_flow_proxy_h3": {
+        "n": 92,
+        "coverage_80": 0.8152173913043478,
+        "coverage_50": 0.6847826086956522,
+        "mean_pit": 0.5670615942028985,
+        "share_below_p10": 0.043478260869565216,
+        "share_above_p90": 0.14130434782608695
+      }
+    }
+  },
+  "engine_check": [
+    {
+      "ticker": "ADBE",
+      "engine_free": true,
+      "forecasts": 105
+    },
+    {
+      "ticker": "AMZN",
+      "engine_free": true,
+      "forecasts": 100
+    },
+    {
+      "ticker": "COST",
+      "engine_free": true,
+      "forecasts": 108
+    }
+  ],
+  "runtime_seconds": 149.1
+}
