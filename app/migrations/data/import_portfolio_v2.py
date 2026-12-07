@@ -181,8 +181,8 @@ def build_plan(
                 {"id": tid, "ticker": ticker, "reason": "bad quantity, price or id"}
             )
             continue
-        # Owner decision (2026-12-07): non-USD listings are booked at face value as USD, the
-        # same treatment the live ledger gives untagged fills (#24). No FX rate is invented.
+        # Owner decision (D48): non-USD listings are booked at face value as USD,
+        # the live ledger's treatment of untagged fills (#24). No FX rate is invented.
         ccy = symbols.get(ticker, {}).get("ccy", "USD")
         if ccy != "USD":
             plan.usd_treated.append({"id": tid, "ticker": ticker, "listing_ccy": ccy})
