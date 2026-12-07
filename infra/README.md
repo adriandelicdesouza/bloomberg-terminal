@@ -75,7 +75,9 @@ docker compose --env-file infra/env/prod.env \
   up --build db migrate
 ```
 
-The `api` and `worker` services are not added yet (see the spec, 02-architecture).
+The `api` and `worker` services are defined in `compose.yaml`. The API is published on
+`127.0.0.1:8081` (container 8080) so it does not clash with the legacy terminal on host
+8080. Moving the public route to the API is a cutover that needs Adrian's explicit approval.
 
 ## Migrations without Compose
 

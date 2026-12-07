@@ -95,9 +95,10 @@ services:
         condition: service_completed_successfully
 
   api:
-    # Platform API and web UI on 8080 (O14). Published on loopback only: the existing
-    # Cloudflare route keeps pointing at 8080 on this host; nothing is exposed to the LAN
-    # or the internet by this file. Do not widen the binding without Adrian's approval.
+    # Platform API on the container's 8080 (O14). Published on loopback port 8081 so it
+    # does not clash with the legacy terminal on host port 8080, which the existing
+    # Cloudflare route still points at. Cutover (moving the route to this API) needs
+    # Adrian's explicit approval. Nothing is exposed to the LAN or the internet here.
     build:
       context: ..
       dockerfile: infra/api.Dockerfile
@@ -112,7 +113,7 @@ services:
       PGUSER: ${POSTGRES_USER:-platform}
       PGPASSWORD_FILE: /run/secrets/postgres_password
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8080"
     secrets:
       - postgres_password
     healthcheck:
