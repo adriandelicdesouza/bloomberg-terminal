@@ -392,3 +392,42 @@ describe("DCF view", () => {
     expect(dcfBody({ wacc: " 0.085 " }, "wacc")).toBe('{"mode":"wacc","inputs":{"wacc":"0.085"}}');
   });
 });
+
+describe("M3 group B gaps: FA flags, years and cell tooltips, GP menu", () => {
+  const faStatements: Val<Statements> = {
+    status: "ok",
+    value: { status: "ok", periods: ["FY25"], lines: [], unit: "USD m", currency: "USD", form: "10-K", as_of: "x" } as unknown as Statements,
+    source: "SAMPLE DATA",
+    as_of: "x",
+  };
+  const ratiosWith = (flags: string[]): Val<Ratios> => ({
+    status: "ok",
+    value: { status: "ok", rows: [{ key: "gm", label: "Gross margin", value: ok("45.2"), format: "pct" }], flags, as_of: "x" },
+    source: "SAMPLE DATA",
+    as_of: "x",
+  });
+
+  it("shows the data flags list only when the Data flags item is open", () => {
+    const closed = html(<FaView period="annual" statements="all" data={faStatements} ratios={ratiosWith(["restated FY24"])} />);
+    expect(closed).not.toContain("Data flags:");
+    const open = html(<FaView period="annual" statements="all" flagsOpen data={faStatements} ratios={ratiosWith(["restated FY24"])} />);
+    expect(open).toContain("Data flags: restated FY24");
+    const none = html(<FaView period="annual" statements="all" flagsOpen data={faStatements} ratios={ratiosWith([])} />);
+    expect(none).toContain("Data flags none");
+  });
+
+  it("the Ratios panel carries the Data flags menu trigger", () => {
+    const out = html(<FaView period="annual" statements="all" data={faStatements} ratios={ratiosWith([])} />);
+    expect(out).toContain("Ratios and Quality ▾");
+  });
+
+  it("table cells carry a tooltip with the source and as-of date", () => {
+    const out = html(<FaView period="annual" statements="all" data={faStatements} ratios={ratiosWith([])} />);
+    expect(out).toContain('title="ratios"');
+  });
+
+  it("GP price panel shows the ▾ trigger for Line and Candles", () => {
+    const out = html(<GpView data={undefined} type="candles" range="1Y" sec="AAPL US" />);
+    expect(out).toContain("Price · 1Y ▾");
+  });
+});

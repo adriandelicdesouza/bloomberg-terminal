@@ -125,6 +125,8 @@ export const CODES: CodeEntry[] = [
     pageKeys: [
       { key: "Q", label: "Annual or quarterly", run: () => ({ kind: "local", key: "Q" }) },
       { key: "S", label: "Statement filter", run: () => ({ kind: "local", key: "S" }) },
+      { key: "Y", label: "5 or 10 years", run: () => ({ kind: "local", key: "Y" }) },
+      { key: "F", label: "Data flags", run: () => ({ kind: "local", key: "F" }) },
     ],
     page: lazy(() => import("../pages/security/fa/FaPage")),
   }),

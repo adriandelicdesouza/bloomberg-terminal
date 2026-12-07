@@ -74,7 +74,14 @@ export function GpView({ data, type, range, sec, onRange }: GpViewProps) {
   const linePoints = bars.map((b) => [b[0], b[4]] as [string, string]);
   return (
     <div style={{ display: "grid", gap: "8px" }}>
-      <Panel title={`${sec.split(" ")[0] ?? sec} Price · ${range}`} menu={[]} state={state}>
+      <Panel
+        title={`${sec.split(" ")[0] ?? sec} Price · ${range} ▾`}
+        menu={[
+          { label: "Line", command: "L" },
+          { label: "Candles", command: "K" },
+        ]}
+        state={state}
+      >
         <nav aria-label="Price range" style={{ display: "flex", gap: "10px", margin: "2px 8px", fontSize: "12px" }}>
           {RANGES.map((r) => (
             <button

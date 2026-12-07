@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import type { Val } from "../../../api/val";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
 import { count, millions, price, ratio, pct } from "../../../format";
+import { cssVar } from "../../../theme/tokens";
 import type { PageProps } from "../../../codes/registry";
 import type { Command } from "../../../codes/route";
 import { useRowNumbers, useShellApi } from "../../../shell/context";
@@ -63,9 +64,15 @@ const RATIO_COLUMNS: Column<{ label: string; value: Val<string> }>[] = [
   { key: "value", label: "Value", field: (r) => r.value, format: plain },
 ];
 
+export type Years = 5 | 10;
+
 export interface FaViewProps {
   period: Period;
   statements: StatementFilter;
+  /** Ten-year history when true (URL `years=10`). Five by default. */
+  years?: Years;
+  /** The ▾ Data flags list is open (URL `flags=1`). */
+  flagsOpen?: boolean;
   data?: Val<Statements>;
   ratios?: Val<Ratios>;
   ownership?: Val<OwnershipSummary>;
@@ -75,7 +82,7 @@ function sortedFor(lines: FaLine[], filter: StatementFilter): FaLine[] {
   return lines.filter((l) => filter === "all" || l.statement === filter);
 }
 
-export function FaView({ period, statements, data, ratios, ownership }: FaViewProps) {
+export function FaView({ period, statements, years = 5, flagsOpen = false, data, ratios, ownership }: FaViewProps) {
   const body = data && (data.status === "ok" || data.status === "stale") ? data.value : undefined;
   const lines = body ? sortedFor(body.lines, statements) : [];
   const groups = (["income", "balance", "cashflow"] as Statement[]).filter((g) => lines.some((l) => l.statement === g));
@@ -86,7 +93,15 @@ export function FaView({ period, statements, data, ratios, ownership }: FaViewPr
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-start" }}>
       <div style={{ flex: "3 1 640px", minWidth: 0 }}>
-        <Panel title={title} menu={[{ label: "Annual / Quarterly", command: "Q" }, { label: "Income / Balance / Cash flow / All", command: "S" }]} state={panelState(data)}>
+        <Panel
+          title={title}
+          menu={[
+            { label: "Annual / Quarterly", command: "Q" },
+            { label: "Income / Balance / Cash flow / All", command: "S" },
+            { label: `Years: ${years === 10 ? "10" : "5"} / ${years === 10 ? "5" : "10"}`, command: "Y" },
+          ]}
+          state={panelState(data)}
+        >
           {groups.map((g) => {
             const gl = lines.filter((l) => l.statement === g);
             const first = start;
@@ -107,8 +122,17 @@ export function FaView({ period, statements, data, ratios, ownership }: FaViewPr
         </Panel>
       </div>
       <div style={{ flex: "2 1 320px", minWidth: 0, display: "grid", gap: "8px" }}>
-        <Panel title="Ratios and Quality" state={panelState(ratios)}>
+        <Panel title="Ratios and Quality ▾" menu={[{ label: "Data flags", command: "F" }]} state={panelState(ratios)}>
           <DataTable columns={RATIO_COLUMNS} rows={ratioView} caption="Ratios and quality" rowNumberStart={31} emptyMessage="No ratios" />
+          {flagsOpen && (
+            <p style={{ margin: "4px 8px", color: cssVar("text.secondary") }}>
+              {ratios && (ratios.status === "ok" || ratios.status === "stale") && ratios.value.flags.length > 0
+                ? `Data flags: ${ratios.value.flags.join("; ")}`
+                : ratios && (ratios.status === "ok" || ratios.status === "stale")
+                  ? "Data flags none"
+                  : "Data flags: unavailable until the ratios load"}
+            </p>
+          )}
         </Panel>
         <Panel title="Ownership and Insiders (SEC 13F / Form 4) ▾" menu={[{ label: "Open OWN", command: "6" }]} state={panelState(ownership)}>
           <DataTable
@@ -147,23 +171,27 @@ export default function FaPage({ route }: PageProps) {
   const query = route.kind === "security" ? route.query : "";
   const period: Period = new URLSearchParams(query).get("period") === "quarterly" ? "quarterly" : "annual";
   const statements = (new URLSearchParams(query).get("statements") ?? "all") as StatementFilter;
+  const years: Years = new URLSearchParams(query).get("years") === "10" ? 10 : 5;
+  const flagsOpen = new URLSearchParams(query).get("flags") === "1";
   const sec = route.kind === "security" ? route.sec : "";
   const id = useSecurityId(sec);
-  const data = useSecData<Statements>(id, `fa-statements-${period}`, (i) => `/api/fa/${i}/statements?period=${period}&statements=all&years=5`, ONE_HOUR);
+  const data = useSecData<Statements>(id, `fa-statements-${period}`, (i) => `/api/fa/${i}/statements?period=${period}&statements=all&years=${years}`, ONE_HOUR);
   const ratios = useSecData<Ratios>(id, "fa-ratios", (i) => `/api/fa/${i}/ratios`, ONE_HOUR);
   const ownership = useSecData<OwnershipSummary>(id, "fa-ownership", (i) => `/api/fa/${i}/ownership/summary`, ONE_HOUR);
   useRowNumbers(faRowCommands(data, statements));
   const onKey = useCallback(
     (key: string) => {
       if (key === "Q") api.setQuery(queryWith(query, "period", period === "annual" ? "quarterly" : null));
+      if (key === "Y") api.setQuery(queryWith(query, "years", years === 10 ? null : "10"));
+      if (key === "F") api.setQuery(queryWith(query, "flags", flagsOpen ? null : "1"));
       if (key === "S") {
         const next = STATEMENT_ORDER[(STATEMENT_ORDER.indexOf(statements) + 1) % STATEMENT_ORDER.length] ?? "all";
         api.setQuery(queryWith(query, "statements", next === "all" ? null : next));
       }
     },
-    [api, query, period, statements],
+    [api, query, period, statements, years, flagsOpen],
   );
   usePageKey(onKey);
-  return <FaView period={period} statements={statements} data={data} ratios={ratios} ownership={ownership} />;
+  return <FaView period={period} statements={statements} years={years} flagsOpen={flagsOpen} data={data} ratios={ratios} ownership={ownership} />;
 }
 
