@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.db.models_ref import Instrument
-from app.api.deps import SessionDep, iso, not_found
+from app.api.db.models_market import QuoteSnapshot
+from app.api.db.models_ref import Exchange, Instrument
+from app.api.deps import SessionDep, iso, money, not_found
+from app.api.val import Val, ok_val, unavailable_val
 
 router = APIRouter(prefix="/api/instruments", tags=["instruments"])
 
@@ -51,6 +53,105 @@ def list_instruments(
         stmt = stmt.where(Instrument.display_symbol.ilike(f"%{q}%"))
     rows = session.scalars(stmt.limit(min(max(limit, 1), 1000))).all()
     return {"status": "ok", "items": [_json(i) for i in rows]}
+
+
+class ResolveMatch(BaseModel):
+    id: int
+    ticker: str
+    exchange: str | None
+    name: str
+    kind: str
+
+
+class ResolveResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    matches: list[ResolveMatch]
+
+
+class Quote(BaseModel):
+    instrument_id: int
+    last: str | None
+    bid: str | None
+    ask: str | None
+    bid_size: str | None
+    ask_size: str | None
+    venue: str | None
+    currency: str
+    source: str
+
+
+def _resolve_rows(session, q: str, exch: str | None) -> list[ResolveMatch]:
+    stmt = (
+        select(Instrument, Exchange.mic)
+        .outerjoin(Exchange, Instrument.exchange_id == Exchange.id)
+        .where(func.upper(Instrument.display_symbol) == q.strip().upper())
+        .order_by(Instrument.id)
+    )
+    if exch:
+        stmt = stmt.where(Exchange.mic == exch.strip().upper())
+    return [
+        ResolveMatch(
+            id=inst.id,
+            ticker=inst.display_symbol,
+            exchange=mic,
+            name=inst.name,
+            kind=inst.kind,
+        )
+        for inst, mic in session.execute(stmt.limit(50)).all()
+    ]
+
+
+@router.get("/resolve", response_model=ResolveResponse)
+def resolve_instrument(
+    session: SessionDep,
+    q: str = Query(min_length=1, max_length=40),
+    exch: str | None = Query(default=None, max_length=8),
+) -> ResolveResponse:
+    """Exact ticker match, optionally narrowed by exchange MIC. No match is an
+    empty list; several matches are all returned so the caller can choose."""
+    return ResolveResponse(matches=_resolve_rows(session, q, exch))
+
+
+@router.get("/{ref}/quote", response_model=Val[Quote])
+def instrument_quote(ref: str, session: SessionDep) -> dict:
+    """Latest stored quote snapshot. There is no approved real-time source
+    yet (#74), so with no snapshot the answer is unavailable, not zero.
+
+    ``ref`` is an instrument id, or a ticker that must match one instrument.
+    """
+    if ref.isdigit():
+        inst = session.get(Instrument, int(ref))
+        if inst is None:
+            raise not_found(f"instrument {ref}")
+    else:
+        matches = _resolve_rows(session, ref, None)
+        if not matches:
+            return unavailable_val(f"No security found for {ref}")
+        if len(matches) > 1:
+            return unavailable_val(f"Ambiguous {ref}: choose an exchange")
+        inst = session.get(Instrument, matches[0].id)
+    snap = session.scalars(
+        select(QuoteSnapshot)
+        .where(QuoteSnapshot.instrument_id == inst.id)
+        .order_by(QuoteSnapshot.ts.desc(), QuoteSnapshot.id.desc())
+        .limit(1)
+    ).first()
+    if snap is None:
+        return unavailable_val(
+            "no quote stored for this instrument (no approved quote source, #74)"
+        )
+    value = Quote(
+        instrument_id=inst.id,
+        last=money(snap.last),
+        bid=money(snap.bid),
+        ask=money(snap.ask),
+        bid_size=money(snap.bid_size),
+        ask_size=money(snap.ask_size),
+        venue=snap.venue,
+        currency=snap.currency,
+        source=snap.source,
+    )
+    return ok_val(value.model_dump(), snap.source, iso(snap.ts))
 
 
 @router.get("/{instrument_id}")
