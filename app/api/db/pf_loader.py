@@ -1,0 +1,156 @@
+"""Map stored pf rows to ``portfolio.ledger`` events (#261).
+
+Read-only. The ledger is pure Decimal logic, so this module only reads rows
+and builds events. Instrument keys are ``str(ref.instruments.id)``.
+
+Event ids must be unique across kinds, so each table gets an offset:
+trades keep their id, option events add ``OPTION_ID_OFFSET``, and corporate
+actions add ``CORPORATE_ACTION_ID_OFFSET``. A stored id is recovered by
+subtracting the offset.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from portfolio.ledger import (
+    Assign,
+    CashDividend,
+    Event,
+    Expire,
+    ReturnOfCapital,
+    Split,
+    StockDividend,
+)
+from portfolio.ledger import (
+    Trade as LedgerTrade,
+)
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.db.models_pf import Account, CorporateAction, OptionEvent, Trade
+from app.api.db.models_ref import OptionContract
+
+OPTION_ID_OFFSET = 10**12
+CORPORATE_ACTION_ID_OFFSET = 2 * 10**12
+ONE = Decimal(1)
+
+
+class LoaderError(ValueError):
+    """A stored row cannot be mapped to a ledger event."""
+
+
+def load_events(session: Session, account_id: int | None = None) -> list[Event]:
+    """Return ledger events for every account, or for one account id."""
+    accounts = {a.id: a.name for a in session.scalars(select(Account))}
+    if account_id is not None:
+        accounts = {k: v for k, v in accounts.items() if k == account_id}
+
+    contracts = {c.instrument_id: c for c in session.scalars(select(OptionContract))}
+
+    events: list[Event] = []
+
+    trade_q = select(Trade).order_by(Trade.trade_date, Trade.id)
+    for t in session.scalars(trade_q):
+        if t.account_id not in accounts:
+            continue
+        contract = contracts.get(t.instrument_id)
+        events.append(
+            LedgerTrade(
+                id=t.id,
+                account=accounts[t.account_id],
+                instrument=str(t.instrument_id),
+                side=t.side,
+                quantity=t.quantity,
+                price=t.price,
+                trade_date=t.trade_date,
+                currency=t.currency,
+                fx_to_usd=t.fx_to_usd or ONE,
+                fees=t.fees,
+                multiplier=Decimal(contract.multiplier) if contract else ONE,
+                corrects_id=t.corrects_id,
+                cash_kind="option_premium" if contract else "trade",
+            )
+        )
+
+    option_q = select(OptionEvent).order_by(OptionEvent.event_date, OptionEvent.id)
+    for oe in session.scalars(option_q):
+        if oe.account_id not in accounts:
+            continue
+        ev_id = OPTION_ID_OFFSET + oe.id
+        option = str(oe.option_instrument_id)
+        if oe.event_kind == "expire":
+            events.append(
+                Expire(
+                    id=ev_id,
+                    account=accounts[oe.account_id],
+                    instrument=option,
+                    quantity=oe.quantity,
+                    trade_date=oe.event_date,
+                    currency=oe.currency,
+                    fx_to_usd=oe.fx_to_usd or ONE,
+                    multiplier=oe.multiplier,
+                )
+            )
+        else:
+            if oe.underlying_instrument_id is None or oe.strike is None:
+                raise LoaderError(f"option event {oe.id}: missing underlying or strike")
+            events.append(
+                Assign(
+                    id=ev_id,
+                    account=accounts[oe.account_id],
+                    option=option,
+                    underlying=str(oe.underlying_instrument_id),
+                    right=oe.option_right,
+                    quantity=oe.quantity,
+                    strike=oe.strike,
+                    trade_date=oe.event_date,
+                    currency=oe.currency,
+                    fx_to_usd=oe.fx_to_usd or ONE,
+                    multiplier=oe.multiplier,
+                )
+            )
+
+    ca_q = select(CorporateAction).order_by(CorporateAction.ex_date, CorporateAction.id)
+    for ca in session.scalars(ca_q):
+        ev_id = CORPORATE_ACTION_ID_OFFSET + ca.id
+        instrument = str(ca.instrument_id)
+        currency = ca.currency or "USD"
+        fx = ca.fx_to_usd or ONE
+        if ca.kind == "split":
+            events.append(Split(ev_id, instrument, ca.ratio, ca.ex_date))
+        elif ca.kind == "cash_dividend":
+            events.append(
+                CashDividend(
+                    ev_id, instrument, ca.amount, ca.ex_date, currency, ca.pay_date
+                )
+            )
+        elif ca.kind == "return_of_capital":
+            events.append(
+                ReturnOfCapital(
+                    ev_id,
+                    instrument,
+                    ca.amount,
+                    ca.ex_date,
+                    currency,
+                    ca.pay_date,
+                    fx,
+                )
+            )
+        elif ca.kind == "stock_dividend":
+            events.append(
+                StockDividend(
+                    ev_id,
+                    instrument,
+                    ca.ratio,
+                    ca.ex_date,
+                    value_per_share=ca.amount,
+                    currency=currency,
+                    fx_to_usd=fx,
+                )
+            )
+        else:
+            # merger and symbol_change have no ledger event yet. Skipping them
+            # would silently change the books, so fail loudly.
+            raise LoaderError(f"corporate action {ca.id}: {ca.kind} is not loadable")
+    return events

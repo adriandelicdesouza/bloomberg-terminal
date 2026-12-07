@@ -157,6 +157,25 @@ class CashDividend:
 
 
 @dataclass(frozen=True)
+class ReturnOfCapital:
+    """Return of capital per share (Canadian ACB, D31).
+
+    `amount` is per share, in `currency`. `trade_date` is the ex-date. For a
+    long position the amount reduces the average cost basis. Any part above
+    the remaining basis is a realised gain, and the basis goes to zero. A short
+    position receives no basis change: it owes the distribution in cash.
+    """
+
+    id: int
+    instrument: str
+    amount: Decimal
+    trade_date: date
+    currency: str = "USD"
+    pay_date: date | None = None
+    fx_to_usd: Decimal = ONE
+
+
+@dataclass(frozen=True)
 class StockDividend:
     """Stock dividend. `ratio` = new shares per share held (0.1 is 10%).
 
@@ -174,7 +193,7 @@ class StockDividend:
     fx_to_usd: Decimal = ONE
 
 
-Event = Trade | Expire | Assign | Split | CashDividend | StockDividend
+Event = Trade | Expire | Assign | Split | CashDividend | ReturnOfCapital | StockDividend
 
 
 @dataclass
@@ -375,6 +394,8 @@ class _Engine:
             self._split(e)
         elif isinstance(e, CashDividend):
             self._cash_dividend(e)
+        elif isinstance(e, ReturnOfCapital):
+            self._return_of_capital(e)
         elif isinstance(e, StockDividend):
             self._stock_dividend(e)
         else:  # pragma: no cover
@@ -455,6 +476,70 @@ class _Engine:
                         corporate_action_id=e.id,
                     )
                 )
+
+    def _return_of_capital(self, e: ReturnOfCapital) -> None:
+        if e.amount < 0 or e.fx_to_usd <= 0:
+            raise LedgerError(f"return of capital {e.id}: bad amount or FX rate")
+        for pool in self.pools.values():
+            if pool.instrument != e.instrument or pool.direction is None:
+                continue
+            if pool.currency != e.currency:
+                raise LedgerError(f"event {e.id}: currency changed for {e.instrument}")
+            distribution = _q(e.amount * pool.quantity)
+            distribution_usd = _q(distribution * e.fx_to_usd)
+            if pool.direction == "short":
+                # The short owes the distribution. Its proceeds basis is unchanged.
+                self.cash.append(
+                    CashFlow(
+                        pool.account,
+                        pool.currency,
+                        _q(-distribution),
+                        "dividend",
+                        e.pay_date or e.trade_date,
+                        corporate_action_id=e.id,
+                    )
+                )
+                continue
+            # Long: reduce ACB; the part above the basis is a realised gain.
+            removed = min(distribution, pool.cost)
+            removed_usd = min(distribution_usd, pool.cost_usd)
+            excess = distribution - removed
+            excess_usd = distribution_usd - removed_usd
+            realized_q, realized_usd_q = _q(excess), _q(excess_usd)
+            if removed > ZERO:
+                per_unit = removed / pool.quantity
+                per_unit_usd = removed_usd / pool.quantity
+                for lot in pool.lots:
+                    lot.cost_per_unit = max(ZERO, lot.cost_per_unit - per_unit)
+                    lot.cost_per_unit_usd = max(
+                        ZERO, lot.cost_per_unit_usd - per_unit_usd
+                    )
+            pool.cost -= removed
+            pool.cost_usd -= removed_usd
+            if pool.cost == ZERO:
+                pool.cost_usd = ZERO
+            self.cash.append(
+                CashFlow(
+                    pool.account,
+                    pool.currency,
+                    _q(distribution),
+                    "dividend",
+                    e.pay_date or e.trade_date,
+                    corporate_action_id=e.id,
+                )
+            )
+            self.realizations.append(
+                Realization(
+                    e.id,
+                    pool.account,
+                    pool.instrument,
+                    e.trade_date,
+                    pool.quantity,
+                    pool.currency,
+                    realized_q,
+                    realized_usd_q,
+                )
+            )
 
     def _stock_dividend(self, e: StockDividend) -> None:
         value = e.value_per_share if e.value_per_share is not None else ZERO

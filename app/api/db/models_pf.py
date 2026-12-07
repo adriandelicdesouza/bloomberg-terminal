@@ -186,7 +186,8 @@ class CorporateAction(Base):
         ),
         CheckConstraint(
             "kind IN ("
-            "'split', 'cash_dividend', 'stock_dividend', 'merger', 'symbol_change'"
+            "'split', 'cash_dividend', 'stock_dividend', 'merger', 'symbol_change', "
+            "'return_of_capital'"
             ")",
             name="ck_corporate_actions_kind",
         ),
@@ -197,6 +198,12 @@ class CorporateAction(Base):
         CheckConstraint(
             "kind <> 'cash_dividend' OR (amount IS NOT NULL AND currency IS NOT NULL)",
             name="ck_corporate_actions_cash",
+        ),
+        CheckConstraint(
+            "kind <> 'return_of_capital' OR "
+            "(amount IS NOT NULL AND currency IS NOT NULL "
+            "AND (currency = 'USD' OR fx_to_usd IS NOT NULL))",
+            name="ck_corporate_actions_roc",
         ),
         {"schema": SCHEMA},
     )
@@ -213,6 +220,7 @@ class CorporateAction(Base):
     currency: Mapped[str | None] = mapped_column(
         CHAR(3), ForeignKey("ref.currencies.code")
     )
+    fx_to_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10))
     source: Mapped[str] = mapped_column(Text)
     retrieved_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -231,6 +239,15 @@ class CashLedgerEntry(Base):
         ),
         CheckConstraint(
             "corrects_id IS NULL OR corrects_id <> id", name="ck_cash_ledger_not_self"
+        ),
+        CheckConstraint("fx_to_usd IS NULL OR fx_to_usd > 0", name="ck_cash_ledger_fx"),
+        CheckConstraint(
+            "currency <> 'USD' OR fx_to_usd IS NULL OR fx_to_usd = 1",
+            name="ck_cash_ledger_fx_usd",
+        ),
+        CheckConstraint(
+            "currency = 'USD' OR fx_to_usd IS NOT NULL",
+            name="ck_cash_ledger_fx_required",
         ),
         {"schema": SCHEMA},
     )
@@ -252,6 +269,8 @@ class CashLedgerEntry(Base):
     corrects_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey(f"{SCHEMA}.cash_ledger.id")
     )
+    # NULL = rate not recorded (rows written before migration 0007). USD rows carry 1.
+    fx_to_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10))
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -266,6 +285,16 @@ class Order(Base):
         CheckConstraint(
             "status IN ('active', 'tp_hit', 'sl_hit', 'cancelled')",
             name="ck_orders_status",
+        ),
+        CheckConstraint("direction IN ('long', 'short')", name="ck_orders_direction"),
+        CheckConstraint(
+            "(take_profit IS NULL) = (tp_price IS NULL) "
+            "AND (stop_loss IS NULL) = (sl_price IS NULL)",
+            name="ck_orders_resolved_levels",
+        ),
+        CheckConstraint(
+            "(tp_price IS NULL OR tp_price > 0) AND (sl_price IS NULL OR sl_price > 0)",
+            name="ck_orders_resolved_positive",
         ),
         CheckConstraint(
             "take_profit IS NOT NULL OR stop_loss IS NOT NULL",
@@ -289,11 +318,72 @@ class Order(Base):
     lot_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey(f"{SCHEMA}.lots.id")
     )
+    direction: Mapped[str] = mapped_column(Text)
+    # Entered values: a price, or a percentage (15 means +15%) for pct_from_cost.
     take_profit: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
     stop_loss: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
     level_basis: Mapped[str] = mapped_column(Text)
+    # Resolved absolute trigger prices, kept on the order.
+    tp_price: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    sl_price: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
     status: Mapped[str] = mapped_column(Text, server_default="active")
     last_checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class OptionEvent(Base):
+    """Option expiry, assignment or exercise. Append-only (trigger, migration 0007)."""
+
+    __tablename__ = "option_events"
+    __table_args__ = (
+        Index(
+            "ix_pf_option_events_account_option", "account_id", "option_instrument_id"
+        ),
+        CheckConstraint(
+            "event_kind IN ('expire', 'assign', 'exercise')",
+            name="ck_option_events_kind",
+        ),
+        CheckConstraint(
+            "(event_kind = 'expire' AND underlying_instrument_id IS NULL "
+            "AND option_right IS NULL AND strike IS NULL) "
+            "OR (event_kind <> 'expire' AND underlying_instrument_id IS NOT NULL "
+            "AND option_right IS NOT NULL AND strike IS NOT NULL)",
+            name="ck_option_events_shape",
+        ),
+        CheckConstraint(
+            "option_right IN ('call', 'put') OR option_right IS NULL",
+            name="ck_option_events_right",
+        ),
+        CheckConstraint("quantity > 0", name="ck_option_events_quantity"),
+        CheckConstraint("multiplier > 0", name="ck_option_events_multiplier"),
+        CheckConstraint("strike IS NULL OR strike > 0", name="ck_option_events_strike"),
+        CheckConstraint(
+            "currency = 'USD' OR (fx_to_usd IS NOT NULL AND fx_to_usd > 0)",
+            name="ck_option_events_fx",
+        ),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey(f"{SCHEMA}.accounts.id")
+    )
+    option_instrument_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("ref.instruments.id")
+    )
+    underlying_instrument_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("ref.instruments.id")
+    )
+    event_kind: Mapped[str] = mapped_column(Text)
+    option_right: Mapped[str | None] = mapped_column(Text)
+    strike: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    multiplier: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    currency: Mapped[str] = mapped_column(CHAR(3), ForeignKey("ref.currencies.code"))
+    fx_to_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10))
+    event_date: Mapped[dt.date] = mapped_column(Date)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
