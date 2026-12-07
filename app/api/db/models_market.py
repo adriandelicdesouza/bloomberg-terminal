@@ -212,6 +212,10 @@ class VolSurfaceInput(_Provenance, Base):
     __tablename__ = "vol_surface_inputs"
     __table_args__ = (
         UniqueConstraint("surface_id", "expiry", name="uq_vol_surface_inputs_key"),
+        CheckConstraint(
+            "expiry_years IS NULL OR expiry_years > 0",
+            name="ck_vol_surface_inputs_expiry_years",
+        ),
         {"schema": SCHEMA},
     )
 
@@ -228,6 +232,8 @@ class VolSurfaceInput(_Provenance, Base):
     dividend_schedule: Mapped[Any | None] = mapped_column(JSONB)
     implied_dividend: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
     borrow: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
+    expiry_years: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
+    fit_rmse: Mapped[Decimal | None] = mapped_column(Numeric(20, 12))
 
 
 class VolGridDaily(_Provenance, Base):

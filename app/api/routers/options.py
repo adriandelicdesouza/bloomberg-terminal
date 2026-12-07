@@ -1,0 +1,606 @@
+"""Options chain and pricing routes (#214).
+
+Routes: ``GET /api/options/{id}/expiries``, ``GET /api/options/{id}/chain`` and
+``POST /api/options/price``. Chains come from ``option_chain_snapshots``. Until an
+option-chain source is approved (#74), a missing snapshot is reported as
+unavailable with that reason. Every value is a ``Val`` (app/api/vals.py).
+
+Maths is Python and Decimal at the boundary: the pricing and implied-vol solvers
+come from ``options_platform`` (float internally, rounded back to Decimal), and
+the quote rule is the spread limit of D34. The browser does no arithmetic.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException
+from options_platform.domain import ExerciseStyle, OptionType
+from options_platform.pricing.binomial import crr_price
+from options_platform.pricing.bsm import bsm_greeks, bsm_price
+from options_platform.pricing.implied_vol import solve_implied_vol
+from options_platform.surface.deamericanise import escrowed_spot
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.db.models_market import OptionChainSnapshot, YieldCurve
+from app.api.db.models_ref import OptionContract
+from app.api.deps import DecimalStr, SessionDep, dec
+from app.api.vals import (
+    Val,
+    dec_str,
+    latest_close,
+    latest_surface_input,
+    missing,
+    ok,
+    resolve_underlying,
+)
+
+router = APIRouter(prefix="/api/options", tags=["options"])
+
+NO_CHAIN_SOURCE = "No approved option-chain source (#74)"
+SPREAD_LIMIT = Decimal("0.25")  # D34: MAX_RELATIVE_SPREAD
+RATE_CURVE_ID = "UST"
+TRADING_YEAR_DAYS = Decimal("365")
+MODEL_NOT_FITTED = "model needs a fitted surface vol (#108); none is stored"
+
+Side = Literal["both", "calls", "puts"]
+Model = Literal["crr", "bs"]
+
+
+# ---- response models (OpenAPI; they become the frontend types) ----
+
+
+class ExpiryRow(BaseModel):
+    date: str
+    days: int
+    listed: bool
+
+
+class ExpiriesResponse(BaseModel):
+    status: Literal["ok", "unavailable"]
+    reason: str | None = None
+    expiries: list[ExpiryRow]
+    source: str | None = None
+    as_of: str | None = None
+
+
+class ChainRow(BaseModel):
+    label: str
+    bid: Val
+    ask: Val
+    mid: Val
+    model: Val
+    iv: Val
+    gap: Val
+    delta: Val
+    gamma: Val
+    theta: Val
+    vega: Val
+    quote_status: Val
+
+
+class InputRow(BaseModel):
+    label: str
+    value: Val
+    source: str | None = None
+    as_of: str | None = None
+
+
+class SummaryRow(BaseModel):
+    label: str
+    value: Val
+
+
+class ChainResponse(BaseModel):
+    status: Literal["ok", "unavailable"]
+    reason: str | None = None
+    rows: list[ChainRow]
+    inputs: list[InputRow]
+    summary: list[SummaryRow]
+    as_of: str | None = None
+    delayed: bool = True
+
+
+class PriceResponse(BaseModel):
+    status: Literal["ok", "unavailable"]
+    price: Val
+    delta: Val
+    gamma: Val
+    theta: Val
+    vega: Val
+    rho: Val
+
+
+class DividendIn(BaseModel):
+    days: int = Field(ge=0, description="calendar days from today to the ex-date")
+    amount: DecimalStr = Field(description="cash amount per share as a decimal string")
+
+
+class PriceIn(BaseModel):
+    type: Literal["call", "put"]
+    model: Model = "bs"
+    spot: DecimalStr
+    strike: DecimalStr
+    days: int = Field(ge=1)
+    vol: DecimalStr
+    rate: DecimalStr
+    dividends: list[DividendIn] | None = None
+    div_yield: DecimalStr | None = None
+
+    @model_validator(mode="after")
+    def _one_dividend_form(self) -> PriceIn:
+        if self.dividends is not None and self.div_yield is not None:
+            raise ValueError("give either dividends or div_yield, not both")
+        return self
+
+
+# ---- helpers ----
+
+
+def _label(strike: Decimal, right: str) -> str:
+    return f"{format(strike.normalize(), 'f')}{right}"
+
+
+def _pct(value: Decimal) -> str:
+    return f"{(value * 100).quantize(Decimal('0.1'))}%"
+
+
+def quote_reason(
+    bid: Decimal | None, ask: Decimal | None
+) -> tuple[Decimal | None, str | None]:
+    """(mid, rejection reason). The spread limit is D34 (0.25 of mid)."""
+    if bid is None or ask is None:
+        return None, "no two-sided quote"
+    if bid < 0 or ask <= 0 or ask < bid:
+        return None, "crossed or empty quote"
+    mid = (bid + ask) / 2
+    if mid <= 0:
+        return None, "zero mid"
+    rel = (ask - bid) / mid
+    if rel > SPREAD_LIMIT:
+        return (
+            mid,
+            f"spread {_pct(rel)} of mid above the {_pct(SPREAD_LIMIT)} limit (D34)",
+        )
+    return mid, None
+
+
+def _rate_for(session: Session, days: int) -> tuple[Decimal, dt.date, str] | None:
+    """Latest stored rate point nearest the expiry (no interpolation)."""
+    day = session.scalar(
+        select(func.max(YieldCurve.curve_date)).where(
+            YieldCurve.curve_id == RATE_CURVE_ID
+        )
+    )
+    if day is None:
+        return None
+    rows = session.scalars(
+        select(YieldCurve).where(
+            YieldCurve.curve_id == RATE_CURVE_ID, YieldCurve.curve_date == day
+        )
+    ).all()
+    if not rows:
+        return None
+    target = Decimal(days) / Decimal("30.4375")
+    best = min(
+        rows, key=lambda r: (abs(Decimal(r.tenor_months) - target), r.tenor_months)
+    )
+    return best.rate, day, best.source
+
+
+def _greeks_per_unit(g: Any) -> dict[str, str]:
+    """Theta per calendar day and vega per one vol point (1%), the page's units."""
+    return {
+        "delta": dec_str(g.delta),
+        "gamma": dec_str(g.gamma),
+        "theta": dec_str(g.theta / 365.0),
+        "vega": dec_str(g.vega / 100.0),
+    }
+
+
+def _implied_vol(
+    price: Decimal,
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    q: float,
+    right: OptionType,
+    style: str,
+    model: str,
+) -> float:
+    """Implied vol for a quote. American contracts under the CRR model use the tree."""
+    if model == "crr" and style == "American":
+
+        def pricer(v: float) -> float:
+            return crr_price(spot, strike, t, rate, v, right, ExerciseStyle.AMERICAN, q)
+    else:
+
+        def pricer(v: float) -> float:
+            return bsm_price(spot, strike, t, rate, v, right, q)
+
+    return solve_implied_vol(float(price), pricer)
+
+
+def _chain_unavailable(reason: str, as_of: dt.datetime | None = None) -> dict:
+    return {
+        "status": "unavailable",
+        "reason": reason,
+        "rows": [],
+        "inputs": [],
+        "summary": [],
+        "as_of": as_of.isoformat() if as_of else None,
+        "delayed": True,
+    }
+
+
+# ---- routes ----
+
+
+@router.get("/{id}/expiries", response_model=ExpiriesResponse)
+def expiries(id: str, session: SessionDep) -> dict:
+    """Listed (not yet expired) option expiries stored for a security."""
+    u = resolve_underlying(session, id)
+    if u is None:
+        return {
+            "status": "unavailable",
+            "reason": f"unknown security {id}",
+            "expiries": [],
+            "source": None,
+            "as_of": None,
+        }
+    today = dt.date.today()
+    rows = session.execute(
+        select(
+            OptionContract.expiry, OptionContract.source, OptionContract.retrieved_at
+        )
+        .where(
+            OptionContract.underlying_instrument_id == u.id,
+            OptionContract.expiry >= today,
+        )
+        .order_by(OptionContract.expiry)
+    ).all()
+    if not rows:
+        return {
+            "status": "unavailable",
+            "reason": f"No listed options stored for {u.display_symbol}",
+            "expiries": [],
+            "source": None,
+            "as_of": None,
+        }
+    dates = sorted({r.expiry for r in rows})
+    newest = max(rows, key=lambda r: r.retrieved_at)
+    return {
+        "status": "ok",
+        "expiries": [
+            {"date": d.isoformat(), "days": (d - today).days, "listed": True}
+            for d in dates
+        ],
+        "source": newest.source,
+        "as_of": newest.retrieved_at.date().isoformat(),
+    }
+
+
+@router.get("/{id}/chain", response_model=ChainResponse)
+def chain(
+    id: str,
+    session: SessionDep,
+    expiry: dt.date,
+    side: Side = "both",
+    model: Model = "crr",
+) -> dict:
+    """Model vs market rows for one expiry from the newest stored snapshot."""
+    u = resolve_underlying(session, id)
+    if u is None:
+        return _chain_unavailable(f"unknown security {id}")
+    today = dt.date.today()
+    days = (expiry - today).days
+    if days <= 0:
+        return _chain_unavailable(f"expiry {expiry.isoformat()} is not in the future")
+    last_ts = session.scalar(
+        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
+            OptionChainSnapshot.underlying_id == u.id
+        )
+    )
+    if last_ts is None:
+        return _chain_unavailable(f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet")
+    stmt = (
+        select(OptionChainSnapshot, OptionContract)
+        .join(
+            OptionContract,
+            OptionContract.instrument_id == OptionChainSnapshot.contract_id,
+        )
+        .where(
+            OptionChainSnapshot.underlying_id == u.id,
+            OptionChainSnapshot.snapshot_ts == last_ts,
+            OptionContract.expiry == expiry,
+        )
+    )
+    if side != "both":
+        stmt = stmt.where(OptionContract.right == ("C" if side == "calls" else "P"))
+    pairs = session.execute(
+        stmt.order_by(OptionContract.strike, OptionContract.right)
+    ).all()
+    if not pairs:
+        return _chain_unavailable(
+            f"no chain snapshot stored for {expiry.isoformat()}", last_ts
+        )
+
+    # Inputs. Each one is a Val; an absent input is unavailable, never zero.
+    spot_row = latest_close(session, u.id, today)
+    spot_val = (
+        ok(spot_row.close, spot_row.source, spot_row.trade_date)
+        if spot_row
+        else missing("no stored close for the underlying")
+    )
+    rate = _rate_for(session, days)
+    rate_val = (
+        ok(rate[0], rate[2], rate[1])
+        if rate
+        else missing(f"no stored {RATE_CURVE_ID} rate curve")
+    )
+    surf = latest_surface_input(session, u.id, expiry)
+    fwd_val = (
+        ok(surf.forward, surf.source, surf.retrieved_at.date())
+        if surf
+        else missing("no stored forward (#106)")
+    )
+    div_val = (
+        ok(surf.implied_dividend, surf.source, surf.retrieved_at.date())
+        if surf and surf.implied_dividend is not None
+        else missing("no stored dividend yield (#105)")
+    )
+    inputs = [
+        {
+            "label": "Spot",
+            "value": spot_val,
+            "source": spot_row.source if spot_row else None,
+            "as_of": spot_row.trade_date.isoformat() if spot_row else None,
+        },
+        {
+            "label": "Forward (parity)",
+            "value": fwd_val,
+            "source": surf.source if surf else None,
+            "as_of": None,
+        },
+        {
+            "label": "Rate (curve to expiry)",
+            "value": rate_val,
+            "source": rate[2] if rate else None,
+            "as_of": rate[1].isoformat() if rate else None,
+        },
+        {
+            "label": "Dividends (yield, to expiry)",
+            "value": div_val,
+            "source": surf.source if surf else None,
+            "as_of": None,
+        },
+        {
+            "label": "Days",
+            "value": ok(days, "calendar days from today", today),
+            "source": None,
+            "as_of": today.isoformat(),
+        },
+        {
+            "label": "Model",
+            "value": missing(MODEL_NOT_FITTED),
+            "source": None,
+            "as_of": None,
+        },
+    ]
+
+    t_years = Decimal(days) / TRADING_YEAR_DAYS
+    rows: list[dict] = []
+    gaps_call: list[Decimal] = []
+    gaps_put: list[Decimal] = []
+    rejected = 0
+    priced = 0
+    for snap, c in pairs:
+        src = snap.source
+        as_of = last_ts.isoformat()
+        mid, reject = quote_reason(snap.bid, snap.ask)
+        if reject:
+            rejected += 1
+        quote_status = ok(f"rejected: {reject}" if reject else "ok", src, last_ts)
+        iv_val: dict
+        greeks: dict[str, dict]
+        if reject or mid is None:
+            iv_val = missing(
+                f"not identified: quote {reject or 'has no mid'}", src, as_of
+            )
+            greeks = {
+                k: missing("needs an identified IV", src, as_of)
+                for k in ("delta", "gamma", "theta", "vega")
+            }
+        elif (
+            spot_row is None
+            or rate is None
+            or surf is None
+            or surf.implied_dividend is None
+        ):
+            missing_input = (
+                "spot"
+                if spot_row is None
+                else "rate curve"
+                if rate is None
+                else "dividend yield"
+            )
+            iv_val = missing(f"IV needs a stored {missing_input}", src, as_of)
+            greeks = {
+                k: missing(f"IV needs a stored {missing_input}", src, as_of)
+                for k in ("delta", "gamma", "theta", "vega")
+            }
+        else:
+            right = OptionType.CALL if c.right == "C" else OptionType.PUT
+            try:
+                iv = _implied_vol(
+                    mid,
+                    float(spot_row.close),
+                    float(c.strike),
+                    float(t_years),
+                    float(rate[0]),
+                    float(surf.implied_dividend),
+                    right,
+                    c.style,
+                    model,
+                )
+            except ValueError as exc:
+                iv_val = missing(f"not identified: {exc}", src, as_of)
+                greeks = {
+                    k: missing("needs an identified IV", src, as_of)
+                    for k in ("delta", "gamma", "theta", "vega")
+                }
+            else:
+                iv_val = ok(dec_str(iv), f"derived from {src} (IV solve)", last_ts)
+                if c.style == "American" and model == "crr":
+                    reason = "Greeks for American contracts are not computed"
+                    greeks = {
+                        k: missing(reason, src, as_of)
+                        for k in ("delta", "gamma", "theta", "vega")
+                    }
+                else:
+                    g = bsm_greeks(
+                        float(spot_row.close),
+                        float(c.strike),
+                        float(t_years),
+                        float(rate[0]),
+                        iv,
+                        right,
+                        float(surf.implied_dividend),
+                    )
+                    per = _greeks_per_unit(g)
+                    greeks = {
+                        k: ok(v, f"derived from {src} (BSM)", last_ts)
+                        for k, v in per.items()
+                    }
+        # The model value needs a fitted surface (#108). None is stored: unavailable.
+        model_val = missing(MODEL_NOT_FITTED, src, as_of)
+        gap_val = missing("needs a model value", src, as_of)
+        rows.append(
+            {
+                "label": _label(c.strike, c.right),
+                "bid": ok(snap.bid, src, last_ts)
+                if snap.bid is not None
+                else missing("no bid stored", src, as_of),
+                "ask": ok(snap.ask, src, last_ts)
+                if snap.ask is not None
+                else missing("no ask stored", src, as_of),
+                "mid": ok(mid, src, last_ts)
+                if mid is not None
+                else missing("no two-sided quote", src, as_of),
+                "model": model_val,
+                "iv": iv_val,
+                "gap": gap_val,
+                "delta": greeks["delta"],
+                "gamma": greeks["gamma"],
+                "theta": greeks["theta"],
+                "vega": greeks["vega"],
+                "quote_status": quote_status,
+            }
+        )
+    summary = _summary(priced, rejected, gaps_call, gaps_put)
+    return {
+        "status": "ok",
+        "reason": None,
+        "rows": rows,
+        "inputs": inputs,
+        "summary": summary,
+        "as_of": last_ts.isoformat(),
+        "delayed": True,
+    }
+
+
+def _summary(
+    priced: int, rejected: int, calls: list[Decimal], puts: list[Decimal]
+) -> list[dict]:
+    """Model vs market summary. Gap rows are unavailable with no model values."""
+    all_gaps = [abs(g) for g in calls + puts]
+    none = missing("no model values stored (#108)")
+    if all_gaps:
+        ordered = sorted(all_gaps)
+        mid_i = len(ordered) // 2
+        median = (
+            ordered[mid_i]
+            if len(ordered) % 2
+            else (ordered[mid_i - 1] + ordered[mid_i]) / 2
+        )
+        median_val = ok(median, "derived from chain rows", None)
+        max_val = ok(max(all_gaps), "derived from chain rows", None)
+    else:
+        median_val = max_val = none
+    mean_calls = (
+        ok(sum(calls) / len(calls), "derived from chain rows", None) if calls else none
+    )
+    mean_puts = (
+        ok(sum(puts) / len(puts), "derived from chain rows", None) if puts else none
+    )
+    return [
+        {
+            "label": "Contracts priced",
+            "value": ok(priced, "derived from chain rows", None),
+        },
+        {
+            "label": "Quotes rejected",
+            "value": ok(rejected, "derived from chain rows", None),
+        },
+        {"label": "Median |gap|", "value": median_val},
+        {"label": "Mean gap calls", "value": mean_calls},
+        {"label": "Mean gap puts", "value": mean_puts},
+        {"label": "Max |gap|", "value": max_val},
+    ]
+
+
+@router.post("/price", response_model=PriceResponse)
+def price(req: PriceIn) -> dict:
+    """European BSM or American CRR price and Greeks from request inputs.
+
+    Discrete dividends are escrowed out of the spot (escrowed-dividend model) and
+    the price uses q = 0. A continuous yield (``div_yield``) is passed as q. CRR
+    Greeks are not computed, so they come back unavailable.
+    """
+    today = dt.date.today()
+    source = f"computed from request inputs ({req.model})"
+    as_of = today.isoformat()
+    try:
+        spot = float(dec(req.spot))
+        strike = float(dec(req.strike))
+        vol = float(dec(req.vol))
+        rate = float(dec(req.rate))
+        q = float(dec(req.div_yield)) if req.div_yield is not None else 0.0
+        t = req.days / 365.0
+        if req.dividends:
+            pairs = [(d.days / 365.0, float(dec(d.amount))) for d in req.dividends]
+            spot, _used = escrowed_spot(spot, rate, t, pairs)
+            q = 0.0
+        right = OptionType.CALL if req.type == "call" else OptionType.PUT
+        if req.model == "crr":
+            value = crr_price(
+                spot, strike, t, rate, vol, right, ExerciseStyle.AMERICAN, q
+            )
+        else:
+            value = bsm_price(spot, strike, t, rate, vol, right, q)
+        greeks = None
+        if req.model == "bs":
+            greeks = bsm_greeks(spot, strike, t, rate, vol, right, q)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_input", "reason": str(exc)}
+        ) from exc
+    greek_reason = "Greeks are not computed for the CRR model"
+    if greeks is None:
+        g_vals = {
+            k: missing(greek_reason) for k in ("delta", "gamma", "theta", "vega", "rho")
+        }
+    else:
+        g_vals = {
+            "delta": ok(dec_str(greeks.delta), source, as_of),
+            "gamma": ok(dec_str(greeks.gamma), source, as_of),
+            "theta": ok(dec_str(greeks.theta / 365.0), source, as_of),
+            "vega": ok(dec_str(greeks.vega / 100.0), source, as_of),
+            "rho": ok(dec_str(greeks.rho / 100.0), source, as_of),
+        }
+    return {"status": "ok", "price": ok(dec_str(value), source, as_of), **g_vals}

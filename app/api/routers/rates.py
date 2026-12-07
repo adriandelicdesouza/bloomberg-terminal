@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.api.db.fx_daily import fx_to_usd
 from app.api.db.models_market import YieldCurve
 from app.api.deps import SessionDep, iso, money, unavailable
-from app.api.val import Val, missing, ok
+from app.api.val_str import Val, missing, ok
 
 router = APIRouter(prefix="/api/rates", tags=["rates"])
 

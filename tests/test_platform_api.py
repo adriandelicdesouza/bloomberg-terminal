@@ -635,3 +635,250 @@ def test_openapi_schema_lists_every_route():
         "/api/trades/{trade_id}/reverse",
     ]:
         assert expected in paths
+
+
+# ---- SET, quote strip, portfolio strip and markets (#112) ----------------------
+
+WHOAMI_TUNNEL = {"CF-Connecting-IP": "203.0.113.7"}
+
+
+def _clear_views(factory) -> None:
+    """Empty the tables these tests write, so each test states its own rows."""
+    from app.api.db.models_market import PriceDaily, QuoteSnapshot
+    from app.api.db.models_pf import NavDaily
+
+    with factory() as s:
+        s.query(PriceDaily).delete()
+        s.query(QuoteSnapshot).delete()
+        s.query(NavDaily).delete()
+        s.commit()
+
+
+def _add_nav(
+    factory, nav="1000.0000", day="10.0000", total="50.0000", on=dt.date(2026, 12, 4)
+) -> None:
+    from app.api.db.models_pf import Account, NavDaily
+
+    with factory() as s:
+        acct = s.query(Account).filter_by(name="MAIN").one()
+        s.add(
+            NavDaily(
+                account_id=acct.id,
+                as_of_date=on,
+                nav_usd=Decimal(nav),
+                cash_by_currency={"USD": "200.0000"},
+                day_pnl_usd=Decimal(day),
+                total_pnl_usd=Decimal(total),
+            )
+        )
+        s.commit()
+
+
+def test_whoami_reports_lan_and_tunnel(unconfigured_client):
+    lan = unconfigured_client.get("/api/auth/whoami").json()
+    assert lan == {"access": "lan", "token_required_for_writes": False}
+    tunnel = unconfigured_client.get("/api/auth/whoami", headers=WHOAMI_TUNNEL).json()
+    assert tunnel == {"access": "tunnel", "token_required_for_writes": True}
+
+
+def test_auth_check_needs_the_right_token(unconfigured_client):
+    # From the trusted LAN the guard lets a POST through, so the route checks the token itself.
+    assert unconfigured_client.post("/api/auth/check").status_code == 401
+    wrong = unconfigured_client.post(
+        "/api/auth/check", headers={"X-Terminal-Token": "nope"}
+    )
+    assert wrong.status_code == 401
+    right = unconfigured_client.post(
+        "/api/auth/check", headers={"X-Terminal-Token": TOKEN}
+    )
+    assert right.status_code == 204
+
+
+def test_health_reports_version_and_engine(unconfigured_client):
+    from erp_engine.version import ENGINE_VERSION
+
+    body = unconfigured_client.get("/api/health").json()
+    assert body == {
+        "status": "ok",
+        "version": "0.1.0",
+        "engine_version": ENGINE_VERSION,
+    }
+
+
+@needs_db
+def test_resolve_ok_empty_and_exchange_filter(client):
+    _instrument(client, "RSLV")
+    hit = client.get("/api/instruments/resolve?q=rslv").json()
+    assert hit["status"] == "ok"
+    assert [m["ticker"] for m in hit["matches"]] == ["RSLV"]
+    assert set(hit["matches"][0]) >= {"id", "ticker", "exchange", "name", "kind"}
+    empty = client.get("/api/instruments/resolve?q=NOSUCHTICKER").json()
+    assert empty == {"status": "ok", "matches": []}
+    filtered = client.get("/api/instruments/resolve?q=RSLV&exch=XNYS").json()
+    assert filtered["matches"] == []
+
+
+@needs_db
+def test_quote_unavailable_without_snapshot(client):
+    iid = _instrument(client, "QNONE")
+    body = client.get(f"/api/instruments/{iid}/quote").json()
+    assert body["status"] == "unavailable"
+    assert "#74" in body["reason"]
+    by_ticker = client.get("/api/instruments/QNONE/quote").json()
+    assert by_ticker["status"] == "unavailable"
+    unknown = client.get("/api/instruments/NOSUCH/quote").json()
+    assert unknown["status"] == "unavailable" and "NOSUCH" in unknown["reason"]
+    assert client.get("/api/instruments/999999/quote").status_code == 404
+
+
+@needs_db
+def test_quote_ok_from_stored_snapshot(client, session_factory):
+    from app.api.db.models_market import QuoteSnapshot
+
+    iid = _instrument(client, "QOK")
+    ts = dt.datetime(2026, 12, 4, 20, 0, tzinfo=dt.UTC)
+    with session_factory() as s:
+        s.add(
+            QuoteSnapshot(
+                instrument_id=iid,
+                ts=ts,
+                bid=Decimal("99.10000000"),
+                ask=Decimal("99.30000000"),
+                last=Decimal("99.20000000"),
+                venue="TEST",
+                currency="USD",
+                source="test",
+            )
+        )
+        s.commit()
+    body = client.get(f"/api/instruments/{iid}/quote").json()
+    assert body["status"] == "ok"
+    assert body["value"]["last"] == "99.20000000"
+    assert body["value"]["bid"] == "99.10000000"
+    assert body["source"] == "test"
+    assert body["as_of"] == ts.isoformat()
+
+
+@needs_db
+def test_pf_summary_unavailable_without_nav(client, session_factory):
+    _clear_views(session_factory)
+    body = client.get("/api/pf/summary?account=MAIN").json()
+    assert body["status"] == "unavailable"
+    assert "no NAV rows" in body["reason"]
+
+
+@needs_db
+def test_pf_summary_ok_from_nav_row(client, session_factory):
+    _clear_views(session_factory)
+    _add_nav(session_factory)
+    body = client.get("/api/pf/summary?account=MAIN").json()
+    assert body["status"] == "ok"
+    value = body["value"]
+    assert value["nav"] == "1000.0000"
+    assert value["dayPnl"] == "10.0000"
+    assert value["dayPct"] == "1.01"
+    assert value["cash"] == "200.0000"
+    assert value["positions"].isdigit()
+    rates = {r["key"]: r["value"] for r in value["rates"]}
+    assert rates["UST10"]["status"] == "ok" and rates["UST10"]["value"] == "4.10000000"
+    assert rates["EURUSD"]["status"] == "unavailable"
+
+
+@needs_db
+def test_pf_summary_unknown_account_is_404(client):
+    assert client.get("/api/pf/summary?account=NOPE").status_code == 404
+
+
+@needs_db
+def test_pf_stats_rows_carry_unavailable_risk_share(client):
+    # Earlier tests leave positions in the shared database, so only the row
+    # contract is asserted here: risk share is never invented.
+    body = client.get("/api/pf/stats?account=MAIN").json()
+    assert body["status"] == "ok"
+    assert isinstance(body["rows"], list)
+    for row in body["rows"]:
+        assert row["risk_share"]["status"] == "unavailable"
+        assert "covariance" in row["risk_share"]["reason"]
+        assert row["weight"]["status"] in ("ok", "unavailable")
+
+
+@needs_db
+def test_pf_history_unavailable_when_empty_then_ok(client, session_factory):
+    _clear_views(session_factory)
+    empty = client.get("/api/pf/history?account=MAIN").json()
+    assert empty["status"] == "unavailable" and empty["rows"] == []
+    _add_nav(
+        session_factory,
+        nav="990.0000",
+        day="-5.0000",
+        total="40.0000",
+        on=dt.date(2026, 12, 3),
+    )
+    _add_nav(
+        session_factory,
+        nav="1000.0000",
+        day="10.0000",
+        total="50.0000",
+        on=dt.date(2026, 12, 4),
+    )
+    body = client.get("/api/pf/history?account=MAIN").json()
+    assert body["status"] == "ok"
+    assert [r["date"] for r in body["rows"]] == ["2026-12-03", "2026-12-04"]
+    assert body["rows"][1]["nav_usd"]["value"] == "1000.0000"
+
+
+@needs_db
+def test_pf_checks_report_each_result(client, session_factory):
+    _clear_views(session_factory)
+    body = client.get("/api/pf/checks?account=MAIN").json()
+    assert body["status"] == "ok"
+    by_id = {r["id"]: r for r in body["rows"]}
+    assert by_id["ledger"]["status"] == "pass"
+    assert by_id["nav"]["status"] == "warn"
+    _add_nav(session_factory)
+    after = client.get("/api/pf/checks?account=MAIN").json()
+    assert {r["id"]: r["status"] for r in after["rows"]}["nav"] == "pass"
+
+
+@needs_db
+def test_market_overview_unavailable_when_no_closes(client, session_factory):
+    _clear_views(session_factory)
+    body = client.get("/api/market/overview").json()
+    assert body["status"] == "unavailable"
+    assert "no daily closes" in body["reason"]
+
+
+@needs_db
+def test_market_overview_movers_from_stored_closes(client, session_factory):
+    from app.api.db.models_market import PriceDaily
+
+    _clear_views(session_factory)
+    up = _instrument(client, "MUP")
+    down = _instrument(client, "MDN")
+    rows = []
+    for iid, first, second in ((up, "100", "110"), (down, "50", "45")):
+        for day, close in ((4, first), (5, second)):
+            rows.append(
+                PriceDaily(
+                    instrument_id=iid,
+                    trade_date=dt.date(2026, 12, day),
+                    close=Decimal(close),
+                    currency="USD",
+                    source="test",
+                )
+            )
+    with session_factory() as s:
+        s.add_all(rows)
+        s.commit()
+    body = client.get("/api/market/overview").json()
+    assert body["status"] == "ok"
+    value = body["value"]
+    assert value["indices"] == [] and value["sectors"] == []
+    assert value["indices_reason"]
+    movers = {m["symbol"]: m for m in value["movers"]}
+    assert movers["MUP"]["kind"] == "gainer"
+    assert movers["MUP"]["chg_pct"]["value"] == "10.00"
+    assert movers["MDN"]["kind"] == "loser"
+    assert movers["MDN"]["chg_pct"]["value"] == "-10.00"
+    assert [m["symbol"] for m in value["movers"]][0] == "MUP"
+    _clear_views(session_factory)

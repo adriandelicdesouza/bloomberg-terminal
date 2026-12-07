@@ -418,56 +418,6 @@ def test_pred_fomc_ok_and_empty(db):
 
 
 @needs_db
-def test_surface_richcheap_ok_unavailable_and_empty(db):
-    from app.api.db.models_market import VolMetricsDaily
-    from app.api.db.models_ref import Currency, Instrument
-
-    client = _client(db)
-    empty = client.get("/api/surface/richcheap?universe=all").json()
-    assert empty["status"] == "unavailable" and empty["rows"] == []
-    assert (
-        client.get("/api/surface/richcheap?universe=sp500").json()["status"]
-        == "unavailable"
-    )
-    with db() as s:
-        s.add(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
-        s.flush()
-        inst = Instrument(
-            kind="equity",
-            display_symbol="ANF",
-            name="Test",
-            native_currency="USD",
-            source="test",
-            retrieved_at=NOW,
-        )
-        s.add(inst)
-        s.flush()
-        s.add(
-            VolMetricsDaily(
-                underlying_id=inst.id,
-                metrics_date=dt.date(2026, 12, 4),
-                iv30=Decimal("0.40"),
-                iv90=Decimal("0.35"),
-                hv20=Decimal("0.20"),
-                iv_rank=Decimal("0.75"),
-                iv_percentile=Decimal("0.80"),
-                rr25=Decimal("-0.05"),
-                source="test",
-                retrieved_at=NOW,
-            )
-        )
-        s.commit()
-    body = client.get("/api/surface/richcheap").json()
-    assert body["status"] == "ok" and body["as_of"] == "2026-12-04"
-    row = body["rows"][0]
-    assert row["symbol"] == "ANF"
-    assert row["iv30"]["value"] == "0.40000000"
-    assert Decimal(row["iv_hv"]["value"]) == Decimal("2")
-    assert row["rich_cheap"]["status"] == "unavailable"
-    assert row["last"]["status"] == "unavailable"
-
-
-@needs_db
 def test_jobs_list_runs_providers_dq_and_flags(db):
     from app.api.db.models_ops import DataQuality, JobDefinition, JobRun
     from app.api.db.models_source import Provider

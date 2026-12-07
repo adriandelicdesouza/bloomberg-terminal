@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.api.db.models_econ import FomcProbability, PredMarket, PredPrice
 from app.api.deps import SessionDep, iso, money, not_found, unavailable
-from app.api.val import Val, missing, ok
+from app.api.val_str import Val, missing, ok
 
 router = APIRouter(prefix="/api/pred", tags=["pred"])
 
