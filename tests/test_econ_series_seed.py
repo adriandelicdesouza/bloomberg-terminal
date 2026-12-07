@@ -1,4 +1,4 @@
-"""econ.series seed (issue #77): migration 0007 rows match SERIES_SEED.
+"""econ.series seed (issue #77): migration 0008 rows match SERIES_SEED.
 
 Pure parity check, no database. The migration is applied to a real Postgres by hand
 (see the PR), because the shared throwaway database is stamped by another branch.
@@ -14,7 +14,7 @@ MIGRATION = (
     / "app"
     / "migrations"
     / "versions"
-    / "0007_econ_series_seed.py"
+    / "0008_econ_series_seed.py"
 )
 
 
