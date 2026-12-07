@@ -60,6 +60,15 @@ def _clean(params: Mapping[str, Any]) -> dict[str, str]:
     return {k: _param(v) for k, v in params.items() if v is not None}
 
 
+_LAYER_ID_PREFIX = "ind-"
+
+
+def bare_indicator_id(indicator: str) -> str:
+    """Return the bare indicator id. /api/layers lists ids as `ind-<id>`, but
+    breaks, periods, series and correlate accept only the bare id (prefixed ids 404)."""
+    return indicator.removeprefix(_LAYER_ID_PREFIX)
+
+
 def _bbox(bbox: Sequence[float]) -> str:
     if len(bbox) != 4:
         raise ValueError("bbox needs four values: minLon, minLat, maxLon, maxLat")
@@ -186,12 +195,16 @@ class GeoClient:
         self, level: str, indicator: str, *, period: date | None = None
     ) -> JSON | GeoUnavailable:
         return self._json(
-            "breaks", f"/api/breaks/{level}/{indicator}", {"period": period}
+            "breaks",
+            f"/api/breaks/{level}/{bare_indicator_id(indicator)}",
+            {"period": period},
         )
 
     def periods(self, level: str, indicator: str) -> JSON | GeoUnavailable:
         """Available periods for an indicator, as ISO date strings."""
-        return self._json("periods", f"/api/periods/{level}/{indicator}")
+        return self._json(
+            "periods", f"/api/periods/{level}/{bare_indicator_id(indicator)}"
+        )
 
     def feature(
         self, level: str, geoid: str, *, period: date | None = None
@@ -201,7 +214,10 @@ class GeoClient:
         )
 
     def series(self, level: str, geoid: str, indicator: str) -> JSON | GeoUnavailable:
-        return self._json("series", f"/api/series/{level}/{geoid}/{indicator}")
+        return self._json(
+            "series",
+            f"/api/series/{level}/{geoid}/{bare_indicator_id(indicator)}",
+        )
 
     def news(
         self,
@@ -287,8 +303,8 @@ class GeoClient:
             "/api/correlate",
             {
                 "level": level,
-                "x": x,
-                "y": y,
+                "x": bare_indicator_id(x),
+                "y": bare_indicator_id(y),
                 "period": period,
                 "x_period": x_period,
                 "y_period": y_period,
