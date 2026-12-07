@@ -8,7 +8,7 @@ import { fetchLoaded, loadedState, signed, text } from "./shared/apiData";
 import { IndicatorPanel, indicatorColumns } from "./eco/EcoPage";
 import { filterRows, SORT_WORDS, VolsView } from "./vols/VolsPage";
 import { LayerPanel, GeoPage } from "./geo/GeoPage";
-import { RunHistory, ScheduledJobs, resultColour } from "./jobs/JobsPage";
+import { RunHistory, RunPopover, ScheduledJobs, resultColour } from "./jobs/JobsPage";
 import { ecoRows, jobRows, richCheapRows, SAMPLE_LABEL } from "../fixtures/m3";
 import { pct } from "../format";
 
@@ -138,6 +138,14 @@ describe("JOBS", () => {
   it("worker-down state shows the reason in place of rows", () => {
     const out = html(<ScheduledJobs jobs={[]} state={{ kind: "unavailable", reason: "worker not running" }} onSelect={() => undefined} />);
     expect(out).toContain("worker not running");
+  });
+
+  it("worker down: Next shows the reason, and run history is a dialog popover", () => {
+    const out = html(<ScheduledJobs jobs={jobRows} state={{ kind: "default" }} onSelect={() => undefined} workerRunning={false} />);
+    expect(out).toContain("n/a (worker not running)");
+    const pop = withQuery(<RunPopover name="prices_fx_close" onClose={() => undefined} />);
+    expect(pop).toContain('role="dialog"');
+    expect(pop).toContain("Close");
   });
 
   it("result colours by word", () => {

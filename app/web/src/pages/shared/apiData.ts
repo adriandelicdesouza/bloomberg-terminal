@@ -41,6 +41,8 @@ export function useLoaded<T>(key: unknown[], url: string | null, staleTime: numb
     enabled: url !== null,
     staleTime,
     refetchInterval,
+    // Polling stops while the tab is hidden and resumes when it is visible again.
+    refetchIntervalInBackground: false,
   });
 }
 

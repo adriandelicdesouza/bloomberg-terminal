@@ -28,7 +28,17 @@ export function resultColour(s: string): "text.up" | "text.down" | "text.muted" 
 }
 
 /** Scheduled jobs (rows 11-29). Each label opens that job's run history below the table. */
-export function ScheduledJobs({ jobs, state, onSelect }: { jobs: JobRow[]; state: ReturnType<typeof loadedState>; onSelect: (name: string) => void }) {
+export function ScheduledJobs({
+  jobs,
+  state,
+  onSelect,
+  workerRunning = true,
+}: {
+  jobs: JobRow[];
+  state: ReturnType<typeof loadedState>;
+  onSelect: (name: string) => void;
+  workerRunning?: boolean;
+}) {
   return (
     <Panel title="Scheduled Jobs ▾" menu={[{ label: "Show history for…", command: "JOBS" }]} state={state}>
       {state.kind === "default" &&
@@ -56,7 +66,7 @@ export function ScheduledJobs({ jobs, state, onSelect }: { jobs: JobRow[]; state
                   <td>{j.schedule}</td>
                   <td>{dash(j.last_run_at)}</td>
                   <td style={{ color: cssVar(resultColour(j.last_result)) }}>{j.last_result}</td>
-                  <td>{dash(j.next_run_at ?? null)}</td>
+                  <td>{workerRunning ? dash(j.next_run_at ?? null) : "n/a (worker not running)"}</td>
                 </NumberedRow>
               ))}
             </tbody>
@@ -144,6 +154,25 @@ function FlagsPanel({ state, rows }: { state: ReturnType<typeof loadedState>; ro
 
 const WORKER_NOT_RUNNING = "WORKER NOT RUNNING";
 
+/** Run history as a popover over the page (spec: a popover, not a panel). Escape or Close dismisses it. */
+export function RunPopover({ name, onClose }: { name: string; onClose: () => void }) {
+  return (
+    <div
+      role="dialog"
+      aria-label={`Run history for ${name}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+      style={{ position: "absolute", zIndex: 10, top: 24, left: 8, right: 8, background: cssVar("bg.base"), border: `1px solid ${cssVar("border.panel")}`, padding: "4px" }}
+    >
+      <button type="button" onClick={onClose} style={{ float: "right", background: "none", color: "inherit", border: 0, cursor: "pointer" }}>
+        Close
+      </button>
+      <RunHistory name={name} />
+    </div>
+  );
+}
+
 export function JobsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const jobs = useLoaded<JobsResponse>(["jobs", "list"], "/api/jobs", STALE, REFRESH);
@@ -164,9 +193,9 @@ export function JobsPage() {
     <>
       <p style={{ margin: "4px 8px", color: body?.worker.status === "running" || !body ? cssVar("text.label") : cssVar("text.message") }}>{subtitle}</p>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 8px" }}>
-        <div style={{ flex: "3 1 640px" }}>
-          <ScheduledJobs jobs={body?.rows ?? []} state={loadedState(jobs)} onSelect={setSelected} />
-          {selected && <RunHistory name={selected} />}
+        <div style={{ flex: "3 1 640px", position: "relative" }}>
+          <ScheduledJobs jobs={body?.rows ?? []} state={loadedState(jobs)} onSelect={setSelected} workerRunning={!body || body.worker.status === "running"} />
+          {selected && <RunPopover name={selected} onClose={() => setSelected(null)} />}
           <Panel title="Data Quality ▾" state={loadedState(dq)}>
             {dq.data?.kind === "ok" && <DataTable columns={dqColumns()} rows={dq.data.data.rows} caption="Data quality flags" rowNumberStart={71} />}
           </Panel>
