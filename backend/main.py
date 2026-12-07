@@ -2206,9 +2206,9 @@ async def preflight_handler(full_path: str):
     return {"status": "ok"}
 
 
-# Homepage is the portfolio page (frontend/static/portfolio.html). The previous terminal UI stays at /classic
+# Homepage is the command-line shell (frontend/static/terminal.html). The previous terminal UI stays at /classic
 # and is also the fallback for any other path, so existing deep links keep working.
-PORTFOLIO_PAGE = BASE_DIR / "frontend" / "static" / "portfolio.html"
+HOME_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
 CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
 
 
@@ -2220,7 +2220,7 @@ def _page(path: Path):
 
 @app.get("/")
 def serve_home():
-    return _page(PORTFOLIO_PAGE)
+    return _page(HOME_PAGE)
 
 
 @app.get("/classic")
