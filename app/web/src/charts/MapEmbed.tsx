@@ -98,7 +98,7 @@ export const MapEmbed = forwardRef<MapEmbedHandle, MapEmbedProps>(function MapEm
         created.on("click", (e) => {
           const f = created.queryRenderedFeatures(e.point)[0];
           const id = f ? String(f.id ?? f.properties?.geoid ?? "") : "";
-          selectRef.current?.(f && id ? { layer: String(f.sourceLayer ?? f.source), id } : null);
+          selectRef.current?.(f && id ? { layer: String(f.source), id } : null);
         });
         mapRef.current = created;
       } catch (e) {

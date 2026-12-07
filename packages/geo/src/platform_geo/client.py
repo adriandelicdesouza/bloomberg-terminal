@@ -315,17 +315,65 @@ class GeoClient:
         )
 
     # --- map style and feature attributes (GEO page, #133) ---
-    # The upstream paths below are NOT verified against the GIS service's own API: the
-    # service's source is not in this repo. If GIS answers 404 here, the route reports
-    # GIS unavailable with kind not_found. Verify before relying on these routes.
+    # Checked against geospatial-intelligence app.py (2026-12-07).
+    # GIS has no /api/style and no /api/features route. The style is composed here from
+    # GIS's /api/layers levels. Attributes come from GIS's /api/feature/{level}/{geoid}.
 
     def style(self) -> JSON | GeoUnavailable:
-        """MapLibre style JSON as GIS produces it. The route rewrites tile URLs."""
-        return self._json("style", "/api/style")
+        """MapLibre style from the GIS level list; tiles point at the proxy."""
+        layers = self.layers()
+        if isinstance(layers, GeoUnavailable):
+            return GeoUnavailable(
+                "style", layers.kind, status=layers.status, detail=layers.detail
+            )
+        levels = layers.get("levels") if isinstance(layers, dict) else None
+        if not isinstance(levels, list) or not levels:
+            return GeoUnavailable(
+                "style", "bad_response", detail="layers has no levels"
+            )
+        sources: dict[str, Any] = {}
+        map_layers: list[dict[str, Any]] = [
+            {"id": "bg", "type": "background", "paint": {"background-color": "#e9ecef"}}
+        ]
+        for lv in levels:
+            if not isinstance(lv, dict) or not isinstance(lv.get("id"), str):
+                return GeoUnavailable(
+                    "style", "bad_response", detail="level without id"
+                )
+            lid = lv["id"]
+            zoom = {"minzoom": lv.get("minzoom", 0), "maxzoom": lv.get("maxzoom", 23)}
+            sources[f"units-{lid}"] = {
+                "type": "vector",
+                "tiles": [f"/api/geo/tiles/{lid}/{{z}}/{{x}}/{{y}}.mvt"],
+                "minzoom": zoom["minzoom"],
+                "maxzoom": zoom["maxzoom"],
+            }
+            map_layers.append(
+                {
+                    "id": f"units-fill-{lid}",
+                    "type": "fill",
+                    "source": f"units-{lid}",
+                    "source-layer": "units",
+                    **zoom,
+                    "paint": {"fill-color": "#c9d3dd", "fill-opacity": 0.6},
+                }
+            )
+            map_layers.append(
+                {
+                    "id": f"units-line-{lid}",
+                    "type": "line",
+                    "source": f"units-{lid}",
+                    "source-layer": "units",
+                    **zoom,
+                    "paint": {"line-color": "#6c7a89", "line-width": 0.5},
+                }
+            )
+        return {"version": 8, "sources": sources, "layers": map_layers}
 
     def feature_attributes(self, layer: str, feature_id: str) -> JSON | GeoUnavailable:
-        """One feature's attributes as GIS produces them. The route shapes them."""
-        return self._json("feature_attributes", f"/api/features/{layer}/{feature_id}")
+        """One GIS feature. ``layer`` is a level id or ``units-<level>``."""
+        level = layer.removeprefix("units-")
+        return self._json("feature_attributes", f"/api/feature/{level}/{feature_id}")
 
     @property
     def base_url(self) -> str | None:
