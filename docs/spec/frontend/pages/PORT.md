@@ -5,7 +5,7 @@
 - **Context:** `Portfolio USD`. **Function:** `Portfolio Overview`.
 - **Subtitle:** `MAIN ACCOUNT · BASE CCY USD` (the account name comes from the API).
 - **Strip:** the portfolio strip.
-- **Tabs:** none in M3. [FQ9](../open-questions.md#fq9)(b) proposes `1) Holdings 2) Stats 3) History 4) Checks`.
+- **Tabs:** `1) Holdings 2) Stats 3) History 4) Checks` (tab number in the `tab` query; `PORT 2` opens Stats). Tabs 2-4 follow [FQ9](../open-questions.md#fq9)(b), as the group pie table and the NAV history table; the Stats tab's weights and risk share, and the Checks tab, are Proposed routes owned by #112.
 
 ## Panels
 
@@ -53,7 +53,7 @@ The mockup's table has no Diff column. The spec ([06](../../06-frontend.md#port-
 
 ## Charts
 
-None in M3.
+None in M3. The group pie is a table (Stats tab, `Group Weights`); the NAV history is a table (History tab) until a chart is approved.
 
 ## Keys
 
