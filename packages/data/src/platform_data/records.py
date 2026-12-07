@@ -77,3 +77,31 @@ class CotRow:
     retrieved_at: datetime
     positions: Mapping[str, Decimal | None]
     flags: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class Holding13F:
+    """One 13F information-table line: one filer's position in one CUSIP.
+
+    Source: SEC quarterly Form 13F data sets (D36). ``value`` is the VALUE column as
+    reported; its unit is an open point (see the 13F adapter docstring) and is flagged
+    ``value_unit_unverified``. ``period`` is the report period (PERIODOFREPORT) and
+    ``filed`` the filing date. Amendments are kept and flagged ``amendment``.
+    """
+
+    source: str
+    cusip: str
+    instrument: str
+    filer_cik: str
+    filer_name: str | None
+    accession: str
+    form_type: str
+    period: date
+    filed: date
+    shares: Decimal | None
+    shares_type: str | None
+    put_call: str | None
+    value: Decimal | None
+    source_url: str
+    retrieved_at: datetime
+    flags: frozenset[str] = frozenset()

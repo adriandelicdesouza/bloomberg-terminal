@@ -21,6 +21,7 @@ from platform_data.adapters.ken_french import KenFrenchProvider
 from platform_data.adapters.nyfed import NyFedAdapter
 from platform_data.adapters.openfigi import OpenFigiSource
 from platform_data.adapters.sec import SecProvider
+from platform_data.adapters.sec_13f import Form13FSource
 from platform_data.adapters.sec_form4 import Form4Source
 from platform_data.adapters.treasury import TreasuryCurveProvider, TreasuryCurveSource
 from platform_data.interfaces import (
@@ -111,6 +112,14 @@ def _sec() -> SecProvider:
     return SecProvider(user_agent=SEC_UA, transport=_status(404), limiter=_limiter())
 
 
+def _form13f() -> Form13FSource:
+    return Form13FSource(
+        _sec(),
+        dataset_url="https://www.sec.gov/x/sample.zip",
+        instrument_cusips={"MSFT": "594918104"},
+    )
+
+
 def _treasury() -> TreasuryCurveSource:
     provider = TreasuryCurveProvider(transport=_status(404), sleep=_no_sleep)
     return TreasuryCurveSource(provider)
@@ -127,6 +136,7 @@ CASES = [
     pytest.param(_damodaran, (ReferenceDataSource,), id="damodaran"),
     pytest.param(_sec, (FilingsSource,), id="sec"),
     pytest.param(lambda: Form4Source(_sec()), (InsiderTxSource,), id="sec_form4"),
+    pytest.param(_form13f, (), id="sec_13f"),
     pytest.param(_treasury, (CurveSource,), id="treasury_curve"),
     pytest.param(
         lambda: TreasuryCurveProvider(transport=_status(404), sleep=_no_sleep),
@@ -170,6 +180,7 @@ DOMAIN_CALLS = [
     pytest.param(
         lambda: Form4Source(_sec()), "insider_tx", ("320193",), id="form4.insider_tx"
     ),
+    pytest.param(_form13f, "holdings_13f", ("MSFT",), id="sec_13f.holdings_13f"),
     pytest.param(_treasury, "curve", ("UST_PAR", DAY), id="treasury.curve"),
 ]
 
