@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal</title>
+<style>
+  :root { --bg:#000; --panel:#0b0b0b; --amber:#FFA028; --text:#FFFFFF; --dim:#8C8C8C; --up:#2EE85A; --down:#FF4D4D; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Roboto Mono", ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
+  header { background:var(--amber); color:#000; font-weight:700; padding:3px 8px; display:flex; justify-content:space-between; gap:12px; }
+  #cmdbar { display:flex; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid #222; }
+  #cmdbar label { color:var(--amber); }
+  #cmd { flex:1; background:#000; color:var(--text); border:1px solid #333; font:inherit; padding:4px 6px; text-transform:uppercase; }
+  #msg { padding:4px 8px; color:var(--dim); min-height:22px; }
+  #msg.err { color:var(--down); }
+  main { padding:8px; display:grid; gap:10px; }
+  .panel { border:1px solid #222; background:var(--panel); }
+  .panel h2 { margin:0; background:var(--amber); color:#000; font-size:12px; padding:2px 6px; letter-spacing:1px; }
+  .summary { display:flex; flex-wrap:wrap; gap:16px; padding:6px 8px; }
+  .summary span.k { color:var(--amber); margin-right:6px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:right; padding:3px 6px; border-bottom:1px solid #1a1a1a; white-space:nowrap; }
+  th { color:var(--amber); font-weight:500; }
+  td.l, th.l { text-align:left; }
+  td.num-ref { color:var(--amber); text-align:left; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .msg-box { padding:8px; color:var(--dim); }
+  .err-box { padding:8px; color:var(--down); }
+  .hint { color:var(--dim); font-size:11px; padding:4px 8px; }
+</style>
+</head>
+<body>
+<header><span id="title">PORT · Portfolio USD</span><span id="asof"></span></header>
+<div id="cmdbar">
+  <label for="cmd">&gt;</label>
+  <input id="cmd" autocomplete="off" spellcheck="false" autofocus>
+</div>
+<div id="msg"></div>
+<main id="screen"></main>
+<div class="hint">PORT portfolio · TRD trades · WL watchlist · BACK or &lt; or 94 to go back · Esc clears the line</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Formatting only. All financial figures come from the Python API.
+  function esc(v) {
+    return String(v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function num(v, d) {
+    if (v === null || v === undefined || v === "") return "n/a";
+    return Number(v).toLocaleString("en-US", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+  }
+  function pct(v) {
+    if (v === null || v === undefined) return "n/a";
+    var n = Number(v) * 100;
+    return (n >= 0 ? "+" : "") + n.toFixed(1) + "%";
+  }
+  function signed(v, d) {
+    if (v === null || v === undefined) return "n/a";
+    var n = Number(v);
+    return (n >= 0 ? "+" : "") + num(n, d);
+  }
+  function cls(v) { return v === null || v === undefined ? "" : (Number(v) >= 0 ? "up" : "down"); }
+  function getJSON(url) {
+    return fetch(url, { headers: { Accept: "application/json" } }).then(function (r) {
+      if (!r.ok) throw new Error(url + " " + r.status);
+      return r.json();
+    });
+  }
+
+  // Command registry. Codes come from docs/spec/frontend/commands.md.
+  // status: "live" (built here), or "planned" with the milestone from the spec.
+  var REGISTRY = {
+    PORT: { status: "live", title: "Portfolio USD · Portfolio Overview" },
+    TRD: { status: "planned", milestone: "M3", title: "Trades and Orders" },
+    WL: { status: "planned", milestone: "M3", title: "Watchlist" },
+    FX: { status: "planned", milestone: "M3", title: "FX Research" },
+    RATES: { status: "planned", milestone: "M3", title: "Rates and Curves" },
+    WIRP: { status: "planned", milestone: "M3", title: "Rate Probabilities" },
+    PRED: { status: "planned", milestone: "M3", title: "Prediction Markets" },
+    ECO: { status: "planned", milestone: "M3", title: "Economic Data" },
+    VOLS: { status: "planned", milestone: "M3", title: "Vol Screener" },
+    GEO: { status: "planned", milestone: "M3", title: "GIS Map" },
+    JOBS: { status: "planned", milestone: "M3", title: "Scheduler and Health" },
+    HELP: { status: "planned", milestone: "M3", title: "Command Codes" },
+    SET: { status: "planned", milestone: "M3", title: "Settings" },
+    ALRT: { status: "planned", milestone: "M5", title: "Alerts" },
+    NEWS: { status: "planned", milestone: "M5", title: "News" },
+    AI: { status: "planned", milestone: "M6", title: "AI Drafts" }
+  };
+  var ALIASES = { "<": "BACK", "94": "BACK", "96": "SET" };
+
+  var history = [];
+  var current = { code: "PORT", args: [] };
+  var holdingsRows = [];
+
+  function setMsg(text, isErr) {
+    var m = document.getElementById("msg");
+    m.textContent = text || "";
+    m.className = isErr ? "err" : "";
+  }
+  function setTitle(text) { document.getElementById("title").textContent = text; }
+  function screen(html) { document.getElementById("screen").innerHTML = html; }
+
+  // Pages
+
+  function showPort() {
+    setTitle("PORT · Portfolio USD · Portfolio Overview");
+    screen('<div class="msg-box">Loading…</div>');
+    Promise.all([getJSON("/api/pf/overview"), getJSON("/api/pf/trades")]).then(function (res) {
+      var o = res[0];
+      var s = o.summary || {};
+      document.getElementById("asof").textContent = o.asof ? "AS OF " + o.asof.replace("T", " ") : "";
+      holdingsRows = (o.holdings || []).slice();
+      var summary = [
+        ["Value", num(s.value)], ["Cash", num(s.cash)], ["Holdings MV", num(s.holdings_mv)],
+        ["Gain", signed(s.gain), s.gain], ["Total return", pct(s.total_return), s.total_return],
+        ["Unrealized", signed(s.unrealized), s.unrealized], ["Realized", signed(s.realized), s.realized]
+      ].map(function (p) {
+        return '<span><span class="k">' + esc(p[0]) + '</span><span class="' + cls(p[2]) + '">' + esc(p[1]) + "</span></span>";
+      }).join("");
+      var rows = holdingsRows.map(function (h, i) {
+        return "<tr>" +
+          '<td class="num-ref">' + (11 + i) + ") " + esc(h.ticker) + "</td>" +
+          "<td class='l'>" + esc(h.group || "") + "</td>" +
+          "<td>" + num(h.shares, 2) + "</td>" +
+          "<td>" + num(h.avg_cost, 2) + "</td>" +
+          "<td>" + num(h.price, 2) + (h.priced ? "" : " *") + "</td>" +
+          "<td>" + num(h.mv) + "</td>" +
+          "<td>" + pct(h.weight) + "</td>" +
+          "<td class='" + cls(h.ret) + "'>" + pct(h.ret) + "</td>" +
+          "<td class='" + cls(h.unrealized) + "'>" + signed(h.unrealized) + "</td>" +
+          "<td class='" + cls(h.total) + "'>" + signed(h.total) + "</td>" +
+          "</tr>";
+      }).join("");
+      var holdingsHtml = holdingsRows.length
+        ? "<table><thead><tr><th class='l'>Security</th><th class='l'>Group</th><th>Shares</th><th>Avg cost</th><th>Price</th><th>MV</th><th>Weight</th><th>Return</th><th>Unrealized</th><th>Total</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+          (holdingsRows.some(function (h) { return !h.priced; }) ? '<div class="msg-box">* No live price. Valued at cost.</div>' : "")
+        : '<div class="msg-box">No open positions.</div>';
+      screen(
+        '<section class="panel"><h2>SUMMARY</h2><div class="summary">' + summary + "</div></section>" +
+        '<section class="panel"><h2>HOLDINGS · BASED ON LEDGER</h2>' + holdingsHtml + "</section>"
+      );
+    }).catch(function () {
+      screen('<div class="err-box">Portfolio unavailable. The API did not respond.</div>');
+    });
+  }
+
+  function showPlanned(code, entry) {
+    setTitle(code + " · " + entry.title);
+    screen('<div class="msg-box">' + esc(code) + " is planned for " + esc(entry.milestone) + " and is not built yet.</div>");
+  }
+
+  function show(code, args) {
+    current = { code: code, args: args || [] };
+    var entry = REGISTRY[code];
+    if (code === "PORT") return showPort();
+    if (entry) return showPlanned(code, entry);
+    screen('<div class="err-box">Unknown code: ' + esc(code) + "</div>");
+  }
+
+  // Command line
+
+  function goBack() {
+    if (!history.length) { setMsg("Nothing to go back to"); return; }
+    var prev = history.pop();
+    current = prev;
+    show(prev.code, prev.args);
+    setMsg("");
+  }
+
+  function run(raw) {
+    var tokens = (raw || "").trim().toUpperCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) { setMsg(""); return; }
+    var head = tokens[0];
+    if (head === "BACK" || head === "<" || head === "94") { goBack(); return; }
+    if (/^[0-9]/.test(head) && !ALIASES[head]) {
+      // Numbered rows and tabs are not built in this shell yet.
+      setMsg("No row " + head + " on this page", true);
+      return;
+    }
+    var code = ALIASES[head] || head;
+    if (!REGISTRY[code]) {
+      setMsg("Unknown code: " + head, true);
+      return;
+    }
+    history.push(current);
+    setMsg("");
+    show(code, tokens.slice(1));
+  }
+
+  var input = document.getElementById("cmd");
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      var line = input.value;
+      input.value = "";
+      run(line);
+    } else if (e.key === "Escape") {
+      if (input.value === "") { goBack(); } else { input.value = ""; }
+    }
+  });
+
+  show("PORT", []);
+  input.focus();
+})();
+</script>
+</body>
+</html>
