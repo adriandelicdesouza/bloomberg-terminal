@@ -1,18 +1,21 @@
-"""Write protection for state-changing API routes (#25).
+"""Write protection for state-changing API routes (#25; moved here in #112).
 
 Policy for a non-GET request under /api/ that is not a pure computation:
 
-1. Allowed with the write token: `X-Terminal-Token: <token>` or `Authorization: Bearer <token>`.
-   The token is TERMINAL_API_TOKEN from the environment, else the contents of data/api_token
-   (git-ignored; create it with `openssl rand -hex 24 > data/api_token`).
-2. Allowed without a token when the request comes straight from a trusted network: loopback,
-   private LAN ranges or Tailscale (100.64.0.0/10), with no proxy headers. Requests through the
-   Cloudflare tunnel arrive from loopback but carry CF-Connecting-IP / CF-Ray, so they are not
-   "straight from" anywhere and need the token. Set TERMINAL_TRUST_LAN=0 to require the token
+1. Allowed with the write token: `X-Terminal-Token: <token>` or
+   `Authorization: Bearer <token>`. The token is TERMINAL_API_TOKEN from the
+   environment, else the contents of data/api_token (git-ignored; create it
+   with `openssl rand -hex 24 > data/api_token`).
+2. Allowed without a token when the request comes straight from a trusted
+   network: loopback, private LAN ranges or Tailscale (100.64.0.0/10), with no
+   proxy headers. Requests through the Cloudflare tunnel arrive from loopback
+   but carry CF-Connecting-IP / CF-Ray, so they are not "straight from"
+   anywhere and need the token. Set TERMINAL_TRUST_LAN=0 to require the token
    everywhere.
-3. Allowed when TERMINAL_TRUST_CF_ACCESS=1 and Cloudflare Access has authenticated the request
-   (Cf-Access-Jwt-Assertion present). Only turn this on once Access protects the hostname,
-   because without Access a client could send that header itself.
+3. Allowed when TERMINAL_TRUST_CF_ACCESS=1 and Cloudflare Access has
+   authenticated the request (Cf-Access-Jwt-Assertion present). Only turn this
+   on once Access protects the hostname, because without Access a client
+   could send that header itself.
 4. Otherwise 401 with code "auth_required".
 
 GET requests and the pure-computation endpoints below are open.
@@ -25,10 +28,10 @@ import ipaddress
 import os
 from pathlib import Path
 
-TOKEN_FILE = Path(__file__).resolve().parent.parent / "data" / "api_token"
+TOKEN_FILE = Path(__file__).resolve().parents[2] / "data" / "api_token"
 
-# POST endpoints that only compute from the request body or saved results: no state change,
-# no outbound request.
+# POST endpoints that only compute from the request body or saved results:
+# no state change, no outbound request.
 OPEN_POSTS = {
     "/api/dcf/calculate",
     "/api/dcf/wacc",
@@ -101,7 +104,7 @@ def direct_from_trusted_network(client_host: str | None, headers) -> bool:
 
 
 def check(method: str, path: str, client_host: str | None, headers) -> tuple[bool, str]:
-    """(allowed, reason). `reason` names the rule that allowed or refused the request."""
+    """(allowed, reason). `reason` names the rule that allowed or refused it."""
     if not needs_write_auth(method, path):
         return True, "open"
     expected = configured_token()

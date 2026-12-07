@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import sqlite3
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -134,7 +135,8 @@ async def security_headers(request: Request, call_next):
 # ── Valuation engine (assumptions, densities, polytope, options) ─────────────
 os.environ.setdefault("ND_SEC_USER_AGENT", SEC_USER_AGENT)
 try:  # imported as a package in tests, run as a script in production
-    from . import auth as write_auth  # noqa: E402
+    from app.api import auth as write_auth  # noqa: E402  (#112 moved auth)
+
     from . import (
         dcf_adapter,  # noqa: E402
         dividends,  # noqa: E402
@@ -143,12 +145,15 @@ try:  # imported as a package in tests, run as a script in production
     from . import valuation_defaults as vd  # noqa: E402
     from .symbols import normalize_symbol  # noqa: E402
 except ImportError:
-    import auth as write_auth  # noqa: E402
+    # run as a script: the repo root must be importable for app.api
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import dcf_adapter  # noqa: E402
     import dividends  # noqa: E402
     import fundamentals  # noqa: E402
     import valuation_defaults as vd  # noqa: E402
     from symbols import normalize_symbol  # noqa: E402
+
+    from app.api import auth as write_auth  # noqa: E402
 try:
     from .engine_api import router as engine_router  # noqa: E402
 except ImportError:
