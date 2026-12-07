@@ -170,7 +170,10 @@ export function ValView(p: ValViewProps) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
-        <Panel title="Fair Value - erp_engine FCFF Base Case ▾" menu={[{ label: "Price graph", command: "GP" }]} state={panelState(latest)}>
+        <Panel title="Fair Value - erp_engine FCFF Base Case ▾" menu={[
+          { label: "Price graph", command: "GP" },
+          { label: "What-if (DCF)", command: "DCF" },
+        ]} state={panelState(latest)}>
           <DataTable columns={FV_COLUMNS} rows={fv} caption="Fair value: prior run and current" rowNumberStart={11} emptyMessage="No valuation run for this name" />
         </Panel>
         <BeliefPanel belief={p.belief} />
