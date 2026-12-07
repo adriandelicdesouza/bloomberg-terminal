@@ -117,10 +117,11 @@ export interface FormFieldProps {
   error?: string;
   hint?: string;
   required?: boolean;
+  onBlur?: () => void;
 }
 
 /** Labelled input. Decimal inputs keep the user's string; the browser parses nothing for maths. */
-export function FormField({ n, label, name, type, value, onChange, options = [], error, hint, required }: FormFieldProps) {
+export function FormField({ n, label, name, type, value, onChange, options = [], error, hint, required, onBlur }: FormFieldProps) {
   const id = useId();
   const errId = `${id}-err`;
   const hintId = `${id}-hint`;
@@ -136,10 +137,11 @@ export function FormField({ n, label, name, type, value, onChange, options = [],
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
       <label htmlFor={id} style={{ color: cssVar("text.label"), fontSize: "12px" }}>
-        {n}) {label}
+        {n ? `${n}) ` : ""}
+        {label}
       </label>
       {type === "select" ? (
-        <select id={id} name={name} value={value} required={required} aria-invalid={error ? true : undefined}
+        <select id={id} data-field={n} name={name} value={value} required={required} aria-invalid={error ? true : undefined}
           aria-describedby={described} onChange={(e) => onChange(e.target.value)} style={inputStyle}>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -150,6 +152,7 @@ export function FormField({ n, label, name, type, value, onChange, options = [],
       ) : (
         <input
           id={id}
+          data-field={n}
           name={name}
           type={type === "date" ? "date" : "text"}
           inputMode={type === "decimal" ? "decimal" : undefined}
@@ -158,6 +161,7 @@ export function FormField({ n, label, name, type, value, onChange, options = [],
           aria-invalid={error ? true : undefined}
           aria-describedby={described}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
           style={inputStyle}
         />
       )}

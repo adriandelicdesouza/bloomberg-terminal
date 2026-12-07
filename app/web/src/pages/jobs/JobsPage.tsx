@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, type Column } from "../../design";
 import { cssVar } from "../../theme/tokens";
-import { loadedState, text, useLoaded } from "../shared/data";
+import { loadedState, text, useLoaded } from "../shared/apiData";
 
 export interface JobRow {
   name: string;

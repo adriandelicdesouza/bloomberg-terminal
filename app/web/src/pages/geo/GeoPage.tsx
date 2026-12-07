@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { Banner, EmptyState, KeyHints, NumberedRow, Panel, UnavailableState } from "../../design";
 import { cssVar } from "../../theme/tokens";
-import { loadedState, useLoaded } from "../shared/data";
+import { loadedState, useLoaded } from "../shared/apiData";
 
 export interface LegendItem {
   colour: string;

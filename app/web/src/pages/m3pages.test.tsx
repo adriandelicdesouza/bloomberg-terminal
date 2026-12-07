@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchLoaded, loadedState, signed, text } from "./shared/data";
+import { fetchLoaded, loadedState, signed, text } from "./shared/apiData";
 import { IndicatorPanel } from "./eco/EcoPage";
 import { filterRows, VolsView } from "./vols/VolsPage";
 import { LayerPanel, GeoPage } from "./geo/GeoPage";

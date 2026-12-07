@@ -9,7 +9,7 @@ import { DataTable, EmptyState, KeyHints, NumberedRow, Panel, UnavailableState, 
 import type { PageProps } from "../../codes/registry";
 import { count, date, price, pct, ratePct } from "../../format";
 import { cssVar } from "../../theme/tokens";
-import { loadedState, signed, text, useLoaded } from "../shared/data";
+import { loadedState, signed, text, useLoaded } from "../shared/apiData";
 
 export interface EcoGroup {
   key: string;

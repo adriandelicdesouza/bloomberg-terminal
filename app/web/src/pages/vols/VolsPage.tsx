@@ -7,7 +7,7 @@ import { DataTable, EmptyState, KeyHints, Panel, type Column, type Sort } from "
 import type { PageProps } from "../../codes/registry";
 import { date, pct, pctChg, price, ratio } from "../../format";
 import { cssVar } from "../../theme/tokens";
-import { loadedState, text, useLoaded } from "../shared/data";
+import { loadedState, text, useLoaded } from "../shared/apiData";
 
 export interface RichCheapRow {
   symbol: string;
