@@ -74,7 +74,7 @@ def test_success_returns_typed_holdings_with_provenance():
     assert first.cusip == MSFT and first.instrument == "MSFT"
     assert first.retrieved_at == NOW
     assert first.source_url == URL
-    assert "value_unit_unverified" in first.flags
+    assert "value_from_thousands" not in first.flags  # filed 2026: whole dollars
     # Amendment kept and flagged; CUSIP with trailing space matched; put kept.
     assert second.form_type == "13F-HR/A"
     assert {"amendment", "no_coverpage", "put_call"} <= second.flags
@@ -175,6 +175,34 @@ def test_non_numeric_value_is_bad_data():
     )
     result = _source(_provider(body)).holdings_13f("MSFT")
     assert unwrap_err(result).kind is ErrorKind.BAD_DATA
+
+
+def test_pre_2023_values_are_converted_from_thousands():
+    """Pre-2023-01-03 filings report VALUE in thousands; the adapter returns dollars."""
+    rows = []
+    for acc, filed in (
+        ("0000111111-22-000001", "30-DEC-2022"),
+        ("0000111111-23-000001", "03-JAN-2023"),
+    ):
+        rows.append((acc, filed))
+    body = _zip(
+        {
+            "SUBMISSION.tsv": SUB_HEADER
+            + "".join(f"{a}\t{f}\t13F-HR\t111111\t30-SEP-2022\n" for a, f in rows),
+            "COVERPAGE.tsv": "ACCESSION_NUMBER\tFILINGMANAGER_NAME\n",
+            "INFOTABLE.tsv": (
+                "ACCESSION_NUMBER\tCUSIP\tVALUE\tSSHPRNAMT\tSSHPRNAMTTYPE\tPUTCALL\t"
+                "NAMEOFISSUER\n"
+                + "".join(f"{a}\t594918104\t1500\t5\tSH\t\tX\n" for a, _ in rows)
+            ),
+        }
+    )
+    got = {
+        r.accession: r for r in unwrap(_source(_provider(body)).holdings_13f("MSFT"))
+    }
+    old, new = got["0000111111-22-000001"], got["0000111111-23-000001"]
+    assert old.value == Decimal("1500000") and "value_from_thousands" in old.flags
+    assert new.value == Decimal("1500") and "value_from_thousands" not in new.flags
 
 
 @pytest.mark.live

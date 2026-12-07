@@ -17,8 +17,10 @@ file.
 OPEN POINTS (not verified; the SEC's 13F data set PDF was not readable here):
 - TSV column names are taken from the SEC's 13F data set documentation. A missing
   column is a ``bad_data`` error, so a mismatch fails loudly, never silently.
-- The VALUE unit (whole dollars or thousands) for filings after January 2023 is not
-  confirmed. Values are returned as reported and flagged ``value_unit_unverified``.
+- VALUE unit: the 2022 Form 13F amendments require values rounded to the nearest
+  dollar for filings made on or after 2023-01-03; earlier filings report thousands.
+  ``value`` is always whole US dollars: pre-2023 values are multiplied by 1,000 and
+  flagged ``value_from_thousands``.
 A live test (``@pytest.mark.live``) is the check for both.
 
 Scan: the ZIP is streamed to disk (never held in memory). ``INFOTABLE.tsv`` is read row
@@ -70,6 +72,8 @@ SUBMISSION_COLS: Final = (
     "CIK",
     "PERIODOFREPORT",
 )
+# Filings made on or after this date report VALUE in whole dollars (thousands before).
+DOLLAR_VALUES_FROM: Final = date(2023, 1, 3)
 COVERPAGE_COLS: Final = ("ACCESSION_NUMBER", "FILINGMANAGER_NAME")
 
 
@@ -156,14 +160,18 @@ def scan_dataset(
         if sub is None:
             raise _error(ErrorKind.BAD_DATA, f"no SUBMISSION row for {acc}")
         cover = covers.get(acc)
-        flags = {"value_unit_unverified"}
+        flags: set[str] = set()
         if cover is None:
             flags.add("no_coverpage")
         if sub["SUBMISSIONTYPE"].endswith("/A"):
             flags.add("amendment")
         value = _dec(r["VALUE"], "VALUE")
+        filed = _date(sub["FILING_DATE"], "FILING_DATE")
         if value is None:
             flags.add("missing")
+        elif filed < DOLLAR_VALUES_FROM:
+            value = value * 1000
+            flags.add("value_from_thousands")
         if r["PUTCALL"]:
             flags.add("put_call")
         out.append(
@@ -176,7 +184,7 @@ def scan_dataset(
                 accession=acc,
                 form_type=sub["SUBMISSIONTYPE"],
                 period=_date(sub["PERIODOFREPORT"], "PERIODOFREPORT"),
-                filed=_date(sub["FILING_DATE"], "FILING_DATE"),
+                filed=filed,
                 shares=_dec(r["SSHPRNAMT"], "SSHPRNAMT"),
                 shares_type=r["SSHPRNAMTTYPE"] or None,
                 put_call=r["PUTCALL"] or None,

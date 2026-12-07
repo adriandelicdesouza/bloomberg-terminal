@@ -83,9 +83,9 @@ class CotRow:
 class Holding13F:
     """One 13F information-table line: one filer's position in one CUSIP.
 
-    Source: SEC quarterly Form 13F data sets (D36). ``value`` is the VALUE column as
-    reported; its unit is an open point (see the 13F adapter docstring) and is flagged
-    ``value_unit_unverified``. ``period`` is the report period (PERIODOFREPORT) and
+    Source: SEC quarterly Form 13F data sets (D36). ``value`` is in whole US dollars:
+    filings before 2023-01-03 reported thousands and are converted (flag
+    ``value_from_thousands``). ``period`` is the report period (PERIODOFREPORT) and
     ``filed`` the filing date. Amendments are kept and flagged ``amendment``.
     """
 
