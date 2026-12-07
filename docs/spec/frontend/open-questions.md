@@ -51,7 +51,7 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
 - Affects: [commands.md](commands.md#code-table), the shell issue (#117) and the title-bar issue (#118).
 
 <a id="fq8"></a>
-**FQ8. SURF sub-tab numbering ([O6](../01-decisions.md#o6)).** **Blocking.**
+**FQ8. SURF sub-tab numbering ([O6](../01-decisions.md#o6)).** **Decided: [D35](../01-decisions.md#d35)** (the eight below).
 - **Recommended:** the seed's eight sub-tabs: `3.1` Vol Table, `3.2` 3D Surface, `3.3` Smile, `3.4` Term, `3.5` Skew, `3.6` Forwards, `3.7` Dividends, `3.8` Prices.
 - Blocks: #125, #219, #220 and #221. #222 (the bottom row) does not depend on numbering, but it waits on #125.
 
@@ -75,6 +75,6 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
 - Blocks: #225 (MKT), #226 (PORT tabs) and #227 (DCF).
 
 <a id="fq10"></a>
-**FQ10. DES locations ([O5](../01-decisions.md#o5)).** Non-blocking.
+**FQ10. DES locations ([O5](../01-decisions.md#o5)).** **Decided: [D42](../01-decisions.md#d42)** (headquarters plus manual locations).
 - **Recommended:** DES shows the SEC headquarters address now. Manual extra locations come later, once O5 is decided, and the Locations panel says `Headquarters only (more locations need O5)`.
 - Affects: [pages/SEC-DES.md](pages/SEC-DES.md).

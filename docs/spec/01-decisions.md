@@ -319,6 +319,65 @@ Adrian answered these on their issues. Each one accepts the proposed default.
 <a id="d29"></a>
 **D29. The `anthropic` Python SDK is an approved dependency** (extends [O15](#o15); decided on #157). It is used only by the disabled API adapter. Enabling the adapter or adding a key still needs Adrian.
 
+### Decided from open items (2026-12-07)
+
+Adrian answered these on their issues after the options sheet on #206 ([comment](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/206#issuecomment-7468048775)).
+
+<a id="d30"></a>
+**D30. Domain interfaces return `Result` with typed records** (decided on #205, option A). Every domain method in `platform_data/interfaces.py` returns `Result[Sequence[T], ProviderError]`. Each domain has its own record type (`Observation` for numeric series, `Headline`, `FigiMapping`, `CotRow`, ...). One PR updates the interfaces and every adapter.
+
+<a id="d31"></a>
+**D31. Realised P&L uses average cost** (was [O1](#o1); decided on #99, option B). This matches Canada's adjusted cost base. Lots are still stored one row per opening trade ([R5 on #206](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/206)), so the lot detail is kept, but realised P&L and cost basis come from the average-cost method. FIFO is not used. No migration of history is needed, because portfolio v2 already uses average cost.
+
+<a id="d32"></a>
+**D32. yfinance stays, with the terms risk accepted** (decided on #74, option 1). Yahoo's ToS §2(d)(ix)/(x) forbid automated collection. Adrian accepts the risk for personal, low-volume use. The adapter is throttled and cached, and its data is labelled unofficial and delayed. The Yahoo Finance RSS feed in the news adapter stays.
+
+<a id="d33"></a>
+**D33. Belief draws call the Decimal engine, with tracing off** (was [O12](#o12); decided on #60, options 1 and 4). geometry values every draw with `erp_engine` through the `Valuator` interface. `run_valuation(..., trace=False)` skips building the trace and hash for draws. The engine has no float fast path.
+
+<a id="d34"></a>
+**D34. The quote spread limit is 0.25** (was [O11](#o11); decided on #59). `MAX_RELATIVE_SPREAD = 0.25` everywhere. `vol_diagnostic` and METHODOLOGY are brought into line with it.
+
+<a id="d35"></a>
+**D35. SURF has the mockup's eight sub-tabs** (was [O6](#o6); decided on #125): `3.1` Vol Table, `3.2` 3D Surface, `3.3` Smile, `3.4` Term, `3.5` Skew, `3.6` Forwards, `3.7` Dividends, `3.8` Prices.
+
+<a id="d36"></a>
+**D36. 13F holdings come from the SEC quarterly Form 13F data sets** (decided on #84, option 1). The job downloads each quarter's data set and keeps only rows for CUSIPs in the universe. CUSIPs are entered by hand in `ref.instrument_identifiers` (source=manual), or read from the issuer's filings where stated. *Hand entry was not answered, so the default applies.*
+
+<a id="d37"></a>
+**D37. Polymarket is kept for personal, read-only use** (decided on #88, option 2). Adrian keeps the adapter despite the ToS: the §1/§4.1 restricted provinces and the §4.2 ban on data extraction. Public reads only, no trading, no redistribution.
+
+#### Defaults applied (not answered; the options sheet said a skipped item takes the recommendation)
+
+Adrian can override any of these on its issue.
+
+<a id="d38"></a>
+**D38. FINRA short interest is shown as unavailable** (#86, option 1).
+
+<a id="d39"></a>
+**D39. VIX comes from FRED (VIXCLS), and VIX3M-type series too where FRED has them.** VIX9D, VIX6M and SKEW are shown as unavailable. No Cboe adapter is built (#90, option 1).
+
+<a id="d40"></a>
+**D40. An agent completes the Kalshi terms check** (#203, option 1). It reads the Developer Agreement and Kalshi's rules for Canada. The adapter is kept if they allow read-only personal use and removed if not.
+
+<a id="d41"></a>
+**D41. WIRP shows the Atlanta Fed tracker by its own 3-month windows, labelled as such** (#204, option 1). Per-meeting probabilities come from the prediction-market sources only.
+
+<a id="d42"></a>
+**D42. Company locations are the SEC headquarters address plus extra locations entered by hand** (was [O5](#o5); #111, option A).
+
+<a id="d43"></a>
+**D43. `zstandard` is approved, and zstd becomes the raw archive's default codec** (extends [O15](#o15); #174, option A). Payloads already archived with gzip stay readable.
+
+<a id="d44"></a>
+**D44. `hypothesis` and `mpmath` are approved as test-only extras of `platform-engine`** (extends [O15](#o15); #176, option A).
+
+<a id="d45"></a>
+**D45. The AI runner may use the plan login (`claude -p`) for Adrian's own single-user use** (#155, option A). The API adapter (D29) stays disabled.
+
+<a id="d46"></a>
+**D46. forex-research import:** push local commit `4ce0a52` to a branch, merge it into the remote `main` (normal merge, no rewrite), then import the merged `main` (#48, option 1).
+
 ### Rules carried over from equity-research-platform (binding)
 
 - Python for all authoritative financial calculations, with exact Decimal in the engine. The browser does no financial calculations (ERP D25).
@@ -334,7 +393,7 @@ Adrian answered these on their issues. Each one accepts the proposed default.
 These are assumptions. Each one is marked **Proposed** with the default the spec uses. Issues that depend on an item are labelled `needs-decision` until Adrian answers. When he answers, move the item into the approved list with a new D-number and date, and relabel the issues `agent-ready`.
 
 <a id="o1"></a>
-**O1. Lot method.**
+**O1. Lot method.** **Decided: [D31](#d31).**
 - **Proposed:** FIFO tax lots, plus an average-cost view per position (US-style, since the base is USD). Specific-lot selection is allowed later through an optional `close_lot_id` on a sell.
 - **Note:** today's portfolio v2 uses average cost (`run_ledger`), so the migration recomputes lots under FIFO and reports the difference.
 
@@ -365,12 +424,12 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - **Proposed:** procrastinate for jobs and their history, with its periodic tasks for the schedule.
 
 <a id="o5"></a>
-**O5. Company locations for GIS.**
+**O5. Company locations for GIS.** **Decided: [D42](#d42).**
 - **Proposed:** the headquarters address from SEC filings (submissions `addresses.business`), plus manual extra locations per instrument.
 - Adrian has not decided.
 
 <a id="o6"></a>
-**O6. SURF sub-tab numbering.**
+**O6. SURF sub-tab numbering.** **Decided: [D35](#d35).**
 - The approved seed ([design/README.md](design/README.md) and the mockup) has eight sub-tabs: `3.1` Vol Table, `3.2` 3D Surface, `3.3` Smile, `3.4` Term, `3.5` Skew, `3.6` Forwards, `3.7` Dividends, `3.8` Prices.
 - The planning prompt's D19a lists six (`3.3` Term, …, `3.6` Prices).
 - **Proposed:** the seed's eight, because it is the approved design file and it gives Forwards its own tab, which D19a.4 needs.
@@ -401,12 +460,12 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 - GIS stays on its own PostGIS 16.
 
 <a id="o11"></a>
-**O11. Quote spread limit.**
+**O11. Quote spread limit.** **Decided: [D34](#d34).**
 - `options_platform/data/quotes.py` uses `MAX_RELATIVE_SPREAD = 0.25`. METHODOLOGY §2 says 50%. `analytics/vol_diagnostic.py` uses 0.5.
 - **Proposed:** 0.25 everywhere, the code value, and fix the docs.
 
 <a id="o12"></a>
-**O12. Engine speed inside belief draws.**
+**O12. Engine speed inside belief draws.** **Decided: [D33](#d33).**
 - `nd_geometry` evaluates the DCF once per Monte Carlo draw. Decimal `erp_engine` may be too slow for this.
 - **Proposed:** benchmark first. If it is too slow, allow a float fast path inside `packages/engine` (same formulas, same code owner, tested against the Decimal path to a stated tolerance) rather than keeping a second DCF in geometry.
 - This touches D8, so Adrian decides.
@@ -424,7 +483,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 
 <a id="o15"></a>
 **O15. Approved dependency set.**
-- **Python:** fastapi, uvicorn, pydantic, sqlalchemy, alembic, psycopg, httpx, procrastinate (O4), yfinance, numpy, scipy, pandas, pyarrow (forex Parquet), plotly (existing geometry), mcp (Python MCP SDK, M6), anthropic (disabled API adapter, [D29](#d29)), ruff, pytest, import-linter.
+- **Python:** fastapi, uvicorn, pydantic, sqlalchemy, alembic, psycopg, httpx, procrastinate (O4), yfinance, numpy, scipy, pandas, pyarrow (forex Parquet), plotly (existing geometry), mcp (Python MCP SDK, M6), anthropic (disabled API adapter, [D29](#d29)), zstandard ([D43](#d43)), ruff, pytest, import-linter; test-only: hypothesis and mpmath ([D44](#d44)).
 - **Frontend:** react, react-dom, typescript, vite, vitest, eslint, @tanstack/react-query, echarts and echarts-gl (O3), maplibre-gl (GEO).
 - Anything else gets `needs-decision`.
 
