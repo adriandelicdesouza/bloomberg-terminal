@@ -8,7 +8,7 @@ environment (overlays, not profiles; the ERP pattern):
 | `compose.yaml` | Base: `db` (postgres:17-alpine, named volume, `pg_isready` healthcheck) and `migrate` (one-shot `alembic upgrade head`) |
 | `compose.dev.yaml` | Project `platform-dev`. Publishes the db on `127.0.0.1:${DEV_DB_PORT}` (default 55432) only |
 | `compose.prod.yaml` | Project `platform-prod`. Publishes no port |
-| `migrate.Dockerfile` | python:3.12-slim with alembic, sqlalchemy and psycopg; copies `app/migrations` |
+| `migrate.Dockerfile` | python:3.12-slim with alembic, sqlalchemy and psycopg; copies `app/migrations`; runs as non-root `migrate` (uid 10002) |
 | `env/*.env.example` | Placeholder env files. Copy to `env/dev.env` or `env/prod.env` (git-ignored) |
 
 ## Secrets
@@ -26,6 +26,28 @@ umask 077 && openssl rand -base64 32 > "$PLATFORM_SECRETS_DIR/postgres_password"
 
 `db` reads it through `POSTGRES_PASSWORD_FILE`. `migrate` reads the same file
 through `PGPASSWORD_FILE`.
+
+`migrate` runs as the non-root user `migrate` (uid 10002). It cannot read a
+root-only file, so it reads the secret through a supplementary group:
+`PLATFORM_SECRETS_GID` in the env file is added to its groups (`group_add` in
+`compose.yaml`). Give the secret file and its directory that group on the host
+(run once, as the owner of the files; no root needed if you are in the group):
+
+```sh
+GID=<numeric host gid>          # e.g. the id -g of the account that owns the secrets
+# set PLATFORM_SECRETS_GID=$GID in infra/env/<env>.env
+chgrp "$GID" "$PLATFORM_SECRETS_DIR" "$PLATFORM_SECRETS_DIR/postgres_password"
+chmod 750 "$PLATFORM_SECRETS_DIR"
+chmod 640 "$PLATFORM_SECRETS_DIR/postgres_password"
+```
+
+The directory needs group execute (`750`) so the group can reach the file.
+Other host users get no access. If `migrate` reports "permission denied" on
+`/run/secrets/postgres_password`, the group or mode is wrong.
+
+The `worker` service (uid 10001) reads the same file, so it gets the same
+`group_add`. Both services need the group, or the `chmod 640` above locks the
+worker out.
 
 ## Dev
 
