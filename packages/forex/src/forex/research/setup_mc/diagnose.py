@@ -128,12 +128,12 @@ def build(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     num_rows = []
     for c in NUM:
         x = T[c].to_numpy(float)
-        w, l = x[y & ~np.isnan(x)], x[~y & ~np.isnan(x)]
+        w, lo = x[y & ~np.isnan(x)], x[~y & ~np.isnan(x)]
         num_rows.append(
             {
                 "feature": LABEL[c],
                 "winners_mean": np.mean(w) if len(w) else np.nan,
-                "losers_mean": np.mean(l) if len(l) else np.nan,
+                "losers_mean": np.mean(lo) if len(lo) else np.nan,
                 "p_perm": perm_p(x, y, rng, 2000),
             }
         )
