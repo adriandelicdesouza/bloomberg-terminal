@@ -98,3 +98,37 @@ def test_bad_enum_values_are_rejected(alembic_cfg, engine):
                     "VALUES ('execute_trade', 's', 'b', 'm', 'api')"
                 )
             )
+
+
+def test_instrument_location_address_columns_round_trip(alembic_cfg, engine):
+    """Migration 0006 (#254): structured address columns on ref.instrument_locations."""
+    import sqlalchemy as sa
+    from alembic import command
+
+    cols = {
+        "street1",
+        "street2",
+        "city",
+        "state_or_country",
+        "state_or_country_description",
+        "zip_code",
+    }
+
+    def _present():
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'ref' AND table_name = 'instrument_locations'"
+                )
+            )
+            return {r[0] for r in rows}
+
+    command.downgrade(alembic_cfg, "base")
+    command.upgrade(alembic_cfg, "head")
+    assert cols <= _present()
+    command.downgrade(alembic_cfg, "0005")
+    assert not cols & _present()
+    assert {"kind", "address", "lat", "lon", "as_of", "source"} <= _present()
+    command.upgrade(alembic_cfg, "head")
+    assert cols <= _present()

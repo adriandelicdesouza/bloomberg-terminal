@@ -17,7 +17,7 @@ from platform_data.adapters.sec import (
 )
 from platform_data.provider import ErrorKind, Provider, ProviderError
 from platform_data.ratelimit import RateLimiter
-from platform_data.result import Err, Ok, is_err, unwrap_err
+from platform_data.result import Err, Ok, is_err, unwrap, unwrap_err
 
 FIX = Path(__file__).parent / "fixtures" / "sec"
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -231,3 +231,59 @@ def test_store_filings_and_facts_idempotently():
     finally:
         conn.rollback()
         conn.close()
+
+
+def test_business_address_parsed_in_full():
+    from platform_data.adapters.sec import BusinessAddress, parse_submissions
+
+    sub = parse_submissions((FIX / "submissions_business_address.json").read_bytes())
+    assert sub.business_address == BusinessAddress(
+        street1="1 INFINITE LOOP",
+        street2="SUITE 400",
+        city="CUPERTINO",
+        state_or_country="CA",
+        state_or_country_description="CALIFORNIA",
+        zip_code="95014",
+    )
+    assert sub.country == "US"  # "CA" is California here, a US state code
+    assert sub.non_us_filer is False
+
+
+def test_business_address_partial_and_foreign_fixtures():
+    from platform_data.adapters.sec import parse_submissions
+
+    aapl = parse_submissions((FIX / "submissions_aapl.json").read_bytes())
+    assert aapl.business_address is not None
+    assert aapl.business_address.street1 == "ONE APPLE PARK WAY"
+    assert aapl.business_address.city == "CUPERTINO"
+    assert aapl.business_address.zip_code is None
+    assert aapl.business_address.street2 is None
+
+    foreign = parse_submissions((FIX / "submissions_foreign.json").read_bytes())
+    assert foreign.business_address.state_or_country == "A6"
+    assert foreign.business_address.street1 is None
+    assert foreign.non_us_filer is True
+
+
+def test_business_address_reaches_payload_meta():
+    seen = []
+    body = (FIX / "submissions_business_address.json").read_bytes()
+    provider = _provider(body=body, seen=seen)
+    result = provider.fetch({"op": "submissions", "cik": "1234567"})
+    meta = unwrap(result).meta
+    assert meta["hq_street1"] == "1 INFINITE LOOP"
+    assert meta["hq_street2"] == "SUITE 400"
+    assert meta["hq_city"] == "CUPERTINO"
+    assert meta["hq_state_or_country"] == "CA"
+    assert meta["hq_state_or_country_description"] == "CALIFORNIA"
+    assert meta["hq_zip_code"] == "95014"
+
+
+def test_missing_business_address_is_empty_meta():
+    body = (
+        b'{"cik": 1, "name": "X", "filings": {"recent": '
+        b'{"accessionNumber": [], "form": [], "filingDate": []}}}'
+    )
+    result = _provider(body=body).fetch({"op": "submissions", "cik": "1"})
+    meta = unwrap(result).meta
+    assert meta["hq_street1"] == "" and meta["hq_zip_code"] == ""
