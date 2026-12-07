@@ -12,7 +12,7 @@ import { curveSeries, RatesView } from "../rates/RatesPage";
 import { MeetingsTable, pathSeries, WirpView, type WirpBody } from "../wirp/WirpPage";
 import { filterMarkets, PredView, type Filters, type PredBody } from "../pred/PredPage";
 const ALL: Filters = { category: "all", venue: "all", closing: "all" };
-import { MktView, type OverviewBody } from "../mkt/MktPage";
+import { MktView, TickerStrip, type OverviewBody } from "../mkt/MktPage";
 import type { Loaded } from "./shared";
 
 const loading: Loaded<never> = { kind: "loading" };
@@ -189,6 +189,28 @@ describe("MKT page", () => {
     expect(html).toContain("S&amp;P 500");
     expect(html).toContain("Alpha");
     expect(html).toContain("n/a");
+  });
+});
+
+describe("MKT ticker strip (issue 225)", () => {
+  it("shows each index with its last value and signed change", () => {
+    const html = render(<TickerStrip body={okOf(overview)} />);
+    expect(html).toContain("Index ticker");
+    expect(html).toContain("S&amp;P 500");
+    expect(html).toContain("5,200.10");
+    expect(html).toContain("+0.42%");
+  });
+  it("shows the API reason for a failed load and never a value", () => {
+    const html = render(<TickerStrip body={unav} />);
+    expect(html).toContain("API unreachable");
+    expect(html).not.toContain("Index ticker");
+  });
+  it("shows n/a for an index value that is not ok, with no formatted number", () => {
+    const body = okOf({ ...overview, indices: [{ name: "Gold", last: unavailable("no quote"), chg_pct: ok("-1.20") }] });
+    const html = render(<TickerStrip body={body} />);
+    expect(html).toContain("Gold");
+    expect(html).toContain("n/a");
+    expect(html).toContain("-1.20%");
   });
 });
 

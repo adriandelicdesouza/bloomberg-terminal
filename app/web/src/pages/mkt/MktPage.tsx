@@ -1,10 +1,24 @@
 // MKT: Market Overview (docs/spec/frontend/pages/MKT.md, issue 225, FQ9(a) approved). Reads the market overview
 // route. No sample values outside fixtures: every number is a Val from the API.
-import type { IndexRow, MoverRow, SectorRow, Val_OverviewBody_ } from "../../api/schema.gen";
-import { fromWire } from "../../api/val";
+import type {
+  IndexRow,
+  MoverRow,
+  SectorRow,
+  Val_OverviewBody_,
+} from "../../api/schema.gen";
+import { display, fromWire } from "../../api/val";
 import { price, pctChg } from "../../format";
 import { cssVar } from "../../theme/tokens";
-import { Cell, MarketPanel, MIN, Table, Text, useLoaded, type Loaded } from "../markets/shared";
+import {
+  Cell,
+  guard,
+  MarketPanel,
+  MIN,
+  Table,
+  Text,
+  useLoaded,
+  type Loaded,
+} from "../markets/shared";
 
 /** The overview body is the value of the route's Val wrapper (schema Val_OverviewBody_). */
 export type OverviewBody = NonNullable<Val_OverviewBody_["value"]>;
@@ -76,11 +90,85 @@ export function MktView({ body }: { body: Loaded<OverviewBody> }) {
   );
 }
 
+/** Ticker strip: the index quotes from the overview route, one line across the top of MKT (issue 225).
+ *  Values are the API's Vals; a value that is not ok shows n/a, and a failed load shows its reason. */
+export function TickerStrip({ body }: { body: Loaded<OverviewBody> }) {
+  const state = guard(body);
+  if (state) {
+    const text =
+      state.kind === "loading"
+        ? "Loading indices…"
+        : state.kind === "unavailable" || state.kind === "warming_up"
+          ? `Indices ${state.kind === "warming_up" ? "warming up" : "unavailable"} · ${state.reason}`
+          : "";
+    return (
+      <p
+        role="status"
+        style={{ color: cssVar("text.muted"), margin: "4px 8px" }}
+      >
+        {text}
+      </p>
+    );
+  }
+  if (body.kind !== "ok") return null;
+  return (
+    <ul
+      aria-label="Index ticker"
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "16px",
+        listStyle: "none",
+        margin: "4px 8px",
+        padding: 0,
+      }}
+    >
+      {body.value.indices.map((r) => {
+        const last = fromWire(r.last);
+        const chg = fromWire(r.chg_pct);
+        const t = chg.status === "ok" ? chg.value.trim() : "";
+        const tone = t.startsWith("-")
+          ? cssVar("text.down")
+          : /[1-9]/.test(t)
+            ? cssVar("text.up")
+            : cssVar("text.value");
+        return (
+          <li key={r.name} style={{ whiteSpace: "nowrap" }}>
+            <span style={{ color: cssVar("text.label") }}>{r.name} </span>
+            <span
+              className="num"
+              style={{ color: cssVar("text.value") }}
+              title={last.status === "ok" ? undefined : last.reason}
+            >
+              {display(last, price)}
+            </span>{" "}
+            <span
+              className="num"
+              style={{
+                color: chg.status === "ok" ? tone : cssVar("text.muted"),
+              }}
+              title={chg.status === "ok" ? undefined : chg.reason}
+            >
+              {display(chg, pctChg)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function MktPage() {
-  const body = useLoaded<OverviewBody>("mkt-overview", "/api/market/overview", { staleTime: MIN, refetchInterval: 5 * MIN });
+  const body = useLoaded<OverviewBody>("mkt-overview", "/api/market/overview", {
+    staleTime: MIN,
+    refetchInterval: 5 * MIN,
+  });
   return (
     <>
-      <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>Market overview. Rows 11+ indices, 21+ movers, 31+ sectors.</p>
+      <TickerStrip body={body} />
+      <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>
+        Market overview. Rows 11+ indices, 21+ movers, 31+ sectors.
+      </p>
       <MktView body={body} />
     </>
   );
