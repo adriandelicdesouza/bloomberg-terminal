@@ -22,8 +22,15 @@ RUN apt-get update \
 COPY app/worker/requirements.txt /tmp/worker-requirements.txt
 RUN pip install -r /tmp/worker-requirements.txt
 
+# Jobs read the ledger and write market and NAV rows (#138-#140): the portfolio ledger,
+# the ORM models and the data adapters are installed from the copied tree.
+COPY packages /srv/packages
+RUN pip install /srv/packages/engine /srv/packages/portfolio /srv/packages/data
+
 WORKDIR /srv
 COPY app/worker /srv/app/worker
+COPY app/api/db /srv/app/api/db
+COPY app/api/__init__.py /srv/app/api/__init__.py
 
 RUN useradd --system --uid 10001 worker && mkdir -p /backups && chown worker /backups
 USER worker

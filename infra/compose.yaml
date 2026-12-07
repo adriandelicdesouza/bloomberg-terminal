@@ -72,6 +72,12 @@ services:
       TZ: America/Toronto
       BACKUP_DIR: /backups
       BACKUP_KEEP: "14"
+      # Market and filings jobs (#138, #139). The SEC User-Agent carries a contact and
+      # comes from the git-ignored env file, never from this file.
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      PRICE_BENCHMARKS: ${PRICE_BENCHMARKS:-SPY,QQQ}
+      PRICES_LOOKBACK_DAYS: ${PRICES_LOOKBACK_DAYS:-7}
     secrets:
       - postgres_password
     volumes:
@@ -82,6 +88,39 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  api:
+    # Platform API and web UI on 8080 (O14). Published on loopback only: the existing
+    # Cloudflare route keeps pointing at 8080 on this host; nothing is exposed to the LAN
+    # or the internet by this file. Do not widen the binding without Adrian's approval.
+    build:
+      context: ..
+      dockerfile: infra/api.Dockerfile
+    restart: unless-stopped
+    mem_limit: 1g
+    group_add:
+      - "${PLATFORM_SECRETS_GID:?set PLATFORM_SECRETS_GID in the env file (see infra/README.md)}"
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-platform}
+      PGUSER: ${POSTGRES_USER:-platform}
+      PGPASSWORD_FILE: /run/secrets/postgres_password
+    ports:
+      - "127.0.0.1:8080:8080"
+    secrets:
+      - postgres_password
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     depends_on:
       db:
         condition: service_healthy

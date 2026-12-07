@@ -2,8 +2,8 @@
 
 python -m app.worker            run the scheduler and worker
 python -m app.worker --check    health check: database and queue reachable (exit 0/1)
-python -m app.worker --run JOB [--slot ISO]
-        run one job now (same code path, idempotent)
+python -m app.worker --run JOB [--slot ISO] [--from DATE] [--to DATE]
+        run one job now (same code path, idempotent); --from/--to is a backfill window
 """
 
 from __future__ import annotations
@@ -39,15 +39,21 @@ def check() -> int:
         return 1
 
 
-def run_once(name: str, slot: str | None) -> int:
+def run_once(
+    name: str,
+    slot: str | None,
+    start: str | None = None,
+    end: str | None = None,
+) -> int:
     schedule = load_schedule()
     job = REGISTRY[name]
     tz = ZoneInfo(schedule.timezone)
     when = (
         dt.datetime.fromisoformat(slot).astimezone(tz) if slot else dt.datetime.now(tz)
     )
+    params = {k: v for k, v in (("from", start), ("to", end)) if v}
     with psycopg.connect(conninfo()) as conn:
-        outcome = execute(conn, job, when)
+        outcome = execute(conn, job, when, params)
     print(f"{name} {when.isoformat()}: {outcome.status}")
     return 0 if outcome.status != "failed" else 1
 
@@ -83,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--run", metavar="JOB")
     parser.add_argument("--slot", metavar="ISO")
+    parser.add_argument("--from", dest="start", metavar="DATE")
+    parser.add_argument("--to", dest="end", metavar="DATE")
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
@@ -90,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         return check()
     if args.run:
-        return run_once(args.run, args.slot)
+        return run_once(args.run, args.slot, args.start, args.end)
     asyncio.run(serve())
     return 0
 
