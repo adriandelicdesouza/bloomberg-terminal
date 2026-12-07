@@ -37,7 +37,7 @@ class RetryPolicy:
 
 def call_with_retry[T](
     operation: Callable[[], Result[T, ProviderError]],
-    policy: RetryPolicy = RetryPolicy(),
+    policy: RetryPolicy | None = None,
     *,
     sleep: Callable[[float], None] = time.sleep,
     rng: random.Random | None = None,
@@ -47,6 +47,7 @@ def call_with_retry[T](
     Returns the first ``Ok``, the first non-retryable ``Err``, or the last ``Err`` once
     attempts are exhausted. Exceptions raised by ``operation`` propagate unchanged.
     """
+    policy = policy or RetryPolicy()
     jitter = rng or random.Random()
     for attempt in range(1, policy.attempts + 1):
         result = operation()

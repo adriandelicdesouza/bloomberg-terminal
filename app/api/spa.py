@@ -31,4 +31,7 @@ def mount_spa(app: FastAPI, dist: Path = DEFAULT_DIST) -> None:
         index = dist / "index.html"
         if index.is_file():
             return FileResponse(index, media_type="text/html")
-        return JSONResponse(status_code=404, content={"detail": "web build not present (run npm run build in app/web)"})
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "web build not present (run npm run build in app/web)"},
+        )

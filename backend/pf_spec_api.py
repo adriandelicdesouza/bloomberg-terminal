@@ -111,9 +111,11 @@ def warnings():
 # ── TRD: trades (spec path /api/trades). Delegates to the existing ledger code. ──
 
 try:
-    from .portfolio_api import TradeIn, add_trade, trades as _trades_view
+    from .portfolio_api import TradeIn, add_trade
+    from .portfolio_api import trades as _trades_view
 except ImportError:
-    from portfolio_api import TradeIn, add_trade, trades as _trades_view
+    from portfolio_api import TradeIn, add_trade
+    from portfolio_api import trades as _trades_view
 
 trades_router = APIRouter()
 
@@ -122,7 +124,12 @@ trades_router = APIRouter()
 def list_trades(limit: int = 200):
     view = _trades_view()
     rows = view["rows"][-limit:] if limit else view["rows"]
-    return {"rows": rows, "next": None, "cash": view["cash"], "realized": view["realized"]}
+    return {
+        "rows": rows,
+        "next": None,
+        "cash": view["cash"],
+        "realized": view["realized"],
+    }
 
 
 @trades_router.post("/api/trades")
@@ -133,9 +140,11 @@ def post_trade(t: TradeIn):
 # ── WL: watchlist (spec /api/wl). Stored in the portfolio state file under "watchlist". ──
 
 try:
-    from .portfolio_api import load as _load, save as _save
+    from .portfolio_api import load as _load
+    from .portfolio_api import save as _save
 except ImportError:
-    from portfolio_api import load as _load, save as _save
+    from portfolio_api import load as _load
+    from portfolio_api import save as _save
 
 wl_router = APIRouter()
 
@@ -148,7 +157,10 @@ class WatchIn(BaseModel):
 @wl_router.get("/api/wl")
 def list_watch():
     state = _load()
-    rows = [{"ticker": w["ticker"], "tags": w.get("tags", []), "last": None} for w in state.get("watchlist", [])]
+    rows = [
+        {"ticker": w["ticker"], "tags": w.get("tags", []), "last": None}
+        for w in state.get("watchlist", [])
+    ]
     return {"rows": rows, "as_of": None}
 
 
@@ -163,7 +175,9 @@ def add_watch(body: WatchIn):
     if row is None:
         row = {"ticker": tk, "tags": []}
         wl.append(row)
-    row["tags"] = sorted(set(row.get("tags", [])) | {t.strip() for t in body.tags if t.strip()})
+    row["tags"] = sorted(
+        set(row.get("tags", [])) | {t.strip() for t in body.tags if t.strip()}
+    )
     _save(state)
     return {"ticker": tk, "tags": row["tags"], "last": None}
 

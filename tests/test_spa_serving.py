@@ -18,7 +18,9 @@ from app.api.main import create_app
 def dist(tmp_path: Path) -> Path:
     d = tmp_path / "dist"
     (d / "assets").mkdir(parents=True)
-    (d / "index.html").write_text("<!doctype html><title>terminal</title>", encoding="utf-8")
+    (d / "index.html").write_text(
+        "<!doctype html><title>terminal</title>", encoding="utf-8"
+    )
     (d / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
     (tmp_path / "secret.txt").write_text("nope", encoding="utf-8")
     return d
@@ -29,7 +31,9 @@ def client(dist: Path) -> TestClient:
     return TestClient(create_app(web_dist=dist))
 
 
-@pytest.mark.parametrize("path", ["/", "/PORT", "/AAPL/SURF/3.2", "/SHOP%20CN/VAL", "/GIS"])
+@pytest.mark.parametrize(
+    "path", ["/", "/PORT", "/AAPL/SURF/3.2", "/SHOP%20CN/VAL", "/GIS"]
+)
 def test_client_routes_get_index(client: TestClient, path: str) -> None:
     res = client.get(path)
     assert res.status_code == 200

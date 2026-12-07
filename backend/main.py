@@ -2264,7 +2264,9 @@ CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
 
 def _page(path: Path):
     if path.exists():
-        return FileResponse(str(path), headers={"Cache-Control": "no-cache"})  # new deploys show at once
+        return FileResponse(
+            str(path), headers={"Cache-Control": "no-cache"}
+        )  # new deploys show at once
     return JSONResponse(status_code=404, content={"error": "Frontend not found"})
 
 

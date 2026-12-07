@@ -86,8 +86,8 @@
     VOLS: { status: "planned", milestone: "M3", title: "Vol Screener" },
     GEO: { status: "planned", milestone: "M3", title: "GIS Map" },
     JOBS: { status: "planned", milestone: "M3", title: "Scheduler and Health" },
-    HELP: { status: "planned", milestone: "M3", title: "Command Codes" },
-    SET: { status: "planned", milestone: "M3", title: "Settings" },
+    HELP: { status: "live", title: "Command Codes" },
+    SET: { status: "live", title: "Settings" },
     ALRT: { status: "planned", milestone: "M5", title: "Alerts" },
     NEWS: { status: "planned", milestone: "M5", title: "News" },
     AI: { status: "planned", milestone: "M6", title: "AI Drafts" }
@@ -235,12 +235,86 @@
     load();
   }
 
+  // HELP: built from REGISTRY, so a new code appears here without editing this page.
+  var HELP_KEYS = [
+    ["Enter", "runs the typed line"],
+    ["Esc", "clears the line, or goes back on an empty line"],
+    ["BACK, <, 94", "previous page"],
+    ["96", "opens SET (Settings)"],
+    ["WL ADD <TICKER>, WL DEL <TICKER>", "edit the watchlist"],
+    ["ECO <SERIES_ID>", "economic series (planned)"]
+  ];
+  function showHelp() {
+    setTitle("HELP · System · Command Codes");
+    var codes = Object.keys(REGISTRY).sort();
+    var rows = codes.map(function (c) {
+      var e = REGISTRY[c];
+      var opens = e.title + (e.status === "planned" ? " (planned, " + e.milestone + ")" : "");
+      return "<tr><td><a href=\"#\" data-run=\"" + esc(c) + "\">" + esc(c) + "</a></td><td>" + esc(opens) + "</td></tr>";
+    }).join("");
+    var keys = HELP_KEYS.map(function (k) {
+      return "<tr><td>" + esc(k[0]) + "</td><td>" + esc(k[1]) + "</td></tr>";
+    }).join("");
+    screen(
+      '<div class="panel"><h3>Command Codes</h3><table><thead><tr><th>Code</th><th>Opens</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      '<div class="panel"><h3>Keys</h3><table><tbody>' + keys + "</tbody></table></div>"
+    );
+    document.querySelectorAll("#screen a[data-run]").forEach(function (a) {
+      a.addEventListener("click", function (ev) { ev.preventDefault(); run(a.getAttribute("data-run")); });
+    });
+  }
+
+  // SET: this browser only. The token is never displayed; only set or not set.
+  var TOKEN_KEY = "term.token";
+  function tokenIsSet() {
+    try { return !!localStorage.getItem(TOKEN_KEY); } catch (e) { return false; }
+  }
+  function showSet() {
+    setTitle("SET · System · Settings");
+    screen(
+      '<div class="panel"><h3>Write Access</h3>' +
+      '<div><label>11) Token <input type="password" id="set-token" autocomplete="off"></label> ' +
+      '<button type="button" id="set-save">12) Save</button> <button type="button" id="set-clear">13) Clear</button></div>' +
+      '<div id="set-status"></div></div>' +
+      '<div class="panel"><h3>Display</h3><div>Time zone: America/Toronto (fixed)</div><div>Number locale: en-US (fixed)</div></div>' +
+      '<div class="panel"><h3>About</h3><div id="set-about">Loading…</div></div>'
+    );
+    function status(text) { document.getElementById("set-status").textContent = text; }
+    function paint() { status("Token: " + (tokenIsSet() ? "set" : "not set")); }
+    paint();
+    document.getElementById("set-save").addEventListener("click", function () {
+      var t = document.getElementById("set-token").value.trim();
+      if (!t) return status("Enter a token first");
+      try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { return status("Browser storage is unavailable"); }
+      document.getElementById("set-token").value = "";
+      fetch("/api/auth/check", { method: "POST", headers: { "X-Terminal-Token": t } }).then(function (r) {
+        paint();
+        status(r.status === 204 ? "Token accepted" : r.status === 401 ? "Token rejected" : "Check failed: HTTP " + r.status);
+      }).catch(function () { paint(); status("Check failed: API unreachable"); });
+    });
+    document.getElementById("set-clear").addEventListener("click", function () {
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* nothing stored */ }
+      status("Token cleared");
+      paint();
+    });
+    getJSON("/api/health").then(function (h) {
+      document.getElementById("set-about").innerHTML =
+        "<div>Status: " + esc(h.status) + "</div><div>Database: " + esc(h.database) + "</div>" +
+        "<div>SEC contact configured: " + (h.sec_contact_configured ? "yes" : "no") + "</div>" +
+        "<div>API version: not reported by this server</div><div>Web build: legacy terminal</div>";
+    }).catch(function () {
+      document.getElementById("set-about").textContent = "API unreachable";
+    });
+  }
+
   function show(code, args) {
     current = { code: code, args: args || [] };
     var entry = REGISTRY[code];
     if (code === "PORT") return showPort();
     if (code === "TRD") return showTrd();
     if (code === "WL") return showWl();
+    if (code === "HELP") return showHelp();
+    if (code === "SET") return showSet();
     if (entry) return showPlanned(code, entry);
     screen('<div class="err-box">Unknown code: ' + esc(code) + "</div>");
   }
