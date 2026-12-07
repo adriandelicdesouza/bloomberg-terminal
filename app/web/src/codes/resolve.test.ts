@@ -139,13 +139,16 @@ describe("lookup messages", () => {
 });
 
 describe("registry", () => {
-  it("no two entries share a code or alias; page keys are single non-digit characters", () => {
+  it("no two entries share a code or alias; page keys are upper-case words of 1 to 8 letters", () => {
     const r = reg();
     expect(() => r.register({ ...(CODES[0] as (typeof CODES)[number]), code: "GIS" })).toThrow(/duplicate/);
     const bad = new Registry();
     expect(() =>
       bad.register({ ...(CODES[0] as (typeof CODES)[number]), pageKeys: [{ key: "7", label: "x", run: () => ({ kind: "back" }) }] }),
     ).toThrow(/bad page key/);
+    expect(() =>
+      bad.register({ ...(CODES[0] as (typeof CODES)[number]), code: "KEYS", pageKeys: [{ key: "CATEGORY", label: "x", run: () => ({ kind: "back" }) }] }),
+    ).not.toThrow();
     const names = CODES.flatMap((e) => [e.code, ...(e.aliases ?? [])]);
     expect(new Set(names).size).toBe(names.length);
   });
