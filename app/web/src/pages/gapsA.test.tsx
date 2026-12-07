@@ -17,8 +17,8 @@ describe("HELP: Show planned", () => {
   it("hides planned codes when the toggle is off and labels the menu item", () => {
     const on = html(<HelpView entries={CODES} showPlanned onTogglePlanned={() => undefined} />);
     const off = html(<HelpView entries={CODES} showPlanned={false} onTogglePlanned={() => undefined} />);
-    expect(on).toContain("Alerts (planned, M5)");
-    expect(off).not.toContain("Alerts (planned, M5)");
+    expect(on).toContain("AI drafts (planned, M6)");
+    expect(off).not.toContain("AI drafts (planned, M6)");
     expect(off).toContain("Enter runs");
   });
 });

@@ -366,7 +366,15 @@ export const CODES: CodeEntry[] = [
     subtitle: fixed("THIS BROWSER ONLY · NOTHING HERE CHANGES THE SERVER"),
     page: lazy(() => import("../pages/set/SetPage")),
   }),
-  entry({ code: "ALRT", scope: "global", title: "Alerts", context: fixed("System"), help: "Alerts", status: "planned", milestone: "M5" }),
+  entry({
+    code: "ALRT",
+    scope: "global",
+    title: "Alerts",
+    context: fixed("System"),
+    help: "Alerts: rules, events, ACK and new rules",
+    exportable: true,
+    page: lazy(() => import("../pages/alrt/AlrtPage")),
+  }),
   entry({
     code: "NEWS",
     scope: "both",

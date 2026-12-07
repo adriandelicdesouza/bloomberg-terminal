@@ -6,7 +6,7 @@ import { CODES } from "../../codes/codes";
 import type { CodeEntry } from "../../codes/registry";
 import { HelpView, openedBy, usageOf } from "./HelpPage";
 
-const plannedEntry = CODES.find((e) => e.code === "ALRT") as CodeEntry;
+const plannedEntry = CODES.find((e) => e.code === "AI") as CodeEntry;
 const wlEntry = CODES.find((e) => e.code === "WL") as CodeEntry;
 const valEntry = CODES.find((e) => e.code === "VAL") as CodeEntry;
 
@@ -15,7 +15,7 @@ describe("HELP", () => {
     const html = renderToStaticMarkup(<HelpView entries={CODES} />);
     expect(html).toContain("Command Codes ▾");
     expect(html).toContain("Keys");
-    expect(html).toContain("Alerts (planned, M5)");
+    expect(html).toContain("AI drafts (planned, M6)");
     expect(html).toContain("Portfolio overview; PORT 2 Stats, 3 History, 4 Checks");
     expect(html).toContain("Enter runs");
   });
@@ -31,6 +31,6 @@ describe("HELP", () => {
     expect(usageOf(valEntry)).toEqual({ text: "<TICKER>", command: "AAPL" });
     expect(usageOf(wlEntry).command).toBeNull();
     expect(usageOf(wlEntry).text).toBe("WL ADD <TICKER> or DEL <TICKER>");
-    expect(openedBy(plannedEntry)).toBe("Alerts (planned, M5)");
+    expect(openedBy(plannedEntry)).toBe("AI drafts (planned, M6)");
   });
 });

@@ -133,6 +133,7 @@ class Event(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     severity: Mapped[str] = mapped_column(Text)
     acknowledged: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    acked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Outbound(Base):
