@@ -9,8 +9,9 @@ Steps (spec 09, data migration):
    seed's ``symbols``. Names are not in the source, so the ticker is the name.
 3. Insert account ``MAIN`` (USD) and the USD/CAD currency rows.
 4. Insert trades. Each trade keeps ``note = "portfolio_v2:<id>"``, which makes
-   re-runs idempotent. Trades in a non-USD currency are skipped: the seed has
-   no FX rate for them, and none is invented.
+   re-runs idempotent. Trades on non-USD listings are booked at face value as
+   USD, the live ledger's treatment of untagged fills (owner decision, 2026-12-07);
+   the report lists them in ``usd_treated_trades``. No FX rate is invented.
 5. Replay the trades with ``portfolio.ledger`` (average cost, D31). Cross-check
    the average-cost total against the ledger. FIFO realized P&L is computed by
    this script and reported, because the ledger does not use FIFO.
@@ -66,6 +67,7 @@ class Plan:
     inception: str | None
     total_json_trades: int = 0
     importable: list[dict[str, Any]] = field(default_factory=list)
+    usd_treated: list[dict[str, str]] = field(default_factory=list)
     skipped: list[dict[str, str]] = field(default_factory=list)
     instruments: dict[str, dict[str, Any]] = field(default_factory=dict)
     alerts: list[dict[str, Any]] = field(default_factory=list)
@@ -179,16 +181,11 @@ def build_plan(
                 {"id": tid, "ticker": ticker, "reason": "bad quantity, price or id"}
             )
             continue
+        # Owner decision (2026-12-07): non-USD listings are booked at face value as USD, the
+        # same treatment the live ledger gives untagged fills (#24). No FX rate is invented.
         ccy = symbols.get(ticker, {}).get("ccy", "USD")
         if ccy != "USD":
-            plan.skipped.append(
-                {
-                    "id": tid,
-                    "ticker": ticker,
-                    "reason": f"{ccy} trade: no FX rate in the seed, not imported",
-                }
-            )
-            continue
+            plan.usd_treated.append({"id": tid, "ticker": ticker, "listing_ccy": ccy})
         plan.importable.append(
             {
                 "id": tid,
@@ -294,6 +291,7 @@ def _summary(plan: Plan) -> dict[str, Any]:
         "json_trades": plan.total_json_trades,
         "importable_trades": len(plan.importable),
         "skipped_trades": plan.skipped,
+        "usd_treated_trades": plan.usd_treated,
         "instruments": sorted(plan.instruments),
         "json_net_quantity": {k: str(v) for k, v in sorted(plan.json_net.items())},
         "importable_net_quantity": {
