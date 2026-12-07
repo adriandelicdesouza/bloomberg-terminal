@@ -12,3 +12,7 @@ export async function mockApi(page: Page): Promise<void> {
 
 /** Live global pages with no arguments: the codes that can be opened without a ticker or a series. */
 export const LIVE_GLOBAL = CODES.filter((c) => c.status === "live" && c.scope === "global" && !c.args);
+
+/** Live security pages (opened as /<TICKER>/<CODE>); checked by axe with the sample ticker. */
+export const LIVE_SECURITY = CODES.filter((c) => c.status === "live" && c.scope === "security");
+export const SAMPLE_TICKER = "AAPL";
