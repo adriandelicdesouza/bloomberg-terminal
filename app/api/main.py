@@ -7,13 +7,24 @@ connection, or Cloudflare Access.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from pathlib import Path
-
 from app.api import auth
-from app.api.routers import econ, instruments, marks, pf, pred, rates, trades, wl
+from app.api.routers import (
+    econ,
+    forex,
+    instruments,
+    marks,
+    pf,
+    pred,
+    rates,
+    sec,
+    trades,
+    wl,
+)
 from app.api.spa import DEFAULT_DIST, mount_spa
 
 
@@ -33,7 +44,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
             )
         return await call_next(request)
 
-    for module in (pf, trades, instruments, marks, rates, econ, pred, wl):
+    for module in (pf, trades, instruments, marks, rates, econ, pred, wl, sec, forex):
         app.include_router(module.router)
     # The React build is served last, so API routes always match first (#135).
     mount_spa(app, web_dist or DEFAULT_DIST)
