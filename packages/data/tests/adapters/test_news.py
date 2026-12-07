@@ -337,7 +337,8 @@ def test_terms_metadata_recorded():
 
 @pytest.mark.live
 @pytest.mark.skipif(
-    os.environ.get("LIVE_NEWS") != "1", reason="live network test; set LIVE_NEWS=1"
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live network test; set PLATFORM_LIVE_TESTS=1 to run",
 )
 def test_live_gdelt_round_trip():
     with httpx.Client() as client:
