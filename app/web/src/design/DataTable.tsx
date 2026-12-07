@@ -26,6 +26,8 @@ export interface Column<R> {
   link?: (row: R) => string | undefined;
   /** Click dispatches this command string (same as typing it). */
   command?: (row: R) => string;
+  /** Custom content for an ok or stale value (e.g. a sparkline). Sorting still uses `field`. */
+  render?: (row: R) => ReactNode;
 }
 
 export interface Sort {
@@ -99,7 +101,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   } else {
     const text = column.format(v.value);
     const href = column.link?.(row);
-    content = column.command ? (
+    content = column.render ? column.render(row) : column.command ? (
       <CommandButton command={column.command(row)}>{text}</CommandButton>
     ) : href ? (
       <a href={href} style={{ color: "inherit" }}>

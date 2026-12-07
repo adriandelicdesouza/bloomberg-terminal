@@ -69,7 +69,7 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
   }
 
   // 1. Page-local keys
-  if (toks.length === 1 && PAGE_KEY.test(first)) {
+  if (toks.length === 1 && (PAGE_KEY.test(first) || /^[A-Z]{2,8}$/.test(first))) {
     const entry = currentEntry(ctx, reg);
     const key = entry?.pageKeys?.find((k) => k.key === first);
     if (key && ctx.route) return key.run(ctx.route);

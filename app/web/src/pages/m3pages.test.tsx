@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchLoaded, loadedState, signed, text } from "./shared/apiData";
-import { IndicatorPanel } from "./eco/EcoPage";
+import { IndicatorPanel, indicatorColumns } from "./eco/EcoPage";
 import { filterRows, VolsView } from "./vols/VolsPage";
 import { LayerPanel, GeoPage } from "./geo/GeoPage";
 import { RunHistory, ScheduledJobs, resultColour } from "./jobs/JobsPage";
@@ -72,6 +72,17 @@ describe("ECO indicators", () => {
 
   it("loading renders no values before the delay", () => {
     expect(html(<IndicatorPanel group="Labour" rows={[]} state={{ kind: "loading" }} />)).not.toContain("CPI");
+  });
+});
+
+describe("ECO table columns", () => {
+  it("Trend is a column, Chg sorts on the raw value, and MORE appears past the shown rows", () => {
+    const cols = indicatorColumns();
+    expect(cols.find((c) => c.key === "trend")?.render).toBeTypeOf("function");
+    expect(cols.find((c) => c.key === "chg")?.sortable).toBe(true);
+    const out = html(<IndicatorPanel group="Inflation" rows={ecoRows} state={{ kind: "default" }} shown={1} />);
+    expect(out).toContain("Trend");
+    expect(out).toContain("type MORE");
   });
 });
 

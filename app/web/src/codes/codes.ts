@@ -10,6 +10,8 @@ const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.in
 const fixed = (text: string) => () => text;
 
 const FX_BARS = ["15M", "1H", "4H", "1D"];
+const ECO_TABS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"];
+const ECO_RANGES = ["1Y", "5Y", "10Y", "MAX"];
 const FX_RANGES = ["1W", "1M", "3M", "1Y"];
 
 /** The current global route with query keys set (null deletes one). Only a global page takes query commands. */
@@ -20,7 +22,7 @@ function pageQuery(r: RouteCtx, patch: Record<string, string | null>): Command {
     if (v === null) q.delete(k);
     else q.set(k, v);
   }
-  return { kind: "nav", route: { kind: "global", code: r.code, query: q.toString() } };
+  return { kind: "nav", route: { kind: "global", code: r.code, arg: r.arg, query: q.toString() } };
 }
 
 /** The next value of a list-valued query key, wrapping; a missing key counts as the fallback. */
@@ -299,6 +301,13 @@ export const CODES: CodeEntry[] = [
     context: fixed("Economics"),
     help: "Economic data; ECO <SERIES>",
     args: { text: "<SERIES>", check: (a) => a.length <= 1 },
+    pageTabs: ECO_TABS.map((label, i) => ({ n: i + 1, label })),
+    pageKeys: [
+      { key: "R", label: "next range", run: (r) => pageQuery(r, { range: nextOf(ECO_RANGES, r, "range", "5Y") }) },
+      { key: "0", label: "reset zoom", run: (r) => pageQuery(r, { z: String(Date.now()) }) },
+      { key: "RANGE", label: "range", run: hintOnly("RANGE 1Y, 5Y, 10Y or MAX"), arg: (v, r) => pageWord(r, "range", ECO_RANGES, "RANGE 1Y, 5Y, 10Y or MAX", v) },
+      { key: "MORE", label: "more rows", run: (r) => pageQuery(r, { more: String(Number(new URLSearchParams(r.kind === "global" ? r.query : "").get("more") ?? "0") + 1) }) },
+    ],
     page: lazy(() => import("../pages/eco/EcoPage").then((m) => ({ default: m.EcoPage }))),
   }),
   entry({
