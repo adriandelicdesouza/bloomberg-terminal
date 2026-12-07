@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "gen:api": "python3 ../../scripts/gen_api_types.py",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",

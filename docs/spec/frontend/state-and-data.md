@@ -88,7 +88,7 @@ export type Flag =
 
 - `value` is a **decimal string** for money, prices, rates, percentages and Greeks, and an ISO string for dates. `T` is a string-typed record only where the API returns a structured object.
 - `stale` carries the last good value (unlike [06](../06-frontend.md#api-contracts), which lists `stale` with `reason` only); the backend returns the value so the UI can show it with a badge. This refines 06 and is flagged on [#112](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/112).
-- Helpers: `isOk(v)`, `display(v, fmt)` (returns the formatted string or `n/a`), `reason(v)`.
+- Helpers: `isOk(v)`, `display(v, fmt)` (formats only `ok` values and returns `n/a` for every other status; a stale value is shown through ValueCell with its badge), `reason(v)`.
 - A lint rule (`no-restricted-syntax`) forbids arithmetic operators on values typed `Val` or decimal strings inside `app/web/src/pages/**` and `design/**`; sorting uses `compareDecimal(a, b)` from `format/`, which only orders.
 
 ## Generated API types

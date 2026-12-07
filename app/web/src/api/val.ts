@@ -25,9 +25,10 @@ export function isOk<T>(v: Val<T>): v is Extract<Val<T>, { status: "ok" }> {
   return v.status === "ok";
 }
 
-/** Formatted text for a value that has one (ok or stale), else "n/a". */
+/** Formatted text for an ok value, else "n/a". Only ok values are formatted: a stale value is shown
+ *  through ValueCell with its badge, never as plain text, and a missing value is never formatted. */
 export function display<T>(v: Val<T>, fmt: (value: T) => string): string {
-  return v.status === "ok" || v.status === "stale" ? fmt(v.value) : "n/a";
+  return v.status === "ok" ? fmt(v.value) : "n/a";
 }
 
 /** Why a value is not plainly ok, or null when it is. */
