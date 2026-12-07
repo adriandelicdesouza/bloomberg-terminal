@@ -210,7 +210,10 @@ def test_load_api_key_prefers_env_then_file_then_none(tmp_path: Path) -> None:
 
 
 @pytest.mark.live
-@pytest.mark.skipif(os.environ.get("RUN_LIVE_TESTS") != "1", reason="live network test")
+@pytest.mark.skipif(
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live network test; set PLATFORM_LIVE_TESTS=1 to run",
+)
 def test_live_ibm_maps_to_figi() -> None:
     with OpenFigiSource(os.environ.get("OPENFIGI_API_KEY") or None) as source:
         result = source.map([("TICKER", "IBM")])
