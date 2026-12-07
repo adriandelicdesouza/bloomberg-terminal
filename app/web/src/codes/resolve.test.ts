@@ -156,3 +156,22 @@ describe("registry", () => {
     expect(label(sec("AAPL", "SURF", "3.2"))).toBe("AAPL SURF 3.2");
   });
 });
+
+describe("page-local word commands and query keys (M3 markets pages)", () => {
+  const fx: ResolveCtx = { route: { kind: "global", code: "FX", query: "bars=1H" } };
+  it("BARS <SIZE> sets the bar query; a bad size names the choices", () => {
+    expect(resolve("BARS 4H", fx, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "FX", query: "bars=4H" } });
+    expect(resolve("BARS 2H", fx, reg())).toEqual({ kind: "error", message: "BARS 15M, 1H, 4H or 1D" });
+  });
+  it("B cycles the bar size and 0 sets a fresh zoom token", () => {
+    expect(resolve("B", fx, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "FX", query: "bars=4H" } });
+    const zoom = resolve("0", fx, reg());
+    expect(zoom).toMatchObject({ kind: "nav", route: { kind: "global", code: "FX" } });
+    expect((zoom as { route: { query: string } }).route.query).toMatch(/^bars=1H&z=\d+$/);
+  });
+  it("RATES W, M and Y set the comparison; 0 clears it", () => {
+    const rates: ResolveCtx = { route: { kind: "global", code: "RATES", query: "" } };
+    expect(resolve("M", rates, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "RATES", query: "compare=1M" } });
+    expect(resolve("0", rates, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "RATES", query: "" } });
+  });
+});

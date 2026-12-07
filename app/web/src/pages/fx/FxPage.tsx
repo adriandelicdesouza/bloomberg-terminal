@@ -1,11 +1,28 @@
 // FX: FX Research (docs/spec/frontend/pages/FX.md, issue 127). Read-only: no P&L, orders or paper trading (D11).
-// Candle chart is not in this PR; panel 1 says so instead of drawing sample bars.
+// The EURUSD candle chart draws the API's bars with its EMA and SMA; no moving average is computed here.
 import type { Ledger } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
-import { date } from "../../format";
-import { Panel } from "../../design";
+import { CandleChart } from "../../charts";
+import { date, fxRate } from "../../format";
+import type { MenuItem } from "../../design";
+import type { PageProps } from "../../codes/registry";
 import { cssVar } from "../../theme/tokens";
 import { Cell, MarketPanel, MIN, Table, Text, useBodyLoaded, type Loaded } from "../markets/shared";
+
+export const BAR_SIZES = ["15M", "1H", "4H", "1D"] as const;
+export const RANGES = ["1W", "1M", "3M", "1Y"] as const;
+export type BarSize = (typeof BAR_SIZES)[number];
+export type Range = (typeof RANGES)[number];
+
+/** PROPOSED: GET /api/fx/candles. Points are [t, value] pairs as the API gives them. */
+export interface CandleBody {
+  status?: string | null;
+  reason?: string | null;
+  as_of?: string | null;
+  bars: [string, string, string, string, string][]; // [t, o, h, l, c]
+  ema: [string, string][];
+  sma: [string, string][];
+}
 
 /**
  * PROPOSED row shape. schema.gen.ts types the ledger rows as Record<string, unknown> because the backend
@@ -89,11 +106,47 @@ export function StoreTable({ body }: { body: StoreBody }) {
   );
 }
 
-export function FxView({ ledger, store }: { ledger: Loaded<LedgerBody>; store: Loaded<StoreBody> }) {
+export function candleMenu(bars: BarSize, range: Range): MenuItem[] {
+  return [
+    ...BAR_SIZES.map((b) => ({ label: `Bars: ${b}${b === bars ? " (current)" : ""}`, command: `BARS ${b}` })),
+    ...RANGES.map((r) => ({ label: `Range: ${r}${r === range ? " (current)" : ""}`, command: `RANGE ${r}` })),
+  ];
+}
+
+export function FxView({
+  candles = { kind: "loading" },
+  ledger,
+  store,
+  bars = "1H",
+  range = "1M",
+  resetKey = "0",
+}: {
+  candles?: Loaded<CandleBody>;
+  ledger: Loaded<LedgerBody>;
+  store: Loaded<StoreBody>;
+  bars?: BarSize;
+  range?: Range;
+  resetKey?: string;
+}) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
       <div style={{ flex: "3 1 560px" }}>
-        <Panel title="EURUSD 1H - EMA 20 / SMA 50" state={{ kind: "unavailable", reason: "Candle chart not built yet (issue 127 follow-up)" }} chart />
+        <MarketPanel title={`EURUSD ${bars} - EMA 20 / SMA 50`} menu={candleMenu(bars, range)} load={candles}>
+          {(b) => (
+            <CandleChart
+              key={resetKey}
+              ariaLabel={`EURUSD ${bars} candles with EMA 20 and SMA 50`}
+              height={300}
+              bars={b.bars}
+              yFormat={(s) => fxRate(s, "EURUSD")}
+              overlays={[
+                { name: "EMA 20", points: b.ema, colourToken: "chart.s1" },
+                { name: "SMA 50", points: b.sma, colourToken: "chart.s3", style: "dashed" },
+              ]}
+              state={b.bars.length ? { kind: "default" } : { kind: "empty", message: "No bars stored yet" }}
+            />
+          )}
+        </MarketPanel>
       </div>
       <div style={{ flex: "3 1 560px" }}>
         <MarketPanel title="Research Ledger - Walk-Forward Runs" load={ledger}>
@@ -109,13 +162,27 @@ export function FxView({ ledger, store }: { ledger: Loaded<LedgerBody>; store: L
   );
 }
 
-export default function FxPage() {
+const pickOf = <T extends string>(list: readonly T[], v: string | null, fallback: T): T =>
+  list.find((x) => x === v) ?? fallback;
+
+/** Page keys B and 0 and the BARS / RANGE words are commands that set the query (codes.ts). Page key 0 sets
+ *  `z`, a new value each time, and the chart remounts so its zoom returns to the default window. */
+export default function FxPage({ route }: PageProps) {
+  const params = new URLSearchParams(route.kind === "global" ? route.query : "");
+  const bars = pickOf(BAR_SIZES, params.get("bars"), "1H");
+  const range = pickOf(RANGES, params.get("range"), "1M");
+  const resetKey = params.get("z") ?? "0";
+  const candles = useBodyLoaded<CandleBody>(
+    `fx-candles-${bars}-${range}`,
+    `/api/fx/candles?pair=EURUSD&bars=${bars}&range=${range}&ema=20&sma=50&max_points=5000`,
+    { staleTime: MIN },
+  );
   const ledger = useBodyLoaded<LedgerBody>("fx-ledger", "/api/fx/ledger", { staleTime: MIN });
   const store = useBodyLoaded<StoreBody>("fx-status", "/api/fx/status", { staleTime: MIN, refetchInterval: 5 * MIN });
   return (
     <>
-      <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>FX research: read only. Keys: 0 reset zoom. Rows 11-39 open run detail.</p>
-      <FxView ledger={ledger} store={store} />
+      <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>FX research: read only. B bars · 0 reset · 11-39 run detail.</p>
+      <FxView candles={candles} ledger={ledger} store={store} bars={bars} range={range} resetKey={resetKey} />
     </>
   );
 }

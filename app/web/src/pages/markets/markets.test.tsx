@@ -8,7 +8,7 @@ import type { Val } from "../../api/val";
 import { ok, unavailable, SAMPLE } from "../../fixtures/sample";
 import { FxView, type LedgerBody, type StoreBody } from "../fx/FxPage";
 import type { CurveBody, KeyBody } from "../../api/schema.gen";
-import { RatesView } from "../rates/RatesPage";
+import { curveSeries, RatesView } from "../rates/RatesPage";
 import { WirpView, type WirpBody } from "../wirp/WirpPage";
 import { PredView, type PredBody } from "../pred/PredPage";
 import { MktView, type OverviewBody } from "../mkt/MktPage";
@@ -54,11 +54,16 @@ describe("FX page", () => {
     expect(render(<FxView ledger={unav} store={unav} />)).toContain("API unreachable");
     expect(render(<FxView ledger={warm} store={warm} />)).toContain("37 days stored");
   });
+  it("renders the candle chart panel with its bar size and range menu", () => {
+    const html = render(<FxView candles={{ kind: "unavailable", reason: "FX candles route not built yet", warming: false }} ledger={loading} store={loading} bars="4H" range="3M" />);
+    expect(html).toContain("EURUSD 4H - EMA 20 / SMA 50");
+    expect(html).toContain("FX candles route not built yet");
+  });
   it("renders the ledger with SAMPLE values and marks the chart as not built", () => {
     const html = render(<FxView ledger={okOf(ledger)} store={okOf(store)} />);
     expect(html).toContain("RUN-1");
     expect(html).toContain("-0.0123");
-    expect(html).toContain("Candle chart not built yet");
+    expect(html).toContain("EURUSD 1H - EMA 20 / SMA 50");
     expect(html).toContain(SAMPLE);
   });
   it("labels stale and never formats a missing value", () => {
@@ -89,7 +94,24 @@ describe("RATES page", () => {
     const html = render(<RatesView curve={okOf(curve)} keys={okOf(keys)} />);
     expect(html).toContain("1M");
     expect(html).toContain("Fed funds target");
-    expect(html).toContain("Curve chart and comparison not built yet");
+    expect(html).toContain("No curve stored");
+    expect(html).toContain('data-cmd="ECO FOMC"');
+  });
+
+  it("draws today plus the requested comparisons and skips points without an ok yield", () => {
+    const body: CurveBody = {
+      status: "ok",
+      curve_id: "ust_par",
+      curves: [
+        { name: "today", date: "2026-12-05", points: [{ tenor: "1M", years: "0.083", yield: ok("3.6") }, { tenor: "2Y", years: "2", yield: unavailable("no print") }] },
+        { name: "1W", date: "2026-11-28", points: [{ tenor: "1M", years: "0.083", yield: ok("3.62") }] },
+        { name: "1Y", date: "2025-12-05", points: [{ tenor: "1M", years: "0.083", yield: ok("3.9") }] },
+      ],
+      rows: [],
+    } as unknown as CurveBody;
+    expect(curveSeries(body, ["1W"]).map((x) => x.name)).toEqual(["Today", "1W ago"]);
+    expect(curveSeries(body, ["1W", "1Y"]).map((x) => x.name)).toEqual(["Today", "1W ago", "1Y ago"]);
+    expect(curveSeries(body, ["1W"])[0]?.points).toEqual([["1M", "0.083", "3.6"]]);
   });
 });
 

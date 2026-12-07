@@ -2,12 +2,40 @@ import { lazy } from "react";
 
 // The code table (commands.md, "Code table"). Pages attach their component when they land.
 import type { CodeEntry, Registry } from "./registry";
-import type { RouteCtx } from "./route";
+import type { Command, RouteCtx } from "./route";
 import { nearestExpiry, nextExpiry, nextSide } from "../pages/security/opt/keys";
 import { resetView, storedDates, toChain, toggleAxis, toggleExp, toPrices } from "../pages/security/surf/keys";
 
 const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.includes(" ") ? "" : " US"} Equity` : "");
 const fixed = (text: string) => () => text;
+
+const FX_BARS = ["15M", "1H", "4H", "1D"];
+const FX_RANGES = ["1W", "1M", "3M", "1Y"];
+
+/** The current global route with query keys set (null deletes one). Only a global page takes query commands. */
+function pageQuery(r: RouteCtx, patch: Record<string, string | null>): Command {
+  if (r.kind !== "global") return { kind: "error", message: "This command needs a global page" };
+  const q = new URLSearchParams(r.query);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) q.delete(k);
+    else q.set(k, v);
+  }
+  return { kind: "nav", route: { kind: "global", code: r.code, query: q.toString() } };
+}
+
+/** The next value of a list-valued query key, wrapping; a missing key counts as the fallback. */
+function nextOf(list: string[], r: RouteCtx, key: string, fallback: string): string {
+  const cur = r.kind === "global" ? (new URLSearchParams(r.query).get(key) ?? fallback) : fallback;
+  return list[(list.indexOf(cur) + 1) % list.length] ?? fallback;
+}
+
+/** `KEY <WORD>` for a word from a fixed list; anything else is an error that names the choices. */
+function pageWord(r: RouteCtx, key: string, list: string[], hint: string, value: string): Command {
+  const v = value.toUpperCase();
+  return list.includes(v) ? pageQuery(r, { [key]: v }) : { kind: "error", message: hint };
+}
+
+const hintOnly = (message: string) => () => ({ kind: "info", message }) as Command;
 
 type Base = Omit<CodeEntry, "hints" | "strip" | "status" | "milestone"> &
   Partial<Pick<CodeEntry, "hints" | "strip" | "status" | "milestone">>;
@@ -204,8 +232,34 @@ export const CODES: CodeEntry[] = [
     args: { text: "ADD <TICKER> or DEL <TICKER>", check: (a) => a.length === 0 || (a.length === 2 && (a[0] === "ADD" || a[0] === "DEL")) },
     page: lazy(() => import("../pages/wl/WlPage")),
   }),
-  entry({ code: "FX", scope: "global", title: "FX Research", context: fixed("EURUSD Curncy"), help: "Forex research", page: lazy(() => import("../pages/fx/FxPage")) }),
-  entry({ code: "RATES", scope: "global", title: "Rates and Curves", context: fixed("US Rates"), help: "Treasury curves and key rates", page: lazy(() => import("../pages/rates/RatesPage")) }),
+  entry({
+    code: "FX",
+    scope: "global",
+    title: "FX Research",
+    context: fixed("EURUSD Curncy"),
+    help: "Forex research",
+    pageKeys: [
+      { key: "B", label: "bar size", run: (r) => pageQuery(r, { bars: nextOf(FX_BARS, r, "bars", "1H") }) },
+      { key: "0", label: "reset zoom", run: (r) => pageQuery(r, { z: String(Date.now()) }) },
+      { key: "BARS", label: "bar size", run: hintOnly("BARS 15M, 1H, 4H or 1D"), arg: (v, r) => pageWord(r, "bars", FX_BARS, "BARS 15M, 1H, 4H or 1D", v) },
+      { key: "RANGE", label: "range", run: hintOnly("RANGE 1W, 1M, 3M or 1Y"), arg: (v, r) => pageWord(r, "range", FX_RANGES, "RANGE 1W, 1M, 3M or 1Y", v) },
+    ],
+    page: lazy(() => import("../pages/fx/FxPage")),
+  }),
+  entry({
+    code: "RATES",
+    scope: "global",
+    title: "Rates and Curves",
+    context: fixed("US Rates"),
+    help: "Treasury curves and key rates",
+    pageKeys: [
+      { key: "W", label: "compare 1W", run: (r) => pageQuery(r, { compare: "1W" }) },
+      { key: "M", label: "compare 1M", run: (r) => pageQuery(r, { compare: "1M" }) },
+      { key: "Y", label: "compare 1Y", run: (r) => pageQuery(r, { compare: "1Y" }) },
+      { key: "0", label: "reset comparison", run: (r) => pageQuery(r, { compare: null }) },
+    ],
+    page: lazy(() => import("../pages/rates/RatesPage")),
+  }),
   entry({ code: "WIRP", scope: "global", title: "Rate Probabilities", context: fixed("Fed Funds"), help: "Fed rate probabilities", page: lazy(() => import("../pages/wirp/WirpPage")) }),
   entry({ code: "PRED", scope: "global", title: "Prediction Markets", context: fixed("Markets"), help: "Prediction markets", page: lazy(() => import("../pages/pred/PredPage")) }),
   entry({
