@@ -2206,6 +2206,28 @@ async def preflight_handler(full_path: str):
     return {"status": "ok"}
 
 
+# Homepage is the portfolio page (frontend/static/portfolio.html). The previous terminal UI stays at /classic
+# and is also the fallback for any other path, so existing deep links keep working.
+PORTFOLIO_PAGE = BASE_DIR / "frontend" / "static" / "portfolio.html"
+CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
+
+
+def _page(path: Path):
+    if path.exists():
+        return FileResponse(str(path), headers={"Cache-Control": "no-cache"})  # new deploys show at once
+    return JSONResponse(status_code=404, content={"error": "Frontend not found"})
+
+
+@app.get("/")
+def serve_home():
+    return _page(PORTFOLIO_PAGE)
+
+
+@app.get("/classic")
+def serve_classic():
+    return _page(CLASSIC_PAGE)
+
+
 @app.get("/{full_path:path}")
 def serve_frontend(full_path: str):
     if full_path == "api" or full_path.startswith("api/"):
@@ -2213,14 +2235,7 @@ def serve_frontend(full_path: str):
             status_code=404,
             content={"error": "Not found", "path": f"/{full_path}", "status": 404},
         )
-    index = BASE_DIR / "frontend" / "index.html"
-
-    if index.exists():
-        return FileResponse(
-            str(index), headers={"Cache-Control": "no-cache"}
-        )  # new deploys show at once
-
-    return {"error": "Frontend not found"}
+    return _page(CLASSIC_PAGE)
 
 
 # Bind address (#25): 0.0.0.0:8080 so LAN and Tailscale clients reach the terminal directly; the Cloudflare tunnel
