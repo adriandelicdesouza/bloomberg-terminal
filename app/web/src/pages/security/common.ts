@@ -52,18 +52,25 @@ export function useSecurityId(sec: string): SecId {
 
 const VAL_STATUSES = ["ok", "stale", "unavailable", "warming_up"];
 
-/** GET a tab body. A body in Val shape is used as it is; a plain body becomes an ok Val with its as_of. */
-export async function fetchSec<T extends { as_of?: string }>(url: string): Promise<Val<T>> {
+/**
+ * GET a tab body. Three server shapes: a Val wrapper ({status, value, ...}); a body with its own status and
+ * reason (unavailable or warming_up, the state is shown with that reason); a plain body (ok, its as_of kept).
+ */
+export async function fetchSec<T extends { as_of?: string | null }>(url: string): Promise<Val<T>> {
   try {
     const res = await fetch(url, { headers: { Accept: "application/json" } });
-    const body = (await res.json().catch(() => null)) as (T & { status?: string; reason?: string; detail?: unknown }) | null;
+    const body = (await res.json().catch(() => null)) as (T & { status?: string; reason?: string | null; value?: T; detail?: unknown }) | null;
     if (!res.ok) {
       if (body && typeof body.status === "string" && VAL_STATUSES.includes(body.status)) return body as unknown as Val<T>;
       const detail = body && typeof body.detail === "string" ? body.detail : null;
       return { status: "unavailable", reason: detail ?? `HTTP ${res.status}` };
     }
-    if (body && typeof body.status === "string" && VAL_STATUSES.includes(body.status) && "reason" in body) {
+    if (body && "value" in body && typeof body.status === "string" && VAL_STATUSES.includes(body.status)) {
       return body as unknown as Val<T>;
+    }
+    if (body && (body.status === "unavailable" || body.status === "warming_up")) {
+      const reason = typeof body.reason === "string" ? body.reason : "unavailable";
+      return body.status === "warming_up" ? { status: "warming_up", reason } : { status: "unavailable", reason };
     }
     return { status: "ok", value: body as T, source: "API", as_of: body?.as_of ?? "" };
   } catch {
@@ -72,7 +79,7 @@ export async function fetchSec<T extends { as_of?: string }>(url: string): Promi
 }
 
 /** A security tab's data, keyed by instrument id. Undefined while loading. */
-export function useSecData<T extends { as_of?: string }>(id: SecId, name: string, path: (id: number) => string, staleMs: number): Val<T> | undefined {
+export function useSecData<T extends { as_of?: string | null }>(id: SecId, name: string, path: (id: number) => string, staleMs: number): Val<T> | undefined {
   const found = id.kind === "found" ? id.id : null;
   const q = useQuery({
     queryKey: [name, found],
