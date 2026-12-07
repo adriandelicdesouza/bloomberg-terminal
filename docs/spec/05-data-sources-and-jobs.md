@@ -63,7 +63,7 @@ The limits below are starting points to confirm, not verified facts.
 | Kalshi | Public market-data endpoints, no auth, cached a few seconds. Read only | Show the venue as unavailable on `WIRP` and `PRED` |
 | Polymarket Gamma / CLOB | Public reads. Read only | As Kalshi |
 | Atlanta Fed MPT | Daily published data. Check the download format and terms | Omit the cross-check column |
-| Cboe | Index history downloads. Check the terms | FRED VIXCLS for VIX only |
+| Cboe | Not used: terms forbid storing Cboe content without a licence ([D39](01-decisions.md#d39)) | FRED VIXCLS (VIX) and VXVCLS (VIX3M); VIX9D, VIX6M and SKEW shown unavailable |
 | CFTC COT | Public Socrata API | Mark stale |
 | Ken French | Zip CSV downloads | Last stored |
 | Damodaran | Annual spreadsheets. Check the terms for automated download | Last stored, with its date shown |

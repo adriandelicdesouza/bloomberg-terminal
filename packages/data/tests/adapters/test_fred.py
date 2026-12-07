@@ -362,3 +362,75 @@ def test_domain_vintage_without_key_is_err_unavailable() -> None:
         "DGS10", date(1962, 1, 1), date(1962, 3, 1), vintage=date(1962, 2, 1)
     )
     assert unwrap_err(result).kind is ErrorKind.UNAVAILABLE
+
+
+# ------------------------------------------------------------ VolIndexSource (D39)
+# Fixtures csv_vixcls_ok.csv and csv_vxvcls_ok.csv are hand-built in the FRED CSV
+# format, with the 2026-12-03 closes (VIXCLS 18.46, VXVCLS 20.31) checked on
+# fred.stlouisfed.org on 2026-12-07. The other rows are illustrative, not recorded.
+
+
+def _vol(handler) -> fred.FredVolIndexSource:
+    return fred.FredVolIndexSource(_provider(handler))
+
+
+def test_vol_index_vix_maps_to_vixcls_with_fred_provenance() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=_fixture("csv_vixcls_ok.csv"))
+
+    values = unwrap(_vol(handler).daily("VIX"))
+    assert seen[0].url.params["id"] == "VIXCLS"
+    assert [o.as_of for o in values] == [
+        date(2026, 12, 1),
+        date(2026, 12, 2),
+        date(2026, 12, 3),
+    ]
+    assert values[-1].value == Decimal("18.46")
+    assert values[-1].source == "fred" and values[-1].series == "VIXCLS"
+    assert values[-1].retrieved_at == NOW
+    assert values[1].value is None and "missing" in values[1].flags
+
+
+def test_vol_index_vix3m_maps_to_vxvcls() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=_fixture("csv_vxvcls_ok.csv"))
+
+    values = unwrap(_vol(handler).daily("VIX3M"))
+    assert seen[0].url.params["id"] == "VXVCLS"
+    assert values[-1].value == Decimal("20.31") and values[-1].series == "VXVCLS"
+
+
+@pytest.mark.parametrize("index", ["VIX9D", "VIX6M", "SKEW"])
+def test_vol_index_not_on_fred_is_explicit_not_found_without_call(index: str) -> None:
+    source = _vol(_no_network)
+    error = unwrap_err(source.daily(index))
+    assert error.kind is ErrorKind.NOT_FOUND
+    assert not error.retryable
+    assert index in error.message
+
+
+def test_vol_index_unknown_id_is_not_found_without_call() -> None:
+    error = unwrap_err(_vol(_no_network).daily("VIX99"))
+    assert error.kind is ErrorKind.NOT_FOUND
+
+
+def test_vol_index_upstream_failure_is_passed_through() -> None:
+    source = _vol(lambda r: httpx.Response(500, content=b""))
+    error = unwrap_err(source.daily("VIX"))
+    assert error.kind is ErrorKind.UNAVAILABLE and error.retryable
+
+
+@pytest.mark.skipif(
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live network test; set PLATFORM_LIVE_TESTS=1 to run",
+)
+def test_live_vol_index_vix_returns_recent_closes() -> None:
+    source = fred.FredVolIndexSource(FredProvider())
+    values = unwrap(source.daily("VIX"))
+    assert values and values[-1].series == "VIXCLS" and values[-1].source == "fred"
