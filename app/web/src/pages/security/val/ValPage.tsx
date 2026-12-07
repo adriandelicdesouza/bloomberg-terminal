@@ -1,0 +1,225 @@
+// Security tab 1: VAL (Valuation). docs/spec/frontend/pages/SEC-VAL.md.
+// The container fetches; ValView is pure and renders every state from props (tested statically).
+import type { ReactNode } from "react";
+
+import type { Val } from "../../../api/val";
+import { Density } from "../../../charts";
+import { DataTable, KeyHints, Panel, type Column } from "../../../design";
+import { price, pctChg, pts } from "../../../format";
+import type { Command } from "../../../codes/route";
+import type { PageProps } from "../../../codes/registry";
+import { useRowNumbers } from "../../../shell/context";
+import { cssVar } from "../../../theme/tokens";
+import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText } from "../common";
+import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
+
+const HINTS = [
+  { key: "2", text: "options", command: "2" },
+  { key: "3", text: "vol surface", command: "3" },
+  { key: "GP", text: "price graph", command: "GP" },
+  { key: "11-39", text: "open a row", command: "11" },
+];
+
+/** A row of the Fair Value table, already formatted from the API's values (the browser formats only). */
+interface FvRow {
+  label: string;
+  prior: Val<string>;
+  current: Val<string>;
+  change: Val<string>;
+  source: string;
+  as_of: string;
+}
+
+const CHANGE_FORMAT: Record<ValRow["format"], (s: string) => string> = {
+  price: pctChg,
+  pct: pts,
+  pctChg,
+  range: (s) => s,
+};
+
+export function fairValueRows(rows: ValRow[]): FvRow[] {
+  return rows.map((r) => ({
+    label: r.label,
+    prior: formatVal(r.prior, r.format),
+    current: formatVal(r.current, r.format),
+    change: mapVal(r.change, CHANGE_FORMAT[r.format]),
+    source: r.source,
+    as_of: r.as_of,
+  }));
+}
+
+const plain = (s: string) => s;
+
+const FV_COLUMNS: Column<FvRow>[] = [
+  { key: "field", label: "Field", field: (r) => ({ status: "ok", value: r.label, source: r.source, as_of: r.as_of }), format: plain, align: "left", colour: "none" },
+  { key: "prior", label: "Prior Run", field: (r) => r.prior, format: plain },
+  { key: "curr", label: "Curr", field: (r) => r.current, format: plain },
+  { key: "change", label: "Change", field: (r) => r.change, format: plain, colour: "sign" },
+];
+
+const AUDIT_STATUS_COLOURS = { PASS: "text.up", LONG: "text.up", FAIL: "text.down", SHORT: "text.down", WARN: "text.warning" } as const;
+
+interface CheckRow {
+  label: string;
+  value: Val<string>;
+  delta: Val<string> | null;
+  status: string;
+  source: string;
+  as_of: string;
+}
+
+const CHECK_COLUMNS: Column<CheckRow>[] = [
+  { key: "check", label: "Check", field: (r) => ({ status: "ok", value: r.label, source: r.source, as_of: r.as_of }), format: plain, align: "left" },
+  { key: "value", label: "Value", field: (r) => r.value, format: plain },
+  { key: "delta", label: "Δ vs erp", field: (r) => r.delta ?? { status: "unavailable", reason: "engine row" }, format: plain },
+  {
+    key: "status",
+    label: "Status",
+    field: (r) => ({ status: "ok", value: r.status, source: r.source, as_of: r.as_of }),
+    format: plain,
+    colour: "flag",
+    flagColours: AUDIT_STATUS_COLOURS,
+  },
+];
+
+function auditToCheck(r: AuditRow, asOf: string): CheckRow {
+  return { label: r.label, value: r.value, delta: r.delta_vs_engine ? mapVal(r.delta_vs_engine, pctChg) : null, status: r.status, source: "audit", as_of: asOf };
+}
+
+function signalToCheck(r: SignalRow, asOf: string): CheckRow {
+  return { label: r.label, value: r.value, delta: null, status: r.status, source: "signals", as_of: asOf };
+}
+
+export interface ValViewProps {
+  latest?: Val<ValLatest>;
+  belief?: Val<Belief>;
+  audit?: Val<Audit>;
+  signals?: Val<Signals>;
+  /** A draft, "none" when there is no draft yet, or undefined while loading. */
+  draft?: Val<Draft> | "none";
+  runnerDisabled?: boolean;
+}
+
+function BeliefPanel({ belief }: { belief?: Val<Belief> }) {
+  const b = belief && (belief.status === "ok" || belief.status === "stale") ? belief.value : undefined;
+  const lo = b && b.p10.status === "ok" ? b.p10.value : undefined;
+  const hi = b && b.p90.status === "ok" ? b.p90.value : undefined;
+  const markers = [];
+  if (b && b.price.status === "ok") markers.push({ label: `Price ${price(b.price.value)}`, value: b.price.value, colourToken: "chart.s2" as const });
+  if (b && b.fair_value.status === "ok") markers.push({ label: `Fair ${price(b.fair_value.value)}`, value: b.fair_value.value, colourToken: "chart.s1" as const });
+  const readout = b
+    ? `P10 ${valText(b.p10, price)} · P50 ${valText(b.p50, price)} · P90 ${valText(b.p90, price)} · draws ${b.draws} · run ${b.run_at}`
+    : valText(belief, () => "");
+  return (
+    <Panel title="Belief Band · 10-90%" menu={[]} state={panelState(belief)}>
+      {b && b.density && b.density.length > 0 ? (
+        <Density
+          ariaLabel="Belief band, 10 to 90 percent"
+          points={b.density}
+          markers={markers}
+          band={lo !== undefined && hi !== undefined ? { lo, hi } : undefined}
+          xFormat={price}
+          state={{ kind: "default" }}
+          height={180}
+        />
+      ) : (
+        <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>{b ? "No density for this run" : valText(belief, () => "")}</p>
+      )}
+      <p className="num" style={{ margin: "2px 8px", color: cssVar("text.secondary") }}>
+        {readout}
+      </p>
+    </Panel>
+  );
+}
+
+function Narrative({ draft, runnerDisabled }: { draft?: Val<Draft> | "none"; runnerDisabled: boolean }) {
+  const heading = draft && draft !== "none" && draft.status === "ok" && draft.value.approved_at ? `AI Narrative (Approved ${draft.value.approved_at})` : "AI Narrative (Draft)";
+  let body: ReactNode;
+  if (runnerDisabled) body = <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>AI runner disabled (AI_RUNNER_ENABLED=0)</p>;
+  else if (draft === undefined) body = null;
+  else if (draft === "none") body = <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No narrative yet</p>;
+  else if (draft.status === "ok" || draft.status === "stale") {
+    body = (
+      <div style={{ margin: "4px 8px" }}>
+        <p style={{ margin: "0 0 4px" }}>{draft.value.text}</p>
+        {draft.value.check_failed && (
+          <span title="Figures in this draft do not match tool results" style={{ color: cssVar("text.warning"), fontWeight: 700 }}>
+            CHECK
+          </span>
+        )}
+        <p style={{ color: cssVar("text.muted"), margin: "4px 0 0" }}>
+          Model {draft.value.model} · {draft.value.created_at} · drafts explain numbers and never produce them
+        </p>
+      </div>
+    );
+  } else body = <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>{draft.reason}</p>;
+  return (
+    <Panel title={heading} menu={[]} state={{ kind: "default" }}>
+      {body}
+    </Panel>
+  );
+}
+
+export function ValView(p: ValViewProps) {
+  const latest = p.latest;
+  const fv = latest && (latest.status === "ok" || latest.status === "stale") ? fairValueRows(latest.value.rows) : [];
+  const audit = p.audit && (p.audit.status === "ok" || p.audit.status === "stale") ? p.audit.value : undefined;
+  const signals = p.signals && (p.signals.status === "ok" || p.signals.status === "stale") ? p.signals.value : undefined;
+  const auditRows = audit ? audit.rows.map((r) => auditToCheck(r, audit.as_of)) : [];
+  const signalRows = signals ? [...signals.families.map((r) => signalToCheck(r, signals.as_of)), signalToCheck(signals.verdict, signals.as_of)] : [];
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
+      <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
+        <Panel title="Fair Value - erp_engine FCFF Base Case ▾" menu={[{ label: "Price graph", command: "GP" }]} state={panelState(latest)}>
+          <DataTable columns={FV_COLUMNS} rows={fv} caption="Fair value: prior run and current" rowNumberStart={11} emptyMessage="No valuation run for this name" />
+        </Panel>
+        <BeliefPanel belief={p.belief} />
+      </div>
+      <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
+        <Panel title="Audit and Signals" menu={[]} state={panelState(p.audit ?? p.signals)}>
+          <DataTable columns={CHECK_COLUMNS} rows={auditRows} caption="Audit checks" rowNumberStart={21} emptyMessage="No audit rows" />
+          <DataTable columns={CHECK_COLUMNS} rows={signalRows} caption="Signals" rowNumberStart={31} emptyMessage="No signals" />
+        </Panel>
+        <Narrative draft={p.draft} runnerDisabled={p.runnerDisabled === true} />
+      </div>
+      <p style={{ gridColumn: "1 / -1", margin: 0 }}>
+        <KeyHints hints={HINTS} />
+      </p>
+    </div>
+  );
+}
+
+/** Row commands for 11-19 (fair value), 21-29 (audit), 31-39 (signals): typing NN shows that row's source. */
+export function valRowCommands(latest: Val<ValLatest> | undefined): Record<number, Command> {
+  const out: Record<number, Command> = {};
+  if (latest && (latest.status === "ok" || latest.status === "stale")) {
+    latest.value.rows.slice(0, 9).forEach((r, i) => {
+      out[11 + i] = { kind: "info", message: `${r.label}: ${r.source} · as of ${r.as_of}` };
+    });
+  }
+  return out;
+}
+
+export default function ValPage({ route }: PageProps) {
+  const sec = route.kind === "security" ? route.sec : "";
+  const id = useSecurityId(sec);
+  const latest = useSecData<ValLatest>(id, "val-latest", (i) => `/api/val/${i}/latest`, TEN_MINUTES);
+  const belief = useSecData<Belief>(id, "val-belief", (i) => `/api/val/${i}/belief`, TEN_MINUTES);
+  const audit = useSecData<Audit>(id, "val-audit", (i) => `/api/val/${i}/audit`, TEN_MINUTES);
+  const signals = useSecData<Signals>(id, "val-signals", (i) => `/api/val/${i}/signals`, TEN_MINUTES);
+  const draft = useSecData<Draft>(id, "val-draft", (i) => `/api/ai/drafts?subject=${i}&kind=narrative&latest=1`, TEN_MINUTES);
+  useRowNumbers(valRowCommands(latest));
+  const draftView: Val<Draft> | "none" | undefined =
+    draft && draft.status === "unavailable" && draft.reason === "HTTP 404" ? "none" : draft;
+  return (
+    <ValView
+      latest={latest}
+      belief={belief}
+      audit={audit}
+      signals={signals}
+      draft={draftView}
+      runnerDisabled={draft?.status === "unavailable" && draft.reason.includes("AI_RUNNER_ENABLED=0")}
+    />
+  );
+}
+

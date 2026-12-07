@@ -1,3 +1,4 @@
+import { LOCAL_KEY_EVENT } from "./events";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { registry as defaultRegistry, type Registry } from "../codes/registry";
@@ -112,6 +113,8 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
         }
         case "local":
           store.set({ line: "" });
+          // Page-local keys reach the page that registered them (see pages/security/common.ts usePageKey).
+          if (hasWindow) window.dispatchEvent(new CustomEvent(LOCAL_KEY_EVENT, { detail: cmd.key }));
           return;
         case "lookup": {
           say(lookingUp(cmd.label), "info");
