@@ -294,6 +294,7 @@ export const CODES: CodeEntry[] = [
       { key: "CATEGORY", label: "category", run: hintOnly("CATEGORY ALL, FED, ECONOMICS, RATES or FX"), arg: (v, r) => pageWord(r, "category", ["ALL", "FED", "ECONOMICS", "RATES", "FX"], "CATEGORY ALL, FED, ECONOMICS, RATES or FX", v) },
       { key: "VENUE", label: "venue", run: hintOnly("VENUE ALL, KALSHI or POLYMARKET"), arg: (v, r) => pageWord(r, "venue", ["ALL", "KALSHI", "POLYMARKET"], "VENUE ALL, KALSHI or POLYMARKET", v) },
       { key: "CLOSING", label: "closing within", run: hintOnly("CLOSING 1W, 1M or ALL"), arg: (v, r) => pageWord(r, "closing", ["1W", "1M", "ALL"], "CLOSING 1W, 1M or ALL", v) },
+      { key: "MORE", label: "more rows", run: (r) => pageQuery(r, { more: `${new URLSearchParams(r.kind === "global" ? r.query : "").get("more") ?? ""}x` }) },
     ],
     page: lazy(() => import("../pages/pred/PredPage")),
   }),
