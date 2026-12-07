@@ -15,7 +15,7 @@ from platform_data.adapters.atl_mpt import AtlMptProvider
 from platform_data.adapters.boc_valet import BocValetProvider
 from platform_data.adapters.cftc import CftcCotAdapter
 from platform_data.adapters.damodaran import DamodaranSource
-from platform_data.adapters.fred import FredProvider
+from platform_data.adapters.fred import FredProvider, FredVolIndexSource
 from platform_data.adapters.kalshi import KalshiSource
 from platform_data.adapters.ken_french import KenFrenchProvider
 from platform_data.adapters.nyfed import NyFedAdapter
@@ -34,6 +34,7 @@ from platform_data.interfaces import (
     RateProbSource,
     ReferenceDataSource,
     SeriesSource,
+    VolIndexSource,
 )
 from platform_data.provider import Provider, ProviderError, RateLimit
 from platform_data.ratelimit import RateLimiter
@@ -118,6 +119,9 @@ def _treasury() -> TreasuryCurveSource:
 
 CASES = [
     pytest.param(_fred, (SeriesSource,), id="fred"),
+    pytest.param(
+        lambda: FredVolIndexSource(_fred()), (VolIndexSource,), id="fred_vol_index"
+    ),
     pytest.param(_cftc, (PositioningSource,), id="cftc"),
     pytest.param(_ken_french, (FactorSource,), id="ken_french"),
     pytest.param(_kalshi, (PredictionSource, RateProbSource), id="kalshi"),
@@ -154,6 +158,15 @@ DOMAIN_CALLS = [
         "observations",
         ("DGS10", DAY, DAY),
         id="fred.observations",
+    ),
+    pytest.param(
+        lambda: FredVolIndexSource(_fred()), "daily", ("VIX",), id="fred_vol.daily"
+    ),
+    pytest.param(
+        lambda: FredVolIndexSource(_fred()),
+        "daily",
+        ("VIX9D",),
+        id="fred_vol.daily_not_on_fred",
     ),
     pytest.param(_cftc, "cot", ("13874A",), id="cftc.cot"),
     pytest.param(_ken_french, "factors", ("ff3", "monthly"), id="ken_french.factors"),
