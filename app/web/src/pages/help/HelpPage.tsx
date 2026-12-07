@@ -2,6 +2,7 @@
 import type { CodeEntry } from "../../codes/registry";
 import { registry } from "../../codes/registry";
 import { Panel, useDispatch } from "../../design";
+import { useQueryParam, useShellApi } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 
 const KEYS: [string, string][] = [
@@ -15,9 +16,9 @@ const KEYS: [string, string][] = [
   ["n.m opens sub-tab", "for example 3.2 for SURF Smile"],
 ];
 
-/** The usage column: what is typed, with placeholders for the ticker and argument. */
-export function usageOf(e: CodeEntry): { text: string; command: string | null } {
-  if (e.scope === "security") return { text: e.code === "VAL" ? "<TICKER>" : `<TICKER> ${e.code}`, command: `AAPL${e.code === "VAL" ? "" : ` ${e.code}`}` };
+/** The usage column: what is typed, with placeholders for the ticker and argument. `sec` fills <TICKER>. */
+export function usageOf(e: CodeEntry, sec = "AAPL"): { text: string; command: string | null } {
+  if (e.scope === "security") return { text: e.code === "VAL" ? "<TICKER>" : `<TICKER> ${e.code}`, command: `${sec}${e.code === "VAL" ? "" : ` ${e.code}`}` };
   if (e.args) return { text: `${e.code} ${e.args.text}`, command: null };
   return { text: e.aliases?.length ? `${e.code} / ${e.aliases.join(" / ")}` : e.code, command: e.code };
 }
@@ -26,11 +27,20 @@ export function openedBy(e: CodeEntry): string {
   return e.status === "planned" ? `${e.help} (planned, ${e.milestone})` : e.help;
 }
 
-export function HelpView({ entries }: { entries: CodeEntry[] }) {
+export interface HelpViewProps {
+  entries: CodeEntry[];
+  showPlanned?: boolean;
+  onTogglePlanned?: () => void;
+  sec?: string;
+}
+
+export function HelpView({ entries, showPlanned = true, onTogglePlanned, sec = "AAPL" }: HelpViewProps) {
   const dispatch = useDispatch();
+  const shown = showPlanned ? entries : entries.filter((e) => e.status !== "planned");
+  const menu = onTogglePlanned ? [{ label: `Show planned: ${showPlanned ? "on" : "off"}`, onSelect: onTogglePlanned }] : [];
   return (
     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px" }}>
-      <Panel title="Command Codes ▾" flex="999 1 700px">
+      <Panel title="Command Codes ▾" menu={menu} flex="999 1 700px">
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
           <caption className="sr-only">Command codes from the registry</caption>
           <thead>
@@ -44,8 +54,8 @@ export function HelpView({ entries }: { entries: CodeEntry[] }) {
             </tr>
           </thead>
           <tbody>
-            {entries.map((e) => {
-              const u = usageOf(e);
+            {shown.map((e) => {
+              const u = usageOf(e, sec);
               return (
                 <tr key={e.code}>
                   <td style={{ padding: "1px 8px", whiteSpace: "nowrap" }}>
@@ -88,8 +98,19 @@ export function HelpView({ entries }: { entries: CodeEntry[] }) {
   );
 }
 
+/** Show planned: on / off is page state in the `planned` query (on by default, so it is left out of the URL). */
 export function HelpPage() {
-  return <HelpView entries={registry.all()} />;
+  const [planned, setPlanned] = useQueryParam("planned", "on");
+  const { route } = useShellApi();
+  const sec = route.kind === "security" ? route.sec : "AAPL";
+  return (
+    <HelpView
+      entries={registry.all()}
+      showPlanned={planned !== "off"}
+      onTogglePlanned={() => setPlanned(planned === "off" ? "on" : "off")}
+      sec={sec}
+    />
+  );
 }
 
 export default HelpPage;

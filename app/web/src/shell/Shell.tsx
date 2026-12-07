@@ -107,7 +107,12 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
         case "row":
           return go(cmd.command);
         case "field": {
-          if (hasWindow) document.querySelector<HTMLElement>(`[data-field="${cmd.n}"]`)?.focus();
+          // A field marked data-submit (the Book button, typed 7) runs its action; any other field takes focus.
+          if (hasWindow) {
+            const el = document.querySelector<HTMLElement>(`[data-field="${cmd.n}"]`);
+            if (el && el.dataset.submit !== undefined) el.click();
+            else el?.focus();
+          }
           store.set({ line: "" });
           return;
         }

@@ -7,10 +7,10 @@ import { registry } from "../../codes/registry";
 import { resolve } from "../../codes/resolve";
 import type { Command } from "../../codes/route";
 import { getJson } from "../../api/client";
-import { cssVar } from "../../theme/tokens";
 import { useQueryParam, useRowNumbers } from "../../shell/context";
 import { queryState } from "../shared/data";
-import { ALLOC_BY, AllocationPanel, type AllocBy, HOLDINGS_FIRST, HoldingsPanel, type HoldingsResponse, type AllocationResponse, WARN_FIRST, WarningsPanel, type WarningsResponse } from "./PortViews";
+import { ALLOC_BY, AllocationPanel, type AllocBy, GROUP_BY, type GroupBy, HOLDINGS_FIRST, HoldingsPanel, type HoldingsResponse, type AllocationResponse, WARN_FIRST, WarningsPanel, type WarningsResponse } from "./PortViews";
+import type { MenuItem } from "../../design";
 import { ChecksTab, HistoryTab, StatsTab } from "./PortExtras";
 
 const REFRESH_MS = 60_000;
@@ -21,6 +21,17 @@ const HOLDINGS_ROWS = 29;
 export function HoldingsTab() {
   const [byRaw, setBy] = useQueryParam("by", "class");
   const by: AllocBy = (ALLOC_BY as readonly string[]).includes(byRaw) ? (byRaw as AllocBy) : "class";
+  const [groupRaw, setGroup] = useQueryParam("group", "none");
+  const group: GroupBy = (GROUP_BY as readonly string[]).includes(groupRaw) ? (groupRaw as GroupBy) : "none";
+  const [closedRaw, setClosed] = useQueryParam("closed", "0");
+  const closed = closedRaw === "1";
+  const holdingsMenu: MenuItem[] = [
+    { label: "Group by class", onSelect: () => setGroup("class") },
+    { label: "Group by currency", onSelect: () => setGroup("currency") },
+    { label: "Group by none", onSelect: () => setGroup("none") },
+    { label: `Show closed positions: ${closed ? "on" : "off"}`, onSelect: () => setClosed(closed ? "0" : "1") },
+  ];
+  const allocMenu: MenuItem[] = ALLOC_BY.map((b) => ({ label: `By ${b}`, onSelect: () => setBy(b) }));
   const holdings = useQuery({ queryKey: ["pf", "holdings"], queryFn: () => getJson<HoldingsResponse>("/api/pf/holdings"), refetchInterval: REFRESH_MS });
   const alloc = useQuery({ queryKey: ["pf", "allocation", by], queryFn: () => getJson<AllocationResponse>(`/api/pf/allocation?by=${by}`), refetchInterval: REFRESH_MS });
   const warnings = useQuery({ queryKey: ["pf", "warnings"], queryFn: () => getJson<WarningsResponse>("/api/pf/warnings"), refetchInterval: REFRESH_MS });
@@ -44,23 +55,10 @@ export function HoldingsTab() {
     <>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px" }}>
         <div style={{ flex: "999 1 700px", display: "flex", flexDirection: "column", gap: "8px" }}>
-          <HoldingsPanel state={queryState(holdings)} data={holdings.data} />
+          <HoldingsPanel state={queryState(holdings)} data={holdings.data} menu={holdingsMenu} group={group} closed={closed} />
         </div>
         <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: "8px" }}>
-          <nav aria-label="Allocation by" style={{ display: "flex", gap: "8px", fontSize: "12px" }}>
-            {ALLOC_BY.map((b) => (
-              <button
-                key={b}
-                type="button"
-                aria-pressed={b === by}
-                onClick={() => setBy(b)}
-                style={{ background: "none", border: 0, font: "inherit", padding: 0, cursor: "pointer", color: cssVar(b === by ? "text.value" : "text.secondary") }}
-              >
-                By {b}
-              </button>
-            ))}
-          </nav>
-          <AllocationPanel state={queryState(alloc)} data={alloc.data} by={by} />
+          <AllocationPanel state={queryState(alloc)} data={alloc.data} by={by} menu={allocMenu} />
           <WarningsPanel state={queryState(warnings)} data={warnings.data} />
         </div>
       </div>

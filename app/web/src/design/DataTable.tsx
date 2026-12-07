@@ -99,8 +99,9 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   } else {
     const text = column.format(v.value);
     const href = column.link?.(row);
-    content = column.command ? (
-      <CommandButton command={column.command(row)}>{text}</CommandButton>
+    const command = column.command?.(row);
+    content = command ? (
+      <CommandButton command={command}>{text}</CommandButton>
     ) : href ? (
       <a href={href} style={{ color: "inherit" }}>
         {text}
@@ -108,6 +109,8 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     ) : (
       text
     );
+    // Model marks and rejected quotes keep their value and show an M suffix or a tooltip (PORT.md, Holdings).
+    if ((v.flags ?? []).includes("model_mark")) content = <>{content} M</>;
     if (v.status === "stale") content = <>{content}<StaleBadge reason={v.reason} /></>;
   }
   const style = {
@@ -116,6 +119,8 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     whiteSpace: "nowrap",
     color: cssVar(first && v.status !== "unavailable" && v.status !== "warming_up" ? "text.label" : cellTone(column, v)),
   } as const;
+  const flags = "value" in v ? (v.flags ?? []) : [];
+  const tip = flags.includes("quote_rejected") ? "Quote rejected" : flags.includes("model_mark") ? "Model mark" : undefined;
   const prefix = n !== undefined ? `${rowNumber(n)} ` : "";
   return first ? (
     <th scope="row" className="num" style={{ ...style, fontWeight: 400 }}>
@@ -123,7 +128,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
       {content}
     </th>
   ) : (
-    <td className="num" style={style}>
+    <td className="num" style={style} title={tip}>
       {content}
     </td>
   );
