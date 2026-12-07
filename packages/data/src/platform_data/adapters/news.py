@@ -41,7 +41,7 @@ import json
 import random
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -139,6 +139,23 @@ class _HttpNewsSource:
 
     def fetch(self, request: Request) -> Result[tuple[Headline, ...], ProviderError]:
         raise NotImplementedError
+
+    def headlines(
+        self, query: str, since: date
+    ) -> Result[Sequence[Headline], ProviderError]:
+        """``NewsSource.headlines`` (D30). Never raises: any failure is returned as Err.
+
+        ``since`` drops items published before that UTC date. The Yahoo RSS feed is a
+        fixed feed, so it ignores ``query``; GDELT searches on it.
+        """
+        try:
+            return self.fetch({"query": query, "since": since.isoformat()})
+        except Exception as exc:  # protocol: never raise past the public boundary
+            return Err(
+                ProviderError(
+                    self.id, ErrorKind.BAD_DATA, f"unexpected {type(exc).__name__}"
+                )
+            )
 
 
 def _since_filter(since: str | None) -> datetime | None:

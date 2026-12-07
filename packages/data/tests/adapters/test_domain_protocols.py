@@ -18,6 +18,7 @@ from platform_data.adapters.damodaran import DamodaranSource
 from platform_data.adapters.fred import FredProvider
 from platform_data.adapters.kalshi import KalshiSource
 from platform_data.adapters.ken_french import KenFrenchProvider
+from platform_data.adapters.news import GdeltNewsSource, RssNewsSource
 from platform_data.adapters.nyfed import NyFedAdapter
 from platform_data.adapters.openfigi import OpenFigiSource
 from platform_data.adapters.sec import SecProvider
@@ -29,6 +30,7 @@ from platform_data.interfaces import (
     FilingsSource,
     IdentifierSource,
     InsiderTxSource,
+    NewsSource,
     PositioningSource,
     PredictionSource,
     RateProbSource,
@@ -116,6 +118,22 @@ def _treasury() -> TreasuryCurveSource:
     return TreasuryCurveSource(provider)
 
 
+def _gdelt() -> GdeltNewsSource:
+    return GdeltNewsSource(
+        httpx.Client(transport=_status(404)),
+        retry=RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0),
+        sleep=_no_sleep,
+    )
+
+
+def _rss() -> RssNewsSource:
+    return RssNewsSource(
+        httpx.Client(transport=_status(404)),
+        retry=RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0),
+        sleep=_no_sleep,
+    )
+
+
 CASES = [
     pytest.param(_fred, (SeriesSource,), id="fred"),
     pytest.param(_cftc, (PositioningSource,), id="cftc"),
@@ -128,6 +146,8 @@ CASES = [
     pytest.param(_sec, (FilingsSource,), id="sec"),
     pytest.param(lambda: Form4Source(_sec()), (InsiderTxSource,), id="sec_form4"),
     pytest.param(_treasury, (CurveSource,), id="treasury_curve"),
+    pytest.param(_gdelt, (NewsSource,), id="gdelt_news"),
+    pytest.param(_rss, (NewsSource,), id="rss_news"),
     pytest.param(
         lambda: TreasuryCurveProvider(transport=_status(404), sleep=_no_sleep),
         (),
@@ -171,6 +191,8 @@ DOMAIN_CALLS = [
         lambda: Form4Source(_sec()), "insider_tx", ("320193",), id="form4.insider_tx"
     ),
     pytest.param(_treasury, "curve", ("UST_PAR", DAY), id="treasury.curve"),
+    pytest.param(_gdelt, "headlines", ("fed", DAY), id="gdelt.headlines"),
+    pytest.param(_rss, "headlines", ("fed", DAY), id="rss.headlines"),
 ]
 
 
