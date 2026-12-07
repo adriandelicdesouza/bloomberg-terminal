@@ -10,7 +10,8 @@ they handle :meth:`Provider.fetch`. ``T`` is the typed record of that domain:
   provenance);
 - :class:`~platform_data.records.Headline` for news text;
 - :class:`~platform_data.records.FigiMapping` for identifier mappings;
-- :class:`~platform_data.records.CotRow` for weekly positioning reports.
+- :class:`~platform_data.records.CotRow` for weekly positioning reports;
+- :class:`~platform_data.records.Holding13F` for institutional 13F positions.
 
 Identifiers are plain ``str`` (ticker, series id, CIK, market id). Dates are ``date``.
 """
@@ -22,7 +23,7 @@ from datetime import date
 from typing import Protocol, runtime_checkable
 
 from platform_data.provider import Observation, ProviderError
-from platform_data.records import CotRow, FigiMapping, Headline
+from platform_data.records import CotRow, FigiMapping, Headline, Holding13F
 from platform_data.result import Result
 
 
@@ -97,7 +98,7 @@ class InsiderTxSource(Protocol):
 class OwnershipSource(InsiderTxSource, Protocol):
     def holdings_13f(
         self, instrument: str
-    ) -> Result[Sequence[Observation], ProviderError]: ...
+    ) -> Result[Sequence[Holding13F], ProviderError]: ...
 
     def short_interest(
         self, instrument: str
