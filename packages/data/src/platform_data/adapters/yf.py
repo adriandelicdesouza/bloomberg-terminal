@@ -48,7 +48,7 @@ from platform_data.provider import (
     RateLimit,
 )
 from platform_data.ratelimit import RateLimiter
-from platform_data.records import OptionQuote
+from platform_data.records import DividendRecord, OptionQuote
 from platform_data.result import Err, Ok, Result
 
 TERMS_CHECKED = date(2026, 12, 6)
@@ -63,6 +63,7 @@ TTL: Mapping[str, float] = {
     "quote": 60.0,
     "expiries": 86400.0,
     "chain": 900.0,
+    "dividends": 3600.0,
 }
 FLAG_UNOFFICIAL = "unofficial"
 FLAG_DELAYED = "delayed"
@@ -88,6 +89,11 @@ class YFBackend(Protocol):
     def option_chain(self, symbol: str, expiry: str) -> Any:
         """Object with ``calls`` and ``puts`` frames (``contractSymbol``,
         ``lastPrice``, ``lastTradeDate``)."""
+        ...
+
+    def dividends(self, symbol: str) -> Any:
+        """Cash dividend series: index is the ex-dividend date (tz-aware), value the
+        per-share amount. Empty when the company has paid none."""
         ...
 
 
@@ -117,6 +123,9 @@ class YFinanceBackend:
 
     def option_chain(self, symbol: str, expiry: str) -> Any:
         return self._yf.Ticker(symbol).option_chain(expiry)
+
+    def dividends(self, symbol: str) -> Any:
+        return self._yf.Ticker(symbol).dividends
 
 
 class YFinanceSource:
@@ -165,6 +174,15 @@ class YFinanceSource:
     ) -> Result[Sequence[OptionQuote], ProviderError]:
         """Option contracts (calls and puts) for ``underlying`` expiring ``expiry``."""
         return self._run(self._chain, underlying, expiry)
+
+    # ----------------------------------------------------- DividendSource
+
+    def dividends(
+        self, instrument: str, start: date, end: date
+    ) -> Result[Sequence[DividendRecord], ProviderError]:
+        """Cash dividends for ``instrument`` with ex-dates from ``start`` to ``end``,
+        inclusive. An empty success means no dividend in range (or none ever paid)."""
+        return self._run(self._dividends, instrument, start, end)
 
     # --------------------------------------------------------- internals
 
@@ -278,6 +296,47 @@ class YFinanceSource:
                 raise ProviderError(
                     PROVIDER_ID, ErrorKind.BAD_DATA, f"bad expiry {item!r}"
                 ) from exc
+        return out
+
+    def _dividends(
+        self, instrument: str, start: date, end: date
+    ) -> list[DividendRecord]:
+        if not instrument:
+            raise ProviderError(
+                PROVIDER_ID, ErrorKind.BAD_DATA, "instrument is required"
+            )
+        if end < start:
+            raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, "end before start")
+        series = self._cached(
+            "dividends",
+            (instrument,),
+            lambda: self._call(self._backend.dividends, instrument),
+        )
+        retrieved = self._clock()
+        out: list[DividendRecord] = []
+        if series is None:
+            return out
+        for ts, raw in series.items():
+            ex_date = _as_date(ts)
+            if ex_date < start or ex_date > end:
+                continue
+            amount = _value(raw)
+            if amount is not None and amount < 0:
+                raise ProviderError(
+                    PROVIDER_ID, ErrorKind.BAD_DATA, f"negative dividend {raw!r}"
+                )
+            out.append(
+                DividendRecord(
+                    source=PROVIDER_ID,
+                    instrument=instrument,
+                    ex_date=ex_date,
+                    amount=amount,
+                    as_of=ex_date,
+                    retrieved_at=retrieved,
+                    flags=frozenset(_flags(raw)),
+                )
+            )
+        out.sort(key=lambda r: r.ex_date)
         return out
 
     def _chain(self, underlying: str, expiry: date) -> list[OptionQuote]:

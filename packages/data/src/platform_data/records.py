@@ -136,3 +136,21 @@ class OptionQuote:
     as_of: date
     retrieved_at: datetime
     flags: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class DividendRecord:
+    """One cash dividend from a source's history, keyed by its ex-dividend date (#105).
+
+    ``amount`` is the per-share cash amount as the source reports it. ``ex_date`` is the
+    ex-dividend date and ``as_of`` the same date (the value date). Each record carries
+    the provenance flags of the adapter (``unofficial``, ``delayed``).
+    """
+
+    source: str
+    instrument: str
+    ex_date: date
+    amount: Decimal | None
+    as_of: date
+    retrieved_at: datetime
+    flags: frozenset[str] = frozenset()
