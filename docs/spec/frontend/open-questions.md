@@ -2,6 +2,8 @@
 
 The frontend choices this spec could not settle from the approved docs. Each has a recommended answer. **Blocking** questions hold their issues at `needs-decision`. **Non-blocking** ones use the recommended default until Adrian says otherwise, so their issues stay `agent-ready`.
 
+**Status (2026-12-07):** FQ1 to FQ7 are decided as recommended, recorded in [D47](../01-decisions.md#d47). FQ8 is decided as [D35](../01-decisions.md#d35). FQ9 and FQ10 are unchanged here.
+
 When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) with a new D-number, update the file this question links to, and relabel the listed issues.
 
 <a id="fq1"></a>
