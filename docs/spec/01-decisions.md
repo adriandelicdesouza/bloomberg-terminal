@@ -392,6 +392,10 @@ Adrian answered FQ1 to FQ7 on 2026-12-07 with the recommended option on each. FQ
 - **FQ6:** no virtualisation library. Tables show the first 500 rows, with `MORE` to add 500 more.
 - **FQ7:** `95` exports the current page's tables as CSV (decimal strings, unformatted, with `source` and `as_of` columns). `96` and `SET` open a Settings page with the write token (set or not set only), the display time zone (America/Toronto, read only), and the build and API versions.
 
+**D48. Non-USD listings are booked at face value as USD in the portfolio migration** (#113, owner decision 2026-12-07). Trades BBD.B (T030) and RY (T048) are CAD listings with no sell. The live ledger already treats untagged fills as USD (#24), so the migration does the same and lists them as `usd_treated_trades` in its report. No FX rate is invented. Converting them at the CAD/USD rate on the trade date would change NAV and needs a new decision.
+
+**D49. `croniter` is an approved runtime dependency of the worker** (extends [O15](#o15); #299, option A). It parses the cron expressions of the scheduled jobs in `app/worker/jobs.py`. It is pinned in `app/worker/requirements.txt`.
+
 ### Rules carried over from equity-research-platform (binding)
 
 - Python for all authoritative financial calculations, with exact Decimal in the engine. The browser does no financial calculations (ERP D25).

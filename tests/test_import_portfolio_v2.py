@@ -37,13 +37,30 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_seed_plan_counts_and_skips_cad_trades():
+def test_seed_plan_books_cad_trades_as_usd():
     plan = script.build_plan(script.load_json(SEED), [])
     assert plan.total_json_trades == 71
-    assert len(plan.importable) == 69
-    assert sorted(s["id"] for s in plan.skipped) == ["T030", "T048"]
-    assert all("no FX rate" in s["reason"] for s in plan.skipped)
+    assert len(plan.importable) == 71
+    assert plan.skipped == []
+    assert sorted(t["id"] for t in plan.usd_treated) == ["T030", "T048"]
+    assert all(t["listing_ccy"] == "CAD" for t in plan.usd_treated)
     assert plan.errors == []
+
+
+LIVE = ROOT / "data" / "portfolio_v2.json"
+
+
+@pytest.mark.skipif(
+    not LIVE.exists(), reason="live portfolio file is git-ignored and not in CI"
+)
+def test_live_plan_has_88_trades_and_matches_live_realized_pnl():
+    plan = script.build_plan(script.load_json(LIVE), [])
+    assert plan.total_json_trades == 88
+    assert len(plan.importable) == 88
+    assert plan.errors == []
+    avg = sum(plan.realized_avg_cost.values(), Decimal(0))
+    # The live API reports realized 4455.719954376223 (GET /api/pf/overview, 2026-12-07).
+    assert abs(avg - Decimal("4455.719954376223")) < Decimal("0.000001")
 
 
 def test_seed_realized_pnl_average_cost_matches_ledger_and_fifo_is_reported():
@@ -55,11 +72,9 @@ def test_seed_realized_pnl_average_cost_matches_ledger_and_fifo_is_reported():
     assert plan.realized_fifo["MCD"] == Decimal("414.56")
 
 
-def test_seed_net_quantities_match_json_for_usd_symbols():
+def test_seed_net_quantities_match_json_for_every_ticker():
     plan = script.build_plan(script.load_json(SEED), [])
     for ticker, net in plan.json_net.items():
-        if ticker in ("BBD.B", "RY"):  # the CAD trades are skipped
-            continue
         assert plan.importable_net[ticker] == net
 
 
