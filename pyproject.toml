@@ -16,6 +16,9 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.ruff.lint.per-file-ignores]
 "backend/**" = ["E501", "B905"]
 "tests/**" = ["E501", "B905"]
+# packages/forex: long lines are research prose and inline HTML/SVG report strings
+# that `ruff format` cannot wrap; ignored rather than rewritten (no logic change).
+"packages/forex/**" = ["E501"]
 
 # Import contracts (docs/spec/02-architecture.md, package boundaries).
 # Checked by `lint-imports` in the import-linter job of .github/workflows/ci.yml.
