@@ -15,16 +15,34 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException, Request
 from pydantic import BeforeValidator
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 
 
 def database_url() -> str:
+    """Database URL from PF_DATABASE_URL or DATABASE_URL, else composed from PG* env and
+    the password file (PGPASSWORD_FILE), the way the compose services are configured.
+    The password is read from the file at call time and never written anywhere."""
     url = os.environ.get("PF_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not url:
+    if url:
+        return url
+    pw_file = os.environ.get("PGPASSWORD_FILE") or os.environ.get(
+        "POSTGRES_PASSWORD_FILE"
+    )
+    if not pw_file:
         raise RuntimeError(
-            "set PF_DATABASE_URL (a Postgres 17 URL) for the platform API"
+            "set PF_DATABASE_URL (a Postgres 17 URL), or PGPASSWORD_FILE for the API"
         )
-    return url
+    with open(pw_file, encoding="utf-8") as fh:
+        password = fh.read().strip()
+    return URL.create(
+        "postgresql+psycopg",
+        username=os.environ.get("PGUSER", "platform"),
+        password=password,
+        host=os.environ.get("PGHOST", "localhost"),
+        port=int(os.environ.get("PGPORT", "5432")),
+        database=os.environ.get("PGDATABASE", "platform"),
+    ).render_as_string(hide_password=False)
 
 
 def make_session_factory(url: str) -> sessionmaker[Session]:
