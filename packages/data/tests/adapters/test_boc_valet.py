@@ -295,7 +295,8 @@ def test_rate_limiter_spaces_requests() -> None:
 
 @pytest.mark.live
 @pytest.mark.skipif(
-    os.environ.get("RUN_LIVE") != "1", reason="live test; set RUN_LIVE=1"
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live test; set PLATFORM_LIVE_TESTS=1 to run",
 )
 def test_live_policy_rate() -> None:  # pragma: no cover - manual only
     provider = BocValetProvider()

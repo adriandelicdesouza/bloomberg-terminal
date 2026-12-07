@@ -1,6 +1,7 @@
 """Atlanta Fed MPT adapter tests (issue #89). Recorded responses only, no network.
 
-The live test is skipped unless ``ATL_MPT_LIVE=1`` is set, so CI never hits the source.
+The live test is skipped unless ``PLATFORM_LIVE_TESTS=1`` is set, so CI never
+hits the source.
 """
 
 from __future__ import annotations
@@ -180,8 +181,8 @@ def test_workbook_without_data_sheet_is_bad_data() -> None:
 
 @pytest.mark.live
 @pytest.mark.skipif(
-    os.environ.get("ATL_MPT_LIVE") != "1",
-    reason="live test: set ATL_MPT_LIVE=1 to run against atlantafed.org",
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live test: set PLATFORM_LIVE_TESTS=1 to run against atlantafed.org",
 )
 @pytest.mark.live
 def test_live_workbook_parses() -> None:

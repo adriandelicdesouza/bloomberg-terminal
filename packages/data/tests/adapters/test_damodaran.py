@@ -1,6 +1,6 @@
 """Tests for the Damodaran adapter (issue #93). Recorded responses only: MockTransport.
 
-The live test is skipped unless PLATFORM_LIVE=1 is set.
+The live test is skipped unless PLATFORM_LIVE_TESTS=1 is set.
 """
 
 from __future__ import annotations
@@ -180,7 +180,10 @@ def test_erp_method_returns_err_on_failure() -> None:
 
 
 @pytest.mark.live
-@pytest.mark.skipif(os.environ.get("PLATFORM_LIVE") != "1", reason="live test")
+@pytest.mark.skipif(
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live test; set PLATFORM_LIVE_TESTS=1 to run",
+)
 def test_live_erp_and_betas_reachable() -> None:
     src = DamodaranSource()
     assert isinstance(src.fetch({"dataset": "erp"}), Ok)

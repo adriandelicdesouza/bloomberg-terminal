@@ -1,0 +1,65 @@
+# Belief band coverage out of sample (issue #67)
+
+Carried from options-pricing-model #51 (held-out 80% band covered 65% against an 80% target).
+Reproducible study: `scripts/research/band_coverage_study.py`. Raw output:
+`docs/research/band-coverage/results.json` (includes the SHA-256 of every SEC cache file used).
+
+## Setup
+
+- Basket and pre-registered protocol: `legacy/options-pricing-model/config/calibration_basket.json`
+  and `CALIBRATION_PROTOCOL.md` (unchanged). Development = even positions of the sorted tickers,
+  held-out = odd positions. Horizons 1-3 years, 3000 draws, widths 0.5-3.0.
+- Geometry: current `main` (includes #60, the `EngineValuator` path). Offline run from a cached copy of
+  the SEC companyfacts bodies (31 files); no network. Runtime about 2.5 minutes on 4 workers.
+- Metric: share of realised outcomes inside the central 80% band (PIT in [0.1, 0.9]); company-clustered
+  bootstrap 95% CI, as in the protocol.
+
+## Findings (verified)
+
+1. **Reproduced.** Held-out 80% coverage at the pre-registered width 3.0 is **64.9%** (95% CI 54.8-74.3%),
+   against 65.0% (CI 54.7-74.5%) in the legacy run. The development sweep also matches
+   (27.3 / 35.7 / 42.3 / 53.5 / 60.4 / 68.4% at widths 0.5 / 0.75 / 1 / 1.5 / 2 / 3). No width in the
+   pre-registered grid reaches 80% on development, so the protocol's target is not met.
+2. **#60 does not change these numbers.** `backtest_company` forecasts revenue, EBIT and a cash-flow
+   proxy through `project()` in `dcf.py`, not through `EngineValuator`. A check that patches
+   `EngineValuator.value` to fail completed the backtest on three held-out companies (ADBE, AMZN, COST).
+   Coverage of the belief bands is therefore independent of the engine. It is also not a measure of the
+   per-share fair-value band, which has no realised fair value to test against.
+3. **The shortfall is concentrated in revenue, and it is biased upward.** Held-out, width 3.0:
+
+   | metric | h | n | 80% cov. | mean PIT | below P10 | above P90 |
+   |---|---|---|---|---|---|---|
+   | revenue | 1 | 140 | 60% | 0.53 | 28% | 12% |
+   | revenue | 2 | 130 | 49% | 0.47 | 28% | 24% |
+   | revenue | 3 | 119 | 41% | 0.55 | 24% | 35% |
+   | EBIT | 1-3 | 140/130/119 | 79/69/71% | 0.54-0.59 | 8-13% | 13-19% |
+   | cash-flow proxy | 1-3 | 108/100/92 | 78/72/70% | 0.52-0.57 | 7-11% | 15-23% |
+
+   Revenue outcomes fall below P10 about 25% of the time and above P90 up to 35%, so the revenue band
+   is both too narrow and centred too low at longer horizons. EBIT and the cash-flow proxy are
+   slightly too wide at h1 and fall short only at longer horizons, because the revenue error passes
+   through to them.
+4. **Exploratory: a wider uniform width.** Extending the grid (not pre-registered) to 4.0 and 6.0
+   gives a development choice of 6.0 with held-out coverage **74.9%** (CI 65.4-82.0%). Pooled
+   coverage reaches the target, but EBIT and the cash-flow proxy are then over-covered (81-89%) while
+   revenue h2-h3 remains at 49-60% and 49%. A single width is the wrong lever: it fixes the pooled
+   number by over-widening the profit metrics.
+
+## Proposal (not implemented; needs Adrian's approval)
+
+- **Change the revenue-growth belief, not the global width.** Recalibrate only the revenue growth and
+  fade ranges (the driver behind revenue), with the centre checked against realised growth. Evidence
+  for a centring problem: mean PIT of revenue rises to 0.55 at h3 and the upper tail is heavier.
+  Candidate: a per-driver width set on the development half, with the held-out check as the acceptance
+  test. Expected effect: revenue h2-h3 coverage towards 80% without widening EBIT or cash flow.
+- Run the same protocol on the widened grid only as a documented decision. Do not adopt the 6.0
+  width: it meets the pooled number for the wrong reasons.
+- Caveats: about 1,000 held-out forecasts from 15 companies, overlapping horizons (rough KS and CI),
+  and GOOGL, IBM, JNJ and XOM are skipped (no share count / insufficient history). The result is
+  a single basket and window, so treat the width as provisional.
+
+## Reproduce
+
+    python scripts/research/band_coverage_study.py --cache-dir <dir with the sec *.bin cache> --workers 4
+
+No geometry source was changed. The study runs offline and writes only under `docs/research/band-coverage/`.

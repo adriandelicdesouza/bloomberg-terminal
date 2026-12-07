@@ -1,7 +1,7 @@
 """Kalshi adapter tests. No network: httpx.MockTransport over recorded fixtures.
 
-The single ``live`` test is skipped unless ``KALSHI_LIVE=1`` is set, so CI never calls
-the source.
+The single ``live`` test is skipped unless ``PLATFORM_LIVE_TESTS=1`` is set,
+so CI never calls the source.
 """
 
 from __future__ import annotations
@@ -334,7 +334,8 @@ def test_fetch_success_returns_ok_payload() -> None:
 
 @pytest.mark.live
 @pytest.mark.skipif(
-    os.environ.get("KALSHI_LIVE") != "1", reason="live test; set KALSHI_LIVE=1"
+    os.environ.get("PLATFORM_LIVE_TESTS") != "1",
+    reason="live test; set PLATFORM_LIVE_TESTS=1 to run",
 )
 def test_live_public_markets() -> None:
     source = KalshiSource()

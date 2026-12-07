@@ -94,6 +94,21 @@ def _error(kind: ErrorKind, message: str) -> ProviderError:
     return ProviderError(PROVIDER_ID, kind, message)
 
 
+def _raise_for_status(status: int) -> None:
+    if status == 200:
+        return
+    if status == 429:
+        raise _error(ErrorKind.RATE_LIMITED, "HTTP 429")
+    if status >= 500:
+        raise _error(ErrorKind.UNAVAILABLE, f"HTTP {status}")
+    if status == 404:
+        raise _error(ErrorKind.NOT_FOUND, "HTTP 404")
+    if status == 403:
+        # SEC answers 403 to undeclared or blocked clients.
+        raise _error(ErrorKind.TERMS, "HTTP 403 (User-Agent refused or rate exceeded)")
+    raise _error(ErrorKind.BAD_DATA, f"HTTP {status}")
+
+
 def validate_user_agent(value: str | None) -> str:
     """The owner's contact string, or ProviderError(TERMS). Never echoes the value."""
     if value is None or not value.strip():
@@ -157,6 +172,39 @@ class FilingRow:
 
 
 @dataclass(frozen=True)
+class BusinessAddress:
+    """The filer's ``addresses.business`` block, as the SEC gives it (no geocoding)."""
+
+    street1: str | None
+    street2: str | None
+    city: str | None
+    state_or_country: str | None  # SEC code, e.g. "CA" or a foreign code such as "A6"
+    state_or_country_description: str | None
+    zip_code: str | None
+
+
+def _text(value: Any) -> str | None:
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+def parse_business_address(doc: Mapping[str, Any]) -> BusinessAddress | None:
+    """None when the submissions document has no business address block."""
+    addresses = doc.get("addresses")
+    business = addresses.get("business") if isinstance(addresses, Mapping) else None
+    if not isinstance(business, Mapping) or not business:
+        return None
+    return BusinessAddress(
+        street1=_text(business.get("street1")),
+        street2=_text(business.get("street2")),
+        city=_text(business.get("city")),
+        state_or_country=_text(business.get("stateOrCountry")),
+        state_or_country_description=_text(business.get("stateOrCountryDescription")),
+        zip_code=_text(business.get("zipCode")),
+    )
+
+
+@dataclass(frozen=True)
 class Submission:
     cik: int
     name: str
@@ -166,6 +214,7 @@ class Submission:
     fiscal_year_end_mmdd: str | None
     country: str | None  # "US", "CA", "other" or None when the filing gives no code
     filings: tuple[FilingRow, ...]
+    business_address: BusinessAddress | None = None
 
     @property
     def non_us_filer(self) -> bool:
@@ -190,6 +239,7 @@ def parse_submissions(payload: bytes) -> Submission:
             for i in range(n)
         )
         business = (doc.get("addresses") or {}).get("business") or {}
+        address = parse_business_address(doc)
         fye = doc.get("fiscalYearEnd")
         return Submission(
             cik=int(doc["cik"]),
@@ -201,6 +251,7 @@ def parse_submissions(payload: bytes) -> Submission:
             country=_country(business.get("stateOrCountry"))
             or _country(doc.get("stateOfIncorporation")),
             filings=filings,
+            business_address=address,
         )
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise _error(ErrorKind.BAD_DATA, f"submissions missing field: {exc}") from exc
@@ -286,6 +337,24 @@ def parse_frames(payload: bytes) -> tuple[str, list[FrameRow]]:
         return str(doc.get("ccp", "")), rows
     except (KeyError, TypeError, ValueError) as exc:
         raise _error(ErrorKind.BAD_DATA, f"frames malformed: {exc}") from exc
+
+
+_ADDRESS_META: Final = (
+    ("hq_street1", "street1"),
+    ("hq_street2", "street2"),
+    ("hq_city", "city"),
+    ("hq_state_or_country", "state_or_country"),
+    ("hq_state_or_country_description", "state_or_country_description"),
+    ("hq_zip_code", "zip_code"),
+)
+
+
+def _address_meta(address: BusinessAddress | None) -> dict[str, str]:
+    """Flat string keys for Payload.meta; empty string where the SEC gives no value."""
+    return {
+        key: (getattr(address, attr) or "") if address else ""
+        for key, attr in _ADDRESS_META
+    }
 
 
 def filing_url(cik: int, accession: str) -> str:
@@ -375,21 +444,32 @@ class SecProvider:
             raise _error(ErrorKind.UNAVAILABLE, f"timeout: {exc}") from exc
         except httpx.TransportError as exc:
             raise _error(ErrorKind.UNAVAILABLE, f"network: {exc}") from exc
-        status = response.status_code
-        if status == 429:
-            raise _error(ErrorKind.RATE_LIMITED, "HTTP 429")
-        if status >= 500:
-            raise _error(ErrorKind.UNAVAILABLE, f"HTTP {status}")
-        if status == 404:
-            raise _error(ErrorKind.NOT_FOUND, "HTTP 404")
-        if status == 403:
-            # SEC answers 403 to undeclared or blocked clients.
-            raise _error(
-                ErrorKind.TERMS, "HTTP 403 (User-Agent refused or rate exceeded)"
-            )
-        if status != 200:
-            raise _error(ErrorKind.BAD_DATA, f"HTTP {status}")
+        _raise_for_status(response.status_code)
         return response.content
+
+    def download(self, url: str, dest: Path) -> None:
+        """Stream a bulk file (e.g. a 13F data set ZIP) to ``dest`` without holding it
+        in memory. Written to ``dest.part`` and renamed on success. Same User-Agent,
+        shared limiter and error mapping as :meth:`_get`."""
+        client = self._http()
+        self._limiter.acquire()
+        part = dest.with_name(dest.name + ".part")
+        try:
+            with client.stream("GET", url) as response:
+                _raise_for_status(response.status_code)
+                with part.open("wb") as fh:
+                    for chunk in response.iter_bytes():
+                        fh.write(chunk)
+        except httpx.TimeoutException as exc:
+            part.unlink(missing_ok=True)
+            raise _error(ErrorKind.UNAVAILABLE, f"timeout: {exc}") from exc
+        except httpx.TransportError as exc:
+            part.unlink(missing_ok=True)
+            raise _error(ErrorKind.UNAVAILABLE, f"network: {exc}") from exc
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        part.replace(dest)
 
     def _raw_ref(self, body: bytes) -> str | None:
         return (
@@ -422,6 +502,7 @@ class SecProvider:
             "country": sub.country or "",
             "non_us_filer": str(sub.non_us_filer).lower(),
         }
+        meta.update(_address_meta(sub.business_address))
         return Payload(values=values, raw_ref=self._raw_ref(body), meta=meta)
 
     def _facts_payload(self, body: bytes) -> Payload:
