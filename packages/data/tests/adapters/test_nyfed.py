@@ -11,8 +11,8 @@ import httpx
 import pytest
 from platform_data.adapters import nyfed
 from platform_data.adapters.nyfed import NyFedAdapter
-from platform_data.provider import ErrorKind, Provider, ProviderError
-from platform_data.result import Ok, is_err
+from platform_data.provider import ErrorKind, Provider
+from platform_data.result import Ok, is_err, unwrap, unwrap_err
 from platform_data.retry import RetryPolicy
 
 FIXTURES = Path(__file__).parent / "fixtures" / "nyfed"
@@ -79,7 +79,9 @@ def test_range_success_parses_sofr_in_ascending_order_with_provenance() -> None:
     adapter = _adapter(
         httpx.MockTransport(_capture(_fixture("sofr_search_2026-11-20_25.json"), seen))
     )
-    values = adapter.observations("SOFR", date(2026, 11, 20), date(2026, 11, 25))
+    values = unwrap(
+        adapter.observations("SOFR", date(2026, 11, 20), date(2026, 11, 25))
+    )
     assert [o.as_of for o in values] == sorted(o.as_of for o in values)
     first = values[0]
     assert first.source == "nyfed"
@@ -100,7 +102,9 @@ def test_range_success_effr_uses_unsecured_path() -> None:
     adapter = _adapter(
         httpx.MockTransport(_capture(_fixture("effr_search_2026-11-20_25.json"), seen))
     )
-    values = adapter.observations("EFFR", date(2026, 11, 20), date(2026, 11, 25))
+    values = unwrap(
+        adapter.observations("EFFR", date(2026, 11, 20), date(2026, 11, 25))
+    )
     assert len(values) > 0
     assert seen[0].url.path == "/api/rates/unsecured/effr/search.json"
     assert all(
@@ -114,7 +118,7 @@ def test_latest_meta_returns_single_observation() -> None:
         b'"percentRate":3.89,"revisionIndicator":""}]}'
     )
     adapter = _adapter(handler_fn=_respond(body))
-    obs = adapter.meta("EFFR")
+    (obs,) = unwrap(adapter.meta("EFFR"))
     assert obs.as_of == date(2026, 12, 3)
     assert obs.value == Decimal("3.89")
 
@@ -135,7 +139,7 @@ def test_missing_rate_value_is_flagged_not_faked() -> None:
         b'"percentRate":null,"revisionIndicator":""}]}'
     )
     adapter = _adapter(handler_fn=_respond(body))
-    (obs,) = adapter.observations("SOFR", date(2026, 12, 4), date(2026, 12, 4))
+    (obs,) = unwrap(adapter.observations("SOFR", date(2026, 12, 4), date(2026, 12, 4)))
     assert obs.value is None
     assert "missing" in obs.flags
 
@@ -162,9 +166,9 @@ def test_empty_400_from_api_is_not_found() -> None:
 
 def test_fomc_is_not_found() -> None:
     adapter = _adapter(handler_fn=_respond(b"{}"))
-    with pytest.raises(ProviderError) as exc:
-        adapter.fomc("2026-12-16")
-    assert exc.value.kind is ErrorKind.NOT_FOUND
+    result = adapter.fomc("2026-12-16")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 # ---------------------------------------------------------------- rate limit
@@ -198,9 +202,9 @@ def test_persistent_429_returns_rate_limited_err() -> None:
 
 def test_observations_raises_on_rate_limit() -> None:
     adapter = _adapter(handler_fn=_respond(b"", 429), attempts=1)
-    with pytest.raises(ProviderError) as exc:
-        adapter.observations("EFFR", date(2026, 11, 1), date(2026, 11, 2))
-    assert exc.value.kind is ErrorKind.RATE_LIMITED
+    result = adapter.observations("EFFR", date(2026, 11, 1), date(2026, 11, 2))
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.RATE_LIMITED
 
 
 # ---------------------------------------------------------------- bad data
@@ -277,11 +281,11 @@ def test_invalid_request_is_bad_data_without_request() -> None:
 
 def test_vintage_request_rejected() -> None:
     adapter = _adapter(handler_fn=_respond(b"{}"))
-    with pytest.raises(ProviderError) as exc:
-        adapter.observations(
-            "EFFR", date(2026, 1, 1), date(2026, 1, 2), vintage=date(2026, 1, 1)
-        )
-    assert exc.value.kind is ErrorKind.BAD_DATA
+    result = adapter.observations(
+        "EFFR", date(2026, 1, 1), date(2026, 1, 2), vintage=date(2026, 1, 1)
+    )
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.BAD_DATA
 
 
 # ---------------------------------------------------------------- live (skipped in CI)

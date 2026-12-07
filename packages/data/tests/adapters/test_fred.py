@@ -335,3 +335,30 @@ def test_live_keyless_csv_returns_recent_dgs10() -> None:
     payload = unwrap(result)
     assert payload.values and all(o.source == "fred" for o in payload.values)
     assert fred.RATE_LIMIT.per_second == 1.0
+
+
+# ------------------------------------------------ domain SeriesSource (D30)
+
+
+def test_domain_observations_return_ascending_sequence_on_csv() -> None:
+    provider = _provider(
+        lambda request: httpx.Response(200, content=_fixture("csv_dgs10_ok.csv"))
+    )
+    rows = unwrap(provider.observations("DGS10", date(1962, 1, 1), date(1962, 3, 1)))
+    assert [o.as_of for o in rows] == sorted(o.as_of for o in rows)
+    assert rows[0].as_of == date(1962, 1, 2) and rows[0].value == Decimal("4.06")
+
+
+def test_domain_meta_returns_newest_observation() -> None:
+    provider = _provider(
+        lambda request: httpx.Response(200, content=_fixture("csv_dgs10_ok.csv"))
+    )
+    (latest,) = unwrap(provider.meta("DGS10"))
+    assert latest.as_of == date(1962, 2, 15) and latest.value == Decimal("4.02")
+
+
+def test_domain_vintage_without_key_is_err_unavailable() -> None:
+    result = _provider(_no_network).observations(
+        "DGS10", date(1962, 1, 1), date(1962, 3, 1), vintage=date(1962, 2, 1)
+    )
+    assert unwrap_err(result).kind is ErrorKind.UNAVAILABLE

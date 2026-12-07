@@ -216,3 +216,16 @@ def test_live_monthly_factors() -> None:
     result = KenFrenchProvider().fetch(MONTHLY)
     assert isinstance(result, Ok)
     assert any(o.series == "ff3_monthly.Mkt-RF" for o in result.value.values)
+
+
+# ------------------------------------------ domain FactorSource (D30)
+
+
+def test_domain_factors_returns_observations() -> None:
+    rows = unwrap(_provider(_serve("ff3_monthly.zip")).factors("ff3", "monthly"))
+    assert rows and all(o.series.startswith("ff3_monthly.") for o in rows)
+
+
+def test_domain_factors_bad_zip_is_err_bad_data() -> None:
+    result = _provider(_serve("bad_data.zip")).factors("ff3", "monthly")
+    assert unwrap_err(result).kind is ErrorKind.BAD_DATA

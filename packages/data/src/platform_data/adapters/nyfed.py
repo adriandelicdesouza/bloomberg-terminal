@@ -135,42 +135,46 @@ class NyFedAdapter:
 
     # ----------------------------------------------------------- SeriesSource
 
-    def meta(self, series_id: str) -> Observation:
-        """Latest published observation for ``series_id``. Raises ProviderError."""
-        return _unwrap_payload(
-            self.fetch({"series": series_id, "op": "latest"})
-        ).values[0]
+    def meta(self, series_id: str) -> Result[Sequence[Observation], ProviderError]:
+        """Latest published observation for ``series_id``, as a one-item sequence."""
+        result = self.fetch({"series": series_id, "op": "latest"})
+        if isinstance(result, Err):
+            return result
+        if not result.value.values:
+            return Err(_err(ErrorKind.BAD_DATA, "no observations"))
+        return Ok(result.value.values[:1])
 
     def observations(
         self, series_id: str, start: date, end: date, vintage: date | None = None
-    ) -> Sequence[Observation]:
-        """Rows in ``[start, end]``, ascending. Raises ProviderError on failure.
+    ) -> Result[Sequence[Observation], ProviderError]:
+        """Rows in ``[start, end]``, ascending.
 
-        The NY Fed API has no vintages, so a non-None ``vintage`` raises BAD_DATA.
+        The NY Fed API has no vintages, so a non-None ``vintage`` is Err(BAD_DATA).
         """
         if vintage is not None:
-            raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, "no vintages")
-        payload = _unwrap_payload(
-            self.fetch(
-                {
-                    "series": series_id,
-                    "op": "range",
-                    "start": start.isoformat(),
-                    "end": end.isoformat(),
-                }
-            )
+            return Err(_err(ErrorKind.BAD_DATA, "no vintages"))
+        result = self.fetch(
+            {
+                "series": series_id,
+                "op": "range",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+            }
         )
-        return sorted(payload.values, key=lambda o: o.as_of)
+        if isinstance(result, Err):
+            return result
+        return Ok(sorted(result.value.values, key=lambda o: o.as_of))
 
     # ------------------------------------------------------- RateProbSource
 
-    def fomc(self, meeting: str) -> Sequence[Observation]:
+    def fomc(self, meeting: str) -> Result[Sequence[Observation], ProviderError]:
         """Not supported. NY Fed reference rates are realised rates, not FOMC
-        probabilities. Raises NOT_FOUND so callers fall back to another source."""
-        raise ProviderError(
-            PROVIDER_ID,
-            ErrorKind.NOT_FOUND,
-            f"no FOMC probabilities for {meeting!r} from NY Fed reference rates",
+        probabilities. Returns Err(NOT_FOUND) so callers fall back to another source."""
+        return Err(
+            _err(
+                ErrorKind.NOT_FOUND,
+                f"no FOMC probabilities for {meeting!r} from NY Fed reference rates",
+            )
         )
 
     # ------------------------------------------------------------ internals
@@ -284,9 +288,3 @@ def _search_path(series: str) -> str:
 
 def _err(kind: ErrorKind, message: str) -> ProviderError:
     return ProviderError(PROVIDER_ID, kind, message)
-
-
-def _unwrap_payload(result: Result[Payload, ProviderError]) -> Payload:
-    if isinstance(result, Err):
-        raise result.error
-    return result.value

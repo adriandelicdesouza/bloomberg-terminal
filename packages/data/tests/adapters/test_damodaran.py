@@ -14,7 +14,7 @@ import httpx
 import pytest
 from platform_data.adapters import damodaran
 from platform_data.adapters.damodaran import DamodaranSource
-from platform_data.provider import ErrorKind, Provider, ProviderError, RateLimit
+from platform_data.provider import ErrorKind, Provider, RateLimit
 from platform_data.ratelimit import RateLimiter
 from platform_data.result import Ok, is_err, unwrap, unwrap_err
 from platform_data.retry import RetryPolicy
@@ -87,9 +87,12 @@ def test_industry_betas_success_from_recorded_page() -> None:
 
 
 def test_erp_and_betas_methods_return_observations() -> None:
-    assert len(_source(_serve(_fixture("erp_ok.html"))).erp()) == 66
+    assert len(unwrap(_source(_serve(_fixture("erp_ok.html"))).erp())) == 66
     assert (
-        len(_source(_serve(_fixture("industry_betas_ok.html"))).industry_betas()) == 20
+        len(
+            unwrap(_source(_serve(_fixture("industry_betas_ok.html"))).industry_betas())
+        )
+        == 20
     )
 
 
@@ -170,10 +173,10 @@ def test_missing_column_is_bad_data() -> None:
     assert err.kind is ErrorKind.BAD_DATA
 
 
-def test_erp_method_raises_provider_error_on_failure() -> None:
-    with pytest.raises(ProviderError) as info:
-        _source(_serve("", 404)).erp()
-    assert info.value.kind is ErrorKind.NOT_FOUND
+def test_erp_method_returns_err_on_failure() -> None:
+    result = _source(_serve("", 404)).erp()
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 @pytest.mark.live

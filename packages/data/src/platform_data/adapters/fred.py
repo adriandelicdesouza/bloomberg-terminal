@@ -35,7 +35,7 @@ import io
 import json
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -185,6 +185,38 @@ class FredProvider:
             return Err(
                 ProviderError(PROVIDER_ID, ErrorKind.UNAVAILABLE, type(exc).__name__)
             )
+
+    # ------------------------------------------------------- SeriesSource
+
+    def meta(self, series_id: str) -> Result[Sequence[Observation], ProviderError]:
+        """Latest observation for ``series_id``, as a one-item sequence. Reads the
+        full series from ``fetch`` and keeps the newest date."""
+        result = self.fetch({"series_id": series_id})
+        if isinstance(result, Err):
+            return result
+        if not result.value.values:
+            return Err(self._bad("no observations"))
+        return Ok((max(result.value.values, key=lambda o: o.as_of),))
+
+    def observations(
+        self,
+        series_id: str,
+        start: date,
+        end: date,
+        vintage: date | None = None,
+    ) -> Result[Sequence[Observation], ProviderError]:
+        """Rows in ``[start, end]``, ascending. A ``vintage`` needs the API key."""
+        request: dict[str, str] = {
+            "series_id": series_id,
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+        }
+        if vintage is not None:
+            request["vintage"] = vintage.isoformat()
+        result = self.fetch(request)
+        if isinstance(result, Err):
+            return result
+        return Ok(tuple(sorted(result.value.values, key=lambda o: o.as_of)))
 
     # ------------------------------------------------------------------ CSV
 

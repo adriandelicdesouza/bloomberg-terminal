@@ -18,7 +18,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
-from platform_data.result import Result
+from platform_data.result import Err, Ok, Result
 
 
 class ErrorKind(StrEnum):
@@ -117,3 +117,16 @@ class Provider(Protocol):
         """Return ``Ok(payload)`` or ``Err(ProviderError)``. Never raises for provider
         failures; any internal exception is converted before it reaches the caller."""
         ...
+
+
+def values_of(
+    result: Result[Payload, ProviderError],
+) -> Result[tuple[Observation, ...], ProviderError]:
+    """Domain-boundary helper: ``Ok`` of the payload values, or the ``Err`` as is.
+
+    Domain interfaces return ``Result[Sequence[T], ProviderError]``. Adapters use this
+    to turn a ``fetch`` result into one without raising.
+    """
+    if isinstance(result, Ok):
+        return Ok(result.value.values)
+    return Err(result.error)

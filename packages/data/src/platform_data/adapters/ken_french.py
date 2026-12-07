@@ -23,7 +23,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -37,6 +37,7 @@ from platform_data.provider import (
     ProviderError,
     RateLimit,
     Request,
+    values_of,
 )
 from platform_data.result import Err, Ok, Result
 
@@ -206,6 +207,14 @@ class KenFrenchProvider:
                 meta={"file": filename, "units": "percent"},
             )
         )
+
+    # ----------------------------------------------------------- FactorSource
+
+    def factors(
+        self, model: str, freq: str
+    ) -> Result[Sequence[Observation], ProviderError]:
+        """One Observation per (period, factor column); percent returns."""
+        return values_of(self.fetch({"model": model, "freq": freq}))
 
 
 def _read_zip_csv(body: bytes) -> str:

@@ -47,6 +47,7 @@ from platform_data.provider import (
     ProviderError,
     RateLimit,
     Request,
+    values_of,
 )
 from platform_data.ratelimit import RateLimiter
 from platform_data.result import Err, Ok, Result
@@ -256,7 +257,7 @@ class DamodaranSource:
 
     ``fetch({"dataset": "erp" | "industry_betas"})`` returns ``Ok(Payload)`` or
     ``Err(ProviderError)``. ``erp()`` and ``industry_betas()`` implement
-    :class:`ReferenceDataSource`; they raise :class:`ProviderError` on failure.
+    :class:`ReferenceDataSource` and return the same results as ``Result`` values.
     """
 
     id = PROVIDER_ID
@@ -329,14 +330,8 @@ class DamodaranSource:
             return call_with_retry(lambda: self._fetch_once(dataset))
         return call_with_retry(lambda: self._fetch_once(dataset), sleep=self._sleep)
 
-    def _values_or_raise(self, dataset: str) -> Sequence[Observation]:
-        result = self.fetch({"dataset": dataset})
-        if isinstance(result, Err):
-            raise result.error
-        return result.value.values
+    def erp(self) -> Result[Sequence[Observation], ProviderError]:
+        return values_of(self.fetch({"dataset": "erp"}))
 
-    def erp(self) -> Sequence[Observation]:
-        return self._values_or_raise("erp")
-
-    def industry_betas(self) -> Sequence[Observation]:
-        return self._values_or_raise("industry_betas")
+    def industry_betas(self) -> Result[Sequence[Observation], ProviderError]:
+        return values_of(self.fetch({"dataset": "industry_betas"}))

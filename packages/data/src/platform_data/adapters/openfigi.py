@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -43,6 +42,7 @@ from platform_data.provider import (
     Request,
 )
 from platform_data.ratelimit import RateLimiter
+from platform_data.records import FigiMapping, FigiMatch
 from platform_data.result import Err, Ok, Result
 from platform_data.retry import RetryPolicy, call_with_retry
 
@@ -67,43 +67,6 @@ KEYED_JOBS_PER_REQUEST = 100
 FLAG_NOT_FOUND = "figi_not_found"
 FLAG_JOB_ERROR = "figi_job_error"
 FLAG_AMBIGUOUS = "figi_ambiguous"
-
-
-@dataclass(frozen=True, slots=True)
-class FigiMatch:
-    """One instrument returned by OpenFIGI for a mapping job."""
-
-    figi: str
-    name: str | None
-    ticker: str | None
-    exch_code: str | None
-    composite_figi: str | None
-    share_class_figi: str | None
-    security_type: str | None
-    market_sector: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class FigiMapping:
-    """Provenance-carrying result for one requested identifier.
-
-    ``matches`` is empty when OpenFIGI found nothing or returned a per-job error;
-    ``flags`` says which. ``as_of`` is the retrieval date, because the mapping has no
-    value date. ``retrieved_at`` is the UTC time of the request.
-    """
-
-    source: str
-    id_type: str
-    id_value: str
-    as_of: date
-    retrieved_at: datetime
-    matches: tuple[FigiMatch, ...] = ()
-    flags: frozenset[str] = field(default_factory=frozenset)
-
-    @property
-    def figi(self) -> str | None:
-        """The first match's FIGI, or ``None`` when unmapped."""
-        return self.matches[0].figi if self.matches else None
 
 
 def load_api_key(

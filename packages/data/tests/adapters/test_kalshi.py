@@ -22,8 +22,8 @@ from platform_data.adapters.kalshi import (
     TERMS_URLS,
     KalshiSource,
 )
-from platform_data.provider import ErrorKind, ProviderError
-from platform_data.result import Err, Ok
+from platform_data.provider import ErrorKind
+from platform_data.result import Err, Ok, is_err, unwrap, unwrap_err
 from platform_data.retry import RetryPolicy
 
 FIXTURES = Path(__file__).parent / "fixtures" / "kalshi"
@@ -91,7 +91,7 @@ def test_no_trading_or_auth_surface() -> None:
 def test_markets_success_maps_to_observations_with_provenance() -> None:
     seen: list[httpx.Request] = []
     source = _source(_calls(seen))
-    obs = list(source.markets("KXFED"))
+    obs = unwrap(source.markets("KXFED"))
     assert len(obs) == 2
     first = obs[0]
     assert first.source == "kalshi"
@@ -143,7 +143,7 @@ def test_markets_follows_cursor_until_empty() -> None:
         calls.append(request)
         return httpx.Response(200, content=pages[len(calls) - 1])
 
-    obs = list(_source(handler).markets("KXFED"))
+    obs = unwrap(_source(handler).markets("KXFED"))
     assert [o.series for o in obs] == ["A-1", "A-2"]
     assert calls[1].url.params["cursor"] == "next"
 
@@ -151,14 +151,14 @@ def test_markets_follows_cursor_until_empty() -> None:
 def test_prices_success_uses_tickers_filter() -> None:
     seen: list[httpx.Request] = []
     source = _source(_calls(seen))
-    obs = list(source.prices(["A-1", "A-2"]))
+    obs = unwrap(source.prices(["A-1", "A-2"]))
     assert len(obs) == 2
     assert seen[0].url.params["tickers"] == "A-1,A-2"
 
 
 def test_fomc_success_reads_event_markets() -> None:
     source = _source(_respond(_fixture("fomc_kxfed_ok.json")))
-    obs = list(source.fomc("KXFED-26DEC"))
+    obs = unwrap(source.fomc("KXFED-26DEC"))
     assert len(obs) == 2
     assert all(o.series.startswith("KXFED-") for o in obs)
     assert all(isinstance(o.value, Decimal) for o in obs if o.value is not None)
@@ -169,14 +169,14 @@ def test_fomc_success_reads_event_markets() -> None:
 
 def test_prices_empty_result_is_not_an_error() -> None:
     source = _source(_respond(_fixture("prices_unknown_empty.json")))
-    assert list(source.prices(["NOSUCHTICKER-ZZ"])) == []
+    assert unwrap(source.prices(["NOSUCHTICKER-ZZ"])) == ()
 
 
 def test_fomc_unknown_event_is_not_found() -> None:
     source = _source(_respond(_fixture("prices_unknown_empty.json")))
-    with pytest.raises(ProviderError) as exc:
-        source.fomc("KXFED-00ZZZ")
-    assert exc.value.kind is ErrorKind.NOT_FOUND
+    result = source.fomc("KXFED-00ZZZ")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.NOT_FOUND
 
 
 def test_http_404_maps_to_not_found_without_retry() -> None:
@@ -208,11 +208,11 @@ def test_http_429_is_retried_then_returns_rate_limited() -> None:
     assert len(calls) == 3
 
 
-def test_domain_method_raises_rate_limited() -> None:
+def test_domain_method_returns_rate_limited_err() -> None:
     source = _source(_respond(_fixture("rate_limited_429.json"), status=429))
-    with pytest.raises(ProviderError) as exc:
-        source.markets("KXFED")
-    assert exc.value.kind is ErrorKind.RATE_LIMITED
+    result = source.markets("KXFED")
+    assert is_err(result)
+    assert unwrap_err(result).kind is ErrorKind.RATE_LIMITED
 
 
 def test_transport_error_is_unavailable_and_retried() -> None:

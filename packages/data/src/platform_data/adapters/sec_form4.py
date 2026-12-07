@@ -28,7 +28,8 @@ from platform_data.adapters.sec import (
     _error,
     parse_submissions,
 )
-from platform_data.provider import ErrorKind, Observation
+from platform_data.provider import ErrorKind, Observation, ProviderError
+from platform_data.result import Err, Ok, Result
 
 TERMS_CHECKED = date(2026, 12, 6)
 FORMS = ("4", "4/A")
@@ -158,17 +159,27 @@ class Form4Source:
             out.extend(parse_form4(self._sec._get(url), f.accession)[0])
         return out
 
-    def insider_tx(self, instrument: str) -> Sequence[Observation]:
+    def insider_tx(
+        self, instrument: str
+    ) -> Result[Sequence[Observation], ProviderError]:
         """`instrument` is the issuer CIK; one Observation (shares) per transaction."""
         retrieved = self._sec._clock()
-        return [
-            Observation(
-                source="sec_edgar",
-                series=f"form4:{r.issuer_cik}:{r.accession}:{r.line}:{r.code}",
-                as_of=r.tx_date,
-                value=r.shares,
-                retrieved_at=retrieved,
-                flags=frozenset() if r.price is not None else frozenset({"missing"}),
-            )
-            for r in self.rows(instrument)
-        ]
+        try:
+            rows = self.rows(instrument)
+        except ProviderError as exc:
+            return Err(exc)
+        return Ok(
+            [
+                Observation(
+                    source="sec_edgar",
+                    series=f"form4:{r.issuer_cik}:{r.accession}:{r.line}:{r.code}",
+                    as_of=r.tx_date,
+                    value=r.shares,
+                    retrieved_at=retrieved,
+                    flags=frozenset()
+                    if r.price is not None
+                    else frozenset({"missing"}),
+                )
+                for r in rows
+            ]
+        )
