@@ -378,6 +378,20 @@ Adrian can override any of these on its issue.
 <a id="d46"></a>
 **D46. forex-research import:** push local commit `4ce0a52` to a branch, merge it into the remote `main` (normal merge, no rewrite), then import the merged `main` (#48, option 1).
 
+### Decided from frontend open questions (2026-12-07)
+
+Adrian answered FQ1 to FQ7 on 2026-12-07 with the recommended option on each. FQ8 was already decided as D35.
+
+<a id="d47"></a>
+**D47. Frontend choices** (FQ1 to FQ7 in [frontend/open-questions.md](frontend/open-questions.md)):
+- **FQ1:** no router or data-grid library (O17 approved as proposed).
+- **FQ2:** Apache ECharts with echarts-gl, loaded lazily (echarts-gl only on SURF 3.2).
+- **FQ3:** self-host Roboto Mono (400, 500 and 700, Latin subset, woff2 under `app/web/public/fonts/`).
+- **FQ4:** 1280 px is the desktop minimum, designed at 1440×900. Below about 960 px the panels stack in one column. No phone layouts.
+- **FQ5:** dev-only test and lint packages approved: `@playwright/test`, `@axe-core/playwright`, `@ladle/react`, `jsdom`, `@testing-library/react`, and `@typescript-eslint/*` with `eslint-plugin-react-hooks`. None ships in the production bundle. This unblocks #211, #212 and #213.
+- **FQ6:** no virtualisation library. Tables show the first 500 rows, with `MORE` to add 500 more.
+- **FQ7:** `95` exports the current page's tables as CSV (decimal strings, unformatted, with `source` and `as_of` columns). `96` and `SET` open a Settings page with the write token (set or not set only), the display time zone (America/Toronto, read only), and the build and API versions.
+
 ### Rules carried over from equity-research-platform (binding)
 
 - Python for all authoritative financial calculations, with exact Decimal in the engine. The browser does no financial calculations (ERP D25).
