@@ -35,6 +35,11 @@ services:
       context: ..
       dockerfile: infra/migrate.Dockerfile
     command: ["alembic", "-c", "/migrations/alembic.ini", "upgrade", "head"]
+    # Runs as the non-root user `migrate` (uid 10002, see migrate.Dockerfile).
+    # It reads the secret file through the host group that owns it:
+    # PLATFORM_SECRETS_GID (numeric). See infra/README.md, "Secrets".
+    group_add:
+      - "${PLATFORM_SECRETS_GID:?set PLATFORM_SECRETS_GID in the env file (see infra/README.md)}"
     restart: "no"
     mem_limit: 256m
     environment:
@@ -55,6 +60,9 @@ services:
       dockerfile: infra/worker.Dockerfile
     restart: unless-stopped
     mem_limit: 512m
+    # Reads postgres_password through the same secrets group as migrate.
+    group_add:
+      - "${PLATFORM_SECRETS_GID:?set PLATFORM_SECRETS_GID in the env file (see infra/README.md)}"
     environment:
       PGHOST: db
       PGPORT: "5432"
