@@ -126,3 +126,67 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
         ) from exc
     session.refresh(trade)
     return {"status": "ok", "item": _trade_json(trade, acct.name)}
+
+
+REVERSE_SIDE = {
+    "buy": "sell",
+    "sell": "buy",
+    "sell_short": "buy_to_cover",
+    "buy_to_cover": "sell_short",
+}
+
+
+class ReverseIn(BaseModel):
+    trade_date: dt.date
+    note: str | None = None
+
+
+@router.post("/{trade_id}/reverse", status_code=201)
+def reverse_trade(trade_id: int, body: ReverseIn, session: SessionDep) -> dict:
+    """Correct a trade by appending its opposite (trades are append-only).
+
+    The new row carries ``corrects_id`` and the original quantity, price, fees
+    and FX. Reversing the same trade twice is refused with 409.
+    """
+    original = session.get(Trade, trade_id)
+    if original is None:
+        raise not_found(f"trade {trade_id}")
+    if original.corrects_id is not None:
+        raise HTTPException(
+            422, {"code": "is_reversal", "detail": "reverse the original trade instead"}
+        )
+    already = session.scalar(select(Trade.id).where(Trade.corrects_id == trade_id))
+    if already is not None:
+        raise HTTPException(
+            409, {"code": "already_reversed", "detail": f"reversed by trade {already}"}
+        )
+    if body.trade_date < original.trade_date:
+        raise HTTPException(
+            422, {"code": "bad_dates", "detail": "reversal before the original trade"}
+        )
+    reversal = Trade(
+        account_id=original.account_id,
+        instrument_id=original.instrument_id,
+        side=REVERSE_SIDE[original.side],
+        quantity=original.quantity,
+        price=original.price,
+        currency=original.currency,
+        fees=original.fees,
+        trade_date=body.trade_date,
+        settle_date=None,
+        fx_to_usd=original.fx_to_usd,
+        fx_source=original.fx_source,
+        note=body.note or f"reversal of trade {trade_id}",
+        corrects_id=trade_id,
+    )
+    session.add(reversal)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            409, {"code": "constraint", "detail": str(exc.orig)[:300]}
+        ) from exc
+    session.refresh(reversal)
+    acct = session.get(Account, original.account_id)
+    return {"status": "ok", "item": _trade_json(reversal, acct.name)}

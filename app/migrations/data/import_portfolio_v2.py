@@ -390,6 +390,8 @@ def apply_plan(session, plan: Plan) -> dict[str, Any]:
                         scheme=ident["scheme"],
                         value=ident["value"],
                         valid_from=valid_from,
+                        source="portfolio_v2",
+                        retrieved_at=now,
                     )
                 )
                 counts["identifiers"] += 1
