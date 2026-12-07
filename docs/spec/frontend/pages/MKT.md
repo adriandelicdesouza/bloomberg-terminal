@@ -40,6 +40,10 @@ Depends on the overview route, which the API track builds. Until it exists the p
 - **API down:** `Unavailable · API unreachable`.
 - **Warming up / stale:** as in the shared states.
 
+## Ticker strip
+
+A single line across the top of the page (#225): each index from the `indices` list, as `name last change%`. It reads the same overview body and shows the same Vals: a value that is not ok shows `n/a` with its reason, and a failed load shows its reason in place of the strip. Nothing is calculated in the browser.
+
 ## Not in this page yet
 
-Ticker strip, and any click-through to ECO or security pages.
+Any click-through to ECO or security pages.
