@@ -10,8 +10,8 @@ Checks, run on the observed k range for the whole surface:
 
 A slice whose fit misses ``MAX_FIT_RMSE`` in total variance, or any failed check, makes the whole
 surface ``raw_interp``: linear interpolation of the observed quotes, labelled as such. Local vol
-needs an ``svi`` surface (see ``localvol``). SSVI is not implemented here; it is listed on #108
-as an option, and D19a.2 accepts SVI alone.
+needs an ``svi`` surface (see ``localvol``). The global SSVI fit lives in ``ssvi`` and returns the
+same ``VolSurface`` container with model ``ssvi``; it falls back to ``raw_interp`` in the same way.
 
 Floats throughout: this is analytics output, not an authoritative price.
 """
@@ -35,7 +35,7 @@ ARBITRAGE_TOLERANCE = 1e-9
 # Grid points used for the arbitrage checks across the observed k range.
 CHECK_GRID_POINTS = 401
 
-Model = Literal["svi", "raw_interp"]
+Model = Literal["svi", "ssvi", "raw_interp"]
 
 _BOUNDS_LO = np.array([-1.0, 1e-8, -0.999, -2.0, 1e-4])
 _BOUNDS_HI = np.array([2.0, 5.0, 0.999, 2.0, 3.0])
@@ -147,10 +147,12 @@ class VolSurface:
     slices: tuple[ExpirySlice, ...]
     reasons: tuple[str, ...]
     k_range: tuple[float, float]
+    # Set only when model == "ssvi": the global fit (see ``ssvi.SSVIFit``).
+    ssvi: object | None = None
 
     @property
     def passed(self) -> bool:
-        return self.model == "svi"
+        return self.model in ("svi", "ssvi")
 
     @property
     def expiries(self) -> tuple[float, ...]:
@@ -185,6 +187,8 @@ class VolSurface:
         s = self.slices[idx]
         if s.params is not None and self.model == "svi":
             return np.asarray(s.params.total_variance(k), dtype=float)
+        if self.model == "ssvi" and self.ssvi is not None:
+            return np.asarray(self.ssvi.slice_total_variance(idx, k), dtype=float)
         return np.interp(k, s.log_moneyness, s.total_variance)
 
     def implied_vol_at(self, k, expiry_years: float):
@@ -193,8 +197,13 @@ class VolSurface:
         return np.sqrt(np.maximum(w, 0.0) / t) if np.ndim(k) else math.sqrt(max(w, 0.0) / t)
 
     def to_record(self) -> dict:
-        """Plain, JSON-ready form for market.vol_surfaces. Persistence is not in this PR."""
-        return {
+        """Plain, JSON-ready form for ``market.vol_surfaces.params`` (see ``surface.store``).
+
+        Per-expiry SVI params live under ``slices[i].params``. An ``ssvi``
+        surface has them as null and adds a top-level ``ssvi`` object with the
+        global parameters and ATM total variances.
+        """
+        rec = {
             "model": self.model,
             "reasons": list(self.reasons),
             "k_range": list(self.k_range),
@@ -218,6 +227,9 @@ class VolSurface:
                 for s in self.slices
             ],
         }
+        if self.ssvi is not None:
+            rec["ssvi"] = self.ssvi.to_record()
+        return rec
 
 
 def _calendar_violation(s1: ExpirySlice, s2: ExpirySlice, k_grid: np.ndarray) -> str | None:
@@ -233,21 +245,29 @@ def _calendar_violation(s1: ExpirySlice, s2: ExpirySlice, k_grid: np.ndarray) ->
     return None
 
 
-def fit_surface(slices: Sequence[SliceInput]) -> VolSurface:
-    """Fit SVI per expiry, run the arbitrage checks, and fall back to raw_interp on any failure.
+@dataclass(frozen=True)
+class PreparedSlice:
+    """One expiry after validation: sorted by log-moneyness, with its total variance."""
 
-    Never raises for bad market data: a slice that cannot be fitted is recorded with its reason
-    and the surface is labelled raw_interp. Raises ``ValueError`` only for an empty input or a
-    malformed slice (non-positive expiry or forward, mismatched lengths).
+    expiry_years: float
+    forward: float
+    strikes: np.ndarray
+    k: np.ndarray
+    w: np.ndarray
+
+
+def prepare_slices(slices: Sequence[SliceInput]) -> list[PreparedSlice]:
+    """Validate the input and return the slices ordered by expiry, each sorted by k.
+
+    Raises ``ValueError`` for an empty input, a duplicate expiry, a non-positive expiry or forward,
+    or mismatched strike and vol lengths.
     """
     if not slices:
         raise ValueError("no expiries given")
     ordered = sorted(slices, key=lambda s: s.expiry_years)
     if len({s.expiry_years for s in ordered}) != len(ordered):
         raise ValueError("duplicate expiry")
-
-    built: list[ExpirySlice] = []
-    reasons: list[str] = []
+    out: list[PreparedSlice] = []
     for s in ordered:
         if s.expiry_years <= 0 or s.forward <= 0:
             raise ValueError("expiry and forward must be positive")
@@ -256,34 +276,64 @@ def fit_surface(slices: Sequence[SliceInput]) -> VolSurface:
         k = np.array([math.log(K / s.forward) for K in s.strikes], dtype=float)
         w = np.array([iv * iv * s.expiry_years for iv in s.ivs], dtype=float)
         order = np.argsort(k)
-        k, w = k[order], w[order]
+        out.append(
+            PreparedSlice(
+                expiry_years=s.expiry_years,
+                forward=s.forward,
+                strikes=np.asarray(s.strikes, dtype=float)[order],
+                k=k[order],
+                w=w[order],
+            )
+        )
+    return out
+
+
+def raw_slice(
+    p: PreparedSlice, params: SVIParams | None, fit_rmse: float | None, reasons: tuple[str, ...]
+) -> ExpirySlice:
+    return ExpirySlice(
+        expiry_years=p.expiry_years,
+        forward=p.forward,
+        strikes=tuple(float(x) for x in p.strikes),
+        log_moneyness=tuple(float(x) for x in p.k),
+        total_variance=tuple(float(x) for x in p.w),
+        params=params,
+        fit_rmse=fit_rmse,
+        reasons=reasons,
+    )
+
+
+def k_check_grid(prepared: Sequence[PreparedSlice]) -> np.ndarray:
+    k_lo = min(float(p.k[0]) for p in prepared)
+    k_hi = max(float(p.k[-1]) for p in prepared)
+    return np.linspace(k_lo, k_hi, CHECK_GRID_POINTS)
+
+
+def fit_surface(slices: Sequence[SliceInput]) -> VolSurface:
+    """Fit SVI per expiry, run the arbitrage checks, and fall back to raw_interp on any failure.
+
+    Never raises for bad market data: a slice that cannot be fitted is recorded with its reason
+    and the surface is labelled raw_interp. Raises ``ValueError`` only for an empty input or a
+    malformed slice (non-positive expiry or forward, mismatched lengths).
+    """
+    prepared = prepare_slices(slices)
+    built: list[ExpirySlice] = []
+    reasons: list[str] = []
+    for p in prepared:
         slice_reasons: list[str] = []
         params: SVIParams | None = None
         rmse: float | None = None
         try:
-            params, rmse = fit_svi_slice(k, w)
+            params, rmse = fit_svi_slice(p.k, p.w)
             if rmse > MAX_FIT_RMSE:
                 slice_reasons.append(f"SVI fit RMSE {rmse:.2e} above {MAX_FIT_RMSE:.0e}")
                 params = None
         except ValueError as exc:
             slice_reasons.append(f"SVI fit failed: {exc}")
-        built.append(
-            ExpirySlice(
-                expiry_years=s.expiry_years,
-                forward=s.forward,
-                strikes=tuple(float(x) for x in np.asarray(s.strikes)[order]),
-                log_moneyness=tuple(float(x) for x in k),
-                total_variance=tuple(float(x) for x in w),
-                params=params,
-                fit_rmse=rmse,
-                reasons=tuple(slice_reasons),
-            )
-        )
-        reasons.extend(f"T={s.expiry_years:g}: {r}" for r in slice_reasons)
+        built.append(raw_slice(p, params, rmse, tuple(slice_reasons)))
+        reasons.extend(f"T={p.expiry_years:g}: {r}" for r in slice_reasons)
 
-    k_lo = min(s.log_moneyness[0] for s in built)
-    k_hi = max(s.log_moneyness[-1] for s in built)
-    k_grid = np.linspace(k_lo, k_hi, CHECK_GRID_POINTS)
+    k_grid = k_check_grid(prepared)
     for s in built:
         if s.params is not None:
             why = butterfly_violation(s.params, k_grid)
@@ -295,6 +345,7 @@ def fit_surface(slices: Sequence[SliceInput]) -> VolSurface:
             reasons.append(why)
 
     model: Model = "raw_interp" if reasons else "svi"
+    k_lo, k_hi = float(k_grid[0]), float(k_grid[-1])
     return VolSurface(
-        model=model, slices=tuple(built), reasons=tuple(reasons), k_range=(float(k_lo), float(k_hi))
+        model=model, slices=tuple(built), reasons=tuple(reasons), k_range=(k_lo, k_hi)
     )
