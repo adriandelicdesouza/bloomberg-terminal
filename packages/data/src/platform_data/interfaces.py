@@ -13,6 +13,7 @@ they handle :meth:`Provider.fetch`. ``T`` is the typed record of that domain:
 - :class:`~platform_data.records.CotRow` for weekly positioning reports;
 - :class:`~platform_data.records.OptionQuote` for option contracts with their quotes.
 - :class:`~platform_data.records.Holding13F` for institutional 13F positions.
+- :class:`~platform_data.records.DividendRecord` for cash dividend history (#105).
 
 Identifiers are plain ``str`` (ticker, series id, CIK, market id). Dates are ``date``.
 """
@@ -26,6 +27,7 @@ from typing import Protocol, runtime_checkable
 from platform_data.provider import Observation, ProviderError
 from platform_data.records import (
     CotRow,
+    DividendRecord,
     FigiMapping,
     Headline,
     Holding13F,
@@ -52,6 +54,13 @@ class ChainSource(Protocol):
     def chain(
         self, underlying: str, expiry: date
     ) -> Result[Sequence[OptionQuote], ProviderError]: ...
+
+
+@runtime_checkable
+class DividendSource(Protocol):
+    def dividends(
+        self, instrument: str, start: date, end: date
+    ) -> Result[Sequence[DividendRecord], ProviderError]: ...
 
 
 @runtime_checkable

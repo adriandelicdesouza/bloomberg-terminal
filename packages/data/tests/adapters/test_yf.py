@@ -21,6 +21,7 @@ from platform_data.adapters.yf import (
 )
 from platform_data.provider import ErrorKind, ProviderError
 from platform_data.ratelimit import RateLimiter
+from platform_data.records import DividendRecord
 from platform_data.result import Err, Ok, is_err, unwrap, unwrap_err
 
 FIXTURES = Path(__file__).parent / "fixtures" / "yfinance"
@@ -63,6 +64,7 @@ class FakeBackend:
         self.expiry_list = expiries
         self.chain_obj = chain
         self.raises = raises
+        self.dividend_series = None
         self.calls: list[tuple] = []
 
     def _maybe_raise(self):
@@ -88,6 +90,11 @@ class FakeBackend:
         self.calls.append(("option_chain", symbol, expiry))
         self._maybe_raise()
         return self.chain_obj
+
+    def dividends(self, symbol):
+        self.calls.append(("dividends", symbol))
+        self._maybe_raise()
+        return self.dividend_series
 
 
 def _source(backend: FakeBackend) -> YFinanceSource:
@@ -351,3 +358,88 @@ def test_live_quote_and_chain() -> None:
     expiries = unwrap(source.expiries("AAPL"))
     assert expiries
     assert isinstance(source.chain("AAPL", expiries[0]), Ok)
+
+
+# ------------------------------------------------------------- dividends
+
+
+def _dividend_series(rows: list[tuple[str, object]]) -> pd.Series:
+    index = pd.DatetimeIndex([pd.Timestamp(d, tz="America/New_York") for d, _ in rows])
+    return pd.Series([v for _, v in rows], index=index, dtype=object)
+
+
+def test_dividends_are_records_with_ex_date_and_decimal_amount() -> None:
+    backend = _ok_backend()
+    backend.dividend_series = _dividend_series(
+        [("2026-08-11", 0.26), ("2026-05-12", 0.25), ("2026-02-10", 0.25)]
+    )
+    records = unwrap(_source(backend).dividends("AAPL", date(2026, 1, 1), END))
+    assert [r.ex_date for r in records] == [
+        date(2026, 2, 10),
+        date(2026, 5, 12),
+        date(2026, 8, 11),
+    ]
+    assert records[-1].amount == Decimal("0.26")
+    assert all(isinstance(r.amount, Decimal) for r in records)
+    assert all(isinstance(r, DividendRecord) for r in records)
+    assert all(r.source == "yfinance" and r.as_of == r.ex_date for r in records)
+    assert all({"unofficial", "delayed"} <= r.flags for r in records)
+    assert records[0].retrieved_at == NOW
+
+
+def test_dividends_filter_to_requested_range() -> None:
+    backend = _ok_backend()
+    backend.dividend_series = _dividend_series(
+        [("2026-02-10", 0.25), ("2026-05-12", 0.25), ("2026-08-11", 0.26)]
+    )
+    records = unwrap(
+        _source(backend).dividends("AAPL", date(2026, 5, 1), date(2026, 6, 1))
+    )
+    assert [r.ex_date for r in records] == [date(2026, 5, 12)]
+
+
+def test_dividends_no_history_is_empty_ok() -> None:
+    backend = _ok_backend()
+    backend.dividend_series = _dividend_series([])
+    assert unwrap(_source(backend).dividends("ZZZ", START, END)) == []
+
+
+def test_dividends_missing_amount_is_none_not_zero() -> None:
+    backend = _ok_backend()
+    backend.dividend_series = _dividend_series([("2026-02-10", float("nan"))])
+    (record,) = unwrap(_source(backend).dividends("AAPL", date(2026, 1, 1), END))
+    assert record.amount is None
+    assert "missing" in record.flags
+
+
+def test_dividends_negative_amount_is_bad_data() -> None:
+    backend = _ok_backend()
+    backend.dividend_series = _dividend_series([("2026-02-10", -0.5)])
+    result = _source(backend).dividends("AAPL", date(2026, 1, 1), END)
+    assert isinstance(result, Err)
+    assert unwrap_err(result).kind is ErrorKind.BAD_DATA
+
+
+def test_dividends_rate_limit_and_failures_return_err() -> None:
+    limited = _ok_backend(raises=RuntimeError("429 Too Many Requests"))
+    result = _source(limited).dividends("AAPL", START, END)
+    assert unwrap_err(result).kind is ErrorKind.RATE_LIMITED
+    down = _ok_backend(raises=ConnectionError("down"))
+    assert unwrap_err(_source(down).dividends("AAPL", START, END)).kind is (
+        ErrorKind.UNAVAILABLE
+    )
+
+
+def test_dividends_cached_per_symbol() -> None:
+    backend = _ok_backend()
+    backend.dividend_series = _dividend_series([("2026-02-10", 0.25)])
+    source = _source(backend)
+    source.dividends("AAPL", date(2026, 1, 1), END)
+    source.dividends("AAPL", date(2025, 1, 1), date(2026, 1, 1))
+    assert [c for c in backend.calls if c[0] == "dividends"] == [("dividends", "AAPL")]
+
+
+def test_dividends_reject_empty_instrument_and_inverted_range() -> None:
+    source = _source(_ok_backend())
+    assert isinstance(source.dividends("", START, END), Err)
+    assert isinstance(source.dividends("AAPL", END, START), Err)
