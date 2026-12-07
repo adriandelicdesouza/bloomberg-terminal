@@ -1,5 +1,6 @@
 // Static render tests for the security pages: every state of every panel, with fixtures labelled SAMPLE DATA.
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import type { Val } from "../../api/val";
@@ -9,11 +10,16 @@ import { DcfView, dcfBody, inputError } from "./dcf/DcfPage";
 import { GpView, HISTORY_ROWS, RANGES } from "./gp/GpPage";
 import { FaView, amountFormat, faRowCommands, ratioRows } from "./fa/FaPage";
 import type { FaLine } from "./types";
-import { holderRows, INSIDER_CODE_WORD, OwnView, insiderRows } from "./own/OwnPage";
+import { holderRows, INSIDER_CODE_WORD, OwnView, QUARTER_PATTERN, insiderRows } from "./own/OwnPage";
+import { filingIndexHref, websiteLink } from "./des/DesPage";
+import { Calculator } from "./surf/Calculator";
+import { calcBody, EMPTY_INPUTS, prefillFromCalc } from "./surf/Calculator";
+import { richCheapColumns, richCheapRowCommands } from "./surf/RichCheap";
 import { fairValueRows, valRowCommands, ValView } from "./val/ValPage";
 import { chainColumns } from "./opt/OptPage";
 import { formatVal, mapVal, panelState, queryWith, resolveSecurity } from "./common";
-import type { Audit, Belief, Draft, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
+import { volumeTable } from "../../charts/wrappers";
+import type { Audit, Belief, Draft, HolderRow, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -447,8 +453,11 @@ describe("GP MORE and OPT row commands", () => {
     expect(full.match(/<tr/g)?.length ?? 0).toBeGreaterThan(html(<GpView data={many} type="candles" range="1Y" sec="AAPL US" />).match(/<tr/g)?.length ?? 0);
   });
 
-  it("the strike link opens SURF with the calculator prefilled", () => {
-    expect(chainColumns("AAPL US")[0]?.link?.({ label: "230C" } as never)).toBe("/AAPL%20US/SURF?calc=230C");
+  it("a strike click dispatches the same row number as typing it", () => {
+    // A click dispatches the row's typed number (the same string as typing it), never a link.
+    const cmd = chainColumns(() => 31)[0]?.command;
+    expect(cmd?.({ label: "230C" } as never)).toBe("31");
+    expect(chainColumns(() => 31)[0]?.link).toBeUndefined();
   });
 });
 
@@ -456,5 +465,96 @@ describe("VAL what-if item", () => {
   it("the Fair Value ▾ menu trigger is present with the Price graph and What-if items", () => {
     const out = html(<ValView latest={undefined} />);
     expect(out).toContain("Fair Value - erp_engine FCFF Base Case ▾");
+  });
+});
+
+describe("M3 round 3: VAL, OPT, GP, SURF bottom row, DES, OWN gaps", () => {
+  it("VAL: the Fair Value, Belief, Audit and Narrative ▾ triggers are present", () => {
+    const out = html(<ValView latest={undefined} />);
+    expect(out).toContain("Fair Value - erp_engine FCFF Base Case ▾");
+    expect(out).toContain("Belief Band · 10-90% ▾");
+    expect(out).toContain("Audit and Signals ▾");
+    expect(out).toContain("AI Narrative (Draft) ▾");
+  });
+
+  it("GP: volume renders its own chart only when the Show volume toggle is on", () => {
+    const data: Val<PriceBars> = { status: "ok", value: { bars: [["2026-01-02", "1", "2", "0.5", "1.5", "1000"]], source: "SAMPLE DATA", adjusted: false, as_of: "x" }, source: "SAMPLE DATA", as_of: "x" };
+    expect(html(<GpView data={data} type="candles" range="1Y" sec="AAPL US" />)).not.toContain("Price volume");
+    expect(html(<GpView data={data} type="candles" range="1Y" sec="AAPL US" volume />)).toContain("Price volume");
+  });
+
+  it("GP: the volume bars come from the API's volume field and are only charted, not summed", () => {
+    const t = volumeTable({ bars: [["2026-01-02", "1000"]], yFormat: (s) => s });
+    expect(t.rows).toEqual([["2026-01-02", "1000"]]);
+  });
+
+  it("OPT: the strike cell is a command cell, not a link", () => {
+    const cols = chainColumns(() => 33);
+    expect(cols[0]?.command?.({ label: "230C" } as never)).toBe("33");
+    expect(cols[0]?.link).toBeUndefined();
+  });
+
+  it("SURF: ?calc= prefills the strike and right from the contract label", () => {
+    expect(prefillFromCalc("230C")).toEqual({ strike: "230", type: "call" });
+    expect(prefillFromCalc("17.5P")).toEqual({ strike: "17.5", type: "put" });
+    expect(prefillFromCalc(undefined)).toEqual({});
+    expect(prefillFromCalc("garbage")).toEqual({});
+  });
+
+  it("SURF: discrete dividends are parsed to the API list, yield is sent alone, bad items are refused", () => {
+    const base = { ...EMPTY_INPUTS, spot: "231.4", strike: "230", days: "12", vol: "24", rate: "4.31" };
+    expect(calcBody({ ...base, dividends: "" })).toEqual({ body: { type: "call", model: "bs", spot: "231.4", strike: "230", days: "12", vol: "24", rate: "4.31" } });
+    expect(calcBody({ ...base, dividends: "30:0.24, 120:0.24" })).toMatchObject({ body: { dividends: [{ days: "30", amount: "0.24" }, { days: "120", amount: "0.24" }] } });
+    expect(calcBody({ ...base, divMode: "yield", dividends: "1.2" })).toMatchObject({ body: { div_yield: "1.2" } });
+    expect(calcBody({ ...base, dividends: "thirty" })).toEqual({ error: "Dividends: write each as days:amount, for example 30:0.24" });
+  });
+
+  it("SURF: the calculator shows the dividends input and its mode, with no computed output", () => {
+    const out = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><Calculator calc="230C" /></QueryClientProvider>);
+    expect(out).toContain("Dividends");
+    expect(out).toContain("Dividend form");
+    expect(out).toContain("Option Calculator · European BS / American CRR ▾");
+  });
+
+  it("SURF: rows 61-69 are typed commands that open the symbol on SURF; the symbol cell dispatches the same string", () => {
+    const rows = [{ symbol: "AAPL" }, { symbol: "MSFT" }] as never;
+    const cmds = richCheapRowCommands(rows, 61);
+    expect(cmds[61]).toEqual({ kind: "lookup", ticker: "AAPL", func: "SURF", label: "AAPL" });
+    expect(cmds[62]).toMatchObject({ kind: "lookup", ticker: "MSFT" });
+    expect(cmds[63]).toBeUndefined();
+    const symbol = richCheapColumns()[0];
+    expect(symbol?.command?.({ symbol: "AAPL" } as never)).toBe("AAPL SURF");
+    expect(symbol?.link).toBeUndefined();
+  });
+
+  it("DES: the filing index link points at EDGAR for a padded CIK, and the website is a link only for http(s)", () => {
+    expect(filingIndexHref("320193")).toContain("CIK=0000320193");
+    expect(websiteLink(ok("https://www.apple.com"))).toBe("https://www.apple.com");
+    expect(websiteLink(ok("javascript:alert(1)"))).toBeUndefined();
+    const profile: Val<Profile> = { status: "ok", value: { name: ok("Apple Inc"), sector: ok("Tech"), industry: ok("Hardware"), exchange: ok("NASDAQ"), currency: ok("USD"), fiscal_year_end: ok("09-28"), employees: ok("1"), description: ok("x"), website: ok("https://www.apple.com") } as unknown as Profile, source: "SAMPLE DATA", as_of: "x" };
+    const emptyLocations = { status: "ok", value: { status: "ok", rows: [], as_of: "x" }, source: "s", as_of: "x" } as unknown as Val<Locations>;
+    const out = html(<DesView profile={profile} locations={emptyLocations} />);
+    expect(out).toContain('href="https://www.apple.com"');
+    expect(out).toContain("Profile ▾");
+    expect(out).toContain("GEO map: GIS unavailable");
+  });
+
+  it("OWN: the quarter, lookback and holder titles show the query; the quarter form is checked", () => {
+    expect(QUARTER_PATTERN.test("2026Q3")).toBe(true);
+    expect(QUARTER_PATTERN.test("2026-Q3")).toBe(false);
+    const holders: Val<Holders> = { status: "ok", value: { status: "ok", quarter: "2026Q3", as_of: "x", rows: [] }, source: "s", as_of: "x" };
+    const out = html(<OwnView holders={holders} query={{ quarter: "2026Q3", top: "50", lookback: "1Y", kind: "all" }} />);
+    expect(out).toContain("Institutional Holders · SEC 13F · 2026Q3 ▾");
+    expect(out).toContain("Insider Transactions · SEC Form 4 · 1Y ▾");
+  });
+
+  it("OWN: holder rows keep raw values for sorting and link only to http(s) filings", () => {
+    const rows = holderRows([
+      { filer_name: ok("B FUND"), shares: ok("10"), pct_outstanding: ok("0.5"), value_usd: ok("1"), chg_shares: ok("1"), chg_pct: ok("1"), filed_at: ok("2026-11-14"), filing_url: "https://www.sec.gov/x" },
+      { filer_name: ok("A FUND"), shares: ok("9"), pct_outstanding: ok("0.2"), value_usd: ok("1"), chg_shares: ok("1"), chg_pct: ok("1"), filed_at: ok("2026-11-14"), filing_url: "javascript:x" },
+    ] as HolderRow[]);
+    expect(rows[0]?.pctOut).toEqual(ok("0.5"));
+    expect(rows[0]?.url).toBe("https://www.sec.gov/x");
+    expect(rows[1]?.url).toBeUndefined();
   });
 });

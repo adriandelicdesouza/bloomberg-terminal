@@ -41,11 +41,12 @@ const row: ChainRow = {
 const rejected: ChainRow = { ...row, label: "220P", iv: unavailable("quote rejected"), quote_status: ok("rejected: spread above O11 limit") };
 
 describe("OPT panels", () => {
-  it("default: chain rows numbered from 31, contract links to the calculator, values formatted", () => {
+  it("default: chain rows numbered from 31, a strike click dispatches its row number, values formatted", () => {
     const out = html(<ChainPanel state={{ kind: "default" }} title="Chain 12/18/26 (12d) - Model vs Market" sec="AAPL US" rows={[row, rejected]} />);
     expect(out).toContain("31) ");
-    expect(out).toContain(">230C</a>");
-    expect(out).toContain('href="/AAPL%20US/SURF?calc=230C"');
+    expect(out).toContain('data-cmd="31"');
+    expect(out).toContain(">230C</button>");
+    expect(out).not.toContain("?calc=230C");
     expect(out).toContain("6.48");
     expect(out).toContain("23.2%");
     expect(out).toContain("+0.1300");
@@ -80,7 +81,7 @@ describe("OPT panels", () => {
     expect(html(<SummaryPanel state={{ kind: "warming_up", reason: "needs 30 days" }} rows={[]} />)).toContain("needs 30 days");
   });
   it("every chain column is a Val column with a label", () => {
-    const cols = chainColumns("AAPL US");
+    const cols = chainColumns();
     expect(cols.map((c) => c.label)).toEqual(["Strike", "Bid", "Ask", "Mid", "Model", "IV", "Gap", "Delta", "Gamma", "Theta", "Vega", "Quote"]);
   });
   it("shortDate reads MM/DD/YY without Date arithmetic", () => {
@@ -134,7 +135,7 @@ describe("SURF panels", () => {
     expect(out).toContain("arbitrage-free");
     expect(out).toContain("2026-12-05");
   });
-  it("rich/cheap: warming-up cells show warming up, rich is printed in words", () => {
+  it("rich/cheap: warming-up cells show warming up, rich is printed in words, the symbol dispatches its SURF command", () => {
     const rows = [
       { symbol: "AAPL", last: ok("100"), iv30: ok("23.6"), ivr: warming(), ivp: ok("47"), rich_cheap: ok("Rich"), term_30_90: ok("-1.4"), skew_25d: ok("2.1"), hv20: ok("21.9"), iv_hv: ok("1.08"), exp_move_1m: ok("5") },
     ];
@@ -142,7 +143,8 @@ describe("SURF panels", () => {
     expect(out).toContain("61) ");
     expect(out).toContain("Rich");
     expect(out).toContain("warming up");
-    expect(out).toContain('href="/AAPL%20US/SURF"');
+    expect(out).toContain('data-cmd="AAPL SURF"');
+    expect(out).toContain(">AAPL</button>");
   });
   it("calculator asks for inputs before anything is priced", () => {
     const out = html(<Calculator />);

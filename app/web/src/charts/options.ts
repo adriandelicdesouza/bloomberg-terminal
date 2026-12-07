@@ -279,3 +279,27 @@ export function candleOption(p: CandleProps, theme: Theme) {
     ],
   };
 }
+
+export interface VolumeProps {
+  bars: [string, string][]; // [t, volume] as the API sends them; charted only, never summed or averaged here
+  yFormat: Fmt;
+}
+
+/** Volume bars on their own axis (GP "Show volume", SEC-GP in SEC.md). */
+export function volumeOption(p: VolumeProps, theme: Theme) {
+  return {
+    animation: false,
+    grid: { left: 56, right: 16, top: 8, bottom: 24 },
+    xAxis: { type: "category", data: p.bars.map((b) => b[0]), ...theme.categoryAxis },
+    yAxis: { type: "value", ...theme.valueAxis },
+    tooltip: {
+      ...theme.tooltip,
+      trigger: "axis",
+      formatter: (params: { dataIndex: number }[]) => {
+        const b = p.bars[params[0]?.dataIndex ?? -1];
+        return b ? `${b[0]}<br/>Volume ${p.yFormat(b[1])}` : "";
+      },
+    },
+    series: [{ type: "bar", name: "Volume", data: p.bars.map(([, v]) => num(v)), itemStyle: { color: color.chart.s1 }, barCategoryGap: "30%" }],
+  };
+}

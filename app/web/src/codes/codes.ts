@@ -186,10 +186,12 @@ export const CODES: CodeEntry[] = [
     hints: [
       { key: "L", text: "line", command: "L" },
       { key: "K", text: "candles", command: "K" },
+      { key: "V", text: "volume", command: "V" },
     ],
     pageKeys: [
       { key: "L", label: "Line chart", run: () => ({ kind: "local", key: "L" }) },
       { key: "K", label: "Candles", run: () => ({ kind: "local", key: "K" }) },
+      { key: "V", label: "Show volume", run: () => ({ kind: "local", key: "V" }) },
       { key: "0", label: "Reset view", run: () => ({ kind: "local", key: "0" }) },
     ],
     page: lazy(() => import("../pages/security/gp/GpPage")),

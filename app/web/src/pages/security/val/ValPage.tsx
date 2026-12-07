@@ -1,10 +1,10 @@
 // Security tab 1: VAL (Valuation). docs/spec/frontend/pages/SEC-VAL.md.
 // The container fetches; ValView is pure and renders every state from props (tested statically).
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Val } from "../../../api/val";
 import { Density } from "../../../charts";
-import { DataTable, KeyHints, Panel, type Column } from "../../../design";
+import { DataTable, KeyHints, Panel, type Column, type MenuItem } from "../../../design";
 import { price, pctChg, pts } from "../../../format";
 import type { Command } from "../../../codes/route";
 import type { PageProps } from "../../../codes/registry";
@@ -100,7 +100,14 @@ export interface ValViewProps {
   runnerDisabled?: boolean;
 }
 
+/** Belief items toggle parts of this panel; the state stays in the panel (no URL or route). */
 function BeliefPanel({ belief }: { belief?: Val<Belief> }) {
+  const [showDensity, setShowDensity] = useState(true);
+  const [showDraws, setShowDraws] = useState(true);
+  const menu: MenuItem[] = [
+    { label: "Show density", onSelect: () => setShowDensity((v) => !v) },
+    { label: "Show draws count", onSelect: () => setShowDraws((v) => !v) },
+  ];
   const b = belief && (belief.status === "ok" || belief.status === "stale") ? belief.value : undefined;
   const lo = b && b.p10.status === "ok" ? b.p10.value : undefined;
   const hi = b && b.p90.status === "ok" ? b.p90.value : undefined;
@@ -108,11 +115,13 @@ function BeliefPanel({ belief }: { belief?: Val<Belief> }) {
   if (b && b.price.status === "ok") markers.push({ label: `Price ${price(b.price.value)}`, value: b.price.value, colourToken: "chart.s2" as const });
   if (b && b.fair_value.status === "ok") markers.push({ label: `Fair ${price(b.fair_value.value)}`, value: b.fair_value.value, colourToken: "chart.s1" as const });
   const readout = b
-    ? `P10 ${valText(b.p10, price)} · P50 ${valText(b.p50, price)} · P90 ${valText(b.p90, price)} · draws ${b.draws} · run ${b.run_at}`
+    ? `P10 ${valText(b.p10, price)} · P50 ${valText(b.p50, price)} · P90 ${valText(b.p90, price)}${showDraws ? ` · draws ${b.draws}` : ""} · run ${b.run_at}`
     : valText(belief, () => "");
   return (
-    <Panel title="Belief Band · 10-90%" menu={[]} state={panelState(belief)}>
-      {b && b.density && b.density.length > 0 ? (
+    <Panel title="Belief Band · 10-90% ▾" menu={menu} state={panelState(belief)}>
+      {!showDensity && b ? (
+        <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>Density hidden (Show density)</p>
+      ) : b && b.density && b.density.length > 0 ? (
         <Density
           ariaLabel="Belief band, 10 to 90 percent"
           points={b.density}
@@ -133,6 +142,13 @@ function BeliefPanel({ belief }: { belief?: Val<Belief> }) {
 }
 
 function Narrative({ draft, runnerDisabled }: { draft?: Val<Draft> | "none"; runnerDisabled: boolean }) {
+  const [detail, setDetail] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const menu: MenuItem[] = [
+    { label: "Open in AI", onSelect: () => setNotice("Open in AI is part of M6 and is not built yet") },
+    { label: "Model and time", onSelect: () => setDetail((v) => !v) },
+  ];
+  const meta = draft && draft !== "none" && (draft.status === "ok" || draft.status === "stale") ? draft.value : undefined;
   const heading = draft && draft !== "none" && draft.status === "ok" && draft.value.approved_at ? `AI Narrative (Approved ${draft.value.approved_at})` : "AI Narrative (Draft)";
   let body: ReactNode;
   if (runnerDisabled) body = <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>AI runner disabled (AI_RUNNER_ENABLED=0)</p>;
@@ -154,14 +170,32 @@ function Narrative({ draft, runnerDisabled }: { draft?: Val<Draft> | "none"; run
     );
   } else body = <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>{draft.reason}</p>;
   return (
-    <Panel title={heading} menu={[]} state={{ kind: "default" }}>
+    <Panel title={`${heading} ▾`} menu={menu} state={{ kind: "default" }}>
       {body}
+      {detail && meta && (
+        <p className="num" style={{ color: cssVar("text.muted"), margin: "2px 8px" }}>
+          Model {meta.model} · created {meta.created_at}{meta.as_of ? ` · as of ${meta.as_of}` : ""}
+        </p>
+      )}
+      {notice && <p style={{ color: cssVar("text.muted"), margin: "2px 8px" }}>{notice}</p>}
     </Panel>
   );
 }
 
+const INPUT_COLUMNS: Column<FvRow>[] = [
+  { key: "input", label: "Input", field: (r) => ({ status: "ok", value: r.label, source: r.source, as_of: r.as_of }), format: plain, align: "left" },
+  { key: "value", label: "Value", field: (r) => r.current, format: plain },
+  { key: "source", label: "Source", field: (r) => ({ status: "ok", value: r.source, source: r.source, as_of: r.as_of }), format: plain, align: "left" },
+  { key: "as_of", label: "As of", field: (r) => ({ status: "ok", value: r.as_of, source: r.source, as_of: r.as_of }), format: plain, align: "left" },
+];
+
 export function ValView(p: ValViewProps) {
+  // Popovers and notices from the ▾ menus. Their content comes from the API values already on the page.
+  const [open, setOpen] = useState<string | null>(null);
+  const toggle = (key: string) => () => setOpen((cur) => (cur === key ? null : key));
+  const [auditNotice, setAuditNotice] = useState<string | null>(null);
   const latest = p.latest;
+  const latestBody = latest && (latest.status === "ok" || latest.status === "stale") ? latest.value : undefined;
   const fv = latest && (latest.status === "ok" || latest.status === "stale") ? fairValueRows(latest.value.rows) : [];
   const audit = p.audit && (p.audit.status === "ok" || p.audit.status === "stale") ? p.audit.value : undefined;
   const signals = p.signals && (p.signals.status === "ok" || p.signals.status === "stale") ? p.signals.value : undefined;
@@ -171,17 +205,35 @@ export function ValView(p: ValViewProps) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
         <Panel title="Fair Value - erp_engine FCFF Base Case ▾" menu={[
+          { label: "Compare with run…", onSelect: toggle("compare") },
+          { label: "Inputs with sources", onSelect: toggle("inputs") },
           { label: "Price graph", command: "GP" },
           { label: "What-if (DCF)", command: "DCF" },
         ]} state={panelState(latest)}>
           <DataTable columns={FV_COLUMNS} rows={fv} caption="Fair value: prior run and current" rowNumberStart={11} emptyMessage="No valuation run for this name" />
+          {open === "compare" && latestBody && (
+            <p style={{ margin: "2px 8px", color: cssVar("text.secondary") }}>
+              Compared: prior run {latestBody.prior_run_id ?? "none"} against run {latestBody.run_id}. Choosing another prior run needs a runs list route, which is not built yet.
+            </p>
+          )}
+          {open === "inputs" && latestBody && (
+            <DataTable columns={INPUT_COLUMNS} rows={fv} caption="Inputs with sources" emptyMessage="No inputs" />
+          )}
         </Panel>
         <BeliefPanel belief={p.belief} />
       </div>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
-        <Panel title="Audit and Signals" menu={[]} state={panelState(p.audit ?? p.signals)}>
+        <Panel
+          title="Audit and Signals ▾"
+          menu={[
+            { label: "Signal weights", onSelect: () => setAuditNotice("Signal weights: no API route yet (#63), so nothing is shown") },
+            { label: "Audit thresholds", onSelect: () => setAuditNotice("Audit thresholds: no API route yet (#64), so nothing is shown") },
+          ]}
+          state={panelState(p.audit ?? p.signals)}
+        >
           <DataTable columns={CHECK_COLUMNS} rows={auditRows} caption="Audit checks" rowNumberStart={21} emptyMessage="No audit rows" />
           <DataTable columns={CHECK_COLUMNS} rows={signalRows} caption="Signals" rowNumberStart={31} emptyMessage="No signals" />
+          {auditNotice && <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>{auditNotice}</p>}
         </Panel>
         <Narrative draft={p.draft} runnerDisabled={p.runnerDisabled === true} />
       </div>

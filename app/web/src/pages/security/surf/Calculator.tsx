@@ -1,12 +1,13 @@
 import { fromWire } from "../../../api/val";
 // Option Calculator (SEC-SURF.md, Bottom row). The browser computes nothing: the outputs are the
 // API's Val values from POST /api/options/price, debounced 300 ms after the last edit.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import type { Val } from "../../../api/val";
 import { FormField, Panel, UnavailableState, ValueCell } from "../../../design";
 import { greek, price } from "../../../format";
+import { cssVar } from "../../../theme/tokens";
 import { postJson } from "../shared/request";
 import type { PriceResponse } from "../shared/types";
 
@@ -18,13 +19,53 @@ export interface CalcInputs {
   days: string;
   vol: string;
   rate: string;
+  /** "discrete" (schedule of days:amount) or "yield" (a yield in %). */
+  divMode: string;
+  dividends: string;
 }
 
-export const EMPTY_INPUTS: CalcInputs = { type: "call", model: "bs", spot: "", strike: "", days: "", vol: "", rate: "" };
+export const EMPTY_INPUTS: CalcInputs = { type: "call", model: "bs", spot: "", strike: "", days: "", vol: "", rate: "", divMode: "discrete", dividends: "" };
+
+/** A chain contract label from OPT, such as 230C or 230P: strike and right only (the rest is not in the URL). */
+export function prefillFromCalc(label: string | undefined): Partial<CalcInputs> {
+  const m = /^(\d+(?:\.\d+)?)([CP])$/.exec((label ?? "").trim().toUpperCase());
+  if (!m) return {};
+  return { strike: m[1] ?? "", type: m[2] === "P" ? "put" : "call" };
+}
+
+const DIVIDEND_ITEM = /^\s*(\d+)\s*:\s*(\d+(?:\.\d+)?)\s*$/;
+
+/** Parses "days:amount, days:amount" into the API's dividends list; no arithmetic, shape check only. */
+export function parseDividends(text: string): { dividends: { days: string; amount: string }[] } | { error: string } {
+  if (text.trim() === "") return { dividends: [] };
+  const out: { days: string; amount: string }[] = [];
+  for (const item of text.split(",")) {
+    const m = DIVIDEND_ITEM.exec(item);
+    if (!m) return { error: "Dividends: write each as days:amount, for example 30:0.24" };
+    out.push({ days: m[1] ?? "", amount: m[2] ?? "" });
+  }
+  return { dividends: out };
+}
+
+/** The POST body. Discrete dividends and a yield are alternatives (the API refuses both). */
+export type CalcBodyResult = { body: Record<string, unknown> } | { error: string };
+
+export function calcBody(i: CalcInputs): CalcBodyResult {
+  // Days go as the typed string: the API's int field accepts a digit string, and the browser parses nothing.
+  const base = { type: i.type, model: i.model, spot: i.spot, strike: i.strike, days: i.days, vol: i.vol, rate: i.rate };
+  if (i.divMode === "yield") return { body: i.dividends.trim() === "" ? base : { ...base, div_yield: i.dividends.trim() } };
+  const d = parseDividends(i.dividends);
+  if ("error" in d) return d;
+  return { body: d.dividends.length ? { ...base, dividends: d.dividends } : base };
+}
 
 const TYPE_OPTIONS = [
   { value: "call", label: "Call" },
   { value: "put", label: "Put" },
+];
+const DIV_OPTIONS = [
+  { value: "discrete", label: "Discrete schedule" },
+  { value: "yield", label: "Yield %" },
 ];
 const MODEL_OPTIONS = [
   { value: "bs", label: "European BS" },
@@ -36,18 +77,23 @@ export function isComplete(i: CalcInputs): boolean {
   return i.spot !== "" && i.strike !== "" && i.days !== "" && i.vol !== "" && i.rate !== "";
 }
 
-export function Calculator() {
-  const [inputs, setInputs] = useState<CalcInputs>(EMPTY_INPUTS);
-  const [debounced, setDebounced] = useState<CalcInputs>(EMPTY_INPUTS);
+/** The caller keys this by the ?calc= value, so a new contract from OPT starts the form from its prefill. */
+export function Calculator({ calc }: { calc?: string }) {
+  const [inputs, setInputs] = useState<CalcInputs>(() => ({ ...EMPTY_INPUTS, ...prefillFromCalc(calc) }));
+  const [debounced, setDebounced] = useState<CalcInputs>(inputs);
+  const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(inputs), 300);
     return () => clearTimeout(t);
   }, [inputs]);
   const ready = isComplete(debounced);
+  const body = useMemo(() => calcBody(debounced), [debounced]);
+  const bodyError = "error" in body ? body.error : null;
+  const payload = "body" in body ? body.body : null;
   const query = useQuery<PriceResponse, Error>({
     queryKey: ["surface", "calc", debounced],
-    enabled: ready,
-    queryFn: () => postJson<PriceResponse>("/api/options/price", debounced),
+    enabled: ready && payload !== null,
+    queryFn: () => postJson<PriceResponse>("/api/options/price", payload),
     retry: false,
   });
   const set = (k: keyof CalcInputs) => (v: string) => setInputs((prev) => ({ ...prev, [k]: v }));
@@ -61,7 +107,16 @@ export function Calculator() {
   ];
   const fail = query.isError ? (query.error as Error).message : null;
   return (
-    <Panel title="Option Calculator · European BS / American CRR ▾" flex="2 1 380px" state={{ kind: "default" }}>
+    <Panel
+      title="Option Calculator · European BS / American CRR ▾"
+      flex="2 1 380px"
+      state={{ kind: "default" }}
+      menu={[
+        { label: "European BS", onSelect: () => set("model")("bs") },
+        { label: "American CRR", onSelect: () => set("model")("crr") },
+        { label: "Reset to hover point", onSelect: () => setNotice("No hover point yet: SURF 3.2 (the surface) is not built") },
+      ]}
+    >
       <div style={{ display: "grid", gap: "4px", padding: "4px 8px" }}>
         <FormField n={71} label="Type" name="type" type="select" value={inputs.type} onChange={set("type")} options={TYPE_OPTIONS} />
         <FormField n={72} label="Model" name="model" type="select" value={inputs.model} onChange={set("model")} options={MODEL_OPTIONS} />
@@ -70,6 +125,27 @@ export function Calculator() {
         <FormField n={75} label="Days" name="days" type="decimal" value={inputs.days} onChange={set("days")} />
         <FormField n={76} label="Vol (%)" name="vol" type="decimal" value={inputs.vol} onChange={set("vol")} />
         <FormField n={77} label="Rate (%)" name="rate" type="decimal" value={inputs.rate} onChange={set("rate")} hint="prefilled from the curve at expiry when available" />
+        <FormField
+          n={78}
+          label="Dividends"
+          name="dividends"
+          type="text"
+          value={inputs.dividends}
+          onChange={set("dividends")}
+          hint={inputs.divMode === "yield" ? "yield in %, used instead of a schedule" : "none by default; schedule as days:amount, for example 30:0.24, 120:0.24"}
+          error={bodyError ?? undefined}
+        />
+        <label style={{ fontSize: "12px" }}>
+          Dividend form{" "}
+          <select aria-label="Dividend form" value={inputs.divMode} onChange={(e) => set("divMode")(e.target.value)} style={{ font: "inherit" }}>
+            {DIV_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {notice && <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>{notice}</p>}
       </div>
       {!ready ? (
         <p style={{ margin: "2px 8px" }}>Enter spot, strike, days, vol and rate to price.</p>
