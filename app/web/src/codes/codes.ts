@@ -308,6 +308,7 @@ export const CODES: CodeEntry[] = [
       { key: "0", label: "reset zoom", run: (r) => pageQuery(r, { z: String(Date.now()) }) },
       { key: "RANGE", label: "range", run: hintOnly("RANGE 1Y, 5Y, 10Y or MAX"), arg: (v, r) => pageWord(r, "range", ECO_RANGES, "RANGE 1Y, 5Y, 10Y or MAX", v) },
       { key: "MORE", label: "more rows", run: (r) => pageQuery(r, { more: `${new URLSearchParams(r.kind === "global" ? r.query : "").get("more") ?? ""}x` }) },
+      { key: "V", label: "vintage picker", run: () => ({ kind: "local", key: "V" }) as Command },
     ],
     page: lazy(() => import("../pages/eco/EcoPage").then((m) => ({ default: m.EcoPage }))),
   }),
@@ -327,7 +328,22 @@ export const CODES: CodeEntry[] = [
     ],
     page: lazy(() => import("../pages/vols/VolsPage").then((m) => ({ default: m.VolsPage }))),
   }),
-  entry({ code: "GEO", scope: "global", aliases: ["GIS"], title: "GIS Map", context: fixed("Geo"), help: "GIS map", page: lazy(() => import("../pages/geo/GeoPage").then((m) => ({ default: m.GeoPage }))) }),
+  entry({
+    code: "GEO",
+    scope: "global",
+    aliases: ["GIS"],
+    title: "GIS Map",
+    context: fixed("Geo"),
+    help: "GIS map",
+    // Single-character page keys: + and - zoom, 0 resets the view, L focuses the layers.
+    pageKeys: [
+      { key: "+", label: "zoom in", run: () => ({ kind: "local", key: "+" }) as Command },
+      { key: "-", label: "zoom out", run: () => ({ kind: "local", key: "-" }) as Command },
+      { key: "0", label: "reset view", run: () => ({ kind: "local", key: "0" }) as Command },
+      { key: "L", label: "layers", run: () => ({ kind: "local", key: "L" }) as Command },
+    ],
+    page: lazy(() => import("../pages/geo/GeoPage").then((m) => ({ default: m.GeoPage }))),
+  }),
   entry({
     code: "JOBS",
     scope: "global",

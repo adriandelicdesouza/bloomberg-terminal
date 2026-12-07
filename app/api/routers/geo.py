@@ -9,6 +9,7 @@ goes through ``platform_geo.GeoClient``. A GIS failure returns HTTP 503 with
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -76,6 +77,83 @@ def health(geo: GeoClient = _DEP) -> Any:
 @router.get("/layers", response_model=dict)
 def layers(geo: GeoClient = _DEP) -> Any:
     return _reply(geo.layers())
+
+
+# GIS serves vector tiles at /api/tiles/{level}/{z}/{x}/{y}.pbf. The browser gets them
+# through /api/geo/tiles/... (.mvt).
+_GIS_TILE = re.compile(r"/api/tiles/([^/]+)/(\{z\}|\d+)/(\{x\}|\d+)/(\{y\}|\d+)\.pbf$")
+
+
+def _rewrite_style(style: Any) -> Any:
+    """Point every tile URL at /api/geo/tiles and refuse any other absolute URL.
+
+    On refusal the route returns 503, so the page never loads GIS URLs
+    (sprites, glyphs) directly from the browser.
+    """
+    bad: list[str] = []
+
+    def walk(node: Any, key: str | None = None) -> Any:
+        if isinstance(node, dict):
+            return {k: walk(v, k) for k, v in node.items()}
+        if isinstance(node, list):
+            return [walk(v, key) for v in node]
+        if isinstance(node, str) and node.startswith(("http://", "https://")):
+            m = _GIS_TILE.search(node)
+            if key == "tiles" and m:
+                g = m.groups()
+                return f"/api/geo/tiles/{g[0]}/{g[1]}/{g[2]}/{g[3]}.mvt"
+            bad.append(node[:120])
+        return node
+
+    rewritten = walk(style)
+    if bad:
+        return JSONResponse(
+            status_code=503,
+            content=GeoUnavailableBody(
+                reason="GIS unavailable: style references a URL that is not proxied",
+                route="style",
+                kind="bad_response",
+            ).model_dump(),
+        )
+    return rewritten
+
+
+def _attributes(payload: Any) -> Any:
+    """Shape a feature as {attributes: [{field, value}]}; refuse other payloads."""
+    if isinstance(payload, dict) and isinstance(payload.get("attributes"), list):
+        return payload
+    props = payload.get("properties", payload) if isinstance(payload, dict) else None
+    if not isinstance(props, dict):
+        return JSONResponse(
+            status_code=503,
+            content=GeoUnavailableBody(
+                reason="GIS unavailable: feature payload has no attributes",
+                route="feature_attributes",
+                kind="bad_response",
+            ).model_dump(),
+        )
+    return {
+        "attributes": [
+            {"field": str(k), "value": "" if v is None else str(v)}
+            for k, v in props.items()
+        ]
+    }
+
+
+@router.get("/style", response_model=None)
+def style(geo: GeoClient = _DEP) -> Any:
+    result = geo.style()
+    if isinstance(result, GeoUnavailable):
+        return _reply(result)
+    return _rewrite_style(result)
+
+
+@router.get("/features/{layer}/{feature_id}", response_model=dict)
+def features(layer: str, feature_id: str, geo: GeoClient = _DEP) -> Any:
+    result = geo.feature_attributes(layer, feature_id)
+    if isinstance(result, GeoUnavailable):
+        return _reply(result)
+    return _attributes(result)
 
 
 @router.get("/tiles/{level}/{z}/{x}/{y}.mvt", response_model=None)
