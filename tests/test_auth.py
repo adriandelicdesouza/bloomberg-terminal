@@ -3,7 +3,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import auth, main
+from app.api import auth
+from backend import main
 
 ALERT = "/api/alerts?ticker=AAA&condition=above&threshold=1"
 MUTATING = [

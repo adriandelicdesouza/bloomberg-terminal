@@ -91,6 +91,12 @@ The steps, as one script `app/migrations/data/import_portfolio_v2.py`, run once 
 
 The JSON file is kept read-only as the rollback source until Adrian signs off.
 
+**Status of the import script (#113).** `app/migrations/data/import_portfolio_v2.py` is dry-run by default. `--apply` writes in one transaction, after copying the sources to a backup directory. Re-runs are idempotent (trades carry `note = portfolio_v2:<id>`). The sources are never modified or deleted. Findings from the seed file `backend/seed/portfolio_v2_seed.json` (71 trades, not the 88 in the spec):
+- The two CAD trades (T030, T048) are skipped. The seed has no FX rate for them, and none is invented.
+- Step 5: the ledger is average cost (D31), so the lots it maintains use average cost. The script reports FIFO realized P&L separately, and does not store it. Average-cost realized P&L matches the ledger total.
+- Step 6: `groups` (31 mappings) are not migrated. `pf.targets` needs a `target_weight`, and the source has none.
+- Step 10: the NAV check against `/api/pf/overview` is not done by the script. It needs marks and the live terminal.
+
 ## Cutover
 
 | Today | After |
