@@ -259,73 +259,157 @@ def _base_paths(analysis):
     return v, revs, growth, cols, wacc_of(v), v["terminal_growth"]
 
 
-# Largest accepted gap (percent of the polytope model's price) for each cross-check (#12).
-# erp_engine uses the same mid-year convention, so anything above 2% is an implementation
-# disagreement. dcf_core discounts at period end, which lowers the value by a few percent;
-# above 10% the gap is more than convention.
-AUDIT_THRESHOLDS = {"erp_engine": 2.0, "dcf_core": 10.0}
+# Engine audit, reframed (04-engines-and-analytics.md "Engine audit, reframed"). erp_engine is the
+# baseline. Four rows: the engine itself, the dcf_core oracle, the belief median and the prior run.
+# Limits: the oracle gap is at most 2% after aligning its convention, the engine must sit inside
+# the 10-90% belief band, and the prior run may move at most 10% unless a new filing explains it.
+AUDIT_ORACLE_MAX_GAP_PCT = 2.0
+AUDIT_PRIOR_MAX_CHANGE_PCT = 10.0
+AUDIT_BELIEF_QUANTILES = (0.1, 0.5, 0.9)
 
 
-def audit_checks(audit: dict, thresholds: dict | None = None) -> dict:
-    """Mark each cross-check ok / fail against its threshold; an engine that errored is 'error'."""
-    thresholds = thresholds or AUDIT_THRESHOLDS
-    base = (audit.get("polytope_model") or {}).get("price")
-    checks = []
-    for name, thr in thresholds.items():
-        x = audit.get(name) or {}
-        price = x.get("price")
-        if (
-            base is None
-            or price is None
-            or not math.isfinite(base)
-            or not math.isfinite(price)
-            or base == 0
-        ):
-            checks.append(
-                {
-                    "engine": name,
-                    "status": "error",
-                    "gap_pct": None,
-                    "threshold_pct": thr,
-                    "reason": x.get("error") or "no price to compare",
-                }
-            )
-            continue
-        gap = (price - base) / abs(base) * 100
-        checks.append(
+def _gap_pct(value: float, base: float) -> float:
+    return (value - base) / abs(base) * 100
+
+
+def _finite(x) -> bool:
+    return x is not None and math.isfinite(x)
+
+
+def audit_checks(audit: dict) -> dict:
+    """Four audit rows against the erp_engine baseline, each pass / flag / unavailable / error.
+
+    `audit` holds: `erp_engine` ({"price"} or {"error"}), `dcf_core` (same shape, priced with
+    mid-year discounting so it matches the engine), `belief` ({"p10", "p50", "p90"} or {"error"}
+    or None when there are no draws) and `prior_run` ({"price", "new_filing"} or None when no
+    earlier run is stored). Overall: "fail" if any row is flagged, "incomplete" if any row
+    errored, otherwise "ok". Unavailable rows do not change the overall status.
+    """
+    eng = audit.get("erp_engine") or {}
+    base = eng.get("price")
+    engine_ok = _finite(base) and base != 0
+    rows = []
+
+    if engine_ok:
+        rows.append(
             {
-                "engine": name,
-                "status": "fail" if abs(gap) > thr else "ok",
-                "gap_pct": gap,
-                "threshold_pct": thr,
+                "row": "engine",
+                "value": base,
+                "gap_pct": None,
+                "status": "baseline",
                 "reason": None,
             }
         )
-    statuses = {c["status"] for c in checks}
+    else:
+        rows.append(
+            {
+                "row": "engine",
+                "value": None,
+                "gap_pct": None,
+                "status": "error",
+                "reason": eng.get("error") or "no price from erp_engine",
+            }
+        )
+
+    oracle = audit.get("dcf_core") or {}
+    price = oracle.get("price")
+    if "error" in oracle:
+        rows.append(_row("oracle", None, None, "error", oracle["error"]))
+    elif not engine_ok:
+        rows.append(
+            _row("oracle", None, None, "unavailable", "erp_engine did not price")
+        )
+    elif not _finite(price) or price == 0:
+        rows.append(_row("oracle", None, None, "unavailable", "dcf_core gave no price"))
+    else:
+        gap = _gap_pct(price, base)
+        status = "flag" if abs(gap) > AUDIT_ORACLE_MAX_GAP_PCT else "pass"
+        rows.append(_row("oracle", price, gap, status, None))
+
+    belief = audit.get("belief")
+    if belief is None:
+        rows.append(_row("belief_median", None, None, "unavailable", "no belief draws"))
+    elif "error" in belief:
+        rows.append(_row("belief_median", None, None, "error", belief["error"]))
+    elif not engine_ok:
+        rows.append(
+            _row("belief_median", None, None, "unavailable", "erp_engine did not price")
+        )
+    else:
+        lo, mid, hi = belief["p10"], belief["p50"], belief["p90"]
+        inside = lo <= base <= hi
+        gap = _gap_pct(mid, base)  # belief median relative to the engine value
+        rows.append(
+            _row(
+                "belief_median",
+                mid,
+                gap,
+                "pass" if inside else "flag",
+                None
+                if inside
+                else f"engine value {base:.2f} outside the 10-90% band [{lo:.2f}, {hi:.2f}]",
+            )
+        )
+
+    prior = audit.get("prior_run")
+    if prior is None:
+        rows.append(_row("prior_run", None, None, "unavailable", "no stored prior run"))
+    elif not engine_ok:
+        rows.append(
+            _row("prior_run", None, None, "unavailable", "erp_engine did not price")
+        )
+    elif not _finite(prior.get("price")) or prior["price"] == 0:
+        rows.append(
+            _row(
+                "prior_run", None, None, "unavailable", "stored prior run has no price"
+            )
+        )
+    else:
+        change = _gap_pct(base, prior["price"])
+        if abs(change) <= AUDIT_PRIOR_MAX_CHANGE_PCT:
+            status, reason = "pass", None
+        elif prior.get("new_filing"):
+            status, reason = "pass", "change above 10% explained by a new filing"
+        else:
+            status, reason = "flag", "change above 10% with no new filing"
+        rows.append(_row("prior_run", prior["price"], change, status, reason))
+
+    statuses = {r["status"] for r in rows}
     status = (
-        "fail" if "fail" in statuses else "incomplete" if "error" in statuses else "ok"
+        "fail" if "flag" in statuses else "incomplete" if "error" in statuses else "ok"
     )
-    return {"status": status, "checks": checks}
+    return {"status": status, "rows": rows}
 
 
-def _audit(analysis) -> dict:
-    """Two independent valuations of the base case: the research platform's engine and dcf_core."""
+def _row(name, value, gap, status, reason) -> dict:
+    return {
+        "row": name,
+        "value": value,
+        "gap_pct": gap,
+        "status": status,
+        "reason": reason,
+    }
+
+
+def _audit(analysis, prior_run: dict | None = None) -> dict:
+    """Audit the base case with erp_engine as the baseline.
+
+    erp_engine runs with its full trace (trace=True), so the audit keeps the input and output
+    hashes. dcf_core is the test oracle: it is priced with mid-year discounting to match the
+    engine's convention. `prior_run` is the last stored valuation ({"price", "new_filing"}); the
+    caller supplies it once runs are persisted (M2), and it is None until then.
+    """
 
     out: dict = {
-        "polytope_model": None,
         "erp_engine": None,
         "dcf_core": None,
-        "notes": [],
+        "belief": None,
+        "prior_run": prior_run,
     }
     v, revs, growth, cols, wacc, tg = _base_paths(analysis)
     co = analysis.company
-    base_price = analysis.model.evaluate(v)["implied_price"]
-    out["polytope_model"] = {
-        "price": base_price,
-        "method": "mid-year, Gordon terminal value, other reinvestment included",
-    }
     n = len(growth)
-    try:  # research platform engine (Decimal, traced)
+    try:  # baseline: erp_engine, traced
         from decimal import Decimal as D
 
         from erp_engine.api import run_valuation
@@ -368,7 +452,7 @@ def _audit(analysis) -> dict:
             discount_rates=(D(repr(wacc)),),
             bridge=Bridge(debt=D(repr(max(nd, 0.0))), cash=D(repr(max(-nd, 0.0)))),
         )
-        res = run_valuation(inp)
+        res = run_valuation(inp, trace=True)
         out["erp_engine"] = {
             "price": float(res.per_share.value),
             "enterprise_value": float(res.primary.value),
@@ -377,10 +461,12 @@ def _audit(analysis) -> dict:
             "warnings": [str(w) for w in getattr(res.validation, "warnings", [])][:5],
             "engine_version": res.engine_version,
             "input_hash": res.input_hash[:12],
+            "output_hash": res.output_hash[:12],
         }
     except Exception as error:  # the engine is strict about inputs; show why instead of failing the run
         out["erp_engine"] = {"error": f"{type(error).__name__}: {error}"}
-    try:  # dcf_core: end-of-period discounting, nwc as a share of revenue
+
+    try:  # oracle: dcf_core, nwc as a share of revenue, mid-year to match the engine
         from dcf_core.forecast import forecast_ufcf
         from dcf_core.valuation import calculate_dcf
 
@@ -394,22 +480,35 @@ def _audit(analysis) -> dict:
             cols["nwc_pct"],
         )
         r = calculate_dcf(
-            ufcf, wacc, tg, max(co.net_debt, 0.0), max(-co.net_debt, 0.0), co.shares
+            ufcf,
+            wacc,
+            tg,
+            max(co.net_debt, 0.0),
+            max(-co.net_debt, 0.0),
+            co.shares,
+            mid_year=True,
         )
         out["dcf_core"] = {
-            "price": r.get("share_price") or r.get("implied_share_price"),
-            "keys": sorted(r),
-            "method": "end-of-period discounting",
+            "price": r.get("share_price") or r.get("implied_share_price")
         }
     except Exception as error:
         out["dcf_core"] = {"error": f"{type(error).__name__}: {error}"}
-    out["notes"].append(
-        "The three differ in conventions (mid-year vs end-of-period, how the first-year working "
-        "capital base is set, stub handling). erp_engine must agree within "
-        f"{AUDIT_THRESHOLDS['erp_engine']:.0f}% and dcf_core within {AUDIT_THRESHOLDS['dcf_core']:.0f}%; "
-        "a larger gap is marked as a failure."
-    )
+
+    try:  # belief: the median and 10-90% band of the draws, each valued by the same engine
+        if analysis.result is None:
+            raise ValueError("no belief draws")
+        q = analysis.result.quantiles("implied_price", AUDIT_BELIEF_QUANTILES)
+        out["belief"] = {"p10": q[0.1], "p50": q[0.5], "p90": q[0.9]}
+    except Exception as error:
+        out["belief"] = {"error": f"{type(error).__name__}: {error}"}
+
     out.update(audit_checks(out))
+    out["notes"] = [
+        "Baseline is erp_engine (traced). Oracle: dcf_core with mid-year discounting, which must agree "
+        f"within {AUDIT_ORACLE_MAX_GAP_PCT:.0f}%. Belief median: the engine value must sit inside the "
+        "10-90% band of the draws. Prior run: a change above "
+        f"{AUDIT_PRIOR_MAX_CHANGE_PCT:.0f}% is flagged unless a new filing explains it."
+    ]
     return out
 
 

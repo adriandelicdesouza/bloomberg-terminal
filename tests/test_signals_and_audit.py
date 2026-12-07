@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import engine_api, main
+from backend import main
 from backend import signals_api as sa
 from backend import signals_engine as se
 
@@ -155,45 +155,6 @@ def test_latest_replaces_the_retired_backtest_note(tmp_path, monkeypatch):
 def test_frontend_no_longer_rescores_in_javascript():
     src = open(main.BASE_DIR / "frontend" / "static" / "signals.js").read()
     assert "function score(" not in src and "S.thr) v =" not in src
-
-
-# ── engine audit thresholds ───────────────────────────────────────────────────
-def test_audit_ok_within_thresholds():
-    a = engine_api.audit_checks(
-        {
-            "polytope_model": {"price": 100},
-            "erp_engine": {"price": 101.5},
-            "dcf_core": {"price": 93},
-        }
-    )
-    assert a["status"] == "ok" and [c["status"] for c in a["checks"]] == ["ok", "ok"]
-
-
-def test_audit_fails_above_threshold():
-    a = engine_api.audit_checks(
-        {
-            "polytope_model": {"price": 100},
-            "erp_engine": {"price": 103},
-            "dcf_core": {"price": 80},
-        }
-    )
-    assert a["status"] == "fail"
-    assert {c["engine"]: c["status"] for c in a["checks"]} == {
-        "erp_engine": "fail",
-        "dcf_core": "fail",
-    }
-    assert a["checks"][0]["gap_pct"] == pytest.approx(3.0)
-
-
-def test_audit_engine_error_is_incomplete():
-    a = engine_api.audit_checks(
-        {
-            "polytope_model": {"price": 100},
-            "erp_engine": {"error": "ValueError: x"},
-            "dcf_core": {"price": 99},
-        }
-    )
-    assert a["status"] == "incomplete" and a["checks"][0]["reason"] == "ValueError: x"
 
 
 # ── documented difference: net debt (#17) ─────────────────────────────────────

@@ -58,7 +58,7 @@ Today `_audit()` compares `polytope_model` (the baseline) with `erp_engine` and 
 | Belief median | geometry median of draws through the same engine | inside the belief band; flagged when the engine value is outside the 10–90% band |
 | Prior run | the last stored `val.runs` value | change flagged above 10% with no new filing |
 
-The audit records results in `val.audit`, and its docstring states three comparisons.
+Implemented in `backend/engine_api.py` (`_audit`, `audit_checks`). The engine row runs with its full trace (`trace=True`), so the audit keeps the input and output hashes. The oracle is priced with mid-year discounting to match the engine's convention. Rows with no comparable data show `unavailable` and do not fail the audit. The prior run needs stored `val.runs`, so it stays `unavailable` until persistence lands (M2). The audit records results in `val.audit` once that lands.
 
 ## Options
 
