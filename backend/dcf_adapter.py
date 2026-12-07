@@ -52,12 +52,19 @@ class ClassicInputs:
     shares: float
 
 
-def to_engine_inputs(c: ClassicInputs, *, wacc: float | None = None, terminal_growth: float | None = None,
-                     today: date | None = None) -> ValuationInputs:
+def to_engine_inputs(
+    c: ClassicInputs,
+    *,
+    wacc: float | None = None,
+    terminal_growth: float | None = None,
+    today: date | None = None,
+) -> ValuationInputs:
     """Engine inputs for the page's assumptions; `wacc`/`terminal_growth` override for sensitivity cells."""
     today = today or date.today()
     tax, da, cx, nwc = _d(c.tax), _d(c.da_pct), _d(c.capex_pct), _d(c.nwc_pct)
-    years = tuple(YearDrivers(_d(g), _d(m), tax, da, cx, nwc) for g, m in zip(c.growth, c.margins))
+    years = tuple(
+        YearDrivers(_d(g), _d(m), tax, da, cx, nwc) for g, m in zip(c.growth, c.margins)
+    )
     revenue_0 = _d(c.last_revenue)
     net_debt = c.net_debt
     return ValuationInputs(
@@ -68,14 +75,19 @@ def to_engine_inputs(c: ClassicInputs, *, wacc: float | None = None, terminal_gr
         convention=Convention.END_OF_PERIOD,
         # Opening NWC at the same share of revenue, so year 1's change is nwc% x the revenue increase.
         operating=Operating(revenue_0=revenue_0, nwc_0=revenue_0 * nwc, years=years),
-        terminal=Terminal(TERMINAL_FORM, _d(c.terminal_growth if terminal_growth is None else terminal_growth)),
+        terminal=Terminal(
+            TERMINAL_FORM,
+            _d(c.terminal_growth if terminal_growth is None else terminal_growth),
+        ),
         shares=Shares(_d(c.shares), today),
         discount_rates=(_d(c.wacc if wacc is None else wacc),),
         bridge=Bridge(debt=_d(max(net_debt, 0.0)), cash=_d(max(-net_debt, 0.0))),
     )
 
 
-def value(c: ClassicInputs, *, wacc: float | None = None, terminal_growth: float | None = None) -> dict:
+def value(
+    c: ClassicInputs, *, wacc: float | None = None, terminal_growth: float | None = None
+) -> dict:
     """Run the engine; floats for the response plus the engine version and input hash."""
     inp = to_engine_inputs(c, wacc=wacc, terminal_growth=terminal_growth)
     res = run_valuation(inp)
@@ -89,7 +101,9 @@ def value(c: ClassicInputs, *, wacc: float | None = None, terminal_growth: float
         "pv_explicit": float(res.sum_pv_flows),
         "pv_terminal": float(res.pv_terminal),
         "terminal_value": float(res.terminal.value),
-        "terminal_fcf": float(res.terminal.terminal_flow) if res.terminal.terminal_flow is not None else None,
+        "terminal_fcf": float(res.terminal.terminal_flow)
+        if res.terminal.terminal_flow is not None
+        else None,
         "fcfs": [float(f) for f in res.flows],
         "revenues": [float(y.revenue) for y in forecast],
         "nopats": [float(y.nopat) for y in forecast],
@@ -97,6 +111,8 @@ def value(c: ClassicInputs, *, wacc: float | None = None, terminal_growth: float
         "input_hash": res.input_hash,
         "terminal_form": TERMINAL_FORM.value,
         "convention": inp.convention.value,
-        "validation": [{"code": c.code, "severity": c.severity.value, "message": c.message}
-                       for c in res.validation.checks],
+        "validation": [
+            {"code": c.code, "severity": c.severity.value, "message": c.message}
+            for c in res.validation.checks
+        ],
     }

@@ -3,7 +3,11 @@ from pathlib import Path
 
 from backend import portfolio_engine as pe
 
-SEED = json.loads((Path(__file__).resolve().parent.parent / "backend/seed/portfolio_v2_seed.json").read_text())
+SEED = json.loads(
+    (
+        Path(__file__).resolve().parent.parent / "backend/seed/portfolio_v2_seed.json"
+    ).read_text()
+)
 
 
 def test_ledger_matches_workbook_totals():
@@ -15,14 +19,52 @@ def test_ledger_matches_workbook_totals():
 
 
 def test_oversell_is_invalid_and_not_applied():
-    L = pe.run_ledger([{"id": "a", "date": "2026-01-01", "ticker": "X", "action": "SELL", "quantity": 1, "fill_price": 5}], 1000)
-    assert L["rows"][0]["validation"] == "INVALID - Insufficient Shares" and L["cash"] == 1000
+    L = pe.run_ledger(
+        [
+            {
+                "id": "a",
+                "date": "2026-01-01",
+                "ticker": "X",
+                "action": "SELL",
+                "quantity": 1,
+                "fill_price": 5,
+            }
+        ],
+        1000,
+    )
+    assert (
+        L["rows"][0]["validation"] == "INVALID - Insufficient Shares"
+        and L["cash"] == 1000
+    )
 
 
 def test_average_cost_realized():
-    t = [{"id": "1", "date": "2026-01-01", "ticker": "X", "action": "BUY", "quantity": 10, "fill_price": 10},
-         {"id": "2", "date": "2026-01-02", "ticker": "X", "action": "BUY", "quantity": 10, "fill_price": 20},
-         {"id": "3", "date": "2026-01-03", "ticker": "X", "action": "SELL", "quantity": 10, "fill_price": 30}]
+    t = [
+        {
+            "id": "1",
+            "date": "2026-01-01",
+            "ticker": "X",
+            "action": "BUY",
+            "quantity": 10,
+            "fill_price": 10,
+        },
+        {
+            "id": "2",
+            "date": "2026-01-02",
+            "ticker": "X",
+            "action": "BUY",
+            "quantity": 10,
+            "fill_price": 20,
+        },
+        {
+            "id": "3",
+            "date": "2026-01-03",
+            "ticker": "X",
+            "action": "SELL",
+            "quantity": 10,
+            "fill_price": 30,
+        },
+    ]
     L = pe.run_ledger(t, 1000)
     assert L["realized_total"] == 150 and L["positions"]["X"] == [10.0, 150.0]
 

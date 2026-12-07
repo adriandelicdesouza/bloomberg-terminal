@@ -23,7 +23,9 @@ FIXTURE = (
 )
 
 
-@pytest.mark.parametrize("tenor,years", [("2Y", 2), ("5Y", 5), ("10Y", 10), ("30Y", 30)])
+@pytest.mark.parametrize(
+    "tenor,years", [("2Y", 2), ("5Y", 5), ("10Y", 10), ("30Y", 30)]
+)
 def test_par_bond_prices_at_100(tenor, years):
     d, par = parse_feed(FIXTURE.read_bytes())[0]
     curve = bootstrap({TENORS[t][1]: v for t, v in par.items()}, d, "treasury")

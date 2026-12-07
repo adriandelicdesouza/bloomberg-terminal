@@ -20,12 +20,13 @@ jobs:
           python-version: "3.12"
       - name: Install ruff
         run: pip install ruff
-      # Scope limited to packages/ and app/. backend/ and tests/ carry
-      # pre-existing lint debt and are not reformatted in this change.
+      # Whole repo. legacy/ and backend/vendor are excluded in pyproject.toml
+      # ([tool.ruff] extend-exclude); legacy debt in backend/ and tests/ is
+      # ignored per file in [tool.ruff.lint.per-file-ignores].
       - name: ruff check
-        run: ruff check packages app scripts tests/test_check_forbidden.py tests/test_check_engine_version.py
+        run: ruff check .
       - name: ruff format --check
-        run: ruff format --check packages app scripts tests/test_check_forbidden.py tests/test_check_engine_version.py
+        run: ruff format --check .
 
   secrets:
     runs-on: ubuntu-latest

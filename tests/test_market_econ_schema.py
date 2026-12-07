@@ -63,8 +63,11 @@ def test_migrations_match_orm_models(alembic_cfg):
                     "compare_type": True,
                     "include_schemas": True,
                     # procrastinate's own tables (0005) are frozen SQL, not ORM models.
-                    "include_name": lambda name, type_, parent: not (
-                        type_ == "table" and (name or "").startswith("procrastinate")
+                    "include_name": lambda name, type_, parent: (
+                        not (
+                            type_ == "table"
+                            and (name or "").startswith("procrastinate")
+                        )
                     ),
                 },
             )

@@ -25,7 +25,9 @@ class FakeRunner:
         if args[0] == "pg_dump":
             if self.dump_rc == 0:
                 open(args[args.index("--file") + 1], "wb").write(b"PGDMP fake")
-            return subprocess.CompletedProcess(args, self.dump_rc, "", "connection refused")
+            return subprocess.CompletedProcess(
+                args, self.dump_rc, "", "connection refused"
+            )
         return subprocess.CompletedProcess(args, 0, self.listing, "")
 
 
@@ -56,13 +58,20 @@ def test_dump_written_verified_and_password_not_on_command_line(tmp_path):
 
 def test_failed_dump_is_transient_and_leaves_no_file(tmp_path):
     with pytest.raises(TransientError, match="connection refused"):
-        run_backup({"slot": SLOT}, env_for(tmp_path), today=TODAY, runner=FakeRunner(dump_rc=1))
+        run_backup(
+            {"slot": SLOT}, env_for(tmp_path), today=TODAY, runner=FakeRunner(dump_rc=1)
+        )
     assert list((tmp_path / "b").iterdir()) == []
 
 
 def test_unreadable_dump_fails(tmp_path):
     with pytest.raises(RuntimeError, match="unreadable"):
-        run_backup({"slot": SLOT}, env_for(tmp_path), today=TODAY, runner=FakeRunner(listing=""))
+        run_backup(
+            {"slot": SLOT},
+            env_for(tmp_path),
+            today=TODAY,
+            runner=FakeRunner(listing=""),
+        )
     assert list((tmp_path / "b").iterdir()) == []
 
 
@@ -70,7 +79,9 @@ def test_backfill_of_past_dates_writes_nothing(tmp_path):
     runner = FakeRunner()
     for days in range(1, 31):  # a 30-day backfill window
         slot = SLOT - dt.timedelta(days=days)
-        assert run_backup({"slot": slot}, env_for(tmp_path), today=TODAY, runner=runner) == {
+        assert run_backup(
+            {"slot": slot}, env_for(tmp_path), today=TODAY, runner=runner
+        ) == {
             "dumps": 0,
             "skipped_past_date": 1,
         }
@@ -82,7 +93,10 @@ def test_rotation_keeps_newest_n_and_ignores_other_files(tmp_path):
         (tmp_path / f"platform-{d}.dump").write_bytes(b"x")
     (tmp_path / "forex-2026-12-01.tar").write_bytes(b"keep me")
     removed = rotate(tmp_path, 2)
-    assert [p.name for p in removed] == ["platform-2026-12-01.dump", "platform-2026-12-02.dump"]
+    assert [p.name for p in removed] == [
+        "platform-2026-12-01.dump",
+        "platform-2026-12-02.dump",
+    ]
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "forex-2026-12-01.tar",
         "platform-2026-12-03.dump",
