@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Val } from "../api/val";
 import { compareDecimal } from "../format";
 import { cssVar, z, type TextToken } from "../theme/tokens";
+import { useDispatch } from "./command";
 import { rowNumber } from "./NumberedRow";
 import { StaleBadge, VisuallyHidden } from "./states";
 import { signOf } from "./ValueCell";
@@ -22,6 +23,8 @@ export interface Column<R> {
   /** For colour "flag": word -> text token (e.g. Rich -> text.down). The word is always printed. */
   flagColours?: Record<string, TextToken>;
   link?: (row: R) => string;
+  /** Click dispatches this command string (same as typing it). */
+  command?: (row: R) => string;
 }
 
 export interface Sort {
@@ -72,6 +75,15 @@ function cellTone<R>(column: Column<R>, v: Val<string>): TextToken {
   return "text.value";
 }
 
+function CommandButton({ command, children }: { command: string; children: ReactNode }) {
+  const dispatch = useDispatch();
+  return (
+    <button type="button" data-cmd={command} onClick={() => dispatch(command)} style={{ background: "none", border: 0, color: "inherit", font: "inherit", padding: 0, cursor: "pointer" }}>
+      {children}
+    </button>
+  );
+}
+
 function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: boolean; n?: number }) {
   const v = column.field(row);
   const align = column.align ?? (first ? "left" : "right");
@@ -85,7 +97,9 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     );
   } else {
     const text = column.format(v.value);
-    content = column.link ? (
+    content = column.command ? (
+      <CommandButton command={column.command(row)}>{text}</CommandButton>
+    ) : column.link ? (
       <a href={column.link(row)} style={{ color: "inherit" }}>
         {text}
       </a>

@@ -44,6 +44,11 @@ function numberRef(t: string, ctx: ResolveCtx, reg: Registry): Command {
     const tab = reg.tabs().find((e) => e.tab === n);
     return tab ? nav(securityRoute(r.sec, tab.code)) : err(`No tab ${t} on this page`);
   }
+  if (n <= 9 && r?.kind === "global") {
+    const page = reg.lookup(r.code);
+    const tab = page?.pageTabs?.find((t) => t.n === n);
+    if (page && tab) return nav({ kind: "global", code: page.code, query: n === 1 ? "" : `tab=${n}` });
+  }
   if (n <= 9 && ctx.fields?.includes(n)) return { kind: "field", n };
   const row = ctx.rows?.[n];
   if (row) return { kind: "row", n, command: row };

@@ -8,6 +8,7 @@ export interface ShellApi {
   setRows: (rows: Record<number, Command> | null) => void;
   setExport: (fn: (() => string) | null) => void;
   setQuery: (query: string) => void;
+  setFields: (fields: number[] | null) => void;
 }
 
 export const ShellContext = createContext<ShellApi | null>(null);
@@ -48,4 +49,14 @@ export function useQueryParam(name: string, fallback: string): [string, (value: 
     setQuery(next.toString());
   };
   return [value, set];
+}
+
+/** Register the numbered form fields on the page; digits 1-9 focus them when the page has no tabs. */
+export function useFieldNumbers(fields: number[]): void {
+  const { setFields } = useShellApi();
+  const key = fields.join(",");
+  useEffect(() => {
+    setFields(key === "" ? null : key.split(",").map(Number));
+    return () => setFields(null);
+  }, [key, setFields]);
 }
