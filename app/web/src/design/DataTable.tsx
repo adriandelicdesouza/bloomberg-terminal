@@ -117,13 +117,15 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     color: cssVar(first && v.status !== "unavailable" && v.status !== "warming_up" ? "text.label" : cellTone(column, v)),
   } as const;
   const prefix = n !== undefined ? `${rowNumber(n)} ` : "";
+  // Tooltip on an ok or stale value: its source and as-of date (the spec's per-cell tooltips).
+  const tip = "value" in v && v.source ? `${v.source}${v.as_of ? ` · as of ${v.as_of}` : ""}` : undefined;
   return first ? (
-    <th scope="row" className="num" style={{ ...style, fontWeight: 400 }}>
+    <th scope="row" className="num" style={{ ...style, fontWeight: 400 }} title={tip}>
       {prefix}
       {content}
     </th>
   ) : (
-    <td className="num" style={style}>
+    <td className="num" style={style} title={tip}>
       {content}
     </td>
   );
