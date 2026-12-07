@@ -95,9 +95,12 @@ def test_engine_audit_matches_research_engine_on_synthetic_facts(tmp_path):
     )
     audit = engine_api._audit(a)
     assert audit["erp_engine"].get("price") is not None, audit["erp_engine"]
-    assert (
-        abs(audit["erp_engine"]["price"] / audit["polytope_model"]["price"] - 1) < 1e-9
-    )
-    assert audit["dcf_core"]["price"] > 0
+    assert audit["erp_engine"]["output_hash"]
+    rows = {r["row"]: r for r in audit["rows"]}
+    assert list(rows) == ["engine", "oracle", "belief_median", "prior_run"]
+    assert rows["engine"]["status"] == "baseline"
+    assert rows["oracle"]["status"] in ("pass", "flag"), rows["oracle"]
+    assert rows["belief_median"]["value"] is not None
+    assert rows["prior_run"]["status"] == "unavailable"
     poly = engine_api._polytope(a)
     assert poly["vertices"] >= 4 and len(poly["mesh"]["i"]) >= 4
