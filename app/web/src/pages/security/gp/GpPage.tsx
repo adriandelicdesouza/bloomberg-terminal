@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 
 import type { Val } from "../../../api/val";
-import { CandleChart, LineChart } from "../../../charts";
+import { CandleChart, LineChart, VolumeChart } from "../../../charts";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
 import { price, qty, shortDate } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
@@ -18,6 +18,7 @@ export type GraphType = "candles" | "line";
 const HINTS = [
   { key: "L", text: "line", command: "L" },
   { key: "K", text: "candles", command: "K" },
+  { key: "V", text: "volume", command: "V" },
   { key: "11-93", text: "history row", command: "11" },
 ];
 
@@ -33,6 +34,8 @@ export interface GpViewProps {
   sec: string;
   /** Price History shows every stored bar (MORE), not the first HISTORY_ROWS. */
   more?: boolean;
+  /** Volume bars under the price chart (URL `vol=1`, key V). */
+  volume?: boolean;
   onRange?: (range: string) => void;
   onMore?: () => void;
 }
@@ -67,7 +70,7 @@ const HISTORY_COLUMNS: Column<HistoryRow>[] = [
   { key: "volume", label: "Volume", field: (r) => r.volume, format: plain },
 ];
 
-export function GpView({ data, type, range, sec, more = false, onRange, onMore }: GpViewProps) {
+export function GpView({ data, type, range, sec, more = false, volume = false, onRange, onMore }: GpViewProps) {
   const body = data && (data.status === "ok" || data.status === "stale") ? data.value : undefined;
   const bars = body ? body.bars : [];
   const empty = body !== undefined && bars.length === 0;
@@ -81,8 +84,10 @@ export function GpView({ data, type, range, sec, more = false, onRange, onMore }
       <Panel
         title={`${sec.split(" ")[0] ?? sec} Price · ${range} ▾`}
         menu={[
+          ...RANGES.map((r) => ({ label: r, onSelect: () => onRange?.(r) })),
           { label: "Line", command: "L" },
           { label: "Candles", command: "K" },
+          { label: "Show volume", command: "V" },
         ]}
         state={state}
       >
@@ -104,6 +109,9 @@ export function GpView({ data, type, range, sec, more = false, onRange, onMore }
         ) : (
           <LineChart ariaLabel="Price line" series={[{ name: "Close", points: linePoints, colourToken: "chart.s1" }]} xType="time" yFormat={price} height={260} />
         ))}
+        {!empty && body && volume && (
+          <VolumeChart ariaLabel="Price volume" bars={bars.map((b) => [b[0], b[5]] as [string, string])} yFormat={qty} height={90} />
+        )}
         {body?.adjusted && <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>Adjusted for splits and dividends</p>}
       </Panel>
       <Panel title="Price History" menu={[]} state={state}>
@@ -128,6 +136,7 @@ export default function GpPage({ route }: PageProps) {
   const range = (RANGES as readonly string[]).includes(q.get("range") ?? "") ? (q.get("range") as string) : "1Y";
   const type: GraphType = q.get("type") === "line" ? "line" : "candles";
   const more = q.get("more") === "1";
+  const volume = q.get("vol") === "1";
   const id = useSecurityId(sec);
   const data = useSecData<PriceBars>(id, `gp-prices-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const api = useShellApi();
@@ -135,13 +144,14 @@ export default function GpPage({ route }: PageProps) {
     (key: string) => {
       if (key === "L") api.setQuery(queryWith(query, "type", "line"));
       if (key === "K") api.setQuery(queryWith(query, "type", null));
-      // 0 resets the view to its defaults (1Y, candles, first 83 history rows). The graph has no zoom to reset.
+      if (key === "V") api.setQuery(queryWith(query, "vol", volume ? null : "1"));
+      // 0 resets the view to its defaults (1Y, candles, no volume, first 83 history rows). The graph has no zoom to reset.
       if (key === "0") api.setQuery("");
     },
-    [api, query],
+    [api, query, volume],
   );
   usePageKey(onKey);
   const onRange = useCallback((r: string) => api.setQuery(queryWith(query, "range", r === "1Y" ? null : r)), [api, query]);
   const onMore = useCallback(() => api.setQuery(queryWith(query, "more", "1")), [api, query]);
-  return <GpView data={data} type={type} range={range} sec={sec} more={more} onRange={onRange} onMore={onMore} />;
+  return <GpView data={data} type={type} range={range} sec={sec} more={more} volume={volume} onRange={onRange} onMore={onMore} />;
 }

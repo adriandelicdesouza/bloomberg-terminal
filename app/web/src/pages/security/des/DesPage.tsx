@@ -22,12 +22,38 @@ interface KV {
 
 const KV_COLUMNS: Column<KV>[] = [
   { key: "label", label: "Field", field: (r) => ({ status: "ok", value: r.label, source: r.source, as_of: "" }), format: plain, align: "left" },
-  { key: "value", label: "Value", field: (r) => r.value, format: plain, align: "left" },
+  {
+    key: "value",
+    label: "Value",
+    field: (r) => r.value,
+    format: plain,
+    align: "left",
+    // Website opens in a new tab (rel noopener noreferrer); other values are plain text.
+    render: (r) => {
+      const href = r.label === "Website" ? websiteLink(r.value) : undefined;
+      if (!href || !("value" in r.value)) return <>{"value" in r.value ? r.value.value : ""}</>;
+      return (
+        <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+          {r.value.value}
+        </a>
+      );
+    },
+  },
 ];
 
 /** CIK as the 10-digit SEC form. Padding only; no arithmetic. */
 export function cikText(s: string): string {
   return s.padStart(10, "0");
+}
+
+/** SEC EDGAR company filing index for a CIK (a public SEC page; only the CIK is sent). */
+export function filingIndexHref(cik: string): string {
+  return `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(cikText(cik))}&type=&dateb=&owner=include&count=40`;
+}
+
+/** The website is a link only when it is an http(s) address; anything else stays text. */
+export function websiteLink(v: Val<string>): string | undefined {
+  return v.status === "ok" || v.status === "stale" ? (/^https?:\/\//.test(v.value) ? v.value : undefined) : undefined;
 }
 
 export interface DesViewProps {
@@ -62,6 +88,8 @@ export function DesView({ profile, instrument, locations }: DesViewProps) {
         { label: "Yahoo symbol", value: i.provider_symbols.yfinance ?? { status: "unavailable", reason: "no provider symbol" }, source: "instrument" },
       ]
     : [];
+  const cik = i?.cik.status === "ok" || i?.cik.status === "stale" ? i.cik.value : undefined;
+  const profileMenu = cik ? [{ label: "Open filing index", href: filingIndexHref(cik) }] : [{ label: "Open filing index (CIK n/a)", onSelect: () => undefined }];
   const locs = locations && (locations.status === "ok" || locations.status === "stale") ? locations.value.rows : [];
   const locRows: KV[] = locs.map((l) => ({
     label: l.kind === "hq" ? "Headquarters" : "Location",
@@ -71,7 +99,7 @@ export function DesView({ profile, instrument, locations }: DesViewProps) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-start" }}>
       <div style={{ flex: "3 1 560px", minWidth: 0 }}>
-        <Panel title="Profile" menu={[]} state={panelState(profile)}>
+        <Panel title="Profile ▾" menu={profileMenu} state={panelState(profile)}>
           <DataTable columns={KV_COLUMNS} rows={profileRows} caption="Company profile" rowNumberStart={11} emptyMessage="No profile" />
         </Panel>
       </div>
@@ -82,6 +110,7 @@ export function DesView({ profile, instrument, locations }: DesViewProps) {
         <Panel title="Locations" state={panelState(locations)}>
           <DataTable columns={KV_COLUMNS} rows={locRows} caption="Locations" rowNumberStart={31} emptyMessage="No locations" />
           <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>Headquarters only (more locations need O5)</p>
+          <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>GEO map: GIS unavailable (the geospatial service is not live)</p>
         </Panel>
       </div>
       <p style={{ width: "100%", margin: 0 }}>

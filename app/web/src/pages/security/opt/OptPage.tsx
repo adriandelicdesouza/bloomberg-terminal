@@ -23,14 +23,18 @@ export function shortDate(iso: string): string {
 
 const signed = (fmt: (s: string) => string) => (s: string) => (signOf(s) > 0 ? `+${fmt(s)}` : fmt(s));
 
-/** Calculator link for a contract: SURF with ?calc=<contract> (SEC-SURF.md, Option Calculator). */
-export function calcHref(sec: string, label: string): string {
-  return `/${enc(sec)}/SURF?calc=${enc(label)}`;
+/** The typed command for a chain row (its 31-93 number). A click dispatches the same string, never a link. */
+export function chainRowCommand(numberOf: (label: string) => number | undefined): (label: string) => string | undefined {
+  return (label) => {
+    const n = numberOf(label);
+    return n === undefined ? undefined : String(n);
+  };
 }
 
-export function chainColumns(sec: string): Column<ChainRow>[] {
+export function chainColumns(numberOf: (label: string) => number | undefined = () => undefined): Column<ChainRow>[] {
+  const command = chainRowCommand(numberOf);
   return [
-    { key: "label", label: "Strike", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none", link: (r) => calcHref(sec, r.label) },
+    { key: "label", label: "Strike", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none", command: (r) => command(r.label) ?? "" },
     { key: "bid", label: "Bid", field: (r) => fromWire(r.bid), format: price },
     { key: "ask", label: "Ask", field: (r) => fromWire(r.ask), format: price },
     { key: "mid", label: "Mid", field: (r) => fromWire(r.mid), format: price },
@@ -48,10 +52,14 @@ export function chainColumns(sec: string): Column<ChainRow>[] {
 export const CHAIN_MENU = [{ label: "Calls / Puts / Both", command: "C" }];
 
 export function ChainPanel({ state, title, sec, rows }: { state: PanelState; title: string; sec: string; rows: ChainRow[] }) {
+  const numberOf = (label: string) => {
+    const i = rows.findIndex((r) => r.label === label);
+    return i < 0 ? undefined : 31 + i;
+  };
   return (
     <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px">
       {state.kind === "default" && (
-        <DataTable columns={chainColumns(sec)} rows={rows} caption="Option chain" rowNumberStart={31} emptyMessage={`No listed options for ${sec}`} />
+        <DataTable columns={chainColumns(numberOf)} rows={rows} caption="Option chain" rowNumberStart={31} emptyMessage={`No listed options for ${sec}`} />
       )}
     </Panel>
   );

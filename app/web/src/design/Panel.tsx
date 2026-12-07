@@ -11,9 +11,15 @@ export interface MenuItem {
   label: string;
   command?: string;
   onSelect?: () => void;
+  /** Link-capable item: a mouse click follows the link; keyboard Enter opens it in a new tab. */
+  href?: string;
 }
 
 function runItem(item: MenuItem, dispatch: (c: string) => void): void {
+  if (item.href) {
+    if (typeof window !== "undefined") window.open(item.href, "_blank", "noopener,noreferrer");
+    return;
+  }
   if (item.onSelect) item.onSelect();
   else if (item.command) dispatch(item.command);
 }
@@ -126,12 +132,19 @@ export function Panel({ title, menu = [], state = { kind: "default" }, chart = f
               tabIndex={-1}
               onClick={() => {
                 setM({ open: false, index: i });
-                runItem(item, dispatch);
+                // A link item's anchor follows the link itself; only commands and actions run here.
+                if (!item.href) runItem(item, dispatch);
                 button.current?.focus();
               }}
               style={{ padding: "1px 8px", cursor: "pointer", color: cssVar(i === m.index ? "text.label" : "text.value") }}
             >
-              {item.label}
+              {item.href ? (
+                <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+                  {item.label}
+                </a>
+              ) : (
+                item.label
+              )}
             </li>
           ))}
         </ul>

@@ -10,6 +10,8 @@ import {
   histogramOption,
   lineOption,
   sparklineOption,
+  volumeOption,
+  type VolumeProps,
   type CandleProps,
   type CurveProps,
   type DensityProps,
@@ -88,4 +90,13 @@ export function candleTable(p: CandleProps): DataTableSpec {
 export function CandleChart(p: CandleProps & Common) {
   const option = useMemo(() => candleOption(p, theme), [p]);
   return <Chart {...p} option={option} table={candleTable(p)} />;
+}
+
+export function volumeTable(p: VolumeProps): DataTableSpec {
+  return { columns: ["Time", "Volume"], rows: p.bars.map(([t, v]) => [t, p.yFormat(v)]) };
+}
+
+export function VolumeChart(p: VolumeProps & Common) {
+  const option = useMemo(() => volumeOption(p, theme), [p]);
+  return <Chart {...p} option={option} table={volumeTable(p)} />;
 }

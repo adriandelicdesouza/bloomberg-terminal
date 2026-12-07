@@ -1,7 +1,7 @@
 // SURF / 3 / 3.n: the vol surface shell (docs/spec/frontend/pages/SEC-SURF.md). Layout, control row,
 // sub-tab bodies, side column and the bottom row that every sub-tab shares. View state lives in the URL
 // query and changes with replaceState (useQueryParam), so BACK leaves the page and reload restores it.
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import { fromWire } from "../../../api/val";
 import type { Val } from "../../../api/val";
@@ -9,7 +9,7 @@ import type { PageProps } from "../../../codes/registry";
 import { display } from "../../../api/val";
 import { UnavailableState, type PanelState } from "../../../design";
 import { pct } from "../../../format";
-import { useQueryParam } from "../../../shell/context";
+import { useQueryParam, useRowNumbers } from "../../../shell/context";
 import { usePageKey } from "../common";
 import { secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
@@ -17,7 +17,7 @@ import { requestState } from "../shared/state";
 import type { IvHvResponse, RichCheapResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
 import { Calculator } from "./Calculator";
 import { IvHvPanel, NotBuilt, TermPanel, VolTablePanel } from "./panels";
-import { RichCheapPanel } from "./RichCheap";
+import { RichCheapPanel, richCheapRowCommands } from "./RichCheap";
 
 const AXIS_LABEL: Record<string, string> = { mny: "Moneyness", delta: "Delta" };
 const SIDES = ["bid", "mid", "ask"] as const;
@@ -129,6 +129,12 @@ export function SurfPage({ route }: PageProps) {
   const termState = requestState(term) ?? { kind: "default" as const };
   const ivhvState = requestState(ivhv) ?? { kind: "default" as const };
   const richState = requestState(rich) ?? { kind: "default" as const };
+  // Rows 61-69 of the bottom row: typing the number opens the symbol's SURF, as a click does.
+  const richRows = rich.data?.rows;
+  const richCommands = useMemo(() => richCheapRowCommands(richRows ?? []), [richRows]);
+  useRowNumbers(richCommands);
+  // ?calc=<contract> from OPT prefills the calculator (SEC-SURF.md, Option Calculator).
+  const [calc] = useQueryParam("calc", "");
   const mainPanel = sub === "3.1" ? (
     <VolTablePanel state={mainState} grid={grid.data} axis={AXIS_LABEL[axis] ?? "Moneyness"} expMode={exp === "listed" ? "Listed Exp" : "Tenors"} />
   ) : (
@@ -163,7 +169,7 @@ export function SurfPage({ route }: PageProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "8px" }}>
         <RichCheapPanel state={richState} rows={rich.data?.rows ?? []} />
         <div style={{ display: "flex", flex: "2 1 380px", flexDirection: "column" }}>
-          <Calculator />
+          <Calculator key={calc || "none"} calc={calc || undefined} />
         </div>
       </div>
     </div>

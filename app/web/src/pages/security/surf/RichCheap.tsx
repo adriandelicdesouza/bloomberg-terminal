@@ -6,10 +6,11 @@ import { count, pct, pts, ratio } from "../../../format";
 import type { RichCheapRow } from "../shared/types";
 import { fromWire } from "../../../api/val";
 import { text } from "../shared/state";
+import type { Command } from "../../../codes/route";
 
 export function richCheapColumns(): Column<RichCheapRow>[] {
   return [
-    { key: "ticker", label: "Symbol", field: (r) => text(r.symbol), format: (s) => s, align: "left", colour: "none", sortable: true, sortAs: "text", link: (r) => `/${encodeURIComponent(`${r.symbol} US`)}/SURF` },
+    { key: "ticker", label: "Symbol", field: (r) => text(r.symbol), format: (s) => s, align: "left", colour: "none", sortable: true, sortAs: "text", command: (r) => `${r.symbol} SURF` },
     { key: "iv30", label: "IV30", field: (r) => fromWire(r.iv30), format: (s) => pct(s, "iv"), sortable: true },
     { key: "iv_rank", label: "IVR", field: (r) => fromWire(r.ivr), format: count, sortable: true },
     { key: "iv_pctl", label: "IVP", field: (r) => fromWire(r.ivp), format: count, sortable: true },
@@ -19,6 +20,15 @@ export function richCheapColumns(): Column<RichCheapRow>[] {
     { key: "hv20", label: "HV20", field: (r) => fromWire(r.hv20), format: (s) => pct(s, "iv"), sortable: true },
     { key: "iv_hv", label: "IV/HV", field: (r) => fromWire(r.iv_hv), format: (s) => ratio(s), sortable: true },
   ];
+}
+
+/** Typed commands for rows 61-69 (the same `<T> SURF` string a click dispatches). */
+export function richCheapRowCommands(rows: RichCheapRow[], numberStart = 61): Record<number, Command> {
+  const out: Record<number, Command> = {};
+  rows.slice(0, 9).forEach((r, i) => {
+    out[numberStart + i] = { kind: "lookup", ticker: r.symbol, func: "SURF", label: r.symbol };
+  });
+  return out;
 }
 
 /** Rows and table for a universe. The caller owns the request; this view only shows its state. */
