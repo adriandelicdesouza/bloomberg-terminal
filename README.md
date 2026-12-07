@@ -74,12 +74,11 @@ bloomberg-terminal/
 │   ├── portfolio_api.py        # /api/pf: portfolio v2 (ledger, holdings, history, stats)
 │   ├── portfolio_engine.py     # ledger and portfolio arithmetic
 │   ├── portfolio_stats.py      # performance and risk statistics
-│   ├── seed/                   # first-run portfolio data
-│   └── vendor/                 # vendored packages, imported from backend/vendor:
-│       ├── nd_geometry/        #   belief DCF, polytope, filings reader (from the n-dimm-sens project)
-│       ├── erp_engine/         #   deterministic Decimal valuation engine (equity research platform)
-│       ├── dcf_core/           #   small end-of-period DCF kernel
-│       └── options_platform/   #   option pricing, implied volatility, market data
+│   └── seed/                   # first-run portfolio data
+│   # Valuation, geometry and options code lives in packages/ (installed with
+│   # requirements.txt): erp_engine (packages/engine), nd_geometry (packages/geometry),
+│   # dcf_core (packages/dcf-oracle), options_platform (packages/options).
+│   # backend/vendor/ was removed in #65.
 ├── frontend/                   # index.html plus static/ (page scripts, options lab, theme)
 ├── data/                       # runtime data and caches (git-ignored): SQLite, portfolio, SEC and option caches
 ├── docs/                       # method notes (SIGNALS.md)
