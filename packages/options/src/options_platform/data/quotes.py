@@ -11,8 +11,7 @@ from __future__ import annotations
 
 import math
 
-# Largest accepted (ask - bid) / mid. Matches the default in analytics/smile.py
-# (SmileConfig.max_spread_frac).
+# Largest accepted (ask - bid) / mid. The one spread limit (D34); every caller uses it.
 MAX_RELATIVE_SPREAD = 0.25
 # Smallest mid used for a surface point. Below this, one tick is a large share of the price.
 MIN_MID_PRICE = 0.05
@@ -57,6 +56,16 @@ def intrinsic_value(spot: float, strike: float, option_type) -> float:
     return max(spot - strike, 0.0) if _is_call(option_type) else max(strike - spot, 0.0)
 
 
+def european_lower_bound(
+    spot: float, strike: float, option_type, rate: float, div_yield: float, t_years: float
+) -> float:
+    """No-arbitrage lower bound for a European option: the discounted intrinsic value."""
+    df_r, df_q = math.exp(-rate * t_years), math.exp(-div_yield * t_years)
+    if _is_call(option_type):
+        return max(spot * df_q - strike * df_r, 0.0)
+    return max(strike * df_r - spot * df_q, 0.0)
+
+
 def checked_mid(
     bid,
     ask,
@@ -64,11 +73,31 @@ def checked_mid(
     strike: float,
     option_type,
     max_relative_spread: float = MAX_RELATIVE_SPREAD,
+    *,
+    exercise: str = "american",
+    rate: float = 0.0,
+    div_yield: float = 0.0,
+    t_years: float | None = None,
 ) -> tuple[float | None, str | None]:
-    """Two-sided mid that is also not below intrinsic value. (mid, None) or (None, reason)."""
+    """Two-sided mid that is also not below its lower bound. (mid, None) or (None, reason).
+
+    exercise="american" (default) checks against undiscounted intrinsic value, the correct
+    lower bound for US listed options. exercise="european" checks against the discounted
+    bound and needs rate, div_yield and t_years (years to expiry).
+    """
     mid, reason = two_sided_mid(bid, ask, max_relative_spread)
     if reason is not None:
         return None, reason
-    if mid < intrinsic_value(spot, strike, option_type):
-        return None, "mid below intrinsic value"
+    if exercise == "american":
+        bound = intrinsic_value(spot, strike, option_type)
+    elif exercise == "european":
+        if t_years is None:
+            raise ValueError("exercise='european' needs t_years")
+        bound = european_lower_bound(spot, strike, option_type, rate, div_yield, t_years)
+    else:
+        raise ValueError(f"unknown exercise style: {exercise!r}")
+    if mid < bound:
+        return None, "mid below intrinsic value" if exercise == "american" else (
+            "mid below European lower bound"
+        )
     return mid, None

@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 
+from options_platform.data.quotes import MAX_RELATIVE_SPREAD, checked_mid
 from options_platform.domain import OptionType
 from options_platform.pricing.bsm import bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
@@ -20,7 +21,9 @@ DAYS_PER_YEAR = 365.0
 MAX_LISTED = 50
 
 DEFAULT_CFG = {
-    "max_rel_spread": 0.5,
+    "max_rel_spread": MAX_RELATIVE_SPREAD,
+    # The chain is priced with BSM (European). US listed options need "american".
+    "exercise": "european",
     "min_points": 5,
     "parity_tol": 0.05,
     "butterfly_tol": 1e-6,
@@ -92,14 +95,28 @@ def quote_record(row: dict, S: float, r: float, q: float, as_of: dt.date, cfg: d
     bid, ask, last = row["bid"], row["ask"], row["last"]
     flags: list[str] = []
 
-    if bid > 0 and ask > 0 and ask >= bid:
-        mid, src = 0.5 * (bid + ask), "mid"
-        spread_rel = (ask - bid) / mid
-        if spread_rel > cfg["max_rel_spread"]:
-            flags.append("wide_spread")
+    two_sided = bid > 0 and ask > 0 and ask >= bid
+    spread_rel = (ask - bid) / (0.5 * (bid + ask)) if two_sided else None
+    mid_checked, _ = checked_mid(
+        bid,
+        ask,
+        S,
+        K,
+        row["type"],
+        cfg["max_rel_spread"],
+        exercise=cfg["exercise"],
+        rate=r,
+        div_yield=q,
+        t_years=T,
+    )
+    if mid_checked is not None:
+        mid, src = mid_checked, "mid"
     else:
-        spread_rel = None
-        if bid > 0 and ask > 0:
+        if two_sided and spread_rel > cfg["max_rel_spread"]:
+            flags.append("wide_spread")
+        elif two_sided:
+            flags.append("mid_below_intrinsic")
+        elif bid > 0 and ask > 0:
             flags.append("crossed_market")
         elif bid > 0 or ask > 0:
             flags.append("one_sided")
