@@ -67,5 +67,23 @@ export const STYLE_PAIRS: Record<string, readonly Pair[]> = {
     ["text.message", "bg.base"],
   ],
   EmptyState: [["text.muted", "bg.base"]],
+  ChromeParts: [
+    ["text.onAmber", "bg.contextBlock"],
+    ["text.secondary", "bg.titleBar"],
+    ["text.action", "bg.titleBar"],
+    ["text.onFunction", "bg.functionBlock"],
+    ["text.label", "bg.base"],
+    ["text.value", "bg.base"],
+    ["text.muted", "bg.base"],
+    ["text.warning", "bg.base"],
+    ["text.up", "bg.base"],
+    ["text.down", "bg.base"],
+  ],
+  SetPage: [
+    ["text.label", "bg.base"],
+    ["text.value", "bg.input"],
+    ["text.message", "bg.base"],
+    ["text.value", "bg.base"],
+  ],
   UnavailableState: [["text.muted", "bg.unavailable"]],
 };

@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { Val } from "../api/val";
+import { toCsv, csvField, exportFilename } from "./export";
+import { PortfolioStrip, QuoteStrip, Subtitle, TitleBar, type QuoteData } from "./ChromeParts";
+import { SetPage } from "../pages/set/SetPage";
+
+const noop = () => undefined;
+const quote: QuoteData = {
+  last: "231.40",
+  change: "1.84",
+  at: "2026-12-05T20:00:00Z",
+  delay: "eod",
+  bid: "231.38",
+  ask: "231.42",
+  bidVenue: "N",
+  askVenue: "N",
+  bidSize: "3",
+  askSize: "5",
+  volume: "1200",
+  open: null,
+  high: "233.00",
+  low: "229.10",
+  valueTraded: "11153000000",
+};
+
+describe("TitleBar", () => {
+  it("keeps the three menu buttons with their command codes and the function block as h1", () => {
+    const html = renderToStaticMarkup(
+      <TitleBar context="AAPL US Equity" fn="Valuation" onBack={noop} onExport={noop} onSettings={noop} exportAvailable />,
+    );
+    expect(html).toContain('data-cmd="94"');
+    expect(html).toContain('data-cmd="95"');
+    expect(html).toContain('data-cmd="96"');
+    expect(html).toContain("<h1");
+    expect(html).toContain("Valuation");
+    expect(html).not.toContain("disabled");
+  });
+  it("disables 95 when the page has no exportable table", () => {
+    const html = renderToStaticMarkup(
+      <TitleBar context="System" fn="Settings" onBack={noop} onExport={noop} onSettings={noop} exportAvailable={false} />,
+    );
+    expect(html).toMatch(/data-cmd="95"[^>]*disabled|disabled[^>]*data-cmd="95"/);
+  });
+});
+
+describe("Subtitle", () => {
+  it("shows the resolving marker while a company name is pending", () => {
+    expect(renderToStaticMarkup(<Subtitle text="AAPL" resolving />)).toContain("[resolving…]");
+    expect(renderToStaticMarkup(<Subtitle text="AAPL" />)).not.toContain("resolving");
+  });
+});
+
+describe("QuoteStrip states", () => {
+  it("loading shows labels and no values", () => {
+    const html = renderToStaticMarkup(<QuoteStrip ticker="AAPL" exchange="US" currency="$" />);
+    expect(html).toContain("At");
+    expect(html).not.toContain("231.40");
+  });
+  it("unavailable shows the reason", () => {
+    const q: Val<QuoteData> = { status: "unavailable", reason: "provider down" };
+    expect(renderToStaticMarkup(<QuoteStrip ticker="AAPL" exchange="US" currency="$" quote={q} />)).toContain(
+      "Quote unavailable: provider down",
+    );
+  });
+  it("ok shows delayed or end-of-day times and never real-time, with n/a for missing fields", () => {
+    const q: Val<QuoteData> = { status: "ok", value: quote, source: "test", as_of: "2026-12-05" };
+    const html = renderToStaticMarkup(<QuoteStrip ticker="AAPL" exchange="US" currency="$" quote={q} />);
+    expect(html).toContain("231.38");
+    expect(html).toMatch(/\d{2}:\d{2}e/);
+    expect(html.toLowerCase()).not.toContain("real-time");
+    expect(html).toContain("n/a");
+  });
+  it("stale shows the STALE badge", () => {
+    const q: Val<QuoteData> = { status: "stale", value: quote, source: "test", as_of: "2026-12-04", reason: "old" };
+    expect(renderToStaticMarkup(<QuoteStrip ticker="AAPL" exchange="US" currency="$" quote={q} />)).toContain("STALE");
+  });
+});
+
+describe("PortfolioStrip", () => {
+  it("unavailable shows the reason and never a value", () => {
+    const html = renderToStaticMarkup(<PortfolioStrip summary={{ status: "unavailable", reason: "API unreachable" }} />);
+    expect(html).toContain("Portfolio unavailable: API unreachable");
+  });
+});
+
+describe("CSV export", () => {
+  it("quotes fields that contain commas, quotes or line breaks", () => {
+    expect(csvField("plain")).toBe("plain");
+    expect(csvField('a,"b"')).toBe('"a,""b"""');
+    expect(toCsv({ header: ["sym", "px"], rows: [["AAPL", "231.40"]] })).toBe("sym,px\r\nAAPL,231.40\r\n");
+  });
+  it("names the file after the page code and date, with unsafe characters replaced", () => {
+    expect(exportFilename("PORT", "2026-12-07")).toBe("PORT-2026-12-07.csv");
+    expect(exportFilename("SHOP CN", "2026-12-07")).toBe("SHOP-CN-2026-12-07.csv");
+  });
+});
+
+describe("SET page", () => {
+  it("never renders a token; shows Token: not set when none is stored", () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <SetPage />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("Token: not set");
+    expect(html).toContain("America/Toronto (fixed)");
+    expect(html).toContain("11) Token");
+    expect(html).toContain("12) Save");
+    expect(html).toContain("13) Clear");
+    expect(html).not.toMatch(/value="[^"]+"/);
+  });
+});
