@@ -1,0 +1,28 @@
+# Cash dividends pay the holding at the ex-date: positive for long, negative for short.
+- name: long pays and short owes the dividend
+  events:
+    - {type: trade, id: 1, account: A, instrument: KO, side: buy, qty: 10, price: 60, date: 2026-01-05}
+    - {type: trade, id: 2, account: B, instrument: KO, side: sell_short, qty: 4, price: 60, date: 2026-01-06}
+    - {type: cash_dividend, id: 3, instrument: KO, amount: 0.5, date: 2026-03-14}
+  expect:
+    cash:
+      - {account: A, currency: USD, balance: -595}
+      - {account: B, currency: USD, balance: 238}
+
+- name: dividend after the holding is closed pays nothing
+  events:
+    - {type: trade, id: 1, account: A, instrument: KO, side: buy, qty: 10, price: 60, date: 2026-01-05}
+    - {type: trade, id: 2, account: A, instrument: KO, side: sell, qty: 10, price: 60, date: 2026-03-01}
+    - {type: cash_dividend, id: 3, instrument: KO, amount: 0.5, date: 2026-03-14}
+  expect:
+    cash:
+      - {account: A, currency: USD, balance: 0}
+
+- name: dividend reversed by a manual entry
+  events:
+    - {type: trade, id: 1, account: A, instrument: KO, side: buy, qty: 10, price: 60, date: 2026-01-05}
+    - {type: cash_dividend, id: 3, instrument: KO, amount: 0.5, date: 2026-03-14}
+    - {type: cash, id: 103, account: A, currency: USD, amount: -5, kind: dividend, date: 2026-03-20, corrects: 3}
+  expect:
+    cash:
+      - {account: A, currency: USD, balance: -600}
