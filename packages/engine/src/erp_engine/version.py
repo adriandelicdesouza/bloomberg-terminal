@@ -1,7 +1,7 @@
 """Engine and module versions (Blueprint §6.5). Bump a module version whenever any of its
 outputs can change; golden tests pin outputs to these versions."""
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.3.0"
 
 MODULE_VERSIONS: dict[str, str] = {
     "classification": "1.0.0",
