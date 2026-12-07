@@ -2,8 +2,235 @@
 // Do not edit by hand: run `npm run gen:api` in app/web. CI fails when stale.
 
 
+export interface Candles {
+  status: string;
+  reason?: string | null;
+  bars: unknown[][];
+  ema: unknown[][];
+  sma: unknown[][];
+  source: string | null;
+  as_of: string | null;
+}
+
+export interface ChainResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: ChainRow[];
+  inputs: InputRow[];
+  summary: SummaryRow[];
+  as_of?: string | null;
+  delayed?: boolean;
+}
+
+export interface ChainRow {
+  label: string;
+  bid: OkVal | StaleVal | MissingVal;
+  ask: OkVal | StaleVal | MissingVal;
+  mid: OkVal | StaleVal | MissingVal;
+  model: OkVal | StaleVal | MissingVal;
+  iv: OkVal | StaleVal | MissingVal;
+  gap: OkVal | StaleVal | MissingVal;
+  delta: OkVal | StaleVal | MissingVal;
+  gamma: OkVal | StaleVal | MissingVal;
+  theta: OkVal | StaleVal | MissingVal;
+  vega: OkVal | StaleVal | MissingVal;
+  quote_status: OkVal | StaleVal | MissingVal;
+}
+
+export interface CheckRow {
+  id: string;
+  check: string;
+  status: "pass" | "warn" | "fail";
+  message: string;
+}
+
+export interface ChecksResponse {
+  status?: "ok" | "unavailable";
+  reason?: string | null;
+  rows: CheckRow[];
+  as_of: string;
+}
+
+export interface CurveBody {
+  status: string;
+  reason?: string | null;
+  curve_id: string;
+  curve_date?: string | null;
+  curves: CurveSetOut[];
+  rows: CurveRowOut[];
+  source?: string | null;
+}
+
+export interface CurveRowOut {
+  tenor: Val;
+  yield: Val;
+  chg_1w_bp: Val;
+  chg_1y_bp: Val;
+}
+
+export interface CurveSetOut {
+  name: string;
+  date: string | null;
+  points: (Record<string, unknown>)[];
+}
+
+export interface DashboardGroup {
+  key: string;
+  label: string;
+  series_ids: string[];
+}
+
+export interface DashboardsBody {
+  status: string;
+  reason?: string | null;
+  groups: DashboardGroup[];
+}
+
+export interface DatesResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  dates: string[];
+}
+
+export interface DivEntry {
+  ex_date: string;
+  amount: OkVal | StaleVal | MissingVal;
+  kind?: string | null;
+  source?: string | null;
+}
+
+export interface DivRow {
+  expiry: string;
+  implied_yield: OkVal | StaleVal | MissingVal;
+  entries: DivEntry[];
+}
+
+export interface DividendIn {
+  days: number;
+  amount: string;
+}
+
+export interface DividendsResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: DivRow[];
+}
+
+export interface DqBody {
+  rows: DqRowOut[];
+}
+
+export interface DqRowOut {
+  flag: string;
+  count: number;
+  oldest: string | null;
+  example_link: string | null;
+}
+
+export interface ExpectedMoveResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: ExpectedMoveRow[];
+}
+
+export interface ExpectedMoveRow {
+  expiry: string;
+  move_pct: OkVal | StaleVal | MissingVal;
+  move_abs: OkVal | StaleVal | MissingVal;
+}
+
+export interface ExpiriesResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  expiries: ExpiryRow[];
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface ExpiryRow {
+  date: string;
+  days: number;
+  listed: boolean;
+}
+
+export interface FlagRowOut {
+  name: string;
+  on: boolean;
+}
+
+export interface FlagsBody {
+  rows: FlagRowOut[];
+}
+
+export interface FomcBody {
+  status?: string | null;
+  reason?: string | null;
+  current_target: Record<string, unknown>;
+  rows: (Record<string, unknown>)[];
+  venues_status: Record<string, Val>;
+  as_of?: string | null;
+}
+
+export interface ForwardRow {
+  expiry: string;
+  forward: OkVal | StaleVal | MissingVal;
+  parity_residual: OkVal | StaleVal | MissingVal;
+  strikes_used: number;
+  rate: OkVal | StaleVal | MissingVal;
+  rate_curve_date?: string | null;
+  implied_dividend: OkVal | StaleVal | MissingVal;
+  borrow: OkVal | StaleVal | MissingVal;
+}
+
 export interface HTTPValidationError {
   detail?: ValidationError[];
+}
+
+export interface Health {
+  status?: "ok";
+  version: string;
+  engine_version: string;
+}
+
+export interface HistoryResponse {
+  status?: "ok" | "unavailable";
+  reason?: string | null;
+  rows: HistoryRow[];
+  as_of: string;
+}
+
+export interface HistoryRow {
+  date: string;
+  nav_usd: Val_str_;
+  day_pnl_usd: Val_str_;
+}
+
+export interface Holders {
+  status: string;
+  reason?: string | null;
+  rows: (Record<string, unknown>)[];
+  quarter: string | null;
+  as_of: string | null;
+}
+
+export interface IndexRow {
+  name: string;
+  last: Val_str_;
+  chg_pct: Val_str_;
+}
+
+export interface InputRow {
+  label: string;
+  value: OkVal | StaleVal | MissingVal;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface Insiders {
+  status: string;
+  reason?: string | null;
+  rows: (Record<string, unknown>)[];
+  as_of: string | null;
 }
 
 export interface InstrumentIn {
@@ -13,6 +240,56 @@ export interface InstrumentIn {
   native_currency?: string;
   exchange_id?: number | null;
   source: string;
+}
+
+export interface IvHvMeasure {
+  label: string;
+  value: OkVal | StaleVal | MissingVal;
+}
+
+export interface IvHvResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  measures: IvHvMeasure[];
+  series: Record<string, string[][]>;
+}
+
+export interface JobRowOut {
+  name: string;
+  label: string;
+  schedule: string;
+  enabled: boolean;
+  last_run_at: string | null;
+  last_result: string;
+  next_run_at?: string | null;
+}
+
+export interface JobsBody {
+  worker: WorkerOut;
+  rows: JobRowOut[];
+}
+
+export interface KeyBody {
+  status: string;
+  reason?: string | null;
+  rows: KeyRowOut[];
+  as_of?: string | null;
+}
+
+export interface KeyRowOut {
+  key: string;
+  label: string;
+  series_id: string;
+  value: Val;
+  chg_bp: Val;
+  source: string | null;
+}
+
+export interface Ledger {
+  status: string;
+  reason?: string | null;
+  rows: (Record<string, unknown>)[];
+  as_of: string | null;
 }
 
 export interface MarkIn {
@@ -25,6 +302,331 @@ export interface MarkIn {
   model_inputs_hash?: string | null;
   recorded_by?: string | null;
   source: string;
+}
+
+export interface MissingVal {
+  status: "unavailable" | "warming_up";
+  reason: string;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface MoverRow {
+  symbol: string;
+  name: string;
+  chg_pct: Val_str_;
+  kind: "gainer" | "loser";
+}
+
+export interface OkVal {
+  status: "ok";
+  value: string;
+  source: string;
+  as_of: string | null;
+  flags?: string[];
+}
+
+export interface OverviewBody {
+  indices: IndexRow[];
+  movers: MoverRow[];
+  sectors: SectorRow[];
+  indices_reason: string;
+  sectors_reason: string;
+}
+
+export interface PortfolioSummary {
+  nav: string;
+  dayPnl: string;
+  dayPct: string | null;
+  totalPnl: string;
+  cash: string | null;
+  positions: string;
+  asOf: string;
+  rates: (Record<string, unknown>)[];
+}
+
+export interface PriceIn {
+  type: "call" | "put";
+  model?: "crr" | "bs";
+  spot: string;
+  strike: string;
+  days: number;
+  vol: string;
+  rate: string;
+  dividends?: DividendIn[] | null;
+  div_yield?: string | null;
+}
+
+export interface PriceResponse {
+  status: "ok" | "unavailable";
+  price: OkVal | StaleVal | MissingVal;
+  delta: OkVal | StaleVal | MissingVal;
+  gamma: OkVal | StaleVal | MissingVal;
+  theta: OkVal | StaleVal | MissingVal;
+  vega: OkVal | StaleVal | MissingVal;
+  rho: OkVal | StaleVal | MissingVal;
+}
+
+export interface PriceRow {
+  label: string;
+  bid: OkVal | StaleVal | MissingVal;
+  ask: OkVal | StaleVal | MissingVal;
+  mid: OkVal | StaleVal | MissingVal;
+  last: OkVal | StaleVal | MissingVal;
+  volume: OkVal | StaleVal | MissingVal;
+  open_interest: OkVal | StaleVal | MissingVal;
+  quote_status: OkVal | StaleVal | MissingVal;
+}
+
+export interface PricesResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: PriceRow[];
+  as_of?: string | null;
+}
+
+export interface ProviderRowOut {
+  provider: string;
+  status: string;
+  last_ok_at: string | null;
+  terms_checked: string | null;
+  rate_limit: string;
+}
+
+export interface ProvidersBody {
+  rows: ProviderRowOut[];
+}
+
+export interface Quote {
+  instrument_id: number;
+  last: string | null;
+  bid: string | null;
+  ask: string | null;
+  bid_size: string | null;
+  ask_size: string | null;
+  venue: string | null;
+  currency: string;
+  source: string;
+}
+
+export interface Ratios {
+  status: string;
+  reason?: string | null;
+  rows: (Record<string, unknown>)[];
+  flags: string[];
+  as_of: string | null;
+  period?: string | null;
+}
+
+export interface ResolveMatch {
+  id: number;
+  ticker: string;
+  exchange: string | null;
+  name: string;
+  kind: string;
+}
+
+export interface ResolveResponse {
+  status?: "ok";
+  matches: ResolveMatch[];
+}
+
+export interface ReverseIn {
+  trade_date: string;
+  note?: string | null;
+}
+
+export interface RichCheapResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: RichCheapRow[];
+  next?: string | null;
+  as_of?: string | null;
+}
+
+export interface RichCheapRow {
+  symbol: string;
+  last: OkVal | StaleVal | MissingVal;
+  iv30: OkVal | StaleVal | MissingVal;
+  ivr: OkVal | StaleVal | MissingVal;
+  ivp: OkVal | StaleVal | MissingVal;
+  rich_cheap: OkVal | StaleVal | MissingVal;
+  term_30_90: OkVal | StaleVal | MissingVal;
+  skew_25d: OkVal | StaleVal | MissingVal;
+  hv20: OkVal | StaleVal | MissingVal;
+  iv_hv: OkVal | StaleVal | MissingVal;
+  exp_move_1m: OkVal | StaleVal | MissingVal;
+  as_of?: string | null;
+}
+
+export interface RowsResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: ForwardRow[];
+}
+
+export interface RunRowOut {
+  started_at: string;
+  duration_s: number | null;
+  status: string;
+  counts: Record<string, unknown>;
+  error: string | null;
+}
+
+export interface RunsBody {
+  rows: RunRowOut[];
+}
+
+export interface SectorRow {
+  name: string;
+  chg_pct: Val_str_;
+}
+
+export interface SeriesInfoBody {
+  series_id: string;
+  title: string;
+  units: string;
+  frequency: string;
+  seasonal_adjustment: string | null;
+  source: string;
+  last_updated: string | null;
+  notes: string | null;
+  format?: string | null;
+  chart_hint?: string | null;
+}
+
+export interface ShortInterest {
+  status: string;
+  reason?: string | null;
+  short_interest: Record<string, unknown>;
+  pct_float: Record<string, unknown>;
+  days_to_cover: Record<string, unknown>;
+  settlement_date: string | null;
+  as_of: string | null;
+}
+
+export interface SkewNow {
+  tenor: string;
+  rr25: OkVal | StaleVal | MissingVal;
+  bf25: OkVal | StaleVal | MissingVal;
+  rr10: OkVal | StaleVal | MissingVal;
+}
+
+export interface SkewResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  now: SkewNow[];
+  series: Record<string, string[][]>;
+}
+
+export interface SmilePoint {
+  x_label: string;
+  iv: OkVal | StaleVal | MissingVal;
+}
+
+export interface SmileResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  terms: SmileTerm[];
+}
+
+export interface SmileTerm {
+  label: string;
+  reason?: string | null;
+  points: SmilePoint[];
+}
+
+export interface StaleVal {
+  status: "stale";
+  value: string;
+  source: string;
+  as_of: string | null;
+  reason: string;
+  flags?: string[];
+}
+
+export interface Statements {
+  status: string;
+  reason?: string | null;
+  periods: string[];
+  lines: (Record<string, unknown>)[];
+  unit: string;
+  currency: string;
+  form: string;
+  as_of: string | null;
+  flags?: string[];
+}
+
+export interface StatsResponse {
+  status?: "ok" | "unavailable";
+  reason?: string | null;
+  rows: StatsRow[];
+  as_of: string;
+}
+
+export interface StatsRow {
+  id: string;
+  display_name: string;
+  weight: Val_str_;
+  risk_share: Val_str_;
+}
+
+export interface Status {
+  first_bar: Record<string, unknown>;
+  last_bar: Record<string, unknown>;
+  bars: Record<string, unknown>;
+  gaps_repaired: Record<string, unknown>;
+  gaps_open: Record<string, unknown>;
+  last_pull: Record<string, unknown>;
+  next_pull: Record<string, unknown>;
+  source: Record<string, unknown>;
+}
+
+export interface SummaryRow {
+  label: string;
+  value: OkVal | StaleVal | MissingVal;
+}
+
+export interface SurfaceGridResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  header: SurfaceHeader;
+  rows: string[];
+  cols: string[];
+  cells: ((OkVal | StaleVal | MissingVal)[])[];
+  legend: Record<string, string | null>;
+}
+
+export interface SurfaceHeader {
+  iv30: OkVal | StaleVal | MissingVal;
+  iv_rank: OkVal | StaleVal | MissingVal;
+  iv_pctl: OkVal | StaleVal | MissingVal;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface TagsIn {
+  tags: string[];
+}
+
+export interface TargetIn {
+  value?: string | null;
+}
+
+export interface TermPoint {
+  tenor: string;
+  years: string | null;
+  iv: OkVal | StaleVal | MissingVal;
+}
+
+export interface TermResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  term: TermPoint[];
+  smile: SmilePoint[];
+  structure: OkVal | StaleVal | MissingVal;
+  ratio_3m_30d: OkVal | StaleVal | MissingVal;
+  spread_pts: OkVal | StaleVal | MissingVal;
 }
 
 export interface TradeIn {
@@ -42,10 +644,74 @@ export interface TradeIn {
   note?: string | null;
 }
 
+export interface Val {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: string | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface Val_OverviewBody_ {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: OverviewBody | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface Val_PortfolioSummary_ {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: PortfolioSummary | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface Val_Quote_ {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: Quote | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
+export interface Val_str_ {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: string | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
 export interface ValidationError {
   loc: (string | number)[];
   msg: string;
   type: string;
   input?: unknown;
   ctx?: Record<string, unknown>;
+}
+
+export interface VintagesBody {
+  status: string;
+  reason?: string | null;
+  series_id: string;
+  vintages: string[];
+}
+
+export interface WatchIn {
+  instrument_id: number;
+  note?: string | null;
+  tags?: string[];
+}
+
+export interface WhoAmI {
+  access: "lan" | "tunnel" | "cf_access";
+  token_required_for_writes: boolean;
+}
+
+export interface WorkerOut {
+  status?: string | null;
+  since?: string | null;
+  reason?: string | null;
 }
