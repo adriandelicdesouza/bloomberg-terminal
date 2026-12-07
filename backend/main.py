@@ -164,6 +164,17 @@ except ImportError:
     from portfolio_api import router as pf_router
 app.include_router(pf_router)
 try:
+    from .pf_spec_api import router as pf_spec_router
+except ImportError:
+    from pf_spec_api import router as pf_spec_router
+app.include_router(pf_spec_router)
+try:
+    from .pf_spec_api import trades_router, wl_router
+except ImportError:
+    from pf_spec_api import trades_router, wl_router
+app.include_router(trades_router)
+app.include_router(wl_router)
+try:
     from .signals_api import router as sig_router
 except ImportError:
     from signals_api import router as sig_router

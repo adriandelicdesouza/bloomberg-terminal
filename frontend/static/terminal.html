@@ -76,8 +76,8 @@
   // status: "live" (built here), or "planned" with the milestone from the spec.
   var REGISTRY = {
     PORT: { status: "live", title: "Portfolio USD · Portfolio Overview" },
-    TRD: { status: "planned", milestone: "M3", title: "Trades and Orders" },
-    WL: { status: "planned", milestone: "M3", title: "Watchlist" },
+    TRD: { status: "live", title: "Trades and Orders" },
+    WL: { status: "live", title: "Watchlist" },
     FX: { status: "planned", milestone: "M3", title: "FX Research" },
     RATES: { status: "planned", milestone: "M3", title: "Rates and Curves" },
     WIRP: { status: "planned", milestone: "M3", title: "Rate Probabilities" },
@@ -155,10 +155,92 @@
     screen('<div class="msg-box">' + esc(code) + " is planned for " + esc(entry.milestone) + " and is not built yet.</div>");
   }
 
+  function showTrd() {
+    setTitle("Portfolio USD · Trades and Orders");
+    screen(
+      '<section class="panel"><h2>NEW TRADE · MANUAL ENTRY</h2><div class="summary">' +
+      '<span><span class="k">Date</span><input id="t-date" type="date"></span>' +
+      '<span><span class="k">Ticker</span><input id="t-ticker" maxlength="12"></span>' +
+      '<span><span class="k">Action</span><select id="t-action"><option>BUY</option><option>SELL</option></select></span>' +
+      '<span><span class="k">Qty</span><input id="t-qty" type="number" step="any"></span>' +
+      '<span><span class="k">Price</span><input id="t-price" type="number" step="any"></span>' +
+      '<button id="t-book">Book</button></div><div id="t-msg" class="msg-box"></div></section>' +
+      '<section class="panel"><h2>TRADES</h2><div id="t-table"><div class="msg-box">Loading…</div></div></section>'
+    );
+    document.getElementById("t-date").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("t-book").addEventListener("click", function () {
+      var body = {
+        date: document.getElementById("t-date").value,
+        ticker: document.getElementById("t-ticker").value,
+        action: document.getElementById("t-action").value,
+        quantity: Number(document.getElementById("t-qty").value),
+        fill_price: Number(document.getElementById("t-price").value)
+      };
+      fetch("/api/trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          var m = document.getElementById("t-msg");
+          if (res.ok) { m.textContent = "Booked."; showTrd(); }
+          else { m.className = "err-box"; m.textContent = JSON.stringify(res.j.detail || res.j); }
+        })
+        .catch(function () { document.getElementById("t-msg").textContent = "Booking failed. The API did not respond."; });
+    });
+    getJSON("/api/trades").then(function (d) {
+      var rows = (d.rows || []).map(function (r) {
+        return "<tr><td class='l'>" + esc(r.id) + "</td><td class='l'>" + esc(r.date) + "</td><td class='l'>" + esc(r.ticker) +
+          "</td><td class='l'>" + esc(r.action) + "</td><td>" + num(r.quantity, 2) + "</td><td>" + num(r.fill_price, 2) + "</td></tr>";
+      }).join("");
+      document.getElementById("t-table").innerHTML = rows
+        ? "<table><thead><tr><th class='l'>ID</th><th class='l'>Date</th><th class='l'>Ticker</th><th class='l'>Action</th><th>Qty</th><th>Fill</th></tr></thead><tbody>" + rows + "</tbody></table>"
+        : '<div class="msg-box">No trades recorded.</div>';
+    }).catch(function () { document.getElementById("t-table").innerHTML = '<div class="err-box">Trades unavailable.</div>'; });
+  }
+
+  function showWl() {
+    setTitle("Portfolio USD · Watchlist");
+    screen(
+      '<section class="panel"><h2>ADD</h2><div class="summary">' +
+      '<span><span class="k">Security</span><input id="w-ticker" maxlength="12"></span>' +
+      '<span><span class="k">Tags</span><input id="w-tags" placeholder="comma separated"></span>' +
+      '<button id="w-add">Add</button></div><div id="w-msg" class="msg-box"></div></section>' +
+      '<section class="panel"><h2>WATCHLIST</h2><div id="w-table"><div class="msg-box">Loading…</div></div></section>'
+    );
+    function load() {
+      getJSON("/api/wl").then(function (d) {
+        var rows = (d.rows || []).map(function (r) {
+          return "<tr><td class='l'>" + esc(r.ticker) + "</td><td class='l'>" + esc((r.tags || []).join(", ")) +
+            "</td><td><button data-del='" + esc(r.ticker) + "'>Remove</button></td></tr>";
+        }).join("");
+        document.getElementById("w-table").innerHTML = rows
+          ? "<table><thead><tr><th class='l'>Security</th><th class='l'>Tags</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>"
+          : '<div class="msg-box">Watchlist is empty.</div>';
+        Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function (b) {
+          b.addEventListener("click", function () {
+            fetch("/api/wl/" + encodeURIComponent(b.getAttribute("data-del")), { method: "DELETE" }).then(load);
+          });
+        });
+      }).catch(function () { document.getElementById("w-table").innerHTML = '<div class="err-box">Watchlist unavailable.</div>'; });
+    }
+    document.getElementById("w-add").addEventListener("click", function () {
+      var tags = document.getElementById("w-tags").value.split(",").map(function (t) { return t.trim(); }).filter(Boolean);
+      fetch("/api/wl", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instrument: document.getElementById("w-ticker").value, tags: tags }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          var m = document.getElementById("w-msg");
+          if (res.ok) { m.textContent = "Added."; document.getElementById("w-ticker").value = ""; load(); }
+          else { m.className = "err-box"; m.textContent = JSON.stringify(res.j.detail || res.j); }
+        });
+    });
+    load();
+  }
+
   function show(code, args) {
     current = { code: code, args: args || [] };
     var entry = REGISTRY[code];
     if (code === "PORT") return showPort();
+    if (code === "TRD") return showTrd();
+    if (code === "WL") return showWl();
     if (entry) return showPlanned(code, entry);
     screen('<div class="err-box">Unknown code: ' + esc(code) + "</div>");
   }
