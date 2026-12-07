@@ -1,0 +1,207 @@
+"""Job: nightly revalue (#140, spec 05 ``revalue_rescore``, D20), NAV part.
+
+For each account (or ``account`` id in params): build the ledger from ``pf`` events,
+value open positions at the latest stored close on or before the date, translate with
+the latest stored ``<ccy>/USD`` rate on or before the date, and run the portfolio P&L
+identity (``portfolio.nav.reconcile``). The NAV row goes to ``pf.nav_daily``:
+``nav_usd``, ``cash_by_currency``, ``total_pnl_usd`` (realized + unrealized + income,
+since inception) and ``day_pnl_usd`` (change from the previous stored NAV date).
+
+Unavailable, never guessed: if a position has no stored close, a currency has no rate,
+or the ledger cannot be loaded, no NAV row is written for that date and a ``missing``
+flag is recorded for the run. A mark or rate dated before the valuation date is used and
+flagged ``stale`` (more than 4 days old) or ``fx_missing`` (not on the date).
+
+Dates: the slot's Toronto date, or a ``from``..``to`` range for a backfill, processed in
+ascending order so each day's P&L change sees the previous day. ``pf.nav_daily`` has one
+row per (account, date); an existing row is kept (``ON CONFLICT DO NOTHING``), so a
+rerun never replaces a stored NAV.
+
+Not in this issue (remaining on #140): engine runs, belief runs, audit, signal
+rescoring. The manual cash entries used by ``reconcile`` are not stored in the app
+yet, so the job passes none.
+
+Idempotency key ``revalue_rescore:YYYY-MM-DD`` (slot date).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Callable, Mapping
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import psycopg
+from portfolio.ledger import build_ledger
+from portfolio.nav import Marks, ReconciliationError, reconcile
+from sqlalchemy import create_engine, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.api.db.models_pf import Account, NavDaily
+from app.api.db.pf_loader import LoaderError, load_events
+from app.worker.config import conninfo
+from app.worker.jobs import Job, register, slot_key
+
+NAME = "revalue_rescore"
+TZ = ZoneInfo("America/Toronto")
+USD = "USD"
+STALE_DAYS = 4
+ZERO = Decimal(0)
+
+
+def _session_factory() -> Session:
+    engine = create_engine(
+        "postgresql+psycopg://", creator=lambda: psycopg.connect(conninfo())
+    )
+    return Session(engine)
+
+
+def dates(params: Mapping[str, Any]) -> list[dt.date]:
+    slot_date = params["slot"].astimezone(TZ).date()
+    start = dt.date.fromisoformat(params["from"]) if params.get("from") else slot_date
+    end = dt.date.fromisoformat(params["to"]) if params.get("to") else slot_date
+    if start > end:
+        raise ValueError(f"from {start} is after to {end}")
+    return [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+
+
+def _flag(
+    session: Session, run_id: int | None, iid: int | None, flag: str, detail: str
+) -> None:
+    if run_id is None:
+        return
+    session.execute(
+        text(
+            "INSERT INTO jobs.data_quality (run_id, instrument_id, flag, detail) "
+            "VALUES (:run, :iid, :flag, :detail)"
+        ),
+        {"run": run_id, "iid": iid, "flag": flag, "detail": detail},
+    )
+
+
+def _marks(
+    session: Session, ids: list[int], end: dt.date, run_id: int | None
+) -> dict[str, Decimal]:
+    if not ids:
+        return {}
+    rows = session.execute(
+        text(
+            """
+            SELECT DISTINCT ON (instrument_id) instrument_id, trade_date, close
+            FROM market.prices_daily
+            WHERE instrument_id = ANY(:ids) AND trade_date <= :end
+            ORDER BY instrument_id, trade_date DESC
+            """
+        ),
+        {"ids": ids, "end": end},
+    ).all()
+    out: dict[str, Decimal] = {}
+    for iid, as_of, close in rows:
+        out[str(iid)] = Decimal(close)
+        if (end - as_of).days > STALE_DAYS:
+            _flag(session, run_id, iid, "stale", f"close from {as_of} used for {end}")
+    return out
+
+
+def _fx(
+    session: Session, ccys: set[str], end: dt.date, run_id: int | None
+) -> dict[str, Decimal]:
+    out: dict[str, Decimal] = {USD: Decimal(1)}
+    others = sorted(c for c in ccys if c != USD)
+    if not others:
+        return out
+    rows = session.execute(
+        text(
+            """
+            SELECT DISTINCT ON (base) base, rate_date, rate
+            FROM market.fx_daily
+            WHERE quote = :usd AND base = ANY(:bases) AND rate_date <= :end
+            ORDER BY base, rate_date DESC
+            """
+        ),
+        {"usd": USD, "bases": others, "end": end},
+    ).all()
+    for base, rate_date, rate in rows:
+        out[base] = Decimal(rate)
+        if rate_date != end:
+            _flag(
+                session,
+                run_id,
+                None,
+                "fx_missing",
+                f"{base}/USD from {rate_date} used for {end}",
+            )
+    return out
+
+
+def _value_account(
+    session: Session, account_id: int, name: str, end: dt.date, run_id: int | None
+) -> int:
+    """Write one account's NAV row for ``end``. Returns 1 when a row was written."""
+    prev = session.execute(
+        text(
+            "SELECT total_pnl_usd FROM pf.nav_daily "
+            "WHERE account_id = :a AND as_of_date < :end "
+            "ORDER BY as_of_date DESC LIMIT 1"
+        ),
+        {"a": account_id, "end": end},
+    ).scalar()
+    try:
+        events = load_events(session, account_id)
+        ledger = build_ledger(events)
+        ids = sorted({int(p.instrument) for p in ledger.positions})
+        marks = Marks(prices=_marks(session, ids, end, run_id))
+        ccys = {p.currency for p in ledger.positions}
+        ccys |= {e.currency for e in events if getattr(e, "currency", None)}
+        fx = _fx(session, ccys | {USD}, end, run_id)
+        rec = reconcile(events, [], marks, fx, end)
+        rec.assert_holds()
+    except (LoaderError, ReconciliationError) as exc:
+        _flag(session, run_id, None, "missing", f"account {name} on {end}: {exc}")
+        return 0
+    total = rec.usd.pnl
+    day = total - prev if prev is not None else total
+    cash = {k: str(v) for k, v in rec.nav.cash.items()}
+    stmt = insert(NavDaily).values(
+        account_id=account_id,
+        as_of_date=end,
+        nav_usd=rec.nav.usd,
+        cash_by_currency=cash,
+        day_pnl_usd=day,
+        total_pnl_usd=total,
+    )
+    stmt = stmt.on_conflict_do_nothing(index_elements=["account_id", "as_of_date"])
+    session.execute(stmt)
+    return 1
+
+
+def run_revalue(session: Session, params: Mapping[str, Any]) -> dict[str, int]:
+    run_id = params.get("run_id")
+    accounts = session.query(Account).all()
+    if params.get("account"):
+        accounts = [a for a in accounts if a.name == params["account"]]
+    counts = {"days": 0, "accounts": len(accounts), "nav_rows": 0}
+    for day in dates(params):
+        counts["days"] += 1
+        for acct in accounts:
+            counts["nav_rows"] += _value_account(
+                session, acct.id, acct.name, day, run_id
+            )
+    return counts
+
+
+def make_job(
+    session_factory: Callable[[], Session] = _session_factory,
+) -> Callable[[Mapping[str, Any]], dict[str, int]]:
+    def fn(params: Mapping[str, Any]) -> dict[str, int]:
+        with session_factory() as session:
+            counts = run_revalue(session, params)
+            session.commit()
+        return counts
+
+    return fn
+
+
+JOB = register(Job(NAME, make_job(), slot_key(NAME, "day")))

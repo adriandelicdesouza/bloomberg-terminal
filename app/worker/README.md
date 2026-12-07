@@ -38,3 +38,23 @@ pg_restore -h <host> -U platform --dbname=scratch_restore --no-owner /backups/pl
 psql -h <host> -U platform -d scratch_restore -c "select count(*) from jobs.runs"
 dropdb -h <host> -U platform scratch_restore
 ```
+
+## Market and filings jobs (M4a, #138 to #140)
+
+| Job | Module | Window and key | Sources |
+|---|---|---|---|
+| `prices_fx_daily` | `app/worker/prices.py` | last `PRICES_LOOKBACK_DAYS` (7) to the slot date; key `prices_fx_daily:<date>` | yfinance closes, FRED H.10 FX with yfinance fallback |
+| `filings_check` | `app/worker/filings.py` | SEC submissions diff for US filers; key `filings_check:<date>` | SEC EDGAR (needs `SEC_USER_AGENT`) |
+| `revalue_rescore` | `app/worker/revalue.py` | NAV per account per date into `pf.nav_daily`; key `revalue_rescore:<date>` | stored `market.prices_daily` and `market.fx_daily` |
+
+Backfill runs the same code over a window, for example:
+
+```bash
+python -m app.worker --run prices_fx_daily --from 2026-11-08 --to 2026-12-07
+python -m app.worker --run revalue_rescore --from 2026-11-08 --to 2026-12-07
+```
+
+Universe for prices and FX: instruments traded in `pf.trades`, rows of `pf.watchlist`,
+and `PRICE_BENCHMARKS` (default `SPY,QQQ`). Unavailable values are flagged in
+`jobs.data_quality` for the run and are never filled in.
+`revalue_rescore` does not yet run engine, belief, audit or signal steps (#140).

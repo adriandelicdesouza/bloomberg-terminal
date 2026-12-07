@@ -3,3 +3,5 @@ procrastinate==3.12.0
 psycopg[binary,pool]>=3.2
 # Cron expressions for the scheduled jobs (app/worker/jobs.py). Approved: D49.
 croniter==7.0.0
+# ORM models for the portfolio loader and NAV rows (same pin as the API and migrations).
+sqlalchemy==2.0.36
