@@ -39,6 +39,8 @@ export interface CodeEntry {
   tab?: number;
   tabLabel?: string;
   subtabs?: { n: number; label: string; key: string }[];
+  /** Function tabs on a global page (PORT 1-4): typed as the number, kept in the `tab` query. */
+  pageTabs?: { n: number; label: string }[];
   hints: Hint[];
   pageKeys?: PageKey[];
   args?: ArgSpec;

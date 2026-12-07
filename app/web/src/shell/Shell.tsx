@@ -21,6 +21,15 @@ export interface ShellProps {
 
 const hasWindow = typeof window !== "undefined";
 
+/** Function tabs of a global page (PORT 1-4). Tab 1 is the bare route. */
+function pageTabsOf(route: RouteCtx, entry: { code: string; pageTabs?: { n: number; label: string }[] }) {
+  return (entry.pageTabs ?? []).map((t) => ({
+    number: String(t.n),
+    label: t.label,
+    route: { kind: "global", code: entry.code, query: t.n === 1 ? "" : `tab=${t.n}`, arg: route.kind === "global" ? route.arg : undefined } as RouteCtx,
+  }));
+}
+
 function initialRoute(reg: Registry) {
   if (!hasWindow) return parseUrl("/PORT", "", reg);
   return parseUrl(window.location.pathname, window.location.search, reg);
@@ -45,6 +54,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   const state = useStore(store, (s) => s);
   const input = useRef<HTMLInputElement>(null);
   const rows = useRef<Record<number, Command> | null>(null);
+  const fields = useRef<number[] | null>(null);
   const exporter = useRef<(() => string) | null>(null);
   const [recallPos, setRecallPos] = useState(-1);
 
@@ -123,7 +133,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
 
   const run = useCallback(
     (line: string) => {
-      const cmd = resolve(line, { route: store.get().route, rows: rows.current ?? undefined }, registry);
+      const cmd = resolve(line, { route: store.get().route, rows: rows.current ?? undefined, fields: fields.current ?? undefined }, registry);
       store.set({ recall: addRecall(store.get().recall, line) });
       setRecallPos(-1);
       if (cmd) apply(cmd);
@@ -175,6 +185,9 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
       setExport: (fn) => {
         exporter.current = fn;
       },
+      setFields: (f) => {
+        fields.current = f;
+      },
       setQuery: (q) => {
         const op = model.toggle(q);
         if (op.op === "replace" && hasWindow) window.history.replaceState({ idx: op.idx }, "", op.url);
@@ -185,8 +198,10 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   );
 
   const entry = registry.lookup(route.kind === "global" ? route.code : route.func);
-  const { tabs, subtabs } = securityTabs(route, registry);
-  const active = route.kind === "security" ? String(entry?.tab ?? "") : "";
+  const { tabs: secTabs, subtabs } = securityTabs(route, registry);
+  const pageTabs = route.kind === "global" && entry?.pageTabs ? pageTabsOf(route, entry) : [];
+  const tabs = route.kind === "global" ? pageTabs : secTabs;
+  const active = route.kind === "security" ? String(entry?.tab ?? "") : (new URLSearchParams(route.query).get("tab") ?? "1");
   const Page = entry?.page;
   const crumbs = model.breadcrumb();
 

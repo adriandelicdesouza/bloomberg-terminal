@@ -3,6 +3,8 @@ import { lazy } from "react";
 // The code table (commands.md, "Code table"). Pages attach their component when they land.
 import type { CodeEntry, Registry } from "./registry";
 import type { RouteCtx } from "./route";
+import { nearestExpiry, nextExpiry, nextSide } from "../pages/security/opt/keys";
+import { resetView, storedDates, toChain, toggleAxis, toggleExp, toPrices } from "../pages/security/surf/keys";
 
 const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.includes(" ") ? "" : " US"} Equity` : "");
 const fixed = (text: string) => () => text;
@@ -42,8 +44,56 @@ export const CODES: CodeEntry[] = [
     ],
     page: lazy(() => import("../pages/security/val/ValPage")),
   }),
-  entry({ code: "OPT", scope: "security", tab: 2, tabLabel: "Options", title: "Options", context: secContext, strip: "quote", help: "Option chain" }),
-  entry({ code: "SURF", scope: "security", tab: 3, tabLabel: "Vol Surface", title: "Vol Surface", context: secContext, strip: "quote", subtabs: SURF_SUBTABS, help: "Implied volatility surface" }),
+  entry({
+    code: "OPT",
+    scope: "security",
+    tab: 2,
+    tabLabel: "Options",
+    title: "Options",
+    context: secContext,
+    strip: "quote",
+    help: "Option chain",
+    hints: [
+      { key: "X", text: "next expiry", command: "X" },
+      { key: "C", text: "calls/puts", command: "C" },
+      { key: "3", text: "vol surface", command: "3" },
+      { key: "31-93", text: "contract", command: "31" },
+    ],
+    pageKeys: [
+      { key: "X", label: "next expiry", run: nextExpiry },
+      { key: "C", label: "calls/puts/both", run: nextSide },
+      { key: "0", label: "nearest expiry", run: nearestExpiry },
+    ],
+    page: lazy(() => import("../pages/security/opt/OptPage")),
+  }),
+  entry({
+    code: "SURF",
+    scope: "security",
+    tab: 3,
+    tabLabel: "Vol Surface",
+    title: "Vol Surface",
+    context: secContext,
+    strip: "quote",
+    subtabs: SURF_SUBTABS,
+    help: "Implied volatility surface",
+    hints: [
+      { key: "C", text: "chain", command: "C" },
+      { key: "P", text: "price", command: "P" },
+      { key: "M", text: "moneyness / delta", command: "M" },
+      { key: "E", text: "listed / tenors", command: "E" },
+      { key: "0", text: "reset view", command: "0" },
+      { key: "T", text: "stored dates", command: "T" },
+    ],
+    pageKeys: [
+      { key: "C", label: "chain", run: toChain },
+      { key: "P", label: "price", run: toPrices },
+      { key: "M", label: "moneyness / delta", run: toggleAxis },
+      { key: "E", label: "listed / tenors", run: toggleExp },
+      { key: "0", label: "reset view", run: resetView },
+      { key: "T", label: "stored dates", run: storedDates },
+    ],
+    page: lazy(() => import("../pages/security/surf/SurfPage")),
+  }),
   entry({
     code: "DES",
     scope: "security",
@@ -119,8 +169,31 @@ export const CODES: CodeEntry[] = [
     help: "Classic DCF what-if: editable inputs, WACC preview (results from the API, nothing stored)",
     page: lazy(() => import("../pages/security/dcf/DcfPage")),
   }),
-  entry({ code: "PORT", scope: "global", title: "Portfolio Overview", context: fixed("Portfolio USD"), help: "Portfolio overview", exportable: true }),
-  entry({ code: "TRD", scope: "global", title: "Trades and Orders", context: fixed("Portfolio USD"), help: "Book trades, manage orders", exportable: true }),
+  entry({
+    code: "PORT",
+    scope: "global",
+    title: "Portfolio Overview",
+    context: fixed("Portfolio USD"),
+    help: "Portfolio overview; PORT 2 Stats, 3 History, 4 Checks",
+    exportable: true,
+    pageTabs: [
+      { n: 1, label: "Holdings" },
+      { n: 2, label: "Stats" },
+      { n: 3, label: "History" },
+      { n: 4, label: "Checks" },
+    ],
+    page: lazy(() => import("../pages/port/PortPage")),
+  }),
+  entry({
+    code: "TRD",
+    scope: "global",
+    title: "Trades and Orders",
+    context: fixed("Portfolio USD"),
+    help: "Book trades, manage orders",
+    exportable: true,
+    subtitle: fixed("MANUAL ENTRY · TP / SL WARNINGS PAUSED"),
+    page: lazy(() => import("../pages/trd/TrdPage")),
+  }),
   entry({
     code: "WL",
     scope: "global",
@@ -129,11 +202,12 @@ export const CODES: CodeEntry[] = [
     help: "Watchlist; WL ADD <TICKER>, WL DEL <TICKER>",
     exportable: true,
     args: { text: "ADD <TICKER> or DEL <TICKER>", check: (a) => a.length === 0 || (a.length === 2 && (a[0] === "ADD" || a[0] === "DEL")) },
+    page: lazy(() => import("../pages/wl/WlPage")),
   }),
-  entry({ code: "FX", scope: "global", title: "FX Research", context: fixed("EURUSD Curncy"), help: "Forex research" }),
-  entry({ code: "RATES", scope: "global", title: "Rates and Curves", context: fixed("US Rates"), help: "Treasury curves and key rates" }),
-  entry({ code: "WIRP", scope: "global", title: "Rate Probabilities", context: fixed("Fed Funds"), help: "Fed rate probabilities" }),
-  entry({ code: "PRED", scope: "global", title: "Prediction Markets", context: fixed("Markets"), help: "Prediction markets" }),
+  entry({ code: "FX", scope: "global", title: "FX Research", context: fixed("EURUSD Curncy"), help: "Forex research", page: lazy(() => import("../pages/fx/FxPage")) }),
+  entry({ code: "RATES", scope: "global", title: "Rates and Curves", context: fixed("US Rates"), help: "Treasury curves and key rates", page: lazy(() => import("../pages/rates/RatesPage")) }),
+  entry({ code: "WIRP", scope: "global", title: "Rate Probabilities", context: fixed("Fed Funds"), help: "Fed rate probabilities", page: lazy(() => import("../pages/wirp/WirpPage")) }),
+  entry({ code: "PRED", scope: "global", title: "Prediction Markets", context: fixed("Markets"), help: "Prediction markets", page: lazy(() => import("../pages/pred/PredPage")) }),
   entry({
     code: "ECO",
     scope: "global",
@@ -143,9 +217,10 @@ export const CODES: CodeEntry[] = [
     args: { text: "<SERIES>", check: (a) => a.length <= 1 },
   }),
   entry({ code: "VOLS", scope: "global", title: "Vol Screener", context: fixed("Markets"), help: "Vol rich/cheap screener", exportable: true }),
+  entry({ code: "MKT", scope: "global", title: "Market Overview", context: fixed("Markets"), help: "Market overview: indices, movers, sectors", page: lazy(() => import("../pages/mkt/MktPage")) }),
   entry({ code: "GEO", scope: "global", aliases: ["GIS"], title: "GIS Map", context: fixed("Geo"), help: "GIS map" }),
   entry({ code: "JOBS", scope: "global", title: "Scheduler and Health", context: fixed("System"), help: "Jobs and data health" }),
-  entry({ code: "HELP", scope: "global", title: "Command Codes", context: fixed("System"), help: "This list" }),
+  entry({ code: "HELP", scope: "global", title: "Command Codes", context: fixed("System"), help: "This list", page: lazy(() => import("../pages/help/HelpPage")) }),
   entry({
     code: "SET",
     scope: "global",
