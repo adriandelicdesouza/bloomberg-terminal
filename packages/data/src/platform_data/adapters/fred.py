@@ -360,3 +360,54 @@ class FredProvider:
     @staticmethod
     def _bad(message: str) -> ProviderError:
         return ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, message)
+
+
+# ------------------------------------------------------------ VolIndexSource
+
+#: Cboe volatility indices carried by FRED, keyed by the platform index id. FRED
+#: publishes Cboe's closing values as the Cboe-licensed series ``VIXCLS`` and
+#: ``VXVCLS`` (Cboe's 3-month index, called VIX3M, formerly VXV). Verified on
+#: fred.stlouisfed.org 2026-12-07. FRED does not carry VIX9D, VIX6M or SKEW.
+VOL_INDEX_SERIES: Mapping[str, str] = {"VIX": "VIXCLS", "VIX3M": "VXVCLS"}
+
+#: Cboe indices the platform tracks but FRED does not carry. Shown as unavailable.
+VOL_INDEX_NOT_ON_FRED: frozenset[str] = frozenset({"VIX9D", "VIX6M", "SKEW"})
+
+
+class FredVolIndexSource:
+    """``VolIndexSource`` (D39) served from FRED. No Cboe adapter exists.
+
+    Cboe terms (checked 2026-12-07, https://www.cboe.com/terms section 2 and
+    https://www.cboe.com/use-of-content) limit personal use to viewing, printing or
+    downloading one copy. Storing the data in an electronic retrieval system needs
+    prior written consent. Use of Cboe content also needs a signed licence. The
+    platform archives and stores values, so it cannot pull Cboe's own downloads.
+    Cboe data is used here only as FRED republishes it.
+
+    ``daily(index)`` returns the full FRED series for a mapped index, ascending. Each
+    Observation keeps ``source="fred"`` and the FRED series id, so provenance names
+    the route taken. Missing FRED values stay ``value=None`` with the ``missing`` flag.
+
+    An index FRED does not carry (VIX9D, VIX6M, SKEW) or an unknown id returns
+    ``Err(ProviderError)`` with ``ErrorKind.NOT_FOUND``. Values are never estimated or
+    filled. ``NOT_FOUND`` is used because the gap is permanent. It is never retried,
+    unlike ``UNAVAILABLE``, which is for transient failures.
+    """
+
+    def __init__(self, fred: FredProvider) -> None:
+        self._fred = fred
+
+    def daily(self, index: str) -> Result[Sequence[Observation], ProviderError]:
+        series = VOL_INDEX_SERIES.get(index)
+        if series is None:
+            if index in VOL_INDEX_NOT_ON_FRED:
+                message = (
+                    f"{index} is not carried by FRED (Cboe index, shown unavailable)"
+                )
+            else:
+                message = f"unknown volatility index {index!r}"
+            return Err(ProviderError(PROVIDER_ID, ErrorKind.NOT_FOUND, message))
+        result = self._fred.fetch({"series_id": series})
+        if isinstance(result, Err):
+            return result
+        return Ok(tuple(sorted(result.value.values, key=lambda o: o.as_of)))
