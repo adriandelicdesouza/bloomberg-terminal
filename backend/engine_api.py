@@ -275,7 +275,7 @@ def _gap_pct(value: float, base: float) -> float:
     return (value - base) / abs(base) * 100
 
 
-def _finite(x) -> bool:
+def _is_finite_value(x) -> bool:
     return x is not None and math.isfinite(x)
 
 
@@ -290,7 +290,7 @@ def audit_checks(audit: dict) -> dict:
     """
     eng = audit.get("erp_engine") or {}
     base = eng.get("price")
-    engine_ok = _finite(base) and base != 0
+    engine_ok = _is_finite_value(base) and base != 0
     rows = []
 
     if engine_ok:
@@ -322,7 +322,7 @@ def audit_checks(audit: dict) -> dict:
         rows.append(
             _row("oracle", None, None, "unavailable", "erp_engine did not price")
         )
-    elif not _finite(price) or price == 0:
+    elif not _is_finite_value(price) or price == 0:
         rows.append(_row("oracle", None, None, "unavailable", "dcf_core gave no price"))
     else:
         gap = _gap_pct(price, base)
@@ -361,7 +361,7 @@ def audit_checks(audit: dict) -> dict:
         rows.append(
             _row("prior_run", None, None, "unavailable", "erp_engine did not price")
         )
-    elif not _finite(prior.get("price")) or prior["price"] == 0:
+    elif not _is_finite_value(prior.get("price")) or prior["price"] == 0:
         rows.append(
             _row(
                 "prior_run", None, None, "unavailable", "stored prior run has no price"
