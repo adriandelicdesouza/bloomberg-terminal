@@ -20,6 +20,12 @@ cron = "30 17 * * 1-5"
 description = "Daily prices and FX after the close (holdings, watchlist, benchmarks)"
 daily = true
 
+# After prices_fx_daily, so the spot used for the forward is the same day's close.
+[jobs.chain_snapshot]
+cron = "45 17 * * 1-5"
+description = "Option chain snapshot, surface fit, delta grid and daily vol metrics (#141)"
+daily = true
+
 [jobs.filings_check]
 cron = "0 19 * * 1-5"
 description = "SEC submissions diff for US filers; new filings flagged for revalue"
