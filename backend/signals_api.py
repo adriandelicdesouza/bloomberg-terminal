@@ -161,7 +161,9 @@ def _run(job_id: str, p: JobIn) -> None:
             or "industry" not in fc[sym[t]]
         ]
         with ThreadPoolExecutor(8) as ex:
-            for t, r in zip(need, ex.map(lambda t: _fund_one(sym[t]), need)):
+            for t, r in zip(
+                need, ex.map(lambda t: _fund_one(sym[t]), need), strict=False
+            ):
                 fc[sym[t]] = r
         FUND.write_text(json.dumps(fc))
         J.update(stage="prices", progress=0.3)
@@ -203,7 +205,7 @@ def _run(job_id: str, p: JobIn) -> None:
             psig[t]["rec"] = f.get("rec")
         mom = {t: s["mom_12_1"] for t, s in psig.items() if "mom_12_1" in s}
         mz = (
-            dict(zip(mom, se.zscore(se.winsor(list(mom.values())))))
+            dict(zip(mom, se.zscore(se.winsor(list(mom.values()))), strict=False))
             if len(mom) > 5
             else {}
         )
@@ -213,13 +215,13 @@ def _run(job_id: str, p: JobIn) -> None:
             if s.get("street_upside") is not None
         }
         uz = (
-            dict(zip(up, se.zscore(se.winsor(list(up.values())))))
+            dict(zip(up, se.zscore(se.winsor(list(up.values()))), strict=False))
             if len(up) > 5
             else {}
         )
         rc = {t: s["rec"] for t, s in psig.items() if s.get("rec")}
         rz = (
-            dict(zip(rc, se.zscore(-np.array(list(rc.values()), float))))
+            dict(zip(rc, se.zscore(-np.array(list(rc.values()), float)), strict=False))
             if len(rc) > 5
             else {}
         )
@@ -237,7 +239,7 @@ def _run(job_id: str, p: JobIn) -> None:
         done = 0
         if todo:
             with ThreadPoolExecutor(3) as ex:
-                for t, r in zip(todo, ex.map(_dcf_one, todo)):
+                for t, r in zip(todo, ex.map(_dcf_one, todo), strict=False):
                     dc[t] = r
                     done += 1
                     J.update(

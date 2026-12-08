@@ -24,7 +24,7 @@ All of these run in GitHub Actions on every pull request and on pushes to `main`
 - **Filings:** recorded SEC companyfacts JSON for a few issuers, trimmed, with `synthetic_facts.py` kept from the terminal tests. No live network in CI.
 - **Chains:** recorded yfinance chain snapshots (as OPM `scripts/make_smile_sample.py` makes), plus synthetic chains generated from known SVI parameters. The surface fit must recover the parameters within a tolerance, and must reject a synthetic chain that has an arbitrage.
 - **Portfolio:** ledger fixtures covering multi-currency buys and sells, partial closes, short sales, splits, cash dividends, coupons, option expiry and assignment, an FX conversion, and a trade correction. Each fixture has hand-computed expected lots and P&L in a YAML file next to it.
-- **Providers:** recorded HTTP responses per adapter, using `respx` or `httpx.MockTransport`. One opt-in `@pytest.mark.live` test per adapter, skipped in CI, checks the real endpoint shape.
+- **Providers:** recorded HTTP responses per adapter, using `respx` or `httpx.MockTransport`. One opt-in `@pytest.mark.live` test per adapter, skipped in CI, checks the real endpoint shape. The only switch is `PLATFORM_LIVE_TESTS=1`; no per-adapter switch exists (#364). Adapters that need a key also need that key in the environment (for example `BEA_USER_ID`).
 - **Forex:** a small committed Parquet month, plus a synthetic random walk.
 
 ## Golden-file policy
