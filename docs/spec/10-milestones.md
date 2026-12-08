@@ -11,9 +11,9 @@ Each milestone also has the exit criteria listed in its section, and these hold 
 <!-- TRACKERS -->
 | Milestone | Tracking issue | Issues |
 |---|---|---|
-| M0 Monorepo and CI | [#159](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/159) | 10 |
-| M1 Engine unification | [#160](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/160) | 20 (incl. #277, #281 decisions) |
-| M2 Data, portfolio and multi-currency | [#161](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/161) | 50 (incl. #203, #305 decisions; #271, #285) |
+| M0 Monorepo and CI | [#159](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/159) | 14 (incl. #363–#366 from #206) |
+| M1 Engine unification | [#160](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/160) | 22 (incl. #277, #281 decided; follow-ups #360, #361) |
+| M2 Data, portfolio and multi-currency | [#161](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/161) | 54 (incl. #203, #305 decided; follow-ups #359, #362; #271, #285) |
 | M3 React terminal | [#162](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/162) | 42 (+3 proposed: #225–#227) |
 | M4 Scheduler and jobs | [#163](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/163) | 10 |
 | M5 Alerts and digest | [#164](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/164) | 6 |
