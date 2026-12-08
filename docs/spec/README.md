@@ -5,7 +5,7 @@ This is the plan for consolidating Adrian's finance repositories into one privat
 | File | What it covers |
 |---|---|
 | [00-overview.md](00-overview.md) | Purpose, scope, non-goals, glossary |
-| [01-decisions.md](01-decisions.md) | Approved decisions (numbered D-items, dated sections up to 2026-12-07), proposed/open items (O-items), corrections from the code. Use the file as the authority on ranges; the range quoted in `CLAUDE.md` and earlier versions of this table disagree (DG-09 in [../DOC_GAPS.md](../DOC_GAPS.md)) |
+| [01-decisions.md](01-decisions.md) | Approved decisions D1–D51 (dated sections up to 2026-12-07), proposed/open items (O-items), corrections from the code. Numbers referenced in the corrections table (D59–D63) belong to unmerged branch work and are not approved decisions (DG-09 in [../DOC_GAPS.md](../DOC_GAPS.md)) |
 | [02-architecture.md](02-architecture.md) | Monorepo layout, dependency direction, processes, config, security |
 | [03-data-model.md](03-data-model.md) | Postgres entities, the forex Parquet store |
 | [04-engines-and-analytics.md](04-engines-and-analytics.md) | erp_engine as the single valuation path, geometry, oracle, options, surface, bonds, portfolio analytics |
