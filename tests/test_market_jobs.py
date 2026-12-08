@@ -256,6 +256,7 @@ def db(monkeypatch):
     conn.execute(
         "INSERT INTO ref.currencies (code, name, minor_units, source, retrieved_at) VALUES"
         " ('USD','US Dollar',2,'test',now()), ('CAD','Canadian Dollar',2,'test',now())"
+        " ON CONFLICT (code) DO NOTHING"
     )
     conn.execute(
         "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
