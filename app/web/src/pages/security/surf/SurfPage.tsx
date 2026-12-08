@@ -14,9 +14,10 @@ import { usePageKey } from "../common";
 import { secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState } from "../shared/state";
-import type { DividendsResponse, ExpiriesResponse, IvHvResponse, PricesResponse, RichCheapResponse, RowsResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
+import type { DividendsResponse, ExpectedMoveResponse, ExpiriesResponse, IvHvResponse, PricesResponse, RichCheapResponse, RowsResponse, SkewResponse, SmileResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
 import { Calculator } from "./Calculator";
 import { IvHvPanel, NotBuilt, TermPanel, VolTablePanel } from "./panels";
+import { ExpectedMovePanel, SkewHistoryPanel, SkewNowPanel, SmilePanel, SmileTablePanel, TermLargePanel } from "./smile";
 import { DividendSourcesPanel, DividendsPanel, EarlyExercisePanel, ForwardInputsPanel, ForwardsPanel, PricesPanel } from "./tables";
 import { RichCheapPanel, richCheapRowCommands } from "./RichCheap";
 
@@ -126,6 +127,11 @@ export function SurfPage({ route }: PageProps) {
   const expiryDates = useMemo(() => expiries.data?.expiries.map((e) => e.date) ?? [], [expiries.data]);
   const expiry = expiryParam || expiryDates[0] || "";
   const prices = useApi<PricesResponse>(["surface", sec, "prices", expiry, asof], base && sub === "3.8" && expiry ? `${base}/prices?expiry=${enc(expiry)}${asofQuery(asof)}` : null);
+  // 3.3: the chosen term plus up to 3 comparison terms (?terms=3M,1M,6M). The smile route is delta-only.
+  const [terms] = useQueryParam("terms", "3M,1M,6M");
+  const smile = useApi<SmileResponse>(["surface", sec, "smile", terms, asof], base && sub === "3.3" ? `${base}/smile?terms=${enc(terms)}${asofQuery(asof)}` : null);
+  const skew = useApi<SkewResponse>(["surface", sec, "skew", asof], base && sub === "3.5" ? `${base}/skew?lookback=1Y${asofQuery(asof)}` : null);
+  const moves = useApi<ExpectedMoveResponse>(["surface", sec, "expected-move"], base && sub === "3.4" ? `${base}/expected-move` : null);
   const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm${asofQuery(asof)}` : null);
   const ivhv = useApi<IvHvResponse>(["surface", sec, "ivhv"], base ? `${base}/ivhv?lookback=1Y` : null);
   const rich = useApi<RichCheapResponse>(["surface", "richcheap", "holdings,watchlist"], "/api/surface/richcheap?universe=holdings,watchlist");
@@ -151,7 +157,13 @@ export function SurfPage({ route }: PageProps) {
   // ?calc=<contract> from OPT prefills the calculator (SEC-SURF.md, Option Calculator).
   const [calc] = useQueryParam("calc", "");
   const reqState = (q: Parameters<typeof requestState>[0]): PanelState => requestState(q) ?? { kind: "default" };
-  const mainPanel = sub === "3.6" ? (
+  const mainPanel = sub === "3.3" ? (
+    <SmilePanel state={reqState(smile)} data={smile.data} expiryLabel={terms.split(",")[0] ?? ""} />
+  ) : sub === "3.4" ? (
+    <TermLargePanel state={termState} data={term.data} />
+  ) : sub === "3.5" ? (
+    <SkewHistoryPanel state={reqState(skew)} data={skew.data} />
+  ) : sub === "3.6" ? (
     <ForwardsPanel state={reqState(forwards)} data={forwards.data} />
   ) : sub === "3.7" ? (
     <DividendsPanel state={reqState(dividends)} data={dividends.data} />
@@ -184,7 +196,16 @@ export function SurfPage({ route }: PageProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "0 8px" }}>
         <div style={{ display: "flex", flex: "3 1 560px", flexDirection: "column" }}>{mainPanel}</div>
         <div style={{ display: "flex", flex: "2 1 380px", flexDirection: "column", gap: "8px" }}>
-          {sub === "3.6" ? (
+          {sub === "3.3" ? (
+            <SmileTablePanel state={reqState(smile)} data={smile.data} />
+          ) : sub === "3.4" ? (
+            <>
+              <IvHvPanel state={ivhvState} data={ivhv.data} />
+              <ExpectedMovePanel state={reqState(moves)} data={moves.data} />
+            </>
+          ) : sub === "3.5" ? (
+            <SkewNowPanel state={reqState(skew)} data={skew.data} />
+          ) : sub === "3.6" ? (
             <ForwardInputsPanel state={reqState(forwards)} data={forwards.data} />
           ) : sub === "3.7" ? (
             <DividendSourcesPanel state={reqState(dividends)} data={dividends.data} />

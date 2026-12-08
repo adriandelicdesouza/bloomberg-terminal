@@ -1,10 +1,13 @@
-// SURF 3.6 to 3.8 (issue 221): keyboard path, mouse path and the unavailable state. /api is mocked, so every panel
+// SURF 3.3 to 3.8 (issues 220 and 221): keyboard path, mouse path and the unavailable state. /api is mocked, so every panel
 // shows its API-unavailable state; no value is invented.
 import { expect, test } from "@playwright/test";
 
 import { mockApi } from "../support/api";
 
 const TABS: [string, string][] = [
+  ["3.3", "Smile"],
+  ["3.4", "Term Structure"],
+  ["3.5", "Skew"],
   ["3.6", "Forwards by Expiry"],
   ["3.7", "Dividends"],
   ["3.8", "Early-Exercise Premium"],
