@@ -117,8 +117,8 @@ QUOTE_MAX_AGE = dt.timedelta(minutes=20)
 
 
 def _is_stale(snap: QuoteSnapshot) -> bool:
-    ts = snap.ts if snap.ts.tzinfo else snap.ts.replace(tzinfo=dt.timezone.utc)
-    return dt.datetime.now(dt.timezone.utc) - ts > QUOTE_MAX_AGE
+    ts = snap.ts if snap.ts.tzinfo else snap.ts.replace(tzinfo=dt.UTC)
+    return dt.datetime.now(dt.UTC) - ts > QUOTE_MAX_AGE
 
 
 def _fill_quote(session, inst: Instrument) -> QuoteSnapshot | None:
@@ -180,7 +180,8 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
             snap = fetched
     if snap is None:
         return unavailable_val(
-            "no quote stored for this instrument (source unavailable or symbol not found)"
+            "no quote stored for this instrument "
+            "(source unavailable or symbol not found)"
         )
     value = Quote(
         instrument_id=inst.id,
