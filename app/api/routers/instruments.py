@@ -162,6 +162,33 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
     return {"status": "ok", "item": _json(inst)}
 
 
+@router.get("/{instrument_id}/profile", response_model=Val[dict])
+def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
+    """Reference profile for the DES page. No CIK mapping or profile source is
+    wired yet, so those fields are reported as unavailable, never guessed."""
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    value = {
+        "instrument_id": inst.id,
+        "name": inst.name,
+        "kind": inst.kind,
+        "currency": inst.native_currency,
+        "cik": None,
+        "provider_symbols": {"yfinance": inst.display_symbol},
+    }
+    return ok_val(value, inst.source, iso(inst.retrieved_at))
+
+
+@router.get("/{instrument_id}/locations", response_model=Val[dict])
+def instrument_locations(instrument_id: int, session: SessionDep) -> dict:
+    """Company locations come from the GIS service (#355). Until it is
+    configured the answer is unavailable."""
+    if session.get(Instrument, instrument_id) is None:
+        raise not_found(f"instrument {instrument_id}")
+    return unavailable_val("GIS unavailable: locations source not configured (#355)")
+
+
 @router.post("", status_code=201)
 def create_instrument(body: InstrumentIn, session: SessionDep) -> dict:
     inst = Instrument(
