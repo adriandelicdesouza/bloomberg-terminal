@@ -97,3 +97,41 @@ def lookup_security(symbol: str) -> YahooSecurity | None:
         name=str(name),
         currency=str(currency).upper() if currency else None,
     )
+
+
+PROFILE_FIELDS = {
+    "sector": "sector",
+    "industry": "industry",
+    "exchange": "fullExchangeName",
+    "currency": "currency",
+    "employees": "fullTimeEmployees",
+    "description": "longBusinessSummary",
+    "website": "website",
+}
+
+
+def lookup_profile(symbol: str) -> dict[str, str] | None:
+    """Return the company profile fields Yahoo has for ``symbol``, or ``None``.
+
+    Only fields Yahoo actually returns are included; the caller shows the rest as
+    unavailable. Fiscal year end is returned as a date when Yahoo gives one.
+    """
+    import yfinance
+
+    try:
+        info = yfinance.Ticker(symbol.strip().upper()).info or {}
+    except Exception:  # yfinance raises a variety of errors; treat all as unknown
+        return None
+    if not info:
+        return None
+    out: dict[str, str] = {}
+    for field, key in PROFILE_FIELDS.items():
+        value = info.get(key)
+        if value not in (None, ""):
+            out[field] = str(value)
+    fye = info.get("lastFiscalYearEnd")
+    if isinstance(fye, int | float) and fye > 0:
+        out["fiscal_year_end"] = (
+            dt.datetime.fromtimestamp(fye, dt.UTC).date().isoformat()
+        )
+    return out or None

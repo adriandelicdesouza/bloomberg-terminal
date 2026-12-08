@@ -264,20 +264,40 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
 
 @router.get("/{instrument_id}/profile", response_model=Val[dict])
 def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
-    """Reference profile for the DES page. No CIK mapping or profile source is
-    wired yet, so those fields are reported as unavailable, never guessed."""
+    """Company profile for the DES page, from Yahoo (yfinance) for now.
+
+    Each field is a Val of its own: a field Yahoo does not return is unavailable,
+    never guessed. The SEC submissions source (CIK, business address) is not wired
+    yet, so those stay unavailable.
+    """
+    from platform_data.adapters.yahoo_quote import SOURCE, lookup_profile
+
     inst = session.get(Instrument, instrument_id)
     if inst is None:
         raise not_found(f"instrument {instrument_id}")
-    value = {
-        "instrument_id": inst.id,
-        "name": inst.name,
-        "kind": inst.kind,
-        "currency": inst.native_currency,
-        "cik": None,
-        "provider_symbols": {"yfinance": inst.display_symbol},
+    as_of = iso(dt.datetime.now(dt.UTC))
+    raw = lookup_profile(inst.display_symbol) or {}
+    fields = (
+        "sector",
+        "industry",
+        "exchange",
+        "fiscal_year_end",
+        "employees",
+        "description",
+        "website",
+    )
+    value: dict[str, dict] = {
+        "name": ok_val(inst.name, inst.source, iso(inst.retrieved_at)),
+        "currency": ok_val(inst.native_currency, inst.source, iso(inst.retrieved_at)),
     }
-    return ok_val(value, inst.source, iso(inst.retrieved_at))
+    for field in fields:
+        if field in raw:
+            value[field] = ok_val(raw[field], SOURCE, as_of)
+        else:
+            value[field] = unavailable_val(f"not returned by {SOURCE}")
+    if "currency" in raw:
+        value["currency"] = ok_val(raw["currency"], SOURCE, as_of)
+    return ok_val(value, SOURCE, as_of)
 
 
 @router.get("/{instrument_id}/locations", response_model=Val[dict])
