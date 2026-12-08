@@ -554,7 +554,11 @@ def run_chain_snapshot(
 ) -> dict[str, int]:
     slot: dt.datetime = params["slot"].astimezone(TZ)
     day = dt.date.fromisoformat(params["to"]) if params.get("to") else slot.date()
-    snapshot_ts = dt.datetime.combine(day, dt.time(16, 30), tzinfo=TZ)
+    snapshot_ts = (
+        dt.datetime.fromisoformat(params["snapshot_ts"])
+        if params.get("snapshot_ts")
+        else dt.datetime.combine(day, dt.time(16, 30), tzinfo=TZ)
+    )
     max_expiries = int(env.get("CHAIN_MAX_EXPIRIES", "12"))
     min_days = int(env.get("CHAIN_MIN_DAYS", "7"))
     flags: list[Flag] = [
@@ -571,6 +575,8 @@ def run_chain_snapshot(
     ]
     counts = {"underlyings": 0, "contracts": 0, "surfaces": 0, "skipped": 0}
     universe = _chain_universe(conn, env)
+    if params.get("only"):
+        universe = [u for u in universe if u[0] in set(params["only"])]
     curve = load_curve(session, sources, day, flags)
     session.commit()
     for iid, symbol, currency in universe:

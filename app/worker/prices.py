@@ -99,6 +99,21 @@ def load_universe(conn: psycopg.Connection, env: Mapping[str, str]) -> Universe:
     return Universe(rows)
 
 
+def universe_of(conn: psycopg.Connection, ids: Sequence[int]) -> Universe:
+    """The named active instruments only (used to fill a newly opened ticker)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, display_symbol, native_currency FROM ref.instruments
+            WHERE is_active AND id = ANY(%s) ORDER BY display_symbol
+            """,
+            (list(ids),),
+        )
+        return Universe(
+            [(int(r[0]), str(r[1]), str(r[2]).strip()) for r in cur.fetchall()]
+        )
+
+
 def window(
     params: Mapping[str, Any], env: Mapping[str, str]
 ) -> tuple[dt.date, dt.date]:
@@ -188,7 +203,8 @@ def run_prices_fx(
     """The job body. ``conn`` is the job's own connection; the caller commits."""
     start, end = window(params, env)
     run_id = params.get("run_id")
-    universe = load_universe(conn, env)
+    only = params.get("only")
+    universe = universe_of(conn, only) if only else load_universe(conn, env)
     flags: list[tuple[int | None, str, str | None]] = []
     counts = {
         "instruments": len(universe.instruments),
