@@ -115,6 +115,8 @@ services:
       PGDATABASE: ${POSTGRES_DB:-platform}
       PGUSER: ${POSTGRES_USER:-platform}
       PGPASSWORD_FILE: /run/secrets/postgres_password
+      # SEC contact for the FA page; comes from the git-ignored env file, never from this file.
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
     secrets:
       - postgres_password
     healthcheck:
