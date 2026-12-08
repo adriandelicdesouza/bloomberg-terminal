@@ -91,11 +91,11 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   const v = column.field(row);
   const align = column.align ?? (first ? "left" : "right");
   let content: ReactNode;
-  if (!("value" in v)) {
+  if (!("value" in v) || v.value === null) {
     content = (
-      <span title={v.reason}>
+      <span title={("reason" in v ? v.reason : "no data")}>
         {v.status === "unavailable" ? "n/a" : "warming up"}
-        <VisuallyHidden>{v.reason}</VisuallyHidden>
+        <VisuallyHidden>{("reason" in v ? v.reason : "no data")}</VisuallyHidden>
       </span>
     );
   } else {
@@ -113,7 +113,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     );
     // Model marks and rejected quotes keep their value and show an M suffix or a tooltip (PORT.md, Holdings).
     if ((v.flags ?? []).includes("model_mark")) content = <>{content} M</>;
-    if (v.status === "stale") content = <>{content}<StaleBadge reason={v.reason} /></>;
+    if (v.status === "stale") content = <>{content}<StaleBadge reason={("reason" in v ? v.reason : "no data")} /></>;
   }
   const style = {
     textAlign: align,

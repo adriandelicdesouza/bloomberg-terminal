@@ -6,7 +6,7 @@ import type { Val } from "../api/val";
 import { registry as defaultRegistry } from "../codes/registry";
 import type { RouteCtx } from "../codes/route";
 import { useShellApi } from "./context";
-import { PortfolioStrip, PortfolioSummary, QuoteData, QuoteStrip, Subtitle, TitleBar } from "./ChromeParts";
+import { PortfolioStrip, PortfolioSummary, QuoteData, QuoteStrip, Subtitle, TitleBar, quoteFromApi } from "./ChromeParts";
 
 /** The header passed to <Shell>: title bar, subtitle and the strip for the route. */
 export function Chrome({ route }: { route: RouteCtx }) {
@@ -42,7 +42,7 @@ export function Chrome({ route }: { route: RouteCtx }) {
           ticker={ticker}
           exchange={exchange}
           currency=""
-          quote={secQuery.data as Val<QuoteData> | undefined}
+          quote={quoteFromApi(secQuery.data)}
         />
       ) : (
         <PortfolioStrip summary={portQuery.data as Val<PortfolioSummary> | undefined} />

@@ -16,7 +16,7 @@ RUN grep -v '^-e' /srv/requirements.txt > /srv/requirements.lock.txt \
 
 COPY packages /srv/packages
 RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometry \
-        /srv/packages/dcf-oracle /srv/packages/data /srv/packages/portfolio
+        /srv/packages/dcf-oracle /srv/packages/data /srv/packages/portfolio /srv/packages/geo
 
 COPY app/api /srv/app/api
 # alerts router imports app.notify (rules and outbound switch); it is self-contained.
