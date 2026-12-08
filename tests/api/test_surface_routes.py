@@ -148,6 +148,35 @@ def test_moneyness_grid_evaluates_stored_svi(client, session_factory):
     assert Decimal(cell["value"]) == Decimal("0.4")
 
 
+def test_moneyness_grid_reads_raw_interp_points(client, session_factory):
+    with session_factory() as s:
+        stock = add_stock(s, "SRFRAW")
+        surf = add_surface(
+            s,
+            stock,
+            dt.datetime.combine(_yesterday(), dt.time(16, 30), tzinfo=dt.UTC),
+        )
+        surf.model = "raw_interp"
+        surf.params = {
+            "model": "raw_interp",
+            "slices": [
+                {
+                    "expiry_years": 0.25,
+                    "params": None,
+                    "log_moneyness": [-0.1, 0.0, 0.1],
+                    "total_variance": [0.05, 0.04, 0.05],
+                }
+            ],
+        }
+        s.commit()
+    body = client.get("/api/surface/SRFRAW?axis=moneyness").json()
+    assert body["status"] == "ok"
+    atm = body["cells"][0][3]
+    assert Decimal(atm["value"]) == Decimal("0.4")
+    # 80% of the forward is outside the quoted range: unavailable, not extrapolated.
+    assert body["cells"][0][0]["status"] == "unavailable"
+
+
 def test_past_as_of_is_cacheable(client, session_factory):
     _seed_grid(session_factory, "SRFCACHE")
     r = client.get(f"/api/surface/SRFCACHE?asof={_yesterday().isoformat()}")

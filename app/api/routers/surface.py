@@ -625,6 +625,23 @@ def _svi_iv(params: dict[str, Any], t: float, strike_pct: int) -> float | None:
     return math.sqrt(w / t)
 
 
+def _raw_iv(sl: dict[str, Any], t: float, strike_pct: int) -> float | None:
+    """IV from stored raw_interp points, linear in k, only inside the fitted range."""
+    ks, ws = sl.get("log_moneyness"), sl.get("total_variance")
+    if not ks or not ws or t <= 0:
+        return None
+    k = math.log(strike_pct / 100)
+    if k < ks[0] or k > ks[-1]:
+        return None
+    for i in range(1, len(ks)):
+        if k <= ks[i]:
+            span = ks[i] - ks[i - 1]
+            lam = 0.0 if span == 0 else (k - ks[i - 1]) / span
+            w = (1 - lam) * ws[i - 1] + lam * ws[i]
+            return math.sqrt(w / t) if w > 0 else None
+    return None
+
+
 def _moneyness_grid(
     session: SessionDep, underlying_id: int, asof: dt.date | None, base: dict
 ) -> dict:
@@ -644,12 +661,12 @@ def _moneyness_grid(
     slices = [
         sl
         for sl in (surf.params or {}).get("slices", [])
-        if sl.get("params") is not None
+        if sl.get("params") is not None or sl.get("log_moneyness")
     ]
     if not slices:
         return {
             "status": "unavailable",
-            "reason": f"stored {surf.model} surface has no per-expiry SVI slices",
+            "reason": f"stored {surf.model} surface has no per-expiry points to read",
             **base,
         }
     rows = [f"{round(sl['expiry_years'] * 365)}D" for sl in slices][:GRID_MAX_ROWS]
@@ -659,9 +676,14 @@ def _moneyness_grid(
     for sl in slices[:GRID_MAX_ROWS]:
         line = []
         for p in MONEYNESS_POINTS:
-            iv = _svi_iv(sl["params"], float(sl["expiry_years"]), p)
+            t = float(sl["expiry_years"])
+            iv = (
+                _svi_iv(sl["params"], t, p)
+                if sl.get("params") is not None
+                else _raw_iv(sl, t, p)
+            )
             if iv is None:
-                line.append(missing("SVI total variance not positive here"))
+                line.append(missing("outside the quoted strike range"))
             else:
                 d = Decimal(repr(round(iv, 8)))
                 values.append(d)
