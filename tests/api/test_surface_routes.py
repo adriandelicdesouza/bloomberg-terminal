@@ -545,6 +545,7 @@ def test_richcheap_ok_for_watchlist_with_pending_rule(client, session_factory):
             iv30=Decimal("0.23"),
             hv20=Decimal("0.20"),
             rr25=Decimal("0.02"),
+            iv90=Decimal("0.25"),
             term_ratio=Decimal("1.08"),
         )
         add_close(s, stock, _yesterday(), "150")
@@ -556,6 +557,9 @@ def test_richcheap_ok_for_watchlist_with_pending_rule(client, session_factory):
     assert row["iv30"]["value"] == "0.23000000"
     assert row["iv_hv"]["value"] == "1.1500"
     assert row["ivr"]["status"] == "warming_up"
+    # 30-90 and 25D skew are in vol points: (IV90 - IV30) x 100 and rr25 x 100.
+    assert row["skew_25d"]["value"] == "2.00"
+    assert row["term_30_90"]["value"] == "2.00"
     # IV rank is warming up, so the IV30/HV20 fallback decides: 1.15 is Fair.
     assert row["rich_cheap"]["status"] == "ok"
     assert row["rich_cheap"]["value"] == "Fair"
