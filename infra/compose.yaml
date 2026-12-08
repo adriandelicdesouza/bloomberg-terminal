@@ -104,6 +104,9 @@ services:
       dockerfile: infra/api.Dockerfile
     restart: unless-stopped
     mem_limit: 1g
+    # Loopback only (DG-08 resolved): 127.0.0.1 binding, never the LAN or internet.
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8197}:8080"
     group_add:
       - "${PLATFORM_SECRETS_GID:?set PLATFORM_SECRETS_GID in the env file (see infra/README.md)}"
     environment:

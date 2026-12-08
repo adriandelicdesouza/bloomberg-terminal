@@ -142,9 +142,8 @@ cd backend && python main.py
 
 ### Run the platform (Docker)
 
-The platform API, worker and Postgres run through Compose. The API is designed to publish on
-`127.0.0.1:${API_HOST_PORT}` (default 8197), but the base `infra/compose.yaml` does not yet contain that port
-mapping. See [docs/DOC_GAPS.md](docs/DOC_GAPS.md) (DG-08). Setup, secrets and overlays are in [infra/README.md](infra/README.md).
+The platform API, worker and Postgres run through Compose. The API is published on loopback only, at
+`127.0.0.1:${API_HOST_PORT}` (default 8197). Setup, secrets and overlays are in [infra/README.md](infra/README.md).
 
 ### Local CI
 
