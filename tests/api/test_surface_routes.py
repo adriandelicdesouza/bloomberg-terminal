@@ -560,6 +560,41 @@ def test_richcheap_ok_for_watchlist_with_pending_rule(client, session_factory):
     assert "open decision" in row["rich_cheap"]["reason"]
 
 
+def test_richcheap_expected_move_uses_expiry_nearest_30_days(client, session_factory):
+    now = dt.datetime.now(dt.UTC)
+    day = _yesterday()
+    with session_factory() as s:
+        stock = add_stock(s, "SRFEM")
+        add_metrics(
+            s,
+            stock,
+            day,
+            iv30=Decimal("0.23"),
+            hv20=Decimal("0.20"),
+            expected_move=[
+                {
+                    "expiry": (day + dt.timedelta(days=7)).isoformat(),
+                    "move_pct": "0.03",
+                },
+                {
+                    "expiry": (day + dt.timedelta(days=31)).isoformat(),
+                    "move_pct": "0.07",
+                },
+                {
+                    "expiry": (day + dt.timedelta(days=90)).isoformat(),
+                    "move_pct": "0.12",
+                },
+            ],
+        )
+        add_close(s, stock, day, "150")
+        s.add(WatchlistItem(instrument_id=stock.id, added_at=now))
+        s.commit()
+    body = client.get("/api/surface/richcheap?universe=watchlist").json()
+    row = next(r for r in body["rows"] if r["symbol"] == "SRFEM")
+    assert row["exp_move_1m"]["status"] == "ok"
+    assert row["exp_move_1m"]["value"] == "0.07"
+
+
 def test_richcheap_empty_holdings_is_unavailable(client):
     body = client.get("/api/surface/richcheap?universe=holdings").json()
     assert body["status"] == "unavailable"
