@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.cik import SEC_SOURCE, resolve_cik, stored_cik
-from app.api.db.models_market import QuoteSnapshot
+from app.api.db.models_market import PriceDaily, QuoteSnapshot
 from app.api.db.models_ref import Exchange, Instrument
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.val import Val, ok_val, unavailable_val
@@ -344,3 +344,53 @@ def create_instrument(body: InstrumentIn, session: SessionDep) -> dict:
         ) from exc
     session.refresh(inst)
     return {"status": "ok", "item": _json(inst)}
+
+
+_PRICE_RANGE_DAYS = {"1M": 31, "3M": 92, "6M": 183, "1Y": 366, "5Y": 1827, "Max": None}
+
+
+@router.get("/{instrument_id}/prices")
+def instrument_prices(
+    instrument_id: int,
+    session: SessionDep,
+    range: str = Query("1Y", pattern="^(1M|3M|6M|1Y|5Y|Max)$"),  # noqa: A002
+    max_points: int = Query(5000, ge=1, le=10000),
+) -> dict:
+    """Stored daily closes for the GP page: Val of {bars, source, adjusted, as_of}.
+
+    Bars are [date, open, high, low, close, volume] as strings. Nothing is filled in:
+    no stored rows means unavailable.
+    """
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    stmt = select(PriceDaily).where(PriceDaily.instrument_id == instrument_id)
+    days = _PRICE_RANGE_DAYS[range]
+    if days is not None:
+        since = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=days)
+        stmt = stmt.where(PriceDaily.trade_date >= since)
+    rows = session.scalars(
+        stmt.order_by(PriceDaily.trade_date.desc()).limit(max_points)
+    ).all()
+    if not rows:
+        return unavailable_val(f"no daily prices stored for {inst.display_symbol}")
+    rows.reverse()
+
+    def text(v):  # noqa: ANN001
+        return "" if v is None else str(v)
+
+    bars = [
+        [
+            r.trade_date.isoformat(),
+            text(r.open),
+            text(r.high),
+            text(r.low),
+            text(r.close),
+            text(r.volume),
+        ]
+        for r in rows
+    ]
+    source = rows[-1].source
+    as_of = iso(rows[-1].retrieved_at)
+    value = {"bars": bars, "source": source, "adjusted": False, "as_of": as_of}
+    return ok_val(value, source, as_of)

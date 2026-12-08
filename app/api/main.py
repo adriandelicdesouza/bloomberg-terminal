@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import auth
 from app.api.routers import (
+    ai,
     alerts,
     econ,
     forex,
@@ -56,6 +57,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
 
     for module in (
         system,
+        ai,
         pf,
         pf_views,
         trades,
