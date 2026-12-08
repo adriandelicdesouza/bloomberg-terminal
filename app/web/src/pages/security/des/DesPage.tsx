@@ -81,14 +81,14 @@ export function DesView({ profile, instrument, locations }: DesViewProps) {
   const idRows: KV[] = i
     ? [
         { label: "Ticker", value: i.ticker, source: "instrument" },
-        { label: "CIK", value: i.cik.status === "ok" ? { ...i.cik, value: cikText(i.cik.value) } : i.cik, source: "instrument" },
+        { label: "CIK", value: i.cik?.status === "ok" ? { ...i.cik, value: cikText(i.cik.value) } : (i.cik ?? { status: "unavailable", reason: "no CIK" }), source: "instrument" },
         { label: "FIGI", value: i.figi, source: "instrument" },
         { label: "Composite FIGI", value: i.composite_figi, source: "instrument" },
         { label: "Security type", value: i.security_type, source: "instrument" },
-        { label: "Yahoo symbol", value: i.provider_symbols.yfinance ?? { status: "unavailable", reason: "no provider symbol" }, source: "instrument" },
+        { label: "Yahoo symbol", value: i.provider_symbols?.yfinance ?? { status: "unavailable", reason: "no provider symbol" }, source: "instrument" },
       ]
     : [];
-  const cik = i?.cik.status === "ok" || i?.cik.status === "stale" ? i.cik.value : undefined;
+  const cik = i?.cik?.status === "ok" || i?.cik?.status === "stale" ? i.cik.value : undefined;
   const profileMenu = cik ? [{ label: "Open filing index", href: filingIndexHref(cik) }] : [{ label: "Open filing index (CIK n/a)", onSelect: () => undefined }];
   const locs = locations && (locations.status === "ok" || locations.status === "stale") ? locations.value.rows : [];
   const locRows: KV[] = locs.map((l) => ({

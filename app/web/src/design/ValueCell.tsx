@@ -21,12 +21,12 @@ export function signOf(s: string): -1 | 0 | 1 {
 /** One formatted value with sign/arrow, colour and status (components.md, ValueCell). */
 export function ValueCell({ value, format, arrow = false, colour = "none" }: ValueCellProps) {
   const id = useId();
-  if (!("value" in value) || value.value === null) {
+  if (value === undefined || !("value" in value) || value.value === null) {
     const text = value.status === "unavailable" ? "n/a" : "warming up";
     return (
-      <span className="num" style={{ color: cssVar("text.muted") }} title={("reason" in value ? value.reason : "no data")} aria-describedby={id}>
+      <span className="num" style={{ color: cssVar("text.muted") }} title={(((value as { reason?: string } | undefined)?.reason ?? "no data"))} aria-describedby={id}>
         {text}
-        <VisuallyHidden id={id}>{("reason" in value ? value.reason : "no data")}</VisuallyHidden>
+        <VisuallyHidden id={id}>{(((value as { reason?: string } | undefined)?.reason ?? "no data"))}</VisuallyHidden>
       </span>
     );
   }
@@ -39,7 +39,7 @@ export function ValueCell({ value, format, arrow = false, colour = "none" }: Val
     <span className="num" style={{ color: cssVar(tone) }} aria-label={spoken}>
       {arrowChar && <span aria-hidden="true">{arrowChar}</span>}
       {shown}
-      {value.status === "stale" && <StaleBadge reason={`${("reason" in value ? value.reason : "no data")} (as of ${value.as_of})`} />}
+      {value.status === "stale" && <StaleBadge reason={`${(((value as { reason?: string } | undefined)?.reason ?? "no data"))} (as of ${value.as_of})`} />}
     </span>
   );
 }

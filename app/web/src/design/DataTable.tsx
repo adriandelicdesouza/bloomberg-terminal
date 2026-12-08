@@ -69,7 +69,7 @@ export function sortRows<R>(rows: Indexed<R>[], column: Column<R>, dir: "asc" | 
 }
 
 function cellTone<R>(column: Column<R>, v: Val<string>): TextToken {
-  if (!("value" in v)) return "text.muted";
+  if (v === undefined || !("value" in v)) return "text.muted";
   if (column.colour === "sign") {
     const s = signOf(v.value);
     return s > 0 ? "text.up" : s < 0 ? "text.down" : "text.value";
@@ -91,11 +91,11 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   const v = column.field(row);
   const align = column.align ?? (first ? "left" : "right");
   let content: ReactNode;
-  if (!("value" in v) || v.value === null) {
+  if (v === undefined || !("value" in v) || v.value === null) {
     content = (
-      <span title={("reason" in v ? v.reason : "no data")}>
+      <span title={(((v as { reason?: string } | undefined)?.reason ?? "no data"))}>
         {v.status === "unavailable" ? "n/a" : "warming up"}
-        <VisuallyHidden>{("reason" in v ? v.reason : "no data")}</VisuallyHidden>
+        <VisuallyHidden>{(((v as { reason?: string } | undefined)?.reason ?? "no data"))}</VisuallyHidden>
       </span>
     );
   } else {
@@ -113,7 +113,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     );
     // Model marks and rejected quotes keep their value and show an M suffix or a tooltip (PORT.md, Holdings).
     if ((v.flags ?? []).includes("model_mark")) content = <>{content} M</>;
-    if (v.status === "stale") content = <>{content}<StaleBadge reason={("reason" in v ? v.reason : "no data")} /></>;
+    if (v.status === "stale") content = <>{content}<StaleBadge reason={(((v as { reason?: string } | undefined)?.reason ?? "no data"))} /></>;
   }
   const style = {
     textAlign: align,

@@ -138,7 +138,7 @@ export function QuoteStrip({ ticker, exchange, currency, quote }: QuoteStripProp
           {head} <span style={{ color: cssVar("text.label") }}>{NA}</span> <span style={{ color: cssVar("text.label") }}>{NA}</span>
         </div>
         <div style={{ fontSize: "14px" }}>
-          <span style={{ color: cssVar("text.warning") }}>{"reason" in quote ? quote.reason : "no data"}</span>{" "}
+          <span style={{ color: cssVar("text.warning") }}>{((quote as { reason?: string } | undefined)?.reason ?? "no data")}</span>{" "}
           <span style={{ color: cssVar("text.label") }}>Vol</span> {NA}{" "}
           <span style={{ color: cssVar("text.label") }}>O</span> {NA}{" "}
           <span style={{ color: cssVar("text.label") }}>H</span> {NA}{" "}
@@ -200,7 +200,7 @@ export function PortfolioStrip({ summary }: PortfolioStripProps) {
     );
   }
   if (!("value" in summary) || summary.value === null) {
-    const reason = "reason" in summary ? summary.reason : "no data";
+    const reason = ((summary as { reason?: string } | undefined)?.reason ?? "no data");
     return (
       <section aria-label="Portfolio" style={{ padding: "2px 8px" }}>
         <div>PORT USD</div>
