@@ -13,7 +13,9 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
+from app.api.cik import SEC_SOURCE, resolve_cik, stored_cik
 from app.api.db.models_market import QuoteSnapshot
 from app.api.db.models_ref import Exchange, Instrument
 from app.api.deps import SessionDep, iso, money, not_found
@@ -237,6 +239,15 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
     return ok_val(value.model_dump(), snap.source, iso(snap.ts))
 
 
+def _cik_val(session: Session, inst: Instrument) -> dict:
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return unavailable_val(problem or "no CIK available")
+    _, retrieved = stored_cik(session, inst.id)
+    as_of = iso(retrieved) if retrieved else None
+    return ok_val(cik, SEC_SOURCE, as_of)
+
+
 @router.get("/{instrument_id}")
 def get_instrument(instrument_id: int, session: SessionDep) -> dict:
     inst = session.get(Instrument, instrument_id)
@@ -248,7 +259,7 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
     value = {
         **item,
         "ticker": ok_val(inst.display_symbol, inst.source, item["retrieved_at"]),
-        "cik": unavailable_val("no CIK mapping stored for this instrument"),
+        "cik": _cik_val(session, inst),
         "figi": unavailable_val("no OpenFIGI mapping stored yet"),
         "composite_figi": unavailable_val("no OpenFIGI mapping stored yet"),
         "security_type": ok_val(inst.kind, inst.source, item["retrieved_at"]),
