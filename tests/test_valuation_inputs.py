@@ -143,3 +143,15 @@ def test_total_debt_sums_borrowings_only() -> None:
     year.items["commercial_paper"] = Item(D(5), "us-gaap:z", "a")
     assert total_debt(year)[0] == D(95)
     assert total_debt(Year(dt.date(2026, 9, 30)))[0] is None
+
+
+def test_derived_ebit_is_flagged_and_explained() -> None:
+    years = _years()
+    for y in years:
+        y.items["ebit"] = Item(
+            y.items["ebit"].value, "derived:pretax+interest_expense", "a"
+        )
+    a = derive(years, SHARES, MARKET, TODAY)
+    assert "ebit_derived" in a.flags
+    margin_note = next(n for n in a.notes if n.key == "ebit_margin")
+    assert "pretax income plus interest" in margin_note.rule

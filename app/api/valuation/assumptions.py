@@ -212,13 +212,24 @@ def derive(
     if not margins:
         raise Unavailable("no operating margin history")
     ebit_margin = sum(margins, D(0)) / len(margins)
+    derived_ebit = any(
+        y.items["ebit"].tag.startswith("derived:") for y in years[:MARGIN_YEARS]
+    )
+    if derived_ebit:
+        flags.append("ebit_derived")
     note(
         "ebit_margin",
         "Operating (EBIT) margin",
         ebit_margin,
         sec,
         as_of,
-        f"mean of the last {len(margins)} annual operating margins, held flat",
+        f"mean of the last {len(margins)} annual operating margins, held flat"
+        + (
+            "; operating income is not tagged, so pretax income plus interest "
+            "expense is used"
+            if derived_ebit
+            else ""
+        ),
     )
 
     rates = []

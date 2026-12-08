@@ -21,6 +21,7 @@ FLOW_TAGS: dict[str, list[str]] = {
         "SalesRevenueNet",
     ],
     "ebit": ["OperatingIncomeLoss"],
+    "interest_expense": ["InterestExpense", "InterestExpenseNonoperating"],
     "pretax": [
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
@@ -30,6 +31,7 @@ FLOW_TAGS: dict[str, list[str]] = {
         "DepreciationDepletionAndAmortization",
         "DepreciationAmortizationAndAccretionNet",
         "DepreciationAndAmortization",
+        "Depreciation",
     ],
     "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
 }
@@ -66,19 +68,29 @@ class Year:
 def _pick(
     session: Session, cik: str, tags: list[str], want: str
 ) -> dict[dt.date, Item]:
+    """One series per line. Tags are in priority order and fill each other's gaps by
+    period, because a filer can switch tag over time (revenue is the usual case)."""
+    out: dict[dt.date, Item] = {}
     for tag in tags:
         found = _latest_by_period(session, cik, tag, want)  # type: ignore[arg-type]
-        if found:
-            return {
-                end: Item(f.value, f"{f.taxonomy}:{f.tag}", fl.accession)
-                for end, (f, fl) in found.items()
-            }
-    return {}
+        for end, (f, fl) in found.items():
+            out.setdefault(end, Item(f.value, f"{f.taxonomy}:{f.tag}", fl.accession))
+    return out
 
 
 def annual_history(session: Session, cik: str) -> list[Year]:
     """Newest-first annual years that have both revenue and operating income."""
     flows = {k: _pick(session, cik, t, "annual") for k, t in FLOW_TAGS.items()}
+    # Some filers (IBM) tag no operating income. Fall back to pretax income plus
+    # interest expense, flagged on the year and in the run's flags.
+    for end, pretax in flows["pretax"].items():
+        interest = flows["interest_expense"].get(end)
+        if end not in flows["ebit"] and interest is not None:
+            flows["ebit"][end] = Item(
+                pretax.value + interest.value,
+                "derived:pretax+interest_expense",
+                pretax.accession,
+            )
     ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:MAX_YEARS]
     instants = {k: _pick(session, cik, t, "instant") for k, t in INSTANT_TAGS.items()}
     years: list[Year] = []
