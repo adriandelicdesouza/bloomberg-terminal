@@ -64,7 +64,13 @@ The frontend provides a terminal-style interface for navigating financial inform
 
 ```text
 bloomberg-terminal/
-├── backend/
+├── app/                        # platform services (target architecture, see docs/spec/02-architecture.md)
+│   ├── api/                    # platform FastAPI app (routers: pf, forex, econ, geo, sec, options, alerts, ...)
+│   ├── worker/                 # scheduled jobs (prices, filings, revalue, backup); schedule.toml
+│   ├── web/                    # React/Vite frontend (npm: typecheck, lint, test, build, e2e)
+│   ├── notify/                 # notification rules and digest (outbound sending ships disabled)
+│   └── migrations/             # Alembic migrations for Postgres 17
+├── backend/                    # current legacy-terminal FastAPI app, replaced step by step (see CLAUDE.md)
 │   ├── main.py                 # FastAPI app: quotes, macro, news, alerts, classic DCF, static files
 │   ├── valuation_defaults.py   # shared valuation defaults and formulas (classic DCF and engine)
 │   ├── engine_api.py           # /api/engine: valuation engine jobs (belief DCF, polytope, options, audit)
@@ -79,11 +85,20 @@ bloomberg-terminal/
 │   # requirements.txt): erp_engine (packages/engine), nd_geometry (packages/geometry),
 │   # dcf_core (packages/dcf-oracle), options_platform (packages/options).
 │   # backend/vendor/ was removed in #65.
-├── frontend/                   # index.html plus static/ (page scripts, options lab, theme)
+├── frontend/                   # legacy terminal: index.html plus static/ (page scripts, options lab, theme)
+├── packages/                   # shared Python packages: engine (erp_engine), geometry, options, forex,
+│                               # portfolio, data (provider interfaces), geo (external GIS), dcf-oracle (test oracle)
+├── infra/                      # Docker Compose (base, dev and prod overlays), Dockerfiles, env examples; see infra/README.md
+├── scripts/                    # CI checks (check_forbidden.py, check_engine_version.py), codegen, research scripts
+├── legacy/                     # imported history of retired repos (excluded from ruff and CI)
+├── tests/                      # legacy-terminal and cross-package tests
 ├── data/                       # runtime data and caches (git-ignored): SQLite, portfolio, SEC and option caches
-├── docs/                       # method notes (SIGNALS.md)
-├── tests/
-├── requirements.txt
+├── docs/
+│   ├── spec/                   # unified platform specification (start at docs/spec/README.md)
+│   ├── SIGNALS.md              # signal method notes
+│   ├── PROJECT_ASSESSMENT.md   # historical point-in-time review (not current)
+│   └── DOC_GAPS.md             # documentation gap register
+├── requirements.txt            # legacy-terminal dependencies plus editable installs of packages/
 └── README.md
 ```
 
@@ -115,18 +130,47 @@ On Windows:
 pip install -r requirements.txt
 ```
 
-### Run the backend
+### Run the legacy terminal
+
+The legacy terminal listens on port 8080 (`TERMINAL_HOST` defaults to `0.0.0.0`, `TERMINAL_PORT` to `8080`):
 
 ```bash
-python backend/main.py
+./start.sh            # creates .venv, installs requirements.txt, then runs backend/main.py
+# or, once the venv is active:
+cd backend && python main.py
 ```
+
+### Run the platform (Docker)
+
+The platform API, worker and Postgres run through Compose. The API is designed to publish on
+`127.0.0.1:${API_HOST_PORT}` (default 8197), but the base `infra/compose.yaml` does not yet contain that port
+mapping. See [docs/DOC_GAPS.md](docs/DOC_GAPS.md) (DG-08). Setup, secrets and overlays are in [infra/README.md](infra/README.md).
+
+### Local CI
+
+`scripts/ci_local.sh` runs the same checks as the GitHub workflows on this machine. It needs Python 3.12, Node 24 and Docker
+(for a throwaway Postgres 17 on `127.0.0.1:55432`).
 
 ## Testing
 
-Run the test suite with:
+Test gates run in CI on every pull request. They are the same as the list in [CLAUDE.md](CLAUDE.md#test-gates):
 
 ```bash
-pytest
+ruff check . && ruff format --check .
+pytest packages/<name>            # one per package: engine, geometry, options, forex, portfolio, data, geo, dcf-oracle
+pytest tests app                  # app and cross-package tests (DB tests need Postgres 17)
+lint-imports                      # package dependency direction
+python scripts/check_engine_version.py   # engine golden values change only with a version bump
+python scripts/check_forbidden.py        # no secrets in tracked files
+cd app/web && npm run typecheck && npm run lint && npm test && npm run build
+```
+
+The legacy terminal's tests run with `pytest` at the repository root (`.github/workflows/tests.yml`, with coverage).
+
+Run the DCF historical-period tests specifically:
+
+```bash
+pytest tests/test_dcf_historical_periods.py
 ```
 
 Run the DCF historical-period tests specifically:
@@ -244,6 +288,30 @@ discounting) by more than 10%.
   (422), `not_sec_registered` (404), `no_sec_financials` (422), `sec_unavailable` (503).
 - `POST /api/dcf/calculate`, `POST /api/dcf/wacc`: classic DCF value and the WACC preview, from the same formula.
 - `POST /api/signals/rescore`: re-score the latest signal run with new weights or thresholds.
+- Other legacy routes: `/api/engine`, `/api/options`, `/api/pf` (portfolio), `/api/signals`. The platform API routers are
+  in `app/api/routers/` (alerts, econ, forex, geo, instruments, markets, options, pf, rates, sec, surface, trades, vols and
+  more). Routes are defined in code; the API is not yet listed in full here.
+
+## Configuration
+
+Configuration comes from environment variables and git-ignored files. Example files hold placeholders only.
+Nothing secret belongs in tracked files.
+
+| Variable | Used by | Default / meaning |
+|---|---|---|
+| `TERMINAL_HOST`, `TERMINAL_PORT` | legacy terminal | `0.0.0.0`, `8080`. `127.0.0.1` limits access to the tunnel and this machine |
+| `TERMINAL_API_TOKEN` | legacy terminal | write token (see Security and network). Else `data/api_token` |
+| `TERMINAL_TRUST_LAN`, `TERMINAL_TRUST_CF_ACCESS` | legacy terminal | write-access trust rules (see Security and network) |
+| `ND_SEC_USER_AGENT` | legacy terminal, valuation engine | SEC contact string. Else `data/sec_user_agent` |
+| `SEC_USER_AGENT` | worker (`app/worker/filings.py`), Compose | SEC contact string. Required by the filings job. Note that this name differs from `ND_SEC_USER_AGENT` (DG-10) |
+| `FRED_API_KEY`, `OPENFIGI_API_KEY`, `BEA_USER_ID` | worker and data adapters | provider keys, optional |
+| `PRICE_BENCHMARKS`, `PRICES_LOOKBACK_DAYS` | worker (via Compose) | `SPY,QQQ`, `7` |
+| `DATABASE_URL` or `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD_FILE` | migrations, worker, API | Postgres connection. Password is read from a file, never from a variable |
+| `PF_DATABASE_URL`, `FX_DATA_DIR`, `FX_LEDGER_PATH` | portfolio and forex packages | storage locations |
+| `WORKER_SCHEDULE_FILE` | worker | overrides `app/worker/schedule.toml` |
+| `GEO_BASE_URL`, `GEO_AUTH_MODE`, `GEO_TIMEOUT_S` | `packages/geo` | external GIS service. Unset means "GIS unavailable" |
+| `NOTIFY_OUTBOUND_ENABLED` | notifications | `0` ships disabled. Only `1` enables sending |
+| `PLATFORM_SECRETS_DIR`, `PLATFORM_SECRETS_GID`, `API_HOST_PORT`, `DEV_DB_PORT` | Compose (`infra/env/*.env`) | see [infra/README.md](infra/README.md) |
 
 ## Development Status
 
@@ -253,13 +321,14 @@ The project is under active development. Core valuation functionality is being d
 
 Contributions are welcome.
 
-When submitting changes:
+Agents and contributors working on the platform must follow [CLAUDE.md](CLAUDE.md): the approved decisions in
+[docs/spec/01-decisions.md](docs/spec/01-decisions.md), the issue workflow, and the test gates. In short:
 
-1. Keep calculations deterministic and reproducible.
-2. Add regression tests for calculation changes.
-3. Avoid modifying unrelated functionality.
-4. Run the test suite before committing.
-5. Document material changes to valuation methodology.
+1. Keep calculations deterministic and reproducible. Python does the authoritative financial maths.
+2. Add regression tests for calculation changes. Engine golden values change only with a version bump.
+3. Avoid modifying unrelated functionality, and keep the package dependency direction.
+4. Run the test gates above before pushing.
+5. Document material changes to valuation methodology, and update the spec when behaviour changes.
 
 ## License
 
