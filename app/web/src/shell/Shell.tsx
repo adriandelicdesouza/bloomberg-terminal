@@ -11,6 +11,7 @@ import { ShellContext, type ShellApi } from "./context";
 import { CommandLine, FunctionTabs, securityTabs, StatusBar } from "./parts";
 import { addRecall, createStore, recallAt, useStore } from "./store";
 import { parseUrl } from "./urlparse";
+import { PageBoundary } from "./PageBoundary";
 
 export interface ShellProps {
   registry?: Registry;
@@ -215,14 +216,16 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
       <CommandContext.Provider value={run}>
         <div className="terminal" data-testid="terminal">
           <CommandLine ref={input} value={state.line} onChange={(v) => store.set({ line: v })} onKeyDown={onKeyDown} message={state.message} />
-          {header?.(route)}
+          {header ? <PageBoundary resetKey={JSON.stringify(route)}>{header(route)}</PageBoundary> : null}
           {tabs.length > 0 && <FunctionTabs tabs={tabs} active={active} label="Function tabs" onRun={run} />}
           {subtabs.length > 0 && <FunctionTabs tabs={subtabs} active={route.kind === "security" ? (route.sub ?? "") : ""} label="Sub-tabs" onRun={run} />}
           <main>
             {Page ? (
-              <Suspense fallback={null}>
-                <Page route={route} />
-              </Suspense>
+              <PageBoundary resetKey={JSON.stringify(route)}>
+                <Suspense fallback={null}>
+                  <Page route={route} />
+                </Suspense>
+              </PageBoundary>
             ) : (
               <EmptyState message={`${label(route)}: page not built yet`} />
             )}
