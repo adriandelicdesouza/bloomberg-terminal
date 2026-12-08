@@ -22,6 +22,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r app/worker/requirements.txt pytest pytest-cov httpx pandas
+          # The root suite imports the workspace packages (platform_data, erp_engine,
+          # options, portfolio, platform_geo, nd_geometry). Install them editable so
+          # collection does not fail with ModuleNotFoundError.
+          pip install alembic -e packages/engine -e packages/data -e packages/geo \
+            -e packages/portfolio -e packages/options -e packages/geometry -e packages/forex
       - name: Test with coverage
         run: pytest -q --cov=backend --cov-report=term-missing:skip-covered --cov-report=xml
       - name: Upload coverage report
