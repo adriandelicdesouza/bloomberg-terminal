@@ -32,7 +32,9 @@ SEC_UA_FILE = Path(__file__).resolve().parent.parent / "data" / "sec_user_agent"
 
 
 def _sec_user_agent() -> str:
-    ua = (os.environ.get("SEC_USER_AGENT") or os.environ.get("ND_SEC_USER_AGENT") or "").strip()
+    ua = (
+        os.environ.get("SEC_USER_AGENT") or os.environ.get("ND_SEC_USER_AGENT") or ""
+    ).strip()
     if not ua:
         try:
             ua = SEC_UA_FILE.read_text().strip()
@@ -567,7 +569,8 @@ def get_macro_data() -> dict:
                 pool.map(
                     lambda native: _macro_rows(f"FRED:{native}", limit=24),
                     all_series.values(),
-                ), strict=False,
+                ),
+                strict=False,
             )
         )
 

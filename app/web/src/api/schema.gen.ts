@@ -465,6 +465,12 @@ export interface RowsResponse {
   rows: ForwardRow[];
 }
 
+export interface RuleIn {
+  instrument: string;
+  condition: "above" | "below" | "change_pct_above";
+  threshold: string;
+}
+
 export interface RunRowOut {
   started_at: string;
   duration_s: number | null;
@@ -676,6 +682,14 @@ export interface Val_Quote_ {
   as_of?: string | null;
 }
 
+export interface Val_dict_ {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: Record<string, unknown> | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
 export interface Val_str_ {
   status: "ok" | "stale" | "unavailable" | "warming_up";
   value?: string | null;
@@ -703,6 +717,11 @@ export interface WatchIn {
   instrument_id: number;
   note?: string | null;
   tags?: string[];
+}
+
+export interface WhatIfBody {
+  mode?: string;
+  inputs: Record<string, string>;
 }
 
 export interface WhoAmI {

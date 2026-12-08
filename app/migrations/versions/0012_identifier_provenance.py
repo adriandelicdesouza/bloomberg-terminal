@@ -2,7 +2,7 @@
 
 The CIK lookup (#SEC ticker list) stores a ticker-to-CIK mapping. Every stored
 value keeps its source and retrieval time (CLAUDE.md: never fabricate sources).
-Existing rows are left with a null source, which the API reports as unknown.
+The 0001 baseline already has these columns; this step only adds them where missing.
 
 Revision ID: 0012
 Revises: 0011
@@ -12,7 +12,6 @@ Create Date: 2026-12-08
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0012"
@@ -24,23 +23,18 @@ SCHEMA = "ref"
 
 
 def upgrade() -> None:
-    op.add_column(
-        "instrument_identifiers",
-        sa.Column("source", sa.Text(), nullable=True),
-        schema=SCHEMA,
+    # The 0001 baseline already creates both columns (NOT NULL), so a fresh
+    # database has them. Databases created before that need them added.
+    op.execute(
+        f"ALTER TABLE {SCHEMA}.instrument_identifiers "
+        "ADD COLUMN IF NOT EXISTS source TEXT"
     )
-    op.add_column(
-        "instrument_identifiers",
-        sa.Column(
-            "retrieved_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=True,
-        ),
-        schema=SCHEMA,
+    op.execute(
+        f"ALTER TABLE {SCHEMA}.instrument_identifiers "
+        "ADD COLUMN IF NOT EXISTS retrieved_at TIMESTAMPTZ DEFAULT now()"
     )
 
 
 def downgrade() -> None:
-    op.drop_column("instrument_identifiers", "retrieved_at", schema=SCHEMA)
-    op.drop_column("instrument_identifiers", "source", schema=SCHEMA)
+    # The columns belong to the 0001 baseline; dropping them here would break it.
+    pass

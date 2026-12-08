@@ -193,3 +193,12 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Playwright e2e and axe
         run: npx playwright test --trace off
+      - name: Upload Playwright output (new visual baselines are in here)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-output
+          path: |
+            app/web/test-results
+            app/web/e2e/snapshots.spec.ts-snapshots
+          if-no-files-found: ignore
