@@ -5,7 +5,7 @@ environment (overlays, not profiles; the ERP pattern):
 
 | File | Role |
 |---|---|
-| `compose.yaml` | Base: `db` (postgres:17-alpine, named volume, `pg_isready` healthcheck), `migrate` (one-shot `alembic upgrade head`), `worker` (scheduled jobs, `app/worker`, `infra/worker.Dockerfile`, 512 MB) and `api` (platform FastAPI, `infra/api.Dockerfile`, 1 GB, healthcheck on `/api/health`). `api` has no `ports:` entry yet (see DG-08 in [docs/DOC_GAPS.md](../docs/DOC_GAPS.md)) |
+| `compose.yaml` | Base: `db` (postgres:17-alpine, named volume, `pg_isready` healthcheck), `migrate` (one-shot `alembic upgrade head`), `worker` (scheduled jobs, `app/worker`, `infra/worker.Dockerfile`, 512 MB) and `api` (platform FastAPI, `infra/api.Dockerfile`, 1 GB, healthcheck on `/api/health`), published on `127.0.0.1:${API_HOST_PORT:-8197}` only |
 | `compose.dev.yaml` | Project `platform-dev`. Publishes the db on `127.0.0.1:${DEV_DB_PORT}` (default 55432) only |
 | `compose.prod.yaml` | Project `platform-prod`. Publishes no port |
 | `migrate.Dockerfile` | python:3.12-slim with alembic, sqlalchemy and psycopg; copies `app/migrations`; runs as non-root `migrate` (uid 10002) |
@@ -75,11 +75,9 @@ docker compose --env-file infra/env/prod.env \
   up --build db migrate
 ```
 
-The `api` and `worker` services are defined in `compose.yaml`. The intended design publishes the API on
-`127.0.0.1:${API_HOST_PORT}` (default 8197) (container 8080) so it does not clash with the legacy terminal on host
-8080. **Current state (DG-08):** `compose.yaml` has no `ports:` entry for `api`, and `API_HOST_PORT` is not used by any
-compose file, so the API is not reachable from the host through Compose yet. Adding the mapping is a code change that
-needs owner sign-off; moving the public route to the API is a separate cutover that also needs Adrian's explicit approval.
+The `api` and `worker` services are defined in `compose.yaml`. The API is published on `127.0.0.1:${API_HOST_PORT}` (default 8197) (container 8080) so it does not clash with the
+legacy terminal on host 8080. It is bound to loopback only, so it is not reachable from the LAN or the internet.
+Moving the public route to the API is a separate cutover that needs Adrian's explicit approval.
 
 ## Migrations without Compose
 
