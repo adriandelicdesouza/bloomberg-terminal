@@ -10,9 +10,12 @@ Verified 2026-12-06 (``TERMS_CHECKED``):
 * Base URL ``https://external-api.kalshi.com/trade-api/v2``.
 * Endpoints used: ``GET /markets`` (``status``, ``series_ticker``, ``event_ticker``,
   ``tickers``, ``limit``, ``cursor``) and ``GET /markets/{ticker}`` (404 for unknown).
-* Terms: ``TERMS_URLS``. The Developer Agreement text could not be retrieved during the
-  check; the public docs describe unauthenticated market-data access and set no
-  prohibition on it. Re-check before relying on this adapter beyond personal research.
+* Terms: ``TERMS_URLS``. Kalshi Developer Agreement v1.1 (D40 check, 2026-12-07)
+  §3.1 prohibits storing or caching API data except to trade on Kalshi. Verdict:
+  FORBIDDEN for local storage. The public docs do not restate it. Canada is unverified.
+  **Owner decision (D52, 2026-12-08): keep this adapter with the risk accepted.** It is
+  for personal, low-volume, read-only use, with caching throttled and the data labelled.
+  Re-check the terms before any wider use.
 * Rate limit: unauthenticated requests are "subject to separate limits" with no numbers
   published. This adapter uses ``RATE_LIMIT`` (1 request per second, client side) and
   backs off on HTTP 429 through the shared retry policy.

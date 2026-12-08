@@ -139,6 +139,29 @@ def load_user_agent(
 
 # ------------------------------------------------------------------ parsers
 
+COMPANY_TICKERS_URL: Final = "https://www.sec.gov/files/company_tickers.json"
+
+
+def parse_company_tickers(raw: bytes) -> dict[str, str]:
+    """Parse SEC's company_tickers.json, a map of rows with cik_str and ticker.
+
+    Tickers are upper-cased. A duplicate ticker keeps its first CIK, the file's order.
+    """
+    doc = _json(raw)
+    if not isinstance(doc, dict):
+        raise _error(ErrorKind.BAD_DATA, "company_tickers: not an object")
+    out: dict[str, str] = {}
+    for row in doc.values():
+        if not isinstance(row, dict):
+            continue
+        ticker = str(row.get("ticker", "")).strip().upper()
+        cik = row.get("cik_str")
+        # _json parses integers as Decimal; a CIK must be a positive whole number.
+        if not ticker or not isinstance(cik, Decimal) or cik <= 0 or cik % 1 != 0:
+            continue
+        out.setdefault(ticker, str(int(cik)).zfill(10))
+    return out
+
 
 def _json(payload: bytes) -> Any:
     try:
@@ -545,6 +568,15 @@ class SecProvider:
 
     def submissions(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
         return self._call({"op": "submissions", "cik": cik})
+
+    def company_tickers(self) -> dict[str, str]:
+        """SEC's ticker list as {TICKER: zero-padded CIK}. Raises ProviderError.
+
+        SEC publishes this file at a www.sec.gov path, not the data host, so the full
+        URL is passed to _get. Used to map an instrument ticker to its CIK once.
+        """
+        raw = self._get(COMPANY_TICKERS_URL)
+        return parse_company_tickers(raw)
 
     def companyfacts(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
         return self._call({"op": "companyfacts", "cik": cik})

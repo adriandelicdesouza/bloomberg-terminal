@@ -400,6 +400,18 @@ Adrian answered FQ1 to FQ7 on 2026-12-07 with the recommended option on each. FQ
 
 **D51. scikit-learn is approved for the forex walk-forward research** (extends [O15](#o15); Adrian's choice on the #96 decision card, 2026-12-07). `forex.research.meters` uses `sklearn.linear_model.LogisticRegression`, and walk-forward depends on it. The forex package is `packages/forex` (#96). It is research-only and never books P&L (D11).
 
+### Decided from open items (2026-12-08)
+
+Adrian answered these in the issue comments on 2026-12-08 and accepted #203 and #206 on the same date.
+
+**D52. Kalshi kept with accepted risk** (#203, option 1). The D40 terms check found that Kalshi Developer Agreement v1.1 §3.1 prohibits storing or caching API data except to trade on Kalshi. Adrian accepts that breach for personal, low-volume, read-only use, with caching throttled and the data labelled. The adapter in `packages/data` stays unchanged, and its docstring records the verdict and the decision. Re-check before wider use.
+
+**D53. Revenue and fade belief ranges recalibrated; EBIT and cash flow unchanged** (#277, option 1). Held-out 80% coverage was 64.9%, short mainly on revenue at horizons 2–3 ([band-coverage study](../research/band-coverage.md)). Only the revenue growth and fade ranges change. Acceptance: held-out coverage within the CI of 80%. Work in #360.
+
+**D54. `tv_share` reported only for meaningful draws** (#281, option 1). `tv_share` is reported only where EV > 0 and explicit-period PV ≥ 0. Other draws are marked `not_meaningful`, and their share is shown. Engine numbers are unchanged. Work in #361.
+
+The #206 review outcome (R1–R24) is recorded on [#206](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/206); its changes are in #363–#366.
+
 ### Rules carried over from equity-research-platform (binding)
 
 - Python for all authoritative financial calculations, with exact Decimal in the engine. The browser does no financial calculations (ERP D25).
