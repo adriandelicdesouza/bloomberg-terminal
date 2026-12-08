@@ -5,7 +5,7 @@
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { fromWire } from "../../../api/val";
 import type { Val } from "../../../api/val";
-import { date, greek, pct, price } from "../../../format";
+import { date, greek, ivPct, price } from "../../../format";
 import { text } from "../shared/state";
 import type { DividendsResponse, RowsResponse, PricesResponse } from "../shared/types";
 
@@ -30,9 +30,9 @@ export function ForwardsPanel({ state, data }: { state: PanelState; data: RowsRe
     { key: "forward", label: "Forward", field: (r) => val(r.forward), format: price },
     { key: "residual", label: "Parity residual", field: (r) => val(r.parity_residual), format: (s) => greek(s, 4) },
     { key: "strikes", label: "Strikes used", field: (r) => intText(r.strikes_used), format: (s) => s },
-    { key: "rate", label: "Rate", field: (r) => val(r.rate), format: (s) => pct(s, "yield") },
+    { key: "rate", label: "Rate", field: (r) => val(r.rate), format: (s) => ivPct(s, 2) },
     { key: "div", label: "Implied div", field: (r) => val(r.implied_dividend), format: price },
-    { key: "borrow", label: "Implied borrow", field: (r) => val(r.borrow), format: (s) => pct(s, "yield") },
+    { key: "borrow", label: "Implied borrow", field: (r) => val(r.borrow), format: (s) => ivPct(s, 2) },
   ];
   const s = responseState(data, state);
   return (
@@ -92,7 +92,7 @@ export function DividendSourcesPanel({ state, data }: { state: PanelState; data:
   const cols: Column<DividendsResponse["rows"][number]>[] = [
     { key: "expiry", label: "To expiry", field: (r) => label(r.expiry), format: date, align: "left" },
     { key: "n", label: "Dividends", field: (r) => intText(r.entries.length), format: (s) => s },
-    { key: "implied", label: "Implied yield", field: (r) => val(r.implied_yield), format: (s) => pct(s, "yield") },
+    { key: "implied", label: "Implied yield", field: (r) => val(r.implied_yield), format: (s) => ivPct(s, 2) },
   ];
   const s = responseState(data, state);
   return (

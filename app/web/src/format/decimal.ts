@@ -58,6 +58,12 @@ export function shiftLeft(d: Dec, places: number): Dec {
   return { neg: d.neg, int: int.slice(0, cut).replace(/^0+(?=\d)/, "") || "0", frac: int.slice(cut) + d.frac };
 }
 
+/** Move the decimal point right by `places` (multiply by 10^places, exactly). */
+export function shiftRight(d: Dec, places: number): Dec {
+  const frac = d.frac.padEnd(places, "0");
+  return { neg: d.neg, int: (d.int + frac.slice(0, places)).replace(/^0+(?=\d)/, "") || "0", frac: frac.slice(places) };
+}
+
 export function groupInt(int: string, sep = ","): string {
   return int.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }
