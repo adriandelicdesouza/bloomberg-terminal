@@ -1,6 +1,7 @@
 """Job: daily option chain snapshot and surface build (#141, ``chain_snapshot``, D20).
 
-Universe: the prices universe (holdings, watchlist, benchmarks). For each underlying:
+Universe: the prices universe (holdings, watchlist, benchmarks) plus every active
+equity or ETF instrument. For each underlying:
 
 1. Snapshot the listed chain (the nearest ``CHAIN_MAX_EXPIRIES`` expiries, default 12,
    none under ``CHAIN_MIN_DAYS`` days, default 7) into
@@ -497,6 +498,31 @@ def build_surface(
 # ----------------------------------------------------------------- the job
 
 
+def _chain_universe(
+    conn: psycopg.Connection, env: Mapping[str, str]
+) -> list[tuple[int, str, str]]:
+    """The prices universe plus every active equity or ETF the terminal knows.
+
+    A ticker opened on SURF is created as an instrument, so it gets a chain from the
+    next run without being a holding or a watchlist entry.
+    """
+    base = list(load_universe(conn, env).instruments)
+    seen = {iid for iid, _, _ in base}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, display_symbol, native_currency FROM ref.instruments
+            WHERE is_active AND kind IN ('equity', 'etf') ORDER BY display_symbol
+            """
+        )
+        extra = [
+            (int(r[0]), str(r[1]), str(r[2]).strip())
+            for r in cur.fetchall()
+            if int(r[0]) not in seen
+        ]
+    return base + extra
+
+
 def run_chain_snapshot(
     session: Session,
     conn: psycopg.Connection,
@@ -522,7 +548,7 @@ def run_chain_snapshot(
         ),
     ]
     counts = {"underlyings": 0, "contracts": 0, "surfaces": 0, "skipped": 0}
-    universe = [u for u in load_universe(conn, env).instruments]
+    universe = _chain_universe(conn, env)
     curve = load_curve(session, sources, day, flags)
     session.commit()
     for iid, symbol, currency in universe:
