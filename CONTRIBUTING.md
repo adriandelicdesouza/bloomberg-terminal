@@ -75,5 +75,6 @@ the same pull request. Maintainers merge changes once the gates pass and the rev
 
 ## Licence of contributions
 
-No licence has been chosen for this repository yet (see the README). Do not submit code you do not have the right to
-contribute.
+This is a proprietary, all-rights-reserved project (see [LICENSE](LICENSE)), not open source. Contributions are
+accepted only with the copyright holder's prior written permission. Do not submit code unless you have been granted
+that permission. By submitting a change you agree that it may be used under the same terms.

@@ -336,9 +336,7 @@ Agents and contributors working on the platform must follow [CLAUDE.md](CLAUDE.m
 
 ## License
 
-No licence has been chosen yet, so no licence file is included. Until the owner adds one, the default copyright
-terms apply: you may read the code, but you may not copy, modify or redistribute it without the owner's permission.
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md).
+This software is proprietary and is **not open source**. All rights are reserved. See [LICENSE](LICENSE). The
+repository is publicly visible, but no use, copying, modification or redistribution is permitted without the copyright
+holder's prior written permission. The licence stays in effect while the repository is public, until a different
+licence is published.
