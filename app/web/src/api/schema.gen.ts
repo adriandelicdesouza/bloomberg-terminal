@@ -409,6 +409,13 @@ export interface Quote {
   source: string;
 }
 
+/** One quoted point behind a fitted slice: row index, strike as % of forward, IV. */
+export interface QuotePoint {
+  row: number;
+  x: string;
+  iv: string;
+}
+
 export interface Ratios {
   status: string;
   reason?: string | null;
@@ -601,6 +608,9 @@ export interface SurfaceGridResponse {
   cols: string[];
   cells: ((OkVal | StaleVal | MissingVal)[])[];
   legend: Record<string, string | null>;
+  atm?: (string | null)[];
+  quotes?: QuotePoint[];
+  extrapolated?: boolean[][];
 }
 
 export interface SurfaceHeader {

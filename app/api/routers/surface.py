@@ -71,6 +71,14 @@ class SurfaceHeader(BaseModel):
     as_of: str | None = None
 
 
+class QuotePoint(BaseModel):
+    """One quoted point behind a fitted slice: row index, strike as % of forward, IV."""
+
+    row: int
+    x: str
+    iv: str
+
+
 class SurfaceGridResponse(BaseModel):
     status: Literal["ok", "unavailable"]
     reason: str | None = None
@@ -79,6 +87,12 @@ class SurfaceGridResponse(BaseModel):
     cols: list[str]
     cells: list[list[Val]]
     legend: dict[str, str | None]
+    # Per row, the IV at the at-the-money column (100% of forward or 50 delta).
+    atm: list[str | None] = []
+    # The quoted points the fit used (moneyness axis only; empty if not stored).
+    quotes: list[QuotePoint] = []
+    # Same shape as cells: true where the cell lies outside the quoted strike range.
+    extrapolated: list[list[bool]] = []
 
 
 class TermPoint(BaseModel):
@@ -600,6 +614,13 @@ def grid(
         "min": dec_str(min(values)) if values else None,
         "max": dec_str(max(values)) if values else None,
     }
+    atm_col = cols.index("50") if "50" in cols else None
+    atm = [
+        row[atm_col]["value"]
+        if atm_col is not None and row[atm_col]["status"] == "ok"
+        else None
+        for row in cells
+    ]
     return {
         "status": "ok",
         "reason": None,
@@ -608,6 +629,7 @@ def grid(
         "cols": cols,
         "cells": cells,
         "legend": legend,
+        "atm": atm,
     }
 
 
@@ -669,19 +691,32 @@ def _moneyness_grid(
             "reason": f"stored {surf.model} surface has no per-expiry points to read",
             **base,
         }
-    rows = [f"{round(sl['expiry_years'] * 365)}D" for sl in slices][:GRID_MAX_ROWS]
+    used = slices[:GRID_MAX_ROWS]
+    rows = [f"{round(sl['expiry_years'] * 365)}D" for sl in used]
     cols = [f"{p}%" for p in MONEYNESS_POINTS]
     cells = []
+    extrapolated = []
     values: list[Decimal] = []
-    for sl in slices[:GRID_MAX_ROWS]:
+    quotes: list[dict[str, Any]] = []
+    atm: list[str | None] = []
+    atm_col = MONEYNESS_POINTS.index(100)
+    for ri, sl in enumerate(used):
+        t = float(sl["expiry_years"])
+        ks = sl.get("log_moneyness") or []
+        forward = sl.get("forward")
+        if not ks and forward and sl.get("strikes_used"):
+            ks = sorted(math.log(k / forward) for k in sl["strikes_used"])
+        lo, hi = (min(ks), max(ks)) if ks else (None, None)
         line = []
+        flags = []
         for p in MONEYNESS_POINTS:
-            t = float(sl["expiry_years"])
             iv = (
                 _svi_iv(sl["params"], t, p)
                 if sl.get("params") is not None
                 else _raw_iv(sl, t, p)
             )
+            k = math.log(p / 100)
+            flags.append(lo is not None and (k < lo or k > hi))
             if iv is None:
                 line.append(missing("outside the quoted strike range"))
             else:
@@ -689,6 +724,19 @@ def _moneyness_grid(
                 values.append(d)
                 line.append(ok(d, surf.source, day))
         cells.append(line)
+        extrapolated.append(flags)
+        atm.append(line[atm_col]["value"] if line[atm_col]["status"] == "ok" else None)
+        for k, w in zip(
+            sl.get("log_moneyness") or [], sl.get("total_variance") or [], strict=False
+        ):
+            if w > 0 and t > 0:
+                quotes.append(
+                    {
+                        "row": ri,
+                        "x": f"{100 * math.exp(k):.2f}",
+                        "iv": f"{math.sqrt(w / t):.8f}",
+                    }
+                )
     return {
         "status": "ok",
         "reason": None,
@@ -700,6 +748,9 @@ def _moneyness_grid(
             "min": dec_str(min(values)) if values else None,
             "max": dec_str(max(values)) if values else None,
         },
+        "atm": atm,
+        "quotes": quotes,
+        "extrapolated": extrapolated,
     }
 
 

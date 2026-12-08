@@ -1,6 +1,5 @@
 // SURF 3.2: the 3D surface panel (charts.md, "SURF 3D surface"). Without WebGL it shows the 3.1 table under a
-// Banner (the spec's fallback). The ATM line, quote dots and extrapolated rows need fields the grid route
-// does not return yet, so the footnote says so rather than drawing them.
+// Banner (the spec's fallback). The ATM line, quote dots and extrapolated shading come from the grid route.
 import { Banner, Panel, type PanelState } from "../../../design";
 import { Surface3D, webglAvailable } from "../../../charts";
 import { fromWire } from "../../../api/val";
@@ -29,8 +28,11 @@ export function SurfacePanel({ state, grid, axis, expMode }: { state: PanelState
         legend={{ min: grid.legend.min ?? "0", max: grid.legend.max ?? "1" }}
         format={(s) => ivPct(s)}
         axisTitles={{ x: axis, y: expMode === "Tenors" ? "Tenor" : "Listed Expiry", z: "IV %" }}
+        atm={grid.atm}
+        quotes={grid.quotes}
+        extrapolated={grid.extrapolated}
       />
-      <p style={{ margin: "2px 8px" }}>Not drawn yet: ATM line, quote dots and extrapolated-row shading (the grid route does not return them).</p>
+      <p style={{ margin: "2px 8px" }}>ATM line, quoted points and shaded cells outside the quoted strikes come from the stored fit; a surface stored before this change has no quoted points.</p>
     </Panel>
   );
 }
