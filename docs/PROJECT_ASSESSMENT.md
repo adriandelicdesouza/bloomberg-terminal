@@ -1,5 +1,10 @@
 # Project Assessment: Bloomberg Terminal
 
+> **Historical snapshot.** This review describes commit `feaf5ab`, before `backend/vendor/` was removed (#65), before the
+> platform (`app/`, `packages/`, `infra/`) existed. Do not use it as the current
+> state. For the current state see [../README.md](../README.md), [../infra/README.md](../infra/README.md) and
+> [DOC_GAPS.md](DOC_GAPS.md).
+
 - **Scope:** whole repository (`main`, commit `feaf5ab`), including the vendored engines in `backend/vendor/`.
 - **Method:** repository and history review, code reading of every backend module and every frontend page, the existing test suite, and independent reproduction of the financial formulas where data or code allowed it.
 - **Deliverables:** this report and GitHub issues **#12 to #36** in `adriandelicdesouza/bloomberg-terminal`.

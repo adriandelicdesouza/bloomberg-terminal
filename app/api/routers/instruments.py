@@ -13,8 +13,10 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from app.api.db.models_market import QuoteSnapshot
+from app.api.cik import SEC_SOURCE, resolve_cik, stored_cik
+from app.api.db.models_market import PriceDaily, QuoteSnapshot
 from app.api.db.models_ref import Exchange, Instrument
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.val import Val, ok_val, unavailable_val
@@ -109,16 +111,56 @@ def resolve_instrument(
     exch: str | None = Query(default=None, max_length=8),
 ) -> ResolveResponse:
     """Exact ticker match, optionally narrowed by exchange MIC. No match is an
-    empty list; several matches are all returned so the caller can choose."""
-    return ResolveResponse(matches=_resolve_rows(session, q, exch))
+    empty list; several matches are all returned so the caller can choose.
+
+    With no stored match and no exchange filter, a ticker that Yahoo can price
+    is added once, with its name, currency and source, and returned. A ticker
+    Yahoo cannot price stays unmatched.
+    """
+    matches = _resolve_rows(session, q, exch)
+    if not matches and not exch:
+        added = _add_from_yahoo(session, q)
+        if added is not None:
+            matches = [added]
+    return ResolveResponse(matches=matches)
+
+
+def _add_from_yahoo(session, q: str) -> ResolveMatch | None:
+    from platform_data.adapters.yahoo_quote import SOURCE, lookup_security
+
+    found = lookup_security(q)
+    if found is None:
+        return None
+    inst = Instrument(
+        kind="equity",
+        display_symbol=found.symbol,
+        name=found.name,
+        native_currency=found.currency or "USD",
+        exchange_id=None,
+        source=SOURCE,
+    )
+    session.add(inst)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return None
+    session.refresh(inst)
+    return ResolveMatch(
+        id=inst.id,
+        ticker=inst.display_symbol,
+        exchange=None,
+        name=inst.name,
+        kind=inst.kind,
+    )
 
 
 QUOTE_MAX_AGE = dt.timedelta(minutes=20)
 
 
 def _is_stale(snap: QuoteSnapshot) -> bool:
-    ts = snap.ts if snap.ts.tzinfo else snap.ts.replace(tzinfo=dt.timezone.utc)
-    return dt.datetime.now(dt.timezone.utc) - ts > QUOTE_MAX_AGE
+    ts = snap.ts if snap.ts.tzinfo else snap.ts.replace(tzinfo=dt.UTC)
+    return dt.datetime.now(dt.UTC) - ts > QUOTE_MAX_AGE
 
 
 def _fill_quote(session, inst: Instrument) -> QuoteSnapshot | None:
@@ -180,7 +222,8 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
             snap = fetched
     if snap is None:
         return unavailable_val(
-            "no quote stored for this instrument (source unavailable or symbol not found)"
+            "no quote stored for this instrument "
+            "(source unavailable or symbol not found)"
         )
     value = Quote(
         instrument_id=inst.id,
@@ -196,12 +239,89 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
     return ok_val(value.model_dump(), snap.source, iso(snap.ts))
 
 
+def _cik_val(session: Session, inst: Instrument) -> dict:
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return unavailable_val(problem or "no CIK available")
+    _, retrieved = stored_cik(session, inst.id)
+    as_of = iso(retrieved) if retrieved else None
+    return ok_val(cik, SEC_SOURCE, as_of)
+
+
 @router.get("/{instrument_id}")
 def get_instrument(instrument_id: int, session: SessionDep) -> dict:
     inst = session.get(Instrument, instrument_id)
     if inst is None:
         raise not_found(f"instrument {instrument_id}")
-    return {"status": "ok", "item": _json(inst)}
+    item = _json(inst)
+    # DES reads this as a Val: value.cik and value.provider_symbols are Vals.
+    # ``item`` stays for existing callers.
+    value = {
+        **item,
+        "ticker": ok_val(inst.display_symbol, inst.source, item["retrieved_at"]),
+        "cik": _cik_val(session, inst),
+        "figi": unavailable_val("no OpenFIGI mapping stored yet"),
+        "composite_figi": unavailable_val("no OpenFIGI mapping stored yet"),
+        "security_type": ok_val(inst.kind, inst.source, item["retrieved_at"]),
+        "provider_symbols": {
+            "yfinance": ok_val(inst.display_symbol, inst.source, item["retrieved_at"])
+        },
+    }
+    return {
+        "status": "ok",
+        "item": item,
+        "value": value,
+        "source": inst.source,
+        "as_of": item["retrieved_at"],
+        "reason": None,
+    }
+
+
+@router.get("/{instrument_id}/profile", response_model=Val[dict])
+def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
+    """Company profile for the DES page, from Yahoo (yfinance) for now.
+
+    Each field is a Val of its own: a field Yahoo does not return is unavailable,
+    never guessed. The SEC submissions source (CIK, business address) is not wired
+    yet, so those stay unavailable.
+    """
+    from platform_data.adapters.yahoo_quote import SOURCE, lookup_profile
+
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    as_of = iso(dt.datetime.now(dt.UTC))
+    raw = lookup_profile(inst.display_symbol) or {}
+    fields = (
+        "sector",
+        "industry",
+        "exchange",
+        "fiscal_year_end",
+        "employees",
+        "description",
+        "website",
+    )
+    value: dict[str, dict] = {
+        "name": ok_val(inst.name, inst.source, iso(inst.retrieved_at)),
+        "currency": ok_val(inst.native_currency, inst.source, iso(inst.retrieved_at)),
+    }
+    for field in fields:
+        if field in raw:
+            value[field] = ok_val(raw[field], SOURCE, as_of)
+        else:
+            value[field] = unavailable_val(f"not returned by {SOURCE}")
+    if "currency" in raw:
+        value["currency"] = ok_val(raw["currency"], SOURCE, as_of)
+    return ok_val(value, SOURCE, as_of)
+
+
+@router.get("/{instrument_id}/locations", response_model=Val[dict])
+def instrument_locations(instrument_id: int, session: SessionDep) -> dict:
+    """Company locations come from the GIS service (#355). Until it is
+    configured the answer is unavailable."""
+    if session.get(Instrument, instrument_id) is None:
+        raise not_found(f"instrument {instrument_id}")
+    return unavailable_val("GIS unavailable: locations source not configured (#355)")
 
 
 @router.post("", status_code=201)
@@ -224,3 +344,53 @@ def create_instrument(body: InstrumentIn, session: SessionDep) -> dict:
         ) from exc
     session.refresh(inst)
     return {"status": "ok", "item": _json(inst)}
+
+
+_PRICE_RANGE_DAYS = {"1M": 31, "3M": 92, "6M": 183, "1Y": 366, "5Y": 1827, "Max": None}
+
+
+@router.get("/{instrument_id}/prices")
+def instrument_prices(
+    instrument_id: int,
+    session: SessionDep,
+    range: str = Query("1Y", pattern="^(1M|3M|6M|1Y|5Y|Max)$"),  # noqa: A002
+    max_points: int = Query(5000, ge=1, le=10000),
+) -> dict:
+    """Stored daily closes for the GP page: Val of {bars, source, adjusted, as_of}.
+
+    Bars are [date, open, high, low, close, volume] as strings. Nothing is filled in:
+    no stored rows means unavailable.
+    """
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    stmt = select(PriceDaily).where(PriceDaily.instrument_id == instrument_id)
+    days = _PRICE_RANGE_DAYS[range]
+    if days is not None:
+        since = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=days)
+        stmt = stmt.where(PriceDaily.trade_date >= since)
+    rows = session.scalars(
+        stmt.order_by(PriceDaily.trade_date.desc()).limit(max_points)
+    ).all()
+    if not rows:
+        return unavailable_val(f"no daily prices stored for {inst.display_symbol}")
+    rows.reverse()
+
+    def text(v):  # noqa: ANN001
+        return "" if v is None else str(v)
+
+    bars = [
+        [
+            r.trade_date.isoformat(),
+            text(r.open),
+            text(r.high),
+            text(r.low),
+            text(r.close),
+            text(r.volume),
+        ]
+        for r in rows
+    ]
+    source = rows[-1].source
+    as_of = iso(rows[-1].retrieved_at)
+    value = {"bars": bars, "source": source, "adjusted": False, "as_of": as_of}
+    return ok_val(value, source, as_of)

@@ -22,6 +22,8 @@ export interface Column<R> {
   colour?: "sign" | "flag" | "none";
   /** For colour "flag": word -> text token (e.g. Rich -> text.down). The word is always printed. */
   flagColours?: Record<string, TextToken>;
+  /** Let long text wrap in this column. Off by default, so rows stay one line. */
+  wrap?: boolean;
   /** Target of the cell's link; undefined or empty means no link (no empty href). */
   link?: (row: R) => string | undefined;
   /** Click dispatches this command string (same as typing it). */
@@ -118,7 +120,8 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   const style = {
     textAlign: align,
     padding: "1px 8px",
-    whiteSpace: "nowrap",
+    whiteSpace: column.wrap ? "normal" : "nowrap",
+    overflowWrap: column.wrap ? "anywhere" : undefined,
     color: cssVar(first && v.status !== "unavailable" && v.status !== "warming_up" ? "text.label" : cellTone(column, v)),
   } as const;
   const flags = "value" in v ? (v.flags ?? []) : [];

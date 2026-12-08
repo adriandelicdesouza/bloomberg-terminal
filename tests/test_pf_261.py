@@ -69,7 +69,8 @@ def test_round_trip_through_0007(alembic_cfg, engine):
 
 SEED = [
     "INSERT INTO ref.currencies (code, name, minor_units, source) "
-    "VALUES ('USD', 'US Dollar', 2, 'test'), ('CAD', 'Canadian Dollar', 2, 'test')",
+    "VALUES ('USD', 'US Dollar', 2, 'test'), ('CAD', 'Canadian Dollar', 2, 'test') "
+    "ON CONFLICT (code) DO NOTHING",
     "INSERT INTO ref.exchanges (mic, name, timezone, calendar_id, source) "
     "VALUES ('XNYS', 'NYSE', 'America/New_York', 'XNYS', 'test')",
     "INSERT INTO ref.instruments "

@@ -102,12 +102,18 @@ def relative_value(rows: list[dict]) -> dict:
             "adj_r2": m["adj_r2"],
             "valid": bool(valid),
             "resid_sd": m["loo_sd"],
-            "coef": dict(zip(["const"] + feats, [float(b) for b in m["beta"]])),
+            "coef": dict(
+                zip(["const"] + feats, [float(b) for b in m["beta"]], strict=False)
+            ),
             "t": dict(
-                zip(["const"] + feats, [None if t != t else float(t) for t in m["t"]])
+                zip(
+                    ["const"] + feats,
+                    [None if t != t else float(t) for t in m["t"]],
+                    strict=False,
+                )
             ),
         }
-        for r, e in zip(ok, m["loo"]):
+        for r, e in zip(ok, m["loo"], strict=False):
             z = (
                 float(np.clip(-e / m["loo_sd"], -CLIP, CLIP))
                 if m["loo_sd"] > 0

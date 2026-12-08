@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument, InstrumentIdentifier
 from app.api.db.models_source import Filing, Holding13F, InsiderTx, ReportedFact
 from app.api.db.models_source import ShortInterest as ShortRow
@@ -108,11 +109,8 @@ def _sec_problem() -> str | None:
 
 
 def _cik(session: Session, instrument_id: int) -> tuple[str | None, str | None]:
-    """(cik, problem). The CIK is zero-padded as stored by the filings adapter."""
-    cik = _identifier(session, instrument_id, "cik")
-    if cik is None:
-        return None, "no CIK identifier stored for this instrument"
-    return cik.zfill(10), None
+    """(cik, problem). Stored CIK first, else the SEC ticker list (app/api/cik.py)."""
+    return resolve_cik(session, _instrument(session, instrument_id))
 
 
 def _is_non_us(session: Session, cik: str) -> bool:

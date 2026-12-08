@@ -5,7 +5,7 @@ This repository is growing into Adrian's unified investment platform. The spec i
 ## Binding rules
 
 **Decisions**
-- [docs/spec/01-decisions.md](docs/spec/01-decisions.md) D1–D46 are approved. Do not re-open them.
+- [docs/spec/01-decisions.md](docs/spec/01-decisions.md) D1–D51 are approved. Do not re-open them. (Range checked against the approved section on 2026-12-08, DG-09.)
 - If your work depends on an item under "Proposed / open", stop and ask on the issue. Such issues carry `needs-decision`.
 
 **Financial correctness**
@@ -57,7 +57,7 @@ This repository is growing into Adrian's unified investment platform. The spec i
 5. **Push and open a PR** titled `<summary> (#<n>)`. Its body includes `Closes #<n>`, what changed, how it was tested, and any spec updates. Agents may commit and push on their branch and open PRs (D25). Adrian merges to `main`.
 6. **Update the spec** if the work settles an open point or changes a described behaviour. Tick the item on the tracking issue when the PR merges.
 
-Every issue body has these sections: Context, Scope, Out of scope, Files likely touched, Acceptance criteria, Tests required, Depends on, Definition of done.
+Every work-task issue body has these sections, in this order: Context, Scope, Out of scope, Files likely touched, Acceptance criteria, Tests required, Depends on, Definition of done. Decision issues, trackers and spec changes use the other shapes in [11-issue-templates](docs/spec/11-issue-templates.md).
 
 ## Test gates
 

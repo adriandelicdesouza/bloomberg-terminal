@@ -24,9 +24,9 @@ from .model import Input
 
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
-USER_AGENT = os.environ.get(
+USER_AGENT = os.environ.get("SEC_USER_AGENT") or os.environ.get(
     "ND_SEC_USER_AGENT", ""
-)  # the SEC requires a contact, e.g. "Your Name you@example.com"
+)  # the SEC requires a contact, e.g. "Your Name you@example.com" (SEC_USER_AGENT, or legacy ND_)
 ANNUAL_FORMS = {"10-K", "10-K/A", "10-K405", "10-KT", "20-F", "40-F"}
 
 REVENUE = (
@@ -86,11 +86,15 @@ Fetch = Callable[[str], bytes]
 
 
 def http_get(url: str, timeout: float = 60.0, user_agent: str | None = None) -> bytes:
-    agent = user_agent or os.environ.get("ND_SEC_USER_AGENT", USER_AGENT)
+    agent = (
+        user_agent
+        or os.environ.get("SEC_USER_AGENT")
+        or os.environ.get("ND_SEC_USER_AGENT", USER_AGENT)
+    )
     if ".sec.gov" in url or "//sec.gov" in url:
         if "@" not in agent:
             raise RuntimeError(
-                "The SEC needs a contact in the User-Agent. Set ND_SEC_USER_AGENT to "
+                "The SEC needs a contact in the User-Agent. Set SEC_USER_AGENT to "
                 "'Your Name you@example.com'."
             )
     request = urllib.request.Request(

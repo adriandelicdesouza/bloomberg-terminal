@@ -225,7 +225,10 @@ def _polytope(analysis, sample: int = 1200) -> dict:
         "outputs": names[:3],
         "mesh": mesh,
         "draws": {"x": pts[:, 0], "y": pts[:, 1], "z": pts[:, 2]},
-        "bounds": {n: list(map(float, b)) for n, b in zip(names, feasible.bounds())},
+        "bounds": {
+            n: list(map(float, b))
+            for n, b in zip(names, feasible.bounds(), strict=False)
+        },
         "hull_lines": [] if analysis.hull is None else analysis.hull.lines(),
         "roles": {} if analysis.hull is None else analysis.hull.roles,
         "vertices": int(len(feasible.vertices)),
@@ -476,7 +479,12 @@ def _audit(analysis, prior_run: dict | None = None) -> dict:
             cols["ebit_margin"],
             cols["tax_rate"],
             cols["da_pct"],
-            [c + o for c, o in zip(cols["capex_pct"], cols["other_reinvest_pct"])],
+            [
+                c + o
+                for c, o in zip(
+                    cols["capex_pct"], cols["other_reinvest_pct"], strict=False
+                )
+            ],
             cols["nwc_pct"],
         )
         r = calculate_dcf(
@@ -556,7 +564,7 @@ def _options(analysis, market: float, expiry: date | None) -> dict:
     opt = option_density(strikes, calls, spot, rate, t, q)
     combo = combine(analysis.result.column("implied_price"), opt, spot)
     smile = []
-    for k, c in zip(strikes, calls):
+    for k, c in zip(strikes, calls, strict=False):
         iv = implied_vol_call(float(c), spot, float(k), t, rate, q)
         if iv is not None:
             smile.append({"strike": float(k), "iv": iv})
