@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { Val } from "../api/val";
-import { atmPoints, extrapolatedPoints, quotePoints, Surface3D, surfaceOption, surfacePoints, surfaceTable, xPosition } from "./Surface3D";
+import { atmPoints, extrapolatedPoints, labelValues, quotePoints, Surface3D, surfaceOption, surfacePoints, surfaceTable, xPosition } from "./Surface3D";
 
 const ok = (value: string): Val => ({ status: "ok", value, source: "SAMPLE DATA", as_of: "2026-12-05" });
 const gone: Val = { status: "unavailable", reason: "no quote" };
@@ -50,6 +50,18 @@ describe("Surface3D", () => {
     for (const a of [o.xAxis3D, o.yAxis3D, o.zAxis3D]) expect(a.axisLabel.show).toBe(true);
     expect(JSON.stringify(o)).not.toContain("var(--");
     expect(o.zAxis3D.axisLabel.formatter(0.26)).toBe("26.0%");
+  });
+  it("uses true numeric positions when labels are numbers, and positions otherwise", () => {
+    const num = surfaceOption({ ...P, rows: ["11D", "30D"], quotes: [{ row: 1, x: "97", iv: "0.25" }] });
+    expect(num.xAxis3D).toMatchObject({ type: "value", min: 90, max: 100 });
+    expect(num.yAxis3D).toMatchObject({ type: "value", min: 11, max: 30 });
+    expect(num.series[0]?.data[0]).toEqual([90, 11, 0.26]);
+    expect(num.series[1]?.data).toEqual([[97, 30, expect.any(Number)]]);
+    const byPosition = surfaceOption({ ...P, cols: ["10P", "50"], rows: ["1M", "3M"] });
+    expect(byPosition.xAxis3D.type).toBe("category");
+    expect(labelValues(["90%", "100%"])).toEqual([90, 100]);
+    expect(labelValues(["10P", "50"])).toBeNull();
+    expect(labelValues(["100%", "90%"])).toBeNull();
   });
   it("draws nothing extra when the API sends no extras", () => {
     expect(surfaceOption(P).series).toHaveLength(1);
