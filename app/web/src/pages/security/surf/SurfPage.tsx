@@ -50,6 +50,11 @@ export function HeaderValue({ label, v, fmt }: { label: string; v: Val<string> |
   return <span title={"reason" in v ? v.reason : undefined}>{label} {display(v, fmt)}</span>;
 }
 
+/** Live is the absence of asof: the API takes a date or nothing, never "live". */
+function asofQuery(asof: string): string {
+  return asof ? `&asof=${enc(asof)}` : "";
+}
+
 export function ControlRow({ header, axis, exp, side, asof, onAxis, onExp, onSide, onMatch, onStrikes, onDate, dates, match, strikes }: {
   header: SurfaceHeader | undefined;
   axis: string;
@@ -119,9 +124,9 @@ export function SurfPage({ route }: PageProps) {
   const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
   const grid = useApi<SurfaceGridResponse>(
     ["surface", sec, { axis, exp, side, asof }],
-    base && sub === "3.1" ? `${base}?axis=${axis}&exp=${exp}&side=${side}&asof=${enc(asof || "live")}` : null,
+    base && sub === "3.1" ? `${base}?axis=${axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
   );
-  const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm&asof=${enc(asof || "live")}` : null);
+  const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm${asofQuery(asof)}` : null);
   const ivhv = useApi<IvHvResponse>(["surface", sec, "ivhv"], base ? `${base}/ivhv?lookback=1Y` : null);
   const rich = useApi<RichCheapResponse>(["surface", "richcheap", "holdings,watchlist"], "/api/surface/richcheap?universe=holdings,watchlist");
   const header = grid.data?.header;
