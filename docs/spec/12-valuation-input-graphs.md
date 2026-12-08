@@ -49,7 +49,7 @@ Each value in a graph carries `source`, `as_of`, and for filings `accession` and
 | Engine input history (margins, tax, capex, working capital, D&A, shares) | Same as above, for each engine input | Derived from the same facts through `fin.datasets` (ERP D10/D11 rules) | Derived values keep the tags they came from |
 | Market inputs (WACC parts, risk-free rate, ERP, beta) | Shown as graphs over time, not forecast | FRED (rates), Damodaran ERP, price history from yfinance | Already in the engine's inputs with source |
 | Peer metric history | Peer histogram in the hover window | SEC `frames` endpoint, one tag and period across all filers, then the peer set | `frames` is one request per tag and period, so a peer set does not need one request per company |
-| Peer set membership | Which companies the histogram compares with | Not yet defined. Candidate: SIC code from SEC submissions (free, coarse) | **Decision needed** (open question 2) |
+| Peer set membership | Which companies the histogram compares with | Not yet defined. Candidate: SIC code from SEC submissions (free, coarse) | Decided 2026-12-08: SIC by default, hand list overrides (open question 2) |
 
 Limits, from [data-sources.md](data-sources.md): SEC needs a User-Agent contact from the environment, never in code, and the request rate must stay under SEC's fair-access limit. This feature adds no paid source.
 
@@ -129,11 +129,11 @@ Peer histogram: the peer set is capped (proposed 50 names), so one `frames` pull
 ## Open questions for Adrian
 
 1. **Scenarios storage. Decided 2026-12-08: option (a).** Named scenarios are stored for the VAL input graphs only. The DCF what-if page stays unsaved, as D50(c) says. D50 is unchanged.
-2. **Peer set.** Which companies are peers? Options: SIC code from SEC submissions (free, coarse); a sector list Adrian keeps by hand; or both, with the hand list overriding. Recommended: SIC first, hand list overrides. A histogram with fewer than 5 peers shows `Too few peers` instead of a bar chart.
+2. **Peer set. Decided 2026-12-08: option (c), SIC by default with a hand list that overrides it.** Which companies are peers? Options: SIC code from SEC submissions (free, coarse); a sector list Adrian keeps by hand; or both, with the hand list overriding. Recommended and decided: SIC first, hand list overrides. A histogram with fewer than 5 peers shows `Too few peers` instead of a bar chart.
 3. **Three-statement model. Decided 2026-12-08: required.** Adrian asked for one running three-statement model (income statement, balance sheet, cash flow) that adjusted inputs feed. It is a separate build from the input graphs and needs its own spec section before its issues are filed. The earlier answer of "the existing FCFF projection" was withdrawn the same day, so the first build is not FCFF-only.
-4. **Rerun on drag.** Keep the fallback as the default, and rerun on drag only after the benchmark passes? Recommended: yes, default to rerun on drag, with the fallback set by the benchmark.
-5. **Filing fields.** Are all filing fields needed in the first build, or the engine inputs first? Recommended: engine inputs first.
-6. **Minimum history.** How many years of history must a company have for a histogram? Recommended: 5 years for a self histogram and 10 for CAGR-10. A shorter history shows `Not enough history for 10Y CAGR`.
+4. **Rerun on drag. Decided 2026-12-08: default is rerun, with automatic fall back.** Keep the fallback as the default, and rerun on drag only after the benchmark passes? Recommended: yes, default to rerun on drag, with the fallback set by the benchmark.
+5. **Filing fields. Decided 2026-12-08: option (a), engine inputs first.** Are all filing fields needed in the first build, or the engine inputs first? Recommended: engine inputs first.
+6. **Minimum history. Decided 2026-12-08: option (a).** How many years of history must a company have for a histogram? Recommended: 5 years for a self histogram and 10 for CAGR-10. A shorter history shows `Not enough history for 10Y CAGR`.
 
 ## Three-statement model: open design points
 
