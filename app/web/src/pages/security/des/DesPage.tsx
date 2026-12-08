@@ -20,6 +20,7 @@ interface KV {
   source: string;
 }
 
+// Identifiers and locations stay one line. The profile value wraps, so long text such as the description reads in full.
 const KV_COLUMNS: Column<KV>[] = [
   { key: "label", label: "Field", field: (r) => ({ status: "ok", value: r.label, source: r.source, as_of: "" }), format: plain, align: "left" },
   {
@@ -40,6 +41,8 @@ const KV_COLUMNS: Column<KV>[] = [
     },
   },
 ];
+
+const PROFILE_COLUMNS: Column<KV>[] = KV_COLUMNS.map((c) => (c.key === "value" ? { ...c, wrap: true } : c));
 
 /** CIK as the 10-digit SEC form. Padding only; no arithmetic. */
 export function cikText(s: string): string {
@@ -100,7 +103,7 @@ export function DesView({ profile, instrument, locations }: DesViewProps) {
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-start" }}>
       <div style={{ flex: "3 1 560px", minWidth: 0 }}>
         <Panel title="Profile ▾" menu={profileMenu} state={panelState(profile)}>
-          <DataTable columns={KV_COLUMNS} rows={profileRows} caption="Company profile" rowNumberStart={11} emptyMessage="No profile" />
+          <DataTable columns={PROFILE_COLUMNS} rows={profileRows} caption="Company profile" rowNumberStart={11} emptyMessage="No profile" />
         </Panel>
       </div>
       <div style={{ flex: "2 1 380px", minWidth: 0, display: "grid", gap: "8px" }}>
