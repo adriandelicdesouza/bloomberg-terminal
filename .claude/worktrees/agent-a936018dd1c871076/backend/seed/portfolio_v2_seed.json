@@ -1,0 +1,621 @@
+{
+ "config": {
+  "initial_capital": 100000,
+  "inception": "2026-09-25",
+  "base_currency": "USD"
+ },
+ "trades": [
+  {
+   "id": "T000",
+   "date": "2026-09-28",
+   "ticker": "ANF",
+   "action": "BUY",
+   "quantity": 73,
+   "fill_price": 148.42
+  },
+  {
+   "id": "T001",
+   "date": "2026-09-28",
+   "ticker": "MCD",
+   "action": "BUY",
+   "quantity": 42,
+   "fill_price": 235.07
+  },
+  {
+   "id": "T002",
+   "date": "2026-09-28",
+   "ticker": "DIS",
+   "action": "BUY",
+   "quantity": 94,
+   "fill_price": 105.39
+  },
+  {
+   "id": "T003",
+   "date": "2026-09-28",
+   "ticker": "BE",
+   "action": "BUY",
+   "quantity": 38,
+   "fill_price": 260.6
+  },
+  {
+   "id": "T004",
+   "date": "2026-09-30",
+   "ticker": "MRNA",
+   "action": "BUY",
+   "quantity": 60,
+   "fill_price": 188.64
+  },
+  {
+   "id": "T005",
+   "date": "2026-10-05",
+   "ticker": "MCD",
+   "action": "BUY",
+   "quantity": 20,
+   "fill_price": 231.68
+  },
+  {
+   "id": "T006",
+   "date": "2026-10-05",
+   "ticker": "ATZ",
+   "action": "BUY",
+   "quantity": 100,
+   "fill_price": 86.38
+  },
+  {
+   "id": "T007",
+   "date": "2026-10-05",
+   "ticker": "PM",
+   "action": "BUY",
+   "quantity": 50,
+   "fill_price": 187.46
+  },
+  {
+   "id": "T008",
+   "date": "2026-10-05",
+   "ticker": "CMG",
+   "action": "BUY",
+   "quantity": 300,
+   "fill_price": 32.36
+  },
+  {
+   "id": "T009",
+   "date": "2026-10-09",
+   "ticker": "ATZ",
+   "action": "SELL",
+   "quantity": 100,
+   "fill_price": 102.837
+  },
+  {
+   "id": "T010",
+   "date": "2026-10-14",
+   "ticker": "PKX",
+   "action": "BUY",
+   "quantity": 200,
+   "fill_price": 57.26
+  },
+  {
+   "id": "T011",
+   "date": "2026-10-14",
+   "ticker": "CVX",
+   "action": "BUY",
+   "quantity": 48,
+   "fill_price": 219.5
+  },
+  {
+   "id": "T012",
+   "date": "2026-10-16",
+   "ticker": "MRNA",
+   "action": "SELL",
+   "quantity": 20,
+   "fill_price": 235.82
+  },
+  {
+   "id": "T013",
+   "date": "2026-10-16",
+   "ticker": "GE",
+   "action": "BUY",
+   "quantity": 10,
+   "fill_price": 313.76
+  },
+  {
+   "id": "T014",
+   "date": "2026-10-16",
+   "ticker": "BE",
+   "action": "SELL",
+   "quantity": 38,
+   "fill_price": 230.24
+  },
+  {
+   "id": "T015",
+   "date": "2026-10-16",
+   "ticker": "NFLX",
+   "action": "BUY",
+   "quantity": 72,
+   "fill_price": 69.61
+  },
+  {
+   "id": "T016",
+   "date": "2026-10-19",
+   "ticker": "CMG",
+   "action": "SELL",
+   "quantity": 100,
+   "fill_price": 29.65
+  },
+  {
+   "id": "T017",
+   "date": "2026-10-19",
+   "ticker": "RTX",
+   "action": "BUY",
+   "quantity": 30,
+   "fill_price": 192.07
+  },
+  {
+   "id": "T018",
+   "date": "2026-10-19",
+   "ticker": "MMM",
+   "action": "BUY",
+   "quantity": 30,
+   "fill_price": 164.72
+  },
+  {
+   "id": "T019",
+   "date": "2026-10-19",
+   "ticker": "MCD",
+   "action": "SELL",
+   "quantity": 5,
+   "fill_price": 241.89
+  },
+  {
+   "id": "T020",
+   "date": "2026-10-19",
+   "ticker": "PKX",
+   "action": "SELL",
+   "quantity": 50,
+   "fill_price": 58.66
+  },
+  {
+   "id": "T021",
+   "date": "2026-10-21",
+   "ticker": "MCD",
+   "action": "SELL",
+   "quantity": 15,
+   "fill_price": 244.88
+  },
+  {
+   "id": "T022",
+   "date": "2026-10-21",
+   "ticker": "NEE",
+   "action": "BUY",
+   "quantity": 50,
+   "fill_price": 78.08
+  },
+  {
+   "id": "T023",
+   "date": "2026-10-21",
+   "ticker": "META",
+   "action": "BUY",
+   "quantity": 10,
+   "fill_price": 707
+  },
+  {
+   "id": "T024",
+   "date": "2026-10-21",
+   "ticker": "CEG",
+   "action": "BUY",
+   "quantity": 14,
+   "fill_price": 264.87
+  },
+  {
+   "id": "T025",
+   "date": "2026-10-21",
+   "ticker": "FSLR",
+   "action": "BUY",
+   "quantity": 20,
+   "fill_price": 173.42
+  },
+  {
+   "id": "T026",
+   "date": "2026-10-21",
+   "ticker": "MCD",
+   "action": "SELL",
+   "quantity": 21,
+   "fill_price": 246.18
+  },
+  {
+   "id": "T027",
+   "date": "2026-10-21",
+   "ticker": "PM",
+   "action": "SELL",
+   "quantity": 20,
+   "fill_price": 169.99
+  },
+  {
+   "id": "T028",
+   "date": "2026-10-21",
+   "ticker": "CVX",
+   "action": "BUY",
+   "quantity": 6,
+   "fill_price": 226.88
+  },
+  {
+   "id": "T029",
+   "date": "2026-10-21",
+   "ticker": "MRNA",
+   "action": "BUY",
+   "quantity": 6,
+   "fill_price": 251.66
+  },
+  {
+   "id": "T030",
+   "date": "2026-10-21",
+   "ticker": "BBD.B",
+   "action": "BUY",
+   "quantity": 24,
+   "fill_price": 233.528169014
+  },
+  {
+   "id": "T031",
+   "date": "2026-10-21",
+   "ticker": "ANF",
+   "action": "SELL",
+   "quantity": 6,
+   "fill_price": 161.2
+  },
+  {
+   "id": "T032",
+   "date": "2026-10-30",
+   "ticker": "ANF",
+   "action": "SELL",
+   "quantity": 10,
+   "fill_price": 165.26
+  },
+  {
+   "id": "T033",
+   "date": "2026-10-30",
+   "ticker": "MMM",
+   "action": "BUY",
+   "quantity": 10,
+   "fill_price": 178.3
+  },
+  {
+   "id": "T034",
+   "date": "2026-10-30",
+   "ticker": "CVX",
+   "action": "SELL",
+   "quantity": 5,
+   "fill_price": 236.09
+  },
+  {
+   "id": "T035",
+   "date": "2026-10-30",
+   "ticker": "ANF",
+   "action": "SELL",
+   "quantity": 6,
+   "fill_price": 163.49
+  },
+  {
+   "id": "T036",
+   "date": "2026-10-30",
+   "ticker": "BX",
+   "action": "BUY",
+   "quantity": 8,
+   "fill_price": 119.25
+  },
+  {
+   "id": "T037",
+   "date": "2026-10-30",
+   "ticker": "BLK",
+   "action": "BUY",
+   "quantity": 2,
+   "fill_price": 1153.4
+  },
+  {
+   "id": "T038",
+   "date": "2026-10-30",
+   "ticker": "PKX",
+   "action": "SELL",
+   "quantity": 45,
+   "fill_price": 50.19
+  },
+  {
+   "id": "T039",
+   "date": "2026-10-30",
+   "ticker": "PM",
+   "action": "SELL",
+   "quantity": 30,
+   "fill_price": 210.3
+  },
+  {
+   "id": "T040",
+   "date": "2026-10-30",
+   "ticker": "CTRE",
+   "action": "BUY",
+   "quantity": 20,
+   "fill_price": 36.59
+  },
+  {
+   "id": "T041",
+   "date": "2026-10-30",
+   "ticker": "DIS",
+   "action": "SELL",
+   "quantity": 45,
+   "fill_price": 111.7
+  },
+  {
+   "id": "T042",
+   "date": "2026-10-30",
+   "ticker": "NFLX",
+   "action": "SELL",
+   "quantity": 72,
+   "fill_price": 62.3
+  },
+  {
+   "id": "T043",
+   "date": "2026-10-30",
+   "ticker": "CTRE",
+   "action": "BUY",
+   "quantity": 100,
+   "fill_price": 36.5
+  },
+  {
+   "id": "T044",
+   "date": "2026-10-30",
+   "ticker": "CMG",
+   "action": "SELL",
+   "quantity": 200,
+   "fill_price": 32.1
+  },
+  {
+   "id": "T045",
+   "date": "2026-10-30",
+   "ticker": "ANF",
+   "action": "SELL",
+   "quantity": 20,
+   "fill_price": 163.07
+  },
+  {
+   "id": "T046",
+   "date": "2026-10-30",
+   "ticker": "RTX",
+   "action": "SELL",
+   "quantity": 15,
+   "fill_price": 200.78
+  },
+  {
+   "id": "T047",
+   "date": "2026-10-30",
+   "ticker": "GE",
+   "action": "SELL",
+   "quantity": 6,
+   "fill_price": 300.4
+  },
+  {
+   "id": "T048",
+   "date": "2026-10-30",
+   "ticker": "RY",
+   "action": "BUY",
+   "quantity": 15,
+   "fill_price": 202
+  },
+  {
+   "id": "T049",
+   "date": "2026-10-30",
+   "ticker": "C",
+   "action": "BUY",
+   "quantity": 30,
+   "fill_price": 121
+  },
+  {
+   "id": "T050",
+   "date": "2026-10-30",
+   "ticker": "WFC",
+   "action": "BUY",
+   "quantity": 45,
+   "fill_price": 83.24
+  },
+  {
+   "id": "T051",
+   "date": "2026-10-30",
+   "ticker": "MRNA",
+   "action": "SELL",
+   "quantity": 24,
+   "fill_price": 219.78
+  },
+  {
+   "id": "T052",
+   "date": "2026-10-30",
+   "ticker": "BX",
+   "action": "BUY",
+   "quantity": 12,
+   "fill_price": 118.51
+  },
+  {
+   "id": "T053",
+   "date": "2026-10-30",
+   "ticker": "CVX",
+   "action": "SELL",
+   "quantity": 25,
+   "fill_price": 235.52
+  },
+  {
+   "id": "T054",
+   "date": "2026-10-30",
+   "ticker": "RTX",
+   "action": "SELL",
+   "quantity": 8,
+   "fill_price": 199.8
+  },
+  {
+   "id": "T055",
+   "date": "2026-10-31",
+   "ticker": "V",
+   "action": "BUY",
+   "quantity": 3,
+   "fill_price": 413.59
+  },
+  {
+   "id": "T056",
+   "date": "2026-10-31",
+   "ticker": "RTX",
+   "action": "SELL",
+   "quantity": 3,
+   "fill_price": 199.8
+  },
+  {
+   "id": "T057",
+   "date": "2026-11-02",
+   "ticker": "MCD",
+   "action": "BUY",
+   "quantity": 6,
+   "fill_price": 260
+  },
+  {
+   "id": "T058",
+   "date": "2026-11-02",
+   "ticker": "TJX",
+   "action": "BUY",
+   "quantity": 10,
+   "fill_price": 141
+  },
+  {
+   "id": "T059",
+   "date": "2026-11-02",
+   "ticker": "COST",
+   "action": "BUY",
+   "quantity": 3,
+   "fill_price": 1015.55
+  },
+  {
+   "id": "T060",
+   "date": "2026-11-02",
+   "ticker": "PG",
+   "action": "BUY",
+   "quantity": 14,
+   "fill_price": 162.77
+  },
+  {
+   "id": "T061",
+   "date": "2026-11-02",
+   "ticker": "O",
+   "action": "BUY",
+   "quantity": 5,
+   "fill_price": 56.93
+  },
+  {
+   "id": "T062",
+   "date": "2026-11-02",
+   "ticker": "WMT",
+   "action": "BUY",
+   "quantity": 20,
+   "fill_price": 125.33
+  },
+  {
+   "id": "T063",
+   "date": "2026-11-02",
+   "ticker": "CVS",
+   "action": "BUY",
+   "quantity": 5,
+   "fill_price": 88.21
+  },
+  {
+   "id": "T064",
+   "date": "2026-11-02",
+   "ticker": "F",
+   "action": "BUY",
+   "quantity": 75,
+   "fill_price": 12.54
+  },
+  {
+   "id": "T065",
+   "date": "2026-11-02",
+   "ticker": "GM",
+   "action": "BUY",
+   "quantity": 10,
+   "fill_price": 88.64
+  },
+  {
+   "id": "T066",
+   "date": "2026-11-02",
+   "ticker": "NEE",
+   "action": "BUY",
+   "quantity": 20,
+   "fill_price": 83.6
+  },
+  {
+   "id": "T067",
+   "date": "2026-11-02",
+   "ticker": "CEG",
+   "action": "BUY",
+   "quantity": 7,
+   "fill_price": 266.7
+  },
+  {
+   "id": "T068",
+   "date": "2026-11-02",
+   "ticker": "ESS",
+   "action": "BUY",
+   "quantity": 6,
+   "fill_price": 264.04
+  },
+  {
+   "id": "T069",
+   "date": "2026-11-02",
+   "ticker": "MAA",
+   "action": "BUY",
+   "quantity": 10,
+   "fill_price": 117.36
+  },
+  {
+   "id": "T070",
+   "date": "2026-11-03",
+   "ticker": "META",
+   "action": "SELL",
+   "quantity": 4,
+   "fill_price": 625.6
+  }
+ ],
+ "groups": {
+  "ANF": "Consumers",
+  "BBD.B": "Industrials",
+  "BLK": "Financial Institutions",
+  "BX": "Financial Institutions",
+  "C": "Financial Institutions",
+  "CEG": "Industrials",
+  "COST": "Consumers",
+  "CTRE": "REIT",
+  "CVS": "Consumers",
+  "CVX": "Natural Resources",
+  "DIS": "Consumers",
+  "ESS": "REIT",
+  "F": "Consumers",
+  "FSLR": "TMTH",
+  "GE": "Industrials",
+  "GM": "Consumers",
+  "MAA": "REIT",
+  "MCD": "Consumers",
+  "META": "TMTH",
+  "MMM": "Industrials",
+  "MRNA": "TMTH",
+  "NEE": "Natural Resources",
+  "O": "REIT",
+  "PG": "Consumers",
+  "PKX": "Natural Resources",
+  "RTX": "Industrials",
+  "RY": "Financial Institutions",
+  "TJX": "Consumers",
+  "V": "Financial Institutions",
+  "WFC": "Financial Institutions",
+  "WMT": "Consumers"
+ },
+ "targets": {},
+ "symbols": {
+  "BBD.B": {
+   "yahoo": "BBD-B.TO",
+   "ccy": "CAD"
+  },
+  "RY": {
+   "yahoo": "RY.TO",
+   "ccy": "CAD"
+  }
+ }
+}

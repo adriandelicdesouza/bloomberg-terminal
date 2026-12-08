@@ -1,0 +1,105 @@
+{
+  "_provenance": "Recorded-format fixtures for the GIS contract tests. Request paths, query names and response shapes are taken from the geospatial-intelligence API source (backend/src/geoint/api/app.py, movement.py, correlate.py) as of 2026-12-06. Values are illustrative. No live call was made. Replace with captured responses from a running GIS when one is available.",
+  "health": {
+    "path": "/api/health",
+    "query": {},
+    "status": 200,
+    "body": {"status": "ok", "version": "0.1.0", "units": 84211, "values": 1250000, "values_estimated": false}
+  },
+  "layers": {
+    "path": "/api/layers",
+    "query": {},
+    "status": 200,
+    "body": {"categories": {"Economy": [{"id": "median_income", "label": "Median household income"}]}}
+  },
+  "tile": {
+    "path": "/api/tiles/county/5/8/12.pbf",
+    "query": {"indicator": "median_income", "period": "2023-01-01"},
+    "status": 200,
+    "body_base64": "GgAeAQ=="
+  },
+  "breaks": {
+    "path": "/api/breaks/county/median_income",
+    "query": {},
+    "status": 200,
+    "body": {"level": "county", "indicator": "median_income", "count": 3, "min": 41000.0, "max": 98000.0, "breaks": [62000.0, 81000.0], "counts": [1, 1, 1], "method": "quantile"}
+  },
+  "periods": {
+    "path": "/api/periods/county/median_income",
+    "query": {},
+    "status": 200,
+    "body": ["2023-01-01", "2022-01-01"]
+  },
+  "feature": {
+    "path": "/api/feature/county/06037",
+    "query": {},
+    "status": 200,
+    "body": {"level": "county", "geoid": "06037", "name": "Los Angeles County", "stateFips": "06", "landKm2": 10510.0, "waterKm2": 110.2, "bbox": [-118.9, 33.7, -117.6, 34.8], "values": [{"indicator": "median_income", "label": "Median household income", "category": "Economy", "unit": "USD", "value": 76000.0, "moe": 950.0, "period": "2023-01-01", "source": null}]}
+  },
+  "series": {
+    "path": "/api/series/county/06037/median_income",
+    "query": {},
+    "status": 200,
+    "body": [{"period": "2022-01-01", "value": 74000.0, "moe": 900.0}, {"period": "2023-01-01", "value": 76000.0, "moe": 950.0}]
+  },
+  "news": {
+    "path": "/api/news/county/06037",
+    "query": {"limit": "25"},
+    "status": 200,
+    "body": {"level": "county", "geoid": "06037", "place": "Los Angeles County", "fetchedAt": "2026-12-06T10:00:00+00:00", "error": null, "topics": {"housing": 1}, "items": [{"title": "Example headline", "link": "https://example.invalid/story", "source": "Example Wire", "published": "2026-12-05T08:00:00+00:00", "topics": ["housing"]}]}
+  },
+  "live_events": {
+    "path": "/api/live-events",
+    "query": {"bbox": "-118.7,33.7,-117.6,34.4", "types": "fire,quake", "active": "true", "limit": "5000"},
+    "status": 200,
+    "body": {"type": "FeatureCollection", "truncated": false, "lastIngestedAt": {"fire": "2026-12-06T09:55:00+00:00"}, "features": [{"type": "Feature", "id": 42, "geometry": {"type": "Point", "coordinates": [-118.2, 34.0]}, "properties": {"source": "firms", "sourceId": "fire-1", "eventType": "fire", "severity": 0.6, "severityRaw": "high", "title": "Example fire", "startsAt": "2026-12-06T06:00:00+00:00", "updatedAt": "2026-12-06T09:50:00+00:00", "endedAt": null, "lastSeenAt": "2026-12-06T09:50:00+00:00"}}]}
+  },
+  "live_events_status": {
+    "path": "/api/live-events/status",
+    "query": {},
+    "status": 200,
+    "body": {"sources": {"fire": {"refreshSeconds": 600, "lastIngestedAt": "2026-12-06T09:55:00+00:00", "stale": false, "failures24h": 0}}}
+  },
+  "live_event": {
+    "path": "/api/live-events/42",
+    "query": {},
+    "status": 200,
+    "body": {"id": 42, "geometry": {"type": "Point", "coordinates": [-118.2, 34.0]}, "properties": {"source": "firms", "sourceId": "fire-1", "eventType": "fire", "severity": 0.6, "severityRaw": "high", "title": "Example fire", "startsAt": "2026-12-06T06:00:00+00:00", "updatedAt": "2026-12-06T09:50:00+00:00", "endedAt": null, "lastSeenAt": "2026-12-06T09:50:00+00:00"}, "raw": {}, "updates": [{"observedAt": "2026-12-06T09:50:00+00:00", "severity": 0.6, "geomHash": "abc", "updatedAt": "2026-12-06T09:50:00+00:00", "snapshotId": 7}]}
+  },
+  "search": {
+    "path": "/api/search",
+    "query": {"text": "Los"},
+    "status": 200,
+    "body": [{"level": "county", "geoid": "06037", "name": "Los Angeles County"}]
+  },
+  "interstates": {
+    "path": "/api/interstates",
+    "query": {"bbox": "-118.7,33.7,-117.6,34.4", "year": "2024"},
+    "status": 200,
+    "body": {"type": "FeatureCollection", "truncated": false, "features": [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[-118.4, 34.0], [-118.2, 34.05]]}, "properties": {"route": "I-10", "routeName": "Santa Monica Freeway", "aadt": 240000, "lengthMi": 2.1}}]}
+  },
+  "interstate_tile": {
+    "path": "/api/interstate-tiles/6/10/24.pbf",
+    "query": {"year": "2024"},
+    "status": 200,
+    "body_base64": "GgAeAQ=="
+  },
+  "interstate_breaks": {
+    "path": "/api/interstates/breaks",
+    "query": {"year": "2024"},
+    "status": 200,
+    "body": {"year": 2024, "count": 3, "min": 900.0, "max": 290000.0, "breaks": [60000.0, 150000.0], "counts": [1, 1, 1], "method": "quantile"}
+  },
+  "commute": {
+    "path": "/api/commute/06037",
+    "query": {"year": "2023", "limit": "15"},
+    "status": 200,
+    "body": {"level": "county", "geoid": "06037", "name": "Los Angeles County", "lon": -118.2, "lat": 34.3, "year": 2023, "residents": 4000000, "jobs": 3800000, "stayingLocal": 3100000, "outbound": [{"geoid": "06059", "workers": 90000, "name": "Orange County", "lon": -117.8, "lat": 33.7}], "inbound": []}
+  },
+  "correlate": {
+    "path": "/api/correlate",
+    "query": {"level": "county", "x": "median_income", "y": "unemployment", "period": "2023-01-01"},
+    "status": 200,
+    "body": {"level": "county", "x": "median_income", "y": "unemployment", "x_period": "2023-01-01", "y_period": "2023-01-01", "n": 3, "r": -0.91, "r_squared": 0.83, "slope": -0.0001, "intercept": 9.0, "composite_sign": -1.0, "rows": [{"geoid": "06001", "x": 60000.0, "y": 6.0, "composite": 0.2}]}
+  }
+}

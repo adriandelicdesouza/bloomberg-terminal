@@ -135,3 +135,19 @@ def lookup_profile(symbol: str) -> dict[str, str] | None:
             dt.datetime.fromtimestamp(fye, dt.UTC).date().isoformat()
         )
     return out or None
+
+
+def lookup_beta(symbol: str) -> Decimal | None:
+    """Yahoo's raw 5-year monthly beta for ``symbol``, or ``None`` if it has none.
+
+    Unofficial and delayed like the quote. The caller labels it as such and applies its
+    own adjustment; nothing is substituted here.
+    """
+    import yfinance
+
+    try:
+        info = yfinance.Ticker(symbol.strip().upper()).info or {}
+    except Exception:  # yfinance raises a variety of errors; treat all as unknown
+        return None
+    beta = _dec(info.get("beta"))
+    return beta if beta is not None and beta > 0 else None

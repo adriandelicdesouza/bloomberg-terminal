@@ -1,0 +1,130 @@
+"""Annual company history from stored SEC facts (``source.reported_facts``).
+
+Each value keeps the tag and accession it came from, so the VAL inputs can cite it.
+Nothing is filled in: a line the filings do not report is ``None``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from app.api.routers.sec import _facts, _latest_by_period
+
+FLOW_TAGS: dict[str, list[str]] = {
+    "revenue": [
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "SalesRevenueNet",
+    ],
+    "ebit": ["OperatingIncomeLoss"],
+    "interest_expense": ["InterestExpense", "InterestExpenseNonoperating"],
+    "pretax": [
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+    ],
+    "tax": ["IncomeTaxExpenseBenefit"],
+    "da": [
+        "DepreciationDepletionAndAmortization",
+        "DepreciationAmortizationAndAccretionNet",
+        "DepreciationAndAmortization",
+        "Depreciation",
+    ],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+}
+INSTANT_TAGS: dict[str, list[str]] = {
+    "cash": ["CashAndCashEquivalentsAtCarryingValue"],
+    "sti": ["MarketableSecuritiesCurrent", "ShortTermInvestments"],
+    "current_assets": ["AssetsCurrent"],
+    "current_liabilities": ["LiabilitiesCurrent"],
+    "debt_noncurrent": ["LongTermDebtNoncurrent"],
+    "debt_total_lt": ["LongTermDebt"],
+    "debt_current": ["LongTermDebtCurrent", "DebtCurrent"],
+    "commercial_paper": ["CommercialPaper"],
+}
+MAX_YEARS = 5
+
+
+@dataclass(frozen=True)
+class Item:
+    value: Decimal
+    tag: str
+    accession: str
+
+
+@dataclass
+class Year:
+    end: dt.date
+    items: dict[str, Item] = field(default_factory=dict)
+
+    def get(self, key: str) -> Decimal | None:
+        item = self.items.get(key)
+        return None if item is None else item.value
+
+
+def _pick(
+    session: Session, cik: str, tags: list[str], want: str
+) -> dict[dt.date, Item]:
+    """One series per line. Tags are in priority order and fill each other's gaps by
+    period, because a filer can switch tag over time (revenue is the usual case)."""
+    out: dict[dt.date, Item] = {}
+    for tag in tags:
+        found = _latest_by_period(session, cik, tag, want)  # type: ignore[arg-type]
+        for end, (f, fl) in found.items():
+            out.setdefault(end, Item(f.value, f"{f.taxonomy}:{f.tag}", fl.accession))
+    return out
+
+
+def annual_history(session: Session, cik: str) -> list[Year]:
+    """Newest-first annual years that have both revenue and operating income."""
+    flows = {k: _pick(session, cik, t, "annual") for k, t in FLOW_TAGS.items()}
+    # Some filers (IBM) tag no operating income. Fall back to pretax income plus
+    # interest expense, flagged on the year and in the run's flags.
+    for end, pretax in flows["pretax"].items():
+        interest = flows["interest_expense"].get(end)
+        if end not in flows["ebit"] and interest is not None:
+            flows["ebit"][end] = Item(
+                pretax.value + interest.value,
+                "derived:pretax+interest_expense",
+                pretax.accession,
+            )
+    ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:MAX_YEARS]
+    instants = {k: _pick(session, cik, t, "instant") for k, t in INSTANT_TAGS.items()}
+    years: list[Year] = []
+    for end in ends:
+        year = Year(end)
+        for key, series in {**flows, **instants}.items():
+            if end in series:
+                year.items[key] = series[end]
+        years.append(year)
+    return years
+
+
+def shares_outstanding(
+    session: Session, cik: str
+) -> tuple[Decimal, dt.date, str] | None:
+    """Latest cover-page share count: (shares, as-of date, accession)."""
+    for fact, filing in _facts(session, cik, "EntityCommonStockSharesOutstanding"):
+        if fact.taxonomy == "dei":
+            return fact.value, fact.period_end, filing.accession
+    return None
+
+
+def total_debt(year: Year) -> tuple[Decimal | None, str]:
+    """Borrowings at year end and how they were summed (leases are excluded)."""
+    cp = year.get("commercial_paper") or Decimal(0)
+    nc = year.get("debt_noncurrent")
+    if nc is not None:
+        cur = year.get("debt_current") or Decimal(0)
+        return nc + cur + cp, "noncurrent + current portion + commercial paper"
+    lt = year.get("debt_total_lt")
+    if lt is not None:
+        return lt + cp, "total long-term debt + commercial paper"
+    if cp or year.get("debt_current") is not None:
+        return (
+            year.get("debt_current") or Decimal(0)
+        ) + cp, "short-term borrowings only"
+    return None, "no debt reported"
