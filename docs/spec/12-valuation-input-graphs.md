@@ -124,13 +124,13 @@ Peer histogram: the peer set is capped (proposed 50 names), so one `frames` pull
 ## Conflicts with approved decisions
 
 1. **Named scenarios versus [D50(c)](01-decisions.md#d50), resolved 2026-12-08 in favour of the VAL-only option.** D50 says the classic DCF what-if "stores nothing: no draft, no saved scenario, no localStorage". Adrian's answer, "Named scenarios: yes", asks for the opposite. This spec does not reopen D50. It needs a new decision that either (a) keeps `<TICKER> DCF` unsaved and stores scenarios only on the VAL input graphs, or (b) changes D50(c). **Decision needed.**
-2. **Three-statement model.** The idea says adjusted inputs "feed the three-statement model". The spec does not define a three-statement model. `erp_engine` projects FCFF from `YearDrivers` (`forecast.py`), and `fin.datasets` holds standardised statements. A full IS/BS/CF model is not in [04](04-engines-and-analytics.md) or [03](03-data-model.md). **Decision needed** (open question 3).
+2. **Three-statement model, resolved 2026-12-08 in favour of the existing FCFF projection.** The idea says adjusted inputs "feed the three-statement model". The spec does not define a three-statement model. `erp_engine` projects FCFF from `YearDrivers` (`forecast.py`), and `fin.datasets` holds standardised statements. A full IS/BS/CF model is not in [04](04-engines-and-analytics.md) or [03](03-data-model.md). **Decided 2026-12-08:** the existing FCFF projection (open question 3).
 
 ## Open questions for Adrian
 
 1. **Scenarios storage. Decided 2026-12-08: option (a).** Named scenarios are stored for the VAL input graphs only. The DCF what-if page stays unsaved, as D50(c) says. D50 is unchanged.
 2. **Peer set.** Which companies are peers? Options: SIC code from SEC submissions (free, coarse); a sector list Adrian keeps by hand; or both, with the hand list overriding. Recommended: SIC first, hand list overrides. A histogram with fewer than 5 peers shows `Too few peers` instead of a bar chart.
-3. **Three-statement model.** Is the target a full IS/BS/CF model built on `erp_engine`, or the existing FCFF projection with adjusted drivers? Recommended for the first build: the existing FCFF projection. A full three-statement model would be a separate spec.
+3. **Three-statement model. Decided 2026-12-08: the existing FCFF projection.** Adjusted inputs change the drivers in the engine's FCFF projection. No three-statement model is built here. A full IS/BS/CF model would need its own spec.
 4. **Rerun on drag.** Keep the fallback as the default, and rerun on drag only after the benchmark passes? Recommended: yes, default to rerun on drag, with the fallback set by the benchmark.
 5. **Filing fields.** Are all filing fields needed in the first build, or the engine inputs first? Recommended: engine inputs first.
 6. **Minimum history.** How many years of history must a company have for a histogram? Recommended: 5 years for a self histogram and 10 for CAGR-10. A shorter history shows `Not enough history for 10Y CAGR`.
