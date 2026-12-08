@@ -6,6 +6,7 @@ one. Nothing is guessed: unknown fields stay null.
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -112,6 +113,43 @@ def resolve_instrument(
     return ResolveResponse(matches=_resolve_rows(session, q, exch))
 
 
+QUOTE_MAX_AGE = dt.timedelta(minutes=20)
+
+
+def _is_stale(snap: QuoteSnapshot) -> bool:
+    ts = snap.ts if snap.ts.tzinfo else snap.ts.replace(tzinfo=dt.timezone.utc)
+    return dt.datetime.now(dt.timezone.utc) - ts > QUOTE_MAX_AGE
+
+
+def _fill_quote(session, inst: Instrument) -> QuoteSnapshot | None:
+    """Fetch a delayed Yahoo quote for ``inst`` and store it. Failure stores nothing."""
+    from platform_data.adapters.yahoo_quote import SOURCE, fetch_quote
+
+    q = fetch_quote(inst.display_symbol)
+    if q is None or q.last is None:
+        return None
+    currency = (q.currency or inst.native_currency or "USD")[:3]
+    row = QuoteSnapshot(
+        instrument_id=inst.id,
+        ts=q.fetched_at,
+        last=q.last,
+        bid=None,
+        ask=None,
+        bid_size=None,
+        ask_size=None,
+        venue=None,
+        currency=currency,
+        source=SOURCE,
+    )
+    session.add(row)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return None
+    return row
+
+
 @router.get("/{ref}/quote", response_model=Val[Quote])
 def instrument_quote(ref: str, session: SessionDep) -> dict:
     """Latest stored quote snapshot. There is no approved real-time source
@@ -136,9 +174,13 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
         .order_by(QuoteSnapshot.ts.desc(), QuoteSnapshot.id.desc())
         .limit(1)
     ).first()
+    if snap is None or _is_stale(snap):
+        fetched = _fill_quote(session, inst)
+        if fetched is not None:
+            snap = fetched
     if snap is None:
         return unavailable_val(
-            "no quote stored for this instrument (no approved quote source, #74)"
+            "no quote stored for this instrument (source unavailable or symbol not found)"
         )
     value = Quote(
         instrument_id=inst.id,

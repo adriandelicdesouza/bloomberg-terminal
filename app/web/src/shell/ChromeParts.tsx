@@ -76,6 +76,35 @@ export interface QuoteData {
   valueTraded: string | null;
 }
 
+/**
+ * Maps the API's quote response (snake_case, no change or day range) to the strip's
+ * QuoteData. Fields the API does not supply are null, and the strip shows them as n/a.
+ */
+export function quoteFromApi(raw: unknown): Val<QuoteData> | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const r = raw as { status?: string; value?: unknown; reason?: string; as_of?: string | null; source?: string | null };
+  if (r.value === null || r.value === undefined) {
+    return { status: "unavailable", reason: r.reason ?? "no data" } as Val<QuoteData>;
+  }
+  const s = r.value as Record<string, string | null | undefined>;
+  const value: QuoteData = {
+    last: s.last ?? "",
+    change: "",
+    at: r.as_of ?? "",
+    delay: "delayed",
+    bid: s.bid ?? null,
+    ask: s.ask ?? null,
+    bidSize: s.bid_size ?? null,
+    askSize: s.ask_size ?? null,
+    volume: null,
+    open: null,
+    high: null,
+    low: null,
+    valueTraded: null,
+  };
+  return { status: "ok", value, source: r.source ?? "", as_of: r.as_of ?? "" } as Val<QuoteData>;
+}
+
 export interface QuoteStripProps {
   ticker: string;
   exchange: string;
@@ -102,11 +131,20 @@ export function QuoteStrip({ ticker, exchange, currency, quote }: QuoteStripProp
       </section>
     );
   }
-  if (!("value" in quote)) {
+  if (!("value" in quote) || quote.value === null) {
     return (
       <section aria-label="Quote" style={{ padding: "2px 8px" }}>
-        <div>{head}</div>
-        <div style={{ color: cssVar("text.warning") }}>Quote unavailable: {quote.reason}</div>
+        <div>
+          {head} <span style={{ color: cssVar("text.label") }}>{NA}</span> <span style={{ color: cssVar("text.label") }}>{NA}</span>
+        </div>
+        <div style={{ fontSize: "14px" }}>
+          <span style={{ color: cssVar("text.warning") }}>{"reason" in quote ? quote.reason : "no data"}</span>{" "}
+          <span style={{ color: cssVar("text.label") }}>Vol</span> {NA}{" "}
+          <span style={{ color: cssVar("text.label") }}>O</span> {NA}{" "}
+          <span style={{ color: cssVar("text.label") }}>H</span> {NA}{" "}
+          <span style={{ color: cssVar("text.label") }}>L</span> {NA}{" "}
+          <span style={{ color: cssVar("text.label") }}>Val</span> {NA}
+        </div>
       </section>
     );
   }
@@ -118,7 +156,7 @@ export function QuoteStrip({ ticker, exchange, currency, quote }: QuoteStripProp
       <div>
         {head}{" "}
         <ValueCell value={{ ...quote, value: q.last }} format={price} arrow colour="sign" />{" "}
-        <ValueCell value={{ ...quote, value: q.change }} format={(s) => (s.startsWith("-") ? s : `+${s}`)} colour="sign" />{" "}
+        {q.change ? <ValueCell value={{ ...quote, value: q.change }} format={(s) => (s.startsWith("-") ? s : `+${s}`)} colour="sign" /> : NA}{" "}
         <span style={{ fontWeight: 500 }}>
           {q.bid === null ? NA : `${price(q.bid)}${q.bidVenue ?? ""}`}/{q.ask === null ? NA : `${price(q.ask)}${q.askVenue ?? ""}`}
         </span>{" "}
@@ -161,11 +199,12 @@ export function PortfolioStrip({ summary }: PortfolioStripProps) {
       </section>
     );
   }
-  if (!("value" in summary)) {
+  if (!("value" in summary) || summary.value === null) {
+    const reason = "reason" in summary ? summary.reason : "no data";
     return (
       <section aria-label="Portfolio" style={{ padding: "2px 8px" }}>
         <div>PORT USD</div>
-        <div style={{ color: cssVar("text.warning") }}>Portfolio unavailable: {summary.reason}</div>
+        <div style={{ color: cssVar("text.warning") }}>Portfolio unavailable: {reason}</div>
       </section>
     );
   }
