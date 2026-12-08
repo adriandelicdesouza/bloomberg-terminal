@@ -62,7 +62,7 @@ describe("QuoteStrip states", () => {
   it("unavailable shows the reason", () => {
     const q: Val<QuoteData> = { status: "unavailable", reason: "provider down" };
     expect(renderToStaticMarkup(<QuoteStrip ticker="AAPL" exchange="US" currency="$" quote={q} />)).toContain(
-      "Quote unavailable: provider down",
+      "provider down",
     );
   });
   it("ok shows delayed or end-of-day times and never real-time, with n/a for missing fields", () => {
