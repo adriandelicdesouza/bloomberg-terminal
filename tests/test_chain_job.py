@@ -230,6 +230,22 @@ def test_without_a_curve_the_chain_is_kept_but_no_surface_is_built(db):
 
 
 @needs_db
+def test_a_missing_curve_falls_back_to_the_latest_stored_one(db):
+    for months in (1, 3, 6, 12, 24):
+        db.execute(
+            "INSERT INTO market.yield_curves (curve_id, curve_date, tenor_months, rate,"
+            " source, retrieved_at) VALUES ('UST_PAR', %s, %s, %s, 'test', now())",
+            (DAY - dt.timedelta(days=1), months, RATE_PCT),
+        )
+    db.commit()
+    job = _job(curve=FakeCurve(fail=True))
+    assert execute(db, job, SLOT).status == "succeeded"
+    assert _count(db, "market.vol_surfaces") == 1
+    flags = [r[0] for r in db.execute("SELECT flag FROM jobs.data_quality").fetchall()]
+    assert "stale_curve" in flags
+
+
+@needs_db
 def test_no_listed_options_is_a_flagged_gap_not_a_failure(db):
     err = ProviderError("yfinance", ErrorKind.NOT_FOUND, "no options")
     job = _job(fake_chains=FakeChains(errors={"SPY": err}))

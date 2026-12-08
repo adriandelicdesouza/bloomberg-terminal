@@ -60,7 +60,7 @@ from options_platform.surface.svi import SliceInput, fit_surface
 from platform_data.provider import ErrorKind, ProviderError
 from platform_data.records import OptionQuote
 from platform_data.result import Err
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -158,8 +158,7 @@ def load_curve(
             )
             if result.error.kind in RETRYABLE:
                 raise TransientError(str(result.error))
-            return []
-        for obs in result.value:
+        for obs in [] if isinstance(result, Err) else result.value:
             months = tenor_months(obs.series)
             if obs.value is None or months is None:
                 continue
@@ -181,6 +180,29 @@ def load_curve(
                 YieldCurve.curve_id == CURVE_ID, YieldCurve.curve_date == day
             )
         ).all()
+    if not rows:
+        # Treasury publishes late in the day: use the latest stored curve from the last
+        # few days rather than building no surface, and flag it.
+        latest = session.scalar(
+            select(func.max(YieldCurve.curve_date)).where(
+                YieldCurve.curve_id == CURVE_ID,
+                YieldCurve.curve_date <= day,
+                YieldCurve.curve_date >= day - dt.timedelta(days=MAX_SPOT_AGE_DAYS),
+            )
+        )
+        if latest is not None:
+            rows = session.execute(
+                select(YieldCurve.tenor_months, YieldCurve.rate).where(
+                    YieldCurve.curve_id == CURVE_ID, YieldCurve.curve_date == latest
+                )
+            ).all()
+            flags.append(
+                (
+                    None,
+                    "stale_curve",
+                    f"{CURVE_ID} curve for {day} unavailable; used {latest}",
+                )
+            )
     return sorted((m / 12, math.log1p(float(r) / 100)) for m, r in rows)
 
 
