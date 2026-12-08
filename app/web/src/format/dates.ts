@@ -23,6 +23,7 @@ interface Parts {
 }
 
 function parts(iso: string): Parts {
+  if (typeof iso !== "string" || iso === "") return { y: "", m: "", d: "", hh: "", mm: "" };
   const only = DATE_ONLY.exec(iso);
   if (only) return { y: (only[1] ?? ""), m: (only[2] ?? ""), d: (only[3] ?? ""), hh: "00", mm: "00" };
   const t = new Date(iso);
