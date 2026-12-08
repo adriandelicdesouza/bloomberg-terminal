@@ -63,7 +63,8 @@ def to_engine_inputs(
     today = today or date.today()
     tax, da, cx, nwc = _d(c.tax), _d(c.da_pct), _d(c.capex_pct), _d(c.nwc_pct)
     years = tuple(
-        YearDrivers(_d(g), _d(m), tax, da, cx, nwc) for g, m in zip(c.growth, c.margins)
+        YearDrivers(_d(g), _d(m), tax, da, cx, nwc)
+        for g, m in zip(c.growth, c.margins, strict=False)
     )
     revenue_0 = _d(c.last_revenue)
     net_debt = c.net_debt

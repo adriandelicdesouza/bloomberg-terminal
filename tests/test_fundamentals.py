@@ -17,7 +17,7 @@ def dur(values, unit="USD"):
         "units": {
             unit: [
                 {"start": s, "end": e, "val": v, "form": "10-K", "filed": f}
-                for (s, e, f), v in zip(FY, values)
+                for (s, e, f), v in zip(FY, values, strict=False)
             ]
         }
     }
@@ -28,7 +28,7 @@ def inst(values):
         "units": {
             "USD": [
                 {"end": e, "val": v, "form": "10-K", "filed": f}
-                for (_, e, f), v in zip(FY, values)
+                for (_, e, f), v in zip(FY, values, strict=False)
             ]
         }
     }

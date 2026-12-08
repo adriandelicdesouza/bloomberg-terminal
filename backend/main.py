@@ -567,7 +567,7 @@ def get_macro_data() -> dict:
                 pool.map(
                     lambda native: _macro_rows(f"FRED:{native}", limit=24),
                     all_series.values(),
-                ),
+                ), strict=False,
             )
         )
 
@@ -1611,7 +1611,7 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     full_years = sorted((y for y, v in revenue_s.items() if v is not None), key=int)
     full_growth = [
         (revenue_s[b] - revenue_s[a]) / abs(revenue_s[a]) * 100
-        for a, b in zip(full_years, full_years[1:])
+        for a, b in zip(full_years, full_years[1:], strict=False)
         if int(b) - int(a) == 1 and revenue_s[a] != 0
     ]
     older_5_growth = full_growth[-10:-5] if len(full_growth) >= 10 else []
@@ -2034,7 +2034,7 @@ def dcf_compute(body: dict) -> dict:
     wacc_range = [round(w_, 2) for w_ in wacc_steps]
     tgr_range = [round(t_, 2) for t_ in tgr_steps]
     sensitivity = []
-    for w_pct, w_label in zip(wacc_steps, wacc_range):
+    for w_pct, w_label in zip(wacc_steps, wacc_range, strict=False):
         row_s = []
         for tg_pct in tgr_steps:
             w_, tg_ = w_pct / 100, tg_pct / 100
