@@ -70,7 +70,7 @@ def session_factory():
     eng = create_engine(DB_URL)
     factory = sessionmaker(bind=eng, expire_on_commit=False)
     with factory() as s:
-        s.add(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
+        s.merge(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
         s.commit()
     yield factory
     eng.dispose()
