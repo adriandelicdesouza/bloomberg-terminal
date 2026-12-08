@@ -47,12 +47,22 @@ These run in Python on every model run. The browser shows the result.
 
 Targets, not measured. The model is a few hundred Decimal operations per year, so one run should fit inside the drag-preview budget in [12](12-valuation-input-graphs.md#compute-and-latency-budget). M1 benchmarks it.
 
-## Open questions for Adrian
+## Decided 2026-12-08
 
-1. **Scope of the first build.** Which lines are forecast in full (income statement, balance sheet, cash flow) and which are held flat for the first release? Recommended: all three statements for the lines the FCFF needs, and the rest held flat with a label.
-2. **Filers.** US filers only at first, as in the rest of the valuation? Recommended: yes.
-3. **Balance-sheet detail.** How many balance-sheet lines? Recommended: a standard grouping (about 15 lines) rather than every XBRL tag.
-4. **Where the model lives.** A new package (`packages/statements`) that the engine's inputs call, or a module inside `packages/engine`? The engine stays stdlib-only ([02](02-architecture.md#package-boundaries-and-dependency-direction)), so the recommended answer is a new package.
+Adrian's answers, in his words where it matters:
+
+1. **Scope: full forecast (option a).** Every line in the income statement, balance sheet and cash flow gets a driver. The historicals are the starting point, and the forecast lines are draggable and editable as the input graphs describe ([12](12-valuation-input-graphs.md)).
+2. **Filers: US only (option a).**
+3. **Balance sheet: grouped (option a), about 15 lines.** Each group keeps the filing tags it came from.
+4. **Replaces the existing projection.** The model replaces `erp_engine`'s driver projection (`forecast.py` `project()`), as an upgrade. The engine still values the FCFF. Where the model lives is still open (below).
+5. (Peer set, input graphs) Option c: SIC by default, hand list overrides.
+6. (Rerun on drag) Default: rerun on drag, debounced, with the automatic fall back to apply-on-click if the M1 benchmark is over 500 ms at p95.
+7. (Filing fields) Option a: engine inputs first, then FA fields.
+8. (Minimum history) Option a: 5 years for the self histogram, 10 for CAGR-10.
+
+## Still open
+
+- **Location of the model.** Replacing the projection does not say whether the model is a new package (`packages/statements`) or a module inside `packages/engine`. The engine is stdlib-only, so the recommendation remains a new package. Needs a yes.
 
 ## Tests required (for the build issues)
 
