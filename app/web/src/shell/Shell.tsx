@@ -62,7 +62,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
 
   useEffect(() => {
     const op = model.init(first.route);
-    if (hasWindow && op.op === "replace") window.history.replaceState({ idx: op.idx }, "", op.url);
+    if (hasWindow && op.op === "replace" && window.location.pathname !== "/") window.history.replaceState({ idx: op.idx }, "", op.url);
     sync();
     if (!hasWindow) return undefined;
     const onPop = (e: PopStateEvent) => {
