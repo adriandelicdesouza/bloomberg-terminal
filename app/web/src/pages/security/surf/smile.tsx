@@ -5,7 +5,7 @@ import type { CurveSeries, LineSeries } from "../../../charts";
 import { fromWire } from "../../../api/val";
 import type { Val } from "../../../api/val";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
-import { date, pct } from "../../../format";
+import { date, ivPct } from "../../../format";
 import { text } from "../shared/state";
 import type { ExpectedMoveResponse, SkewResponse, SmileResponse, TermResponse } from "../shared/types";
 import { responseState } from "./tables";
@@ -16,7 +16,8 @@ const usable = (v: Val): string | null => (v.status === "ok" || v.status === "st
 
 const TERM_TOKENS = ["chart.s1", "chart.s2", "chart.s3", "chart.s4"] as const;
 const STYLES = ["solid", "dashed", "dotted", "dashed"] as const;
-const iv = (s: string) => pct(s, "iv");
+const iv = (s: string) => ivPct(s);
+const ivSigned = (s: string) => ivPct(s, 1, true);
 
 /** Smile lines for up to 4 terms (the chosen one plus 3 comparisons), x axis = the delta buckets in API order. */
 export function smileSeries(data: SmileResponse): LineSeries[] {
@@ -100,7 +101,7 @@ export function ExpectedMovePanel({ state, data }: { state: PanelState; data: Ex
   const s = responseState(data, state);
   const cols: Column<MoveRow>[] = [
     { key: "expiry", label: "Expiry", field: (r) => text(r.expiry), format: date, align: "left", colour: "none" },
-    { key: "pct", label: "Move %", field: (r) => val(r.move_pct), format: (v) => pct(v, "iv") },
+    { key: "pct", label: "Move %", field: (r) => val(r.move_pct), format: iv },
     { key: "abs", label: "Move $", field: (r) => val(r.move_abs), format: (v) => v },
   ];
   return (
@@ -136,9 +137,9 @@ export function SkewNowPanel({ state, data }: { state: PanelState; data: SkewRes
   const s = responseState(data, state);
   const cols: Column<NowRow>[] = [
     { key: "tenor", label: "Tenor", field: (r) => text(r.tenor), format: (v) => v, align: "left", colour: "none" },
-    { key: "rr25", label: "25D RR", field: (r) => val(r.rr25), format: iv, colour: "sign" },
-    { key: "bf25", label: "25D BF", field: (r) => val(r.bf25), format: iv, colour: "sign" },
-    { key: "rr10", label: "10D RR", field: (r) => val(r.rr10), format: iv, colour: "sign" },
+    { key: "rr25", label: "25D RR", field: (r) => val(r.rr25), format: ivSigned, colour: "sign" },
+    { key: "bf25", label: "25D BF", field: (r) => val(r.bf25), format: ivSigned, colour: "sign" },
+    { key: "rr10", label: "10D RR", field: (r) => val(r.rr10), format: ivSigned, colour: "sign" },
   ];
   return (
     <Panel title="Skew Now ▾" state={s} flex="2 1 380px">

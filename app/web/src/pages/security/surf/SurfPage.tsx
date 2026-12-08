@@ -8,7 +8,7 @@ import type { Val } from "../../../api/val";
 import type { PageProps } from "../../../codes/registry";
 import { display } from "../../../api/val";
 import { UnavailableState, type PanelState } from "../../../design";
-import { pct } from "../../../format";
+import { ivPct } from "../../../format";
 import { useQueryParam, useRowNumbers } from "../../../shell/context";
 import { usePageKey } from "../common";
 import { secId } from "../shared/query";
@@ -18,6 +18,7 @@ import type { DividendsResponse, ExpectedMoveResponse, ExpiriesResponse, IvHvRes
 import { Calculator } from "./Calculator";
 import { IvHvPanel, NotBuilt, TermPanel, VolTablePanel } from "./panels";
 import { ExpectedMovePanel, SkewHistoryPanel, SkewNowPanel, SmilePanel, SmileTablePanel, TermLargePanel } from "./smile";
+import { SurfacePanel } from "./Surface";
 import { DividendSourcesPanel, DividendsPanel, EarlyExercisePanel, ForwardInputsPanel, ForwardsPanel, PricesPanel } from "./tables";
 import { RichCheapPanel, richCheapRowCommands } from "./RichCheap";
 
@@ -83,7 +84,7 @@ export function ControlRow({ header, axis, exp, side, asof, onAxis, onExp, onSid
       <ToggleBtn label="Strikes" on={strikes} onToggle={() => onStrikes(!strikes)} />
       <ToggleBtn label="Match Scales" on={match} onToggle={() => onMatch(!match)} />
       <span>
-        <HeaderValue label="IV30" v={header && fromWire(header.iv30)} fmt={(s) => pct(s, "iv")} /> <HeaderValue label="IV rank" v={header && fromWire(header.iv_rank)} fmt={(s) => s} />{" "}
+        <HeaderValue label="IV30" v={header && fromWire(header.iv30)} fmt={(s) => ivPct(s)} /> <HeaderValue label="IV rank" v={header && fromWire(header.iv_rank)} fmt={(s) => s} />{" "}
         <HeaderValue label="IV pctl" v={header && fromWire(header.iv_pctl)} fmt={(s) => s} />
       </span>
       <span>Source {header?.source ?? "n/a"}</span>
@@ -117,7 +118,7 @@ export function SurfPage({ route }: PageProps) {
   const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
   const grid = useApi<SurfaceGridResponse>(
     ["surface", sec, { axis, exp, side, asof }],
-    base && sub === "3.1" ? `${base}?axis=${axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
+    base && (sub === "3.1" || sub === "3.2") ? `${base}?axis=${axis === "mny" ? "moneyness" : axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
   );
   const forwards = useApi<RowsResponse>(["surface", sec, "forwards", asof], base && sub === "3.6" ? `${base}/forwards${asof ? `?asof=${enc(asof)}` : ""}` : null);
   const dividends = useApi<DividendsResponse>(["surface", sec, "dividends"], base && sub === "3.7" ? `${base}/dividends` : null);
@@ -146,7 +147,7 @@ export function SurfPage({ route }: PageProps) {
   );
   usePageKey(onKey);
   const header = grid.data?.header;
-  const mainState: PanelState = (sub === "3.1" && requestState(grid)) || { kind: "default" };
+  const mainState: PanelState = ((sub === "3.1" || sub === "3.2") && requestState(grid)) || { kind: "default" };
   const termState = requestState(term) ?? { kind: "default" as const };
   const ivhvState = requestState(ivhv) ?? { kind: "default" as const };
   const richState = requestState(rich) ?? { kind: "default" as const };
@@ -169,6 +170,8 @@ export function SurfPage({ route }: PageProps) {
     <DividendsPanel state={reqState(dividends)} data={dividends.data} />
   ) : sub === "3.8" ? (
     <PricesPanel state={expiry ? reqState(prices) : reqState(expiries)} data={prices.data} expiry={expiry} />
+  ) : sub === "3.2" ? (
+    <SurfacePanel state={mainState} grid={grid.data} axis={AXIS_LABEL[axis] ?? "Moneyness"} expMode={exp === "listed" ? "Listed Exp" : "Tenors"} />
   ) : sub === "3.1" ? (
     <VolTablePanel state={mainState} grid={grid.data} axis={AXIS_LABEL[axis] ?? "Moneyness"} expMode={exp === "listed" ? "Listed Exp" : "Tenors"} />
   ) : (
