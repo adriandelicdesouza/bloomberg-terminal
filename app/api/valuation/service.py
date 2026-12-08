@@ -125,12 +125,18 @@ def get_bundle(session: Session, instrument: Instrument, now: dt.datetime) -> Bu
         session.add(run)
         session.flush()
         existing = [run, *existing]
-        new_run = True
-    else:
-        new_run = False
-    seed = int(result.input_hash[:8], 16)
+    # The seed is kept with the stored belief run so a rerun shows the same band. Seeds
+    # fit the column's 32-bit integer: 7 hex digits is below 2**28.
+    stored_belief = session.scalar(
+        select(BeliefRun).where(BeliefRun.valuation_run_id == run.id).limit(1)
+    )
+    seed = (
+        stored_belief.seed
+        if stored_belief is not None and stored_belief.seed is not None
+        else int(result.input_hash[:7], 16)
+    )
     belief = runner.belief(a, today, seed)
-    if new_run and belief is not None:
+    if stored_belief is None and belief is not None:
         session.add(
             BeliefRun(
                 instrument_id=instrument.id,
