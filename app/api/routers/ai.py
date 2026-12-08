@@ -19,4 +19,7 @@ def drafts(
     kind: str | None = Query(None),
     latest: int | None = Query(None),
 ) -> dict:
-    return unavailable_val("AI drafts are off: the AI runner ships disabled (D22)")
+    return unavailable_val(
+        "AI runner disabled (AI_RUNNER_ENABLED=0): drafts stay off until it is "
+        "switched on (D22)"
+    )
