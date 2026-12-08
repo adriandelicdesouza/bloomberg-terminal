@@ -1,0 +1,93 @@
+{
+  "range_width": 3.0,
+  "oos_start": "2024-01-01",
+  "signals_long": 9,
+  "signals_short": 74,
+  "skipped": {
+    "GOOGL": "ValueError: GOOGL: no share count in the filings, so a per-share DCF cannot be built"
+  },
+  "results": {
+    "0_bps": {
+      "5": {
+        "horizon": 5,
+        "n_trades": 83,
+        "n_companies": 28,
+        "hit_rate": 0.5180722891566265,
+        "mean_return": 0.001293759073939879,
+        "cost_adjusted_return": 0.001293759073939879,
+        "ci95_cost_adjusted": [
+          -0.0070196971308833225,
+          0.009559479950155199
+        ],
+        "round_trip_cost": 0.0
+      },
+      "10": {
+        "horizon": 10,
+        "n_trades": 81,
+        "n_companies": 28,
+        "hit_rate": 0.5061728395061729,
+        "mean_return": -0.008642512439665196,
+        "cost_adjusted_return": -0.008642512439665196,
+        "ci95_cost_adjusted": [
+          -0.027537525989247025,
+          0.004897995936978203
+        ],
+        "round_trip_cost": 0.0
+      },
+      "20": {
+        "horizon": 20,
+        "n_trades": 81,
+        "n_companies": 28,
+        "hit_rate": 0.5679012345679012,
+        "mean_return": 0.004505975471781719,
+        "cost_adjusted_return": 0.004505975471781719,
+        "ci95_cost_adjusted": [
+          -0.006624716723783584,
+          0.015843860914050708
+        ],
+        "round_trip_cost": 0.0
+      }
+    },
+    "10_bps": {
+      "5": {
+        "horizon": 5,
+        "n_trades": 83,
+        "n_companies": 28,
+        "hit_rate": 0.5180722891566265,
+        "mean_return": 0.001293759073939879,
+        "cost_adjusted_return": -0.0007062409260601211,
+        "ci95_cost_adjusted": [
+          -0.009019697130883322,
+          0.0075594799501551985
+        ],
+        "round_trip_cost": 0.002
+      },
+      "10": {
+        "horizon": 10,
+        "n_trades": 81,
+        "n_companies": 28,
+        "hit_rate": 0.5061728395061729,
+        "mean_return": -0.008642512439665196,
+        "cost_adjusted_return": -0.010642512439665196,
+        "ci95_cost_adjusted": [
+          -0.029537525989247027,
+          0.002897995936978203
+        ],
+        "round_trip_cost": 0.002
+      },
+      "20": {
+        "horizon": 20,
+        "n_trades": 81,
+        "n_companies": 28,
+        "hit_rate": 0.5679012345679012,
+        "mean_return": 0.004505975471781719,
+        "cost_adjusted_return": 0.0025059754717817193,
+        "ci95_cost_adjusted": [
+          -0.008624716723783584,
+          0.013843860914050708
+        ],
+        "round_trip_cost": 0.002
+      }
+    }
+  }
+}
