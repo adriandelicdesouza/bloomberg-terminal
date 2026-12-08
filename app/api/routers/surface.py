@@ -54,7 +54,10 @@ IV_RANK_WINDOW = 252  # trading days of IV history before rank is shown
 LOOKBACKS = {"1M": 31, "3M": 92, "6M": 183, "1Y": 366}
 NO_SNAPSHOT = "No chain snapshot stored yet"
 NO_METRICS = "No volatility metrics stored yet"
-RICH_CHEAP_UNDEFINED = "rich/cheap rule is not defined yet (open decision)"
+RICH_CHEAP_UNDEFINED = "needs IV rank or IV30 and HV20 stored"
+# Adrian's rule (2026-12-08): IV rank once a name has a year of history, else IV30/HV20.
+RICH_IVR, CHEAP_IVR = Decimal("70"), Decimal("30")
+RICH_IV_HV, CHEAP_IV_HV = Decimal("1.20"), Decimal("0.90")
 Lookback = Literal["1M", "3M", "6M", "1Y"]
 
 _TENOR = re.compile(r"^(\d+)([MY])$")
@@ -514,14 +517,15 @@ def richcheap(
             else missing("25D skew not stored", m.source, m.metrics_date)
         )
         em = _expected_move_1m(m)
+        ivr_val = _iv_rank_val(session, inst.id, None, "iv_rank")
         rows.append(
             {
                 "symbol": inst.display_symbol,
                 "last": last,
                 "iv30": iv30,
-                "ivr": _iv_rank_val(session, inst.id, None, "iv_rank"),
+                "ivr": ivr_val,
                 "ivp": _iv_rank_val(session, inst.id, None, "iv_percentile"),
-                "rich_cheap": missing(RICH_CHEAP_UNDEFINED),
+                "rich_cheap": _rich_cheap(ivr_val, iv_hv, m.source, m.metrics_date),
                 "term_30_90": term,
                 "skew_25d": skew,
                 "hv20": hv,
@@ -556,6 +560,19 @@ def richcheap(
         "next": None,
         "as_of": latest_asof.isoformat() if latest_asof else None,
     }
+
+
+def _rich_cheap(ivr: dict, iv_hv: dict, source: str | None, day: dt.date) -> dict:
+    """Rich, Cheap or Fair: IV rank (70, 30) if stored, else IV30/HV20 (1.2, 0.9)."""
+    if ivr["status"] == "ok":
+        v = Decimal(str(ivr["value"]))
+        label = "Rich" if v >= RICH_IVR else "Cheap" if v <= CHEAP_IVR else "Fair"
+        return ok(label, source, day)
+    if iv_hv["status"] == "ok":
+        v = Decimal(str(iv_hv["value"]))
+        label = "Rich" if v >= RICH_IV_HV else "Cheap" if v <= CHEAP_IV_HV else "Fair"
+        return ok(label, source, day)
+    return missing(RICH_CHEAP_UNDEFINED, source, day)
 
 
 def _expected_move_1m(m: VolMetricsDaily) -> dict:
