@@ -247,7 +247,11 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
     # ``item`` stays for existing callers.
     value = {
         **item,
+        "ticker": ok_val(inst.display_symbol, inst.source, item["retrieved_at"]),
         "cik": unavailable_val("no CIK mapping stored for this instrument"),
+        "figi": unavailable_val("no OpenFIGI mapping stored yet"),
+        "composite_figi": unavailable_val("no OpenFIGI mapping stored yet"),
+        "security_type": ok_val(inst.kind, inst.source, item["retrieved_at"]),
         "provider_symbols": {
             "yfinance": ok_val(inst.display_symbol, inst.source, item["retrieved_at"])
         },
