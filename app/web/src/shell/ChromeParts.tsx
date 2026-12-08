@@ -161,11 +161,12 @@ export function PortfolioStrip({ summary }: PortfolioStripProps) {
       </section>
     );
   }
-  if (!("value" in summary)) {
+  if (!("value" in summary) || summary.value === null) {
+    const reason = "reason" in summary ? summary.reason : "no data";
     return (
       <section aria-label="Portfolio" style={{ padding: "2px 8px" }}>
         <div>PORT USD</div>
-        <div style={{ color: cssVar("text.warning") }}>Portfolio unavailable: {summary.reason}</div>
+        <div style={{ color: cssVar("text.warning") }}>Portfolio unavailable: {reason}</div>
       </section>
     );
   }
