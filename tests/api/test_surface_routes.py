@@ -556,8 +556,44 @@ def test_richcheap_ok_for_watchlist_with_pending_rule(client, session_factory):
     assert row["iv30"]["value"] == "0.23000000"
     assert row["iv_hv"]["value"] == "1.1500"
     assert row["ivr"]["status"] == "warming_up"
-    assert row["rich_cheap"]["status"] == "unavailable"
-    assert "open decision" in row["rich_cheap"]["reason"]
+    # IV rank is warming up, so the IV30/HV20 fallback decides: 1.15 is Fair.
+    assert row["rich_cheap"]["status"] == "ok"
+    assert row["rich_cheap"]["value"] == "Fair"
+
+
+@pytest.mark.parametrize(
+    ("iv30", "hv20", "label"),
+    [("0.30", "0.20", "Rich"), ("0.18", "0.20", "Cheap"), ("0.20", "0.20", "Fair")],
+)
+def test_richcheap_fallback_thresholds(client, session_factory, iv30, hv20, label):
+    sym = f"SRFRC{label[0]}{iv30[-2:]}"
+    with session_factory() as s:
+        stock = add_stock(s, sym)
+        add_metrics(s, stock, _yesterday(), iv30=Decimal(iv30), hv20=Decimal(hv20))
+        add_close(s, stock, _yesterday(), "100")
+        s.add(WatchlistItem(instrument_id=stock.id, added_at=dt.datetime.now(dt.UTC)))
+        s.commit()
+    body = client.get("/api/surface/richcheap?universe=watchlist").json()
+    row = next(r for r in body["rows"] if r["symbol"] == sym)
+    assert row["rich_cheap"]["value"] == label
+
+
+def test_rich_cheap_prefers_iv_rank_when_stored():
+    from app.api.routers.surface import _rich_cheap
+
+    day = dt.date(2026, 12, 8)
+    rank = {"status": "ok", "value": "82"}
+    cheap_hv = {"status": "ok", "value": "0.80"}
+    assert _rich_cheap(rank, cheap_hv, "t", day)["value"] == "Rich"
+    low = {"status": "ok", "value": "12"}
+    assert (
+        _rich_cheap(low, {"status": "ok", "value": "1.5"}, "t", day)["value"] == "Cheap"
+    )
+    mid = {"status": "ok", "value": "50"}
+    assert _rich_cheap(mid, cheap_hv, "t", day)["value"] == "Fair"
+    warming = {"status": "warming_up"}
+    gone = {"status": "unavailable"}
+    assert _rich_cheap(warming, gone, "t", day)["status"] == "unavailable"
 
 
 def test_richcheap_expected_move_uses_expiry_nearest_30_days(client, session_factory):
