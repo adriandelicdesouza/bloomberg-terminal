@@ -108,7 +108,7 @@ def test_grid_unavailable_without_grid_keeps_header(client, session_factory):
     assert body["header"]["iv30"]["status"] == "ok"
 
 
-def test_grid_unknown_security_and_moneyness_are_unavailable(client, session_factory):
+def test_grid_unknown_security_and_moneyness_without_surface(client, session_factory):
     assert (
         client.get("/api/surface/NOSUCHSRF").json()["reason"]
         == "unknown security NOSUCHSRF"
@@ -116,7 +116,36 @@ def test_grid_unknown_security_and_moneyness_are_unavailable(client, session_fac
     _seed_grid(session_factory, "SRFAXIS")
     body = client.get("/api/surface/SRFAXIS?axis=moneyness").json()
     assert body["status"] == "unavailable"
-    assert "#109" in body["reason"]
+    assert body["reason"] == "No chain snapshot stored yet"
+
+
+def test_moneyness_grid_evaluates_stored_svi(client, session_factory):
+    with session_factory() as s:
+        stock = add_stock(s, "SRFMNY")
+        surf = add_surface(
+            s,
+            stock,
+            dt.datetime.combine(_yesterday(), dt.time(16, 30), tzinfo=dt.UTC),
+        )
+        # Flat total variance 0.04 at T = 0.25 (b = 0): IV = sqrt(0.04 / 0.25) = 0.4.
+        surf.params = {
+            "model": "svi",
+            "slices": [
+                {
+                    "expiry_years": 0.25,
+                    "params": {"a": 0.04, "b": 0.0, "rho": 0.0, "m": 0.0, "sigma": 0.1},
+                },
+                {"expiry_years": 0.5, "params": None},
+            ],
+        }
+        s.commit()
+    body = client.get("/api/surface/SRFMNY?axis=moneyness").json()
+    assert body["status"] == "ok"
+    assert body["cols"][3] == "100%"
+    assert len(body["rows"]) == 1
+    cell = body["cells"][0][3]
+    assert cell["status"] == "ok"
+    assert Decimal(cell["value"]) == Decimal("0.4")
 
 
 def test_past_as_of_is_cacheable(client, session_factory):

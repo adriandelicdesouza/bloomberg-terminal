@@ -15,6 +15,7 @@ dates never change.
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from decimal import Decimal
 from typing import Any, Literal
@@ -586,11 +587,7 @@ def grid(
         return {"status": "unavailable", "reason": f"unknown security {id}", **base}
     base["header"] = _header(session, u, asof)
     if axis == "moneyness":
-        return {
-            "status": "unavailable",
-            "reason": "moneyness grid needs a fitted surface (#109)",
-            **base,
-        }
+        return _moneyness_grid(session, u.id, asof, base)
     day = _grid_date(session, u.id, asof)
     if day is None:
         return {"status": "unavailable", "reason": NO_SNAPSHOT, **base}
@@ -611,6 +608,76 @@ def grid(
         "cols": cols,
         "cells": cells,
         "legend": legend,
+    }
+
+
+MONEYNESS_POINTS = (80, 90, 95, 100, 105, 110, 120)
+
+
+def _svi_iv(params: dict[str, Any], t: float, strike_pct: int) -> float | None:
+    """SVI implied vol at K/F = strike_pct %, from stored raw SVI parameters."""
+    a, b, rho = params["a"], params["b"], params["rho"]
+    m, sigma = params["m"], params["sigma"]
+    k = math.log(strike_pct / 100)
+    w = a + b * (rho * (k - m) + math.sqrt((k - m) ** 2 + sigma**2))
+    if t <= 0 or w <= 0:
+        return None
+    return math.sqrt(w / t)
+
+
+def _moneyness_grid(
+    session: SessionDep, underlying_id: int, asof: dt.date | None, base: dict
+) -> dict:
+    """Expiries by strike as % of forward, evaluated from the stored SVI slices."""
+    stmt = (
+        select(VolSurface)
+        .where(VolSurface.underlying_id == underlying_id)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    if asof is not None:
+        stmt = stmt.where(func.date(VolSurface.as_of_ts) <= asof)
+    surf = session.scalar(stmt)
+    if surf is None:
+        return {"status": "unavailable", "reason": NO_SNAPSHOT, **base}
+    day = surf.as_of_ts.date()
+    slices = [
+        sl
+        for sl in (surf.params or {}).get("slices", [])
+        if sl.get("params") is not None
+    ]
+    if not slices:
+        return {
+            "status": "unavailable",
+            "reason": f"stored {surf.model} surface has no per-expiry SVI slices",
+            **base,
+        }
+    rows = [f"{round(sl['expiry_years'] * 365)}D" for sl in slices][:GRID_MAX_ROWS]
+    cols = [f"{p}%" for p in MONEYNESS_POINTS]
+    cells = []
+    values: list[Decimal] = []
+    for sl in slices[:GRID_MAX_ROWS]:
+        line = []
+        for p in MONEYNESS_POINTS:
+            iv = _svi_iv(sl["params"], float(sl["expiry_years"]), p)
+            if iv is None:
+                line.append(missing("SVI total variance not positive here"))
+            else:
+                d = Decimal(repr(round(iv, 8)))
+                values.append(d)
+                line.append(ok(d, surf.source, day))
+        cells.append(line)
+    return {
+        "status": "ok",
+        "reason": None,
+        "header": base["header"],
+        "rows": rows,
+        "cols": cols,
+        "cells": cells,
+        "legend": {
+            "min": dec_str(min(values)) if values else None,
+            "max": dec_str(max(values)) if values else None,
+        },
     }
 
 
