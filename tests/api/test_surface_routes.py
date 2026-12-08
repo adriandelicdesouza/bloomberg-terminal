@@ -134,6 +134,8 @@ def test_moneyness_grid_evaluates_stored_svi(client, session_factory):
                 {
                     "expiry_years": 0.25,
                     "params": {"a": 0.04, "b": 0.0, "rho": 0.0, "m": 0.0, "sigma": 0.1},
+                    "log_moneyness": [-0.1, 0.0, 0.1],
+                    "total_variance": [0.04, 0.04, 0.04],
                 },
                 {"expiry_years": 0.5, "params": None},
             ],
@@ -146,6 +148,11 @@ def test_moneyness_grid_evaluates_stored_svi(client, session_factory):
     cell = body["cells"][0][3]
     assert cell["status"] == "ok"
     assert Decimal(cell["value"]) == Decimal("0.4")
+    assert Decimal(body["atm"][0]) == Decimal("0.4")
+    assert [q["x"] for q in body["quotes"]] == ["90.48", "100.00", "110.52"]
+    assert {q["row"] for q in body["quotes"]} == {0}
+    # 80%, 90% and 120% of the forward lie outside the quoted 90.5 to 110.5 range.
+    assert body["extrapolated"][0] == [True, True, False, False, False, False, True]
 
 
 def test_moneyness_grid_reads_raw_interp_points(client, session_factory):

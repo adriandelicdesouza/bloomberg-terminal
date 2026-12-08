@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { Val } from "../api/val";
-import { Surface3D, surfaceOption, surfacePoints, surfaceTable } from "./Surface3D";
+import { atmPoints, extrapolatedPoints, quotePoints, Surface3D, surfaceOption, surfacePoints, surfaceTable, xPosition } from "./Surface3D";
 
 const ok = (value: string): Val => ({ status: "ok", value, source: "SAMPLE DATA", as_of: "2026-12-05" });
 const gone: Val = { status: "unavailable", reason: "no quote" };
@@ -29,6 +29,23 @@ describe("Surface3D", () => {
     expect(o.visualMap).toMatchObject({ min: 0.2, max: 0.3 });
     expect(o.grid3D.viewControl).toMatchObject({ projection: "perspective", alpha: 25, beta: 40, distance: 200 });
     expect(o.series[0]?.type).toBe("surface");
+  });
+  it("places the ATM line on the 100% column and drops rows without ATM", () => {
+    expect(atmPoints(P.cols, ["0.24", null])).toEqual([[1, 0, 0.24]]);
+    expect(atmPoints(["10P", "50", "10C"], ["0.2"])).toEqual([[1, 0, 0.2]]);
+  });
+  it("positions quote dots between columns and skips ones outside", () => {
+    expect(xPosition(P.cols, "95.00")).toBeCloseTo(0.5);
+    expect(quotePoints(P.cols, [{ row: 1, x: "95.00", iv: "0.25" }, { row: 0, x: "70.00", iv: "0.3" }])).toEqual([[0.5, 1, 0.25]]);
+  });
+  it("shades extrapolated cells with their quoted neighbour and adds the overlay series", () => {
+    const flags = [[true, false], [true, false]];
+    expect(extrapolatedPoints(P.cols, P.cells, flags)).toEqual([[0, 0, 0.26], [1, 0, 0.24], [1, 1, 0.23]]);
+    const o = surfaceOption({ ...P, atm: ["0.24", "0.23"], quotes: [{ row: 0, x: "95", iv: "0.25" }], extrapolated: flags });
+    expect(o.series.map((s: { type: string }) => s.type)).toEqual(["surface", "surface", "line3D", "scatter3D"]);
+  });
+  it("draws nothing extra when the API sends no extras", () => {
+    expect(surfaceOption(P).series).toHaveLength(1);
   });
   it("renders a labelled image and a hidden data table on the server", () => {
     const h = renderToStaticMarkup(<Surface3D {...P} />);

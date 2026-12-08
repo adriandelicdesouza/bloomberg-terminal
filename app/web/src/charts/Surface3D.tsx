@@ -17,6 +17,12 @@ export interface Surface3DProps {
   legend: { min: string; max: string };
   format: (s: string) => string;
   axisTitles: { x: string; y: string; z: string };
+  /** Per row, the IV at the ATM column, as the API gave it. Drawn as a line along the surface. */
+  atm?: (string | null)[];
+  /** Quoted points the fit used: row index, strike as % of forward, IV. Drawn as dots. */
+  quotes?: { row: number; x: string; iv: string }[];
+  /** Same shape as cells: true where the cell lies outside the quoted strikes (shaded). */
+  extrapolated?: boolean[][];
 }
 
 /** True when this browser can create a WebGL context. */
@@ -48,7 +54,58 @@ export function surfacePoints(cols: string[], cells: Val[][]): [number, number, 
   return pts;
 }
 
+/** Index of the at-the-money column: 100% of forward, or the 50 delta bucket. */
+export function atmIndex(cols: string[]): number {
+  return cols.findIndex((c) => c === "100%" || c === "50");
+}
+
+/** Fractional x position of a strike (% of forward) between the labelled columns, or null outside them. */
+export function xPosition(cols: string[], pct: string): number | null {
+  const xs = cols.map((c) => num(c.replace("%", "")));
+  const v = num(pct);
+  for (let i = 1; i < xs.length; i++) {
+    const a = xs[i - 1] as number;
+    const b = xs[i] as number;
+    if (v >= a && v <= b) return i - 1 + (b === a ? 0 : (v - a) / (b - a));
+  }
+  return null;
+}
+
+/** ATM line points [x, y, z]; rows without an ATM value are left out. */
+export function atmPoints(cols: string[], atm: (string | null)[]): [number, number, number][] {
+  const x = atmIndex(cols);
+  if (x < 0) return [];
+  return atm.flatMap((v, y) => (v === null ? [] : [[x, y, num(v)] as [number, number, number]]));
+}
+
+/** Quote dots [x, y, z]; a quote outside the column range is not drawn. */
+export function quotePoints(cols: string[], quotes: { row: number; x: string; iv: string }[]): [number, number, number][] {
+  return quotes.flatMap((q) => {
+    const x = xPosition(cols, q.x);
+    return x === null ? [] : [[x, q.row, num(q.iv)] as [number, number, number]];
+  });
+}
+
+/** Extrapolated cells plus the nearest quoted cell in each row, so the shaded patch joins the surface. */
+export function extrapolatedPoints(cols: string[], cells: Val[][], extrapolated: boolean[][]): [number, number, number][] {
+  const pts: [number, number, number][] = [];
+  const usable = (v: Val | undefined) => !!v && (v.status === "ok" || v.status === "stale");
+  cells.forEach((row, yi) =>
+    cols.forEach((_, xi) => {
+      const v = row[xi];
+      if (!usable(v)) return;
+      const flags = extrapolated[yi] ?? [];
+      const edge = !flags[xi] && (flags[xi - 1] === true || flags[xi + 1] === true);
+      if (flags[xi] || edge) pts.push([xi, yi, num(String((v as { value: string }).value))]);
+    }),
+  );
+  return pts;
+}
+
 export function surfaceOption(p: Surface3DProps) {
+  const atm = atmPoints(p.cols, p.atm ?? []);
+  const dots = quotePoints(p.cols, p.quotes ?? []);
+  const shaded = extrapolatedPoints(p.cols, p.cells, p.extrapolated ?? []);
   const axisLine = { lineStyle: { color: cssVar("chart.axis") } };
   const label = { textStyle: { color: cssVar("text.label") } };
   return {
@@ -73,6 +130,24 @@ export function surfaceOption(p: Surface3DProps) {
         shading: "color",
         wireframe: { show: true, lineStyle: { color: cssVar("bg.base"), width: 0.5 } },
       },
+      ...(shaded.some(([x, y]) => p.extrapolated?.[y]?.[x])
+        ? [
+            {
+              type: "surface",
+              name: "extrapolated",
+              data: shaded,
+              shading: "color",
+              itemStyle: { color: cssVar("bg.extrapolated"), opacity: 0.6 },
+              wireframe: { show: false },
+            },
+          ]
+        : []),
+      ...(atm.length > 0
+        ? [{ type: "line3D", name: "ATM", data: atm, lineStyle: { width: 4, color: cssVar("text.atm") } }]
+        : []),
+      ...(dots.length > 0
+        ? [{ type: "scatter3D", name: "quotes", data: dots, symbolSize: 4, itemStyle: { color: cssVar("chart.quoteDot") } }]
+        : []),
     ],
   };
 }
