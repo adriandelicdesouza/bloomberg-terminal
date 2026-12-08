@@ -180,7 +180,8 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
             snap = fetched
     if snap is None:
         return unavailable_val(
-            "no quote stored for this instrument (source unavailable or symbol not found)"
+            "no quote stored for this instrument "
+            "(source unavailable or symbol not found)"
         )
     value = Quote(
         instrument_id=inst.id,
