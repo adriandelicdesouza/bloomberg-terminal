@@ -38,7 +38,7 @@ def _dec(value: object) -> Decimal | None:
 
 
 def fetch_quote(symbol: str) -> YahooQuote | None:
-    """Return the latest delayed snapshot for ``symbol``, or ``None`` if none is available."""
+    """Return the latest delayed snapshot for ``symbol``, or ``None`` if unavailable."""
     import yfinance  # imported here so the package imports without network libraries
 
     try:
@@ -55,5 +55,5 @@ def fetch_quote(symbol: str) -> YahooQuote | None:
         last=last,
         volume=volume,
         currency=str(currency).upper() if currency else None,
-        fetched_at=dt.datetime.now(dt.timezone.utc),
+        fetched_at=dt.datetime.now(dt.UTC),
     )
