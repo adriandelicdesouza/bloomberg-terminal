@@ -115,6 +115,7 @@ def missed_slot(
 
 # Job modules register themselves on import (kept last to avoid a cycle).
 from app.worker import backup as _backup  # noqa: E402, F401
+from app.worker import chains as _chains  # noqa: E402, F401
 from app.worker import econ as _econ  # noqa: E402, F401
 from app.worker import filings as _filings  # noqa: E402, F401
 from app.worker import prices as _prices  # noqa: E402, F401
