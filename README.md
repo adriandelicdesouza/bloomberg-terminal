@@ -62,6 +62,10 @@ The frontend provides a terminal-style interface for navigating financial inform
 
 ## Project Structure
 
+This tree shows the repository as it is now. Both the legacy terminal (`backend/`, `frontend/`) and the platform
+(`app/`, `packages/`, `infra/`) live here while the platform replaces the legacy code step by step. The target layout,
+and the rule that `backend/vendor/` is removed at the end of M1, are in [CLAUDE.md](CLAUDE.md#layout-target).
+
 ```text
 bloomberg-terminal/
 ├── app/                        # platform services (target architecture, see docs/spec/02-architecture.md)

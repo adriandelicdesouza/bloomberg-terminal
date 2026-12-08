@@ -21,7 +21,7 @@ Code is not changed by this register. Gaps that need a code change or an owner d
 | DG-11 | `docs/PROJECT_ASSESSMENT.md` | A point-in-time review of commit `feaf5ab`. It refers to `backend/vendor/` and to issues #12–#36. Nothing marks it as a snapshot. | file header | Fixed (historical banner added) |
 | DG-12 | `README.md` | Run instructions use `python backend/main.py`, but `start.sh` runs it from `backend/` and the platform API runs in Docker. README does not say which one a new reader should use. | `start.sh`; `infra/README.md` | Fixed (both paths described) |
 | DG-13 | `README.md` | Development section does not mention the Docker/Postgres platform, migrations or `scripts/ci_local.sh`. | `infra/`, `app/migrations/`, `scripts/ci_local.sh` | Fixed |
-| DG-14 | `CLAUDE.md` (layout) | Says `backend/` is "replaced step by step" and sets the target layout. README still describes `backend/` as the product. Two pictures of the repo coexist. | `CLAUDE.md` Layout section | **Open**: owner to decide whether README should describe the target or the current state. Current state is documented in README |
+| DG-14 | `CLAUDE.md` (layout) | Says `backend/` is "replaced step by step" and sets the target layout. README still describes `backend/` as the product. Two pictures of the repo coexist. | `CLAUDE.md` Layout section | Fixed: README describes the current state and links to the target layout in `CLAUDE.md`. Owner chose this option |
 
 ## Not gaps (checked and consistent)
 
