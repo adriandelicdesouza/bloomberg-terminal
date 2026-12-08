@@ -104,7 +104,7 @@ jobs:
           pip install import-linter \
             -e packages/engine -e packages/geometry -e packages/options \
             -e packages/forex -e packages/portfolio -e packages/data \
-            -e packages/geo -e packages/dcf-oracle
+            -e packages/geo -e packages/dcf-oracle -e packages/statements
       - name: lint-imports
         # `reference` (engine tests) must be importable for its contract.
         env:
