@@ -109,8 +109,48 @@ def resolve_instrument(
     exch: str | None = Query(default=None, max_length=8),
 ) -> ResolveResponse:
     """Exact ticker match, optionally narrowed by exchange MIC. No match is an
-    empty list; several matches are all returned so the caller can choose."""
-    return ResolveResponse(matches=_resolve_rows(session, q, exch))
+    empty list; several matches are all returned so the caller can choose.
+
+    With no stored match and no exchange filter, a ticker that Yahoo can price
+    is added once, with its name, currency and source, and returned. A ticker
+    Yahoo cannot price stays unmatched.
+    """
+    matches = _resolve_rows(session, q, exch)
+    if not matches and not exch:
+        added = _add_from_yahoo(session, q)
+        if added is not None:
+            matches = [added]
+    return ResolveResponse(matches=matches)
+
+
+def _add_from_yahoo(session, q: str) -> ResolveMatch | None:
+    from platform_data.adapters.yahoo_quote import SOURCE, lookup_security
+
+    found = lookup_security(q)
+    if found is None:
+        return None
+    inst = Instrument(
+        kind="equity",
+        display_symbol=found.symbol,
+        name=found.name,
+        native_currency=found.currency or "USD",
+        exchange_id=None,
+        source=SOURCE,
+    )
+    session.add(inst)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return None
+    session.refresh(inst)
+    return ResolveMatch(
+        id=inst.id,
+        ticker=inst.display_symbol,
+        exchange=None,
+        name=inst.name,
+        kind=inst.kind,
+    )
 
 
 QUOTE_MAX_AGE = dt.timedelta(minutes=20)
