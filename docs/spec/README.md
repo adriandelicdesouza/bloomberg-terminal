@@ -17,6 +17,7 @@ This is the plan for consolidating Adrian's finance repositories into one privat
 | [09-migration-plan.md](09-migration-plan.md) | History-preserving imports, reconciliation, data migration, cutover, archiving |
 | [10-milestones.md](10-milestones.md) | M0–M6, exit criteria, tracking issues |
 | [12-valuation-input-graphs.md](12-valuation-input-graphs.md) | Proposed: graphs for every valuation input, CAGR windows, hover histograms, drag-to-reshape forecast, scenarios. Open questions for Adrian |
+| [13-three-statement-model.md](13-three-statement-model.md) | Proposed: one running three-statement model that valuation inputs feed. Design and open questions for Adrian |
 | [11-issue-templates.md](11-issue-templates.md) | The four issue shapes (work task, decision, tracker, spec change), their headings and labels |
 
 Approved seed files (sources of truth for their topics):
