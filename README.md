@@ -273,8 +273,8 @@ discounting) by more than 10%.
   `TERMINAL_TRUST_LAN=0` requires the token on the LAN too. Pure computations stay open: `/api/dcf/calculate`,
   `/api/dcf/wacc`, `/api/options/price`, `/api/options/iv` and `/api/signals/rescore`. So do all `GET` requests.
 - **SEC contact.** SEC asks automated clients to name a contact in the User-Agent: `www.sec.gov` answers 403
-  without one, and the valuation engine will not call SEC without an address. Set `ND_SEC_USER_AGENT` in the service
-  environment, or put the line in the git-ignored file `data/sec_user_agent`
+  without one, and the valuation engine will not call SEC without an address. Set `SEC_USER_AGENT` in the service
+  environment (the legacy name `ND_SEC_USER_AGENT` is still accepted), or put the line in the git-ignored file `data/sec_user_agent`
   (`echo "Your Name you@example.com" > data/sec_user_agent`), then restart. `/api/health` reports
   `sec_contact_configured`.
 
@@ -301,8 +301,8 @@ Nothing secret belongs in tracked files.
 | `TERMINAL_HOST`, `TERMINAL_PORT` | legacy terminal | `0.0.0.0`, `8080`. `127.0.0.1` limits access to the tunnel and this machine |
 | `TERMINAL_API_TOKEN` | legacy terminal | write token (see Security and network). Else `data/api_token` |
 | `TERMINAL_TRUST_LAN`, `TERMINAL_TRUST_CF_ACCESS` | legacy terminal | write-access trust rules (see Security and network) |
-| `ND_SEC_USER_AGENT` | legacy terminal, valuation engine | SEC contact string. Else `data/sec_user_agent` |
-| `SEC_USER_AGENT` | worker (`app/worker/filings.py`), Compose | SEC contact string. Required by the filings job. Note that this name differs from `ND_SEC_USER_AGENT` (DG-10) |
+| `SEC_USER_AGENT` | all: legacy terminal, valuation engine (`packages/geometry`), worker, Compose | **Standard SEC contact string** ("Name you@example.com"). Required by the filings job and by any SEC call. Else `data/sec_user_agent` for the legacy terminal |
+| `ND_SEC_USER_AGENT` | legacy name, still accepted | Used only if `SEC_USER_AGENT` is unset (DG-10) |
 | `FRED_API_KEY`, `OPENFIGI_API_KEY`, `BEA_USER_ID` | worker and data adapters | provider keys, optional |
 | `PRICE_BENCHMARKS`, `PRICES_LOOKBACK_DAYS` | worker (via Compose) | `SPY,QQQ`, `7` |
 | `DATABASE_URL` or `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD_FILE` | migrations, worker, API | Postgres connection. Password is read from a file, never from a variable |

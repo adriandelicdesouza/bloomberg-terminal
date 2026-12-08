@@ -576,3 +576,7 @@ def test_sec_user_agent_from_env_then_file(monkeypatch, tmp_path):
     assert main._sec_user_agent() == "Research Desk desk@example.org"
     monkeypatch.setenv("ND_SEC_USER_AGENT", "Env Name env@example.org")
     assert main._sec_user_agent() == "Env Name env@example.org"
+    # standard name wins over the legacy one (DG-10)
+    monkeypatch.setenv("SEC_USER_AGENT", "Std Name std@example.org")
+    assert main._sec_user_agent() == "Std Name std@example.org"
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)

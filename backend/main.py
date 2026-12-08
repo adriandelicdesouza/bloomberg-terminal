@@ -26,12 +26,13 @@ from platform_data.result import Err
 
 # SEC asks for a contact in the User-Agent ("Name you@example.com"); www.sec.gov answers 403
 # without one, and the geometry package refuses to call SEC without an "@". It comes from
-# ND_SEC_USER_AGENT or the git-ignored file data/sec_user_agent. No personal default lives in source.
+# SEC_USER_AGENT (standard name, DG-10), or the legacy ND_SEC_USER_AGENT, or the git-ignored file
+# data/sec_user_agent. No personal default lives in source.
 SEC_UA_FILE = Path(__file__).resolve().parent.parent / "data" / "sec_user_agent"
 
 
 def _sec_user_agent() -> str:
-    ua = os.environ.get("ND_SEC_USER_AGENT", "").strip()
+    ua = (os.environ.get("SEC_USER_AGENT") or os.environ.get("ND_SEC_USER_AGENT") or "").strip()
     if not ua:
         try:
             ua = SEC_UA_FILE.read_text().strip()
