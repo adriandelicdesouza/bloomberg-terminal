@@ -6,7 +6,7 @@ import type { RichCheapResponse as WireRichCheapResponse, RichCheapRow as WireRi
 import { fromWire, type Val } from "../../api/val";
 import { DataTable, EmptyState, KeyHints, Panel, type Column, type MenuItem, type Sort } from "../../design";
 import type { PageProps } from "../../codes/registry";
-import { date, pct, pctChg, price, ratio } from "../../format";
+import { count, date, ivPct, price, pts, ratio } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { loadedState, text, useLoaded } from "../shared/apiData";
 
@@ -42,15 +42,15 @@ function mapVal(v: Val<string>, f: (s: string) => string): Val<string> {
 const COLUMNS: Column<RichCheapRow>[] = [
   { key: "symbol", label: "Symbol", field: (r) => text(r.symbol), format: (s) => s, align: "left", link: (r) => `${r.symbol} SURF` },
   { key: "last", label: "Last", field: (r) => mapVal(r.last, price), format: (s) => s, align: "right" },
-  { key: "iv30", label: "IV30", field: (r) => mapVal(r.iv30, pct), format: (s) => s, align: "right", sortable: true },
-  { key: "ivr", label: "IVR", field: (r) => mapVal(r.ivr, pct), format: (s) => s, align: "right", sortable: true },
-  { key: "ivp", label: "IVP", field: (r) => mapVal(r.ivp, pct), format: (s) => s, align: "right", sortable: true },
-  { key: "rich_cheap", label: "Rich/Cheap", field: (r) => r.rich_cheap, format: (s) => s, align: "left", colour: "flag", flagColours: { Rich: "text.down", Cheap: "text.up" }, sortable: true, sortAs: "text" },
-  { key: "term", label: "30-90", field: (r) => mapVal(r.term_30_90, pctChg), format: (s) => s, align: "right", colour: "sign", sortable: true },
-  { key: "skew", label: "25D Skew", field: (r) => mapVal(r.skew_25d, pctChg), format: (s) => s, align: "right", colour: "sign", sortable: true },
-  { key: "hv20", label: "HV20", field: (r) => mapVal(r.hv20, pct), format: (s) => s, align: "right", sortable: true },
+  { key: "iv30", label: "IV30", field: (r) => mapVal(r.iv30, (v) => ivPct(v)), format: (s) => s, align: "right", sortable: true },
+  { key: "ivr", label: "IVR", field: (r) => mapVal(r.ivr, count), format: (s) => s, align: "right", sortable: true },
+  { key: "ivp", label: "IVP", field: (r) => mapVal(r.ivp, count), format: (s) => s, align: "right", sortable: true },
+  { key: "rich_cheap", label: "Rich/Cheap", field: (r) => r.rich_cheap, format: (s) => s, align: "left", colour: "flag", flagColours: { Rich: "text.down", Cheap: "text.up", Fair: "text.value" }, sortable: true, sortAs: "text" },
+  { key: "term", label: "30-90", field: (r) => mapVal(r.term_30_90, pts), format: (s) => s, align: "right", colour: "sign", sortable: true },
+  { key: "skew", label: "25D Skew", field: (r) => mapVal(r.skew_25d, pts), format: (s) => s, align: "right", colour: "sign", sortable: true },
+  { key: "hv20", label: "HV20", field: (r) => mapVal(r.hv20, (v) => ivPct(v)), format: (s) => s, align: "right", sortable: true },
   { key: "iv_hv", label: "IV/HV", field: (r) => mapVal(r.iv_hv, ratio), format: (s) => s, align: "right", sortable: true },
-  { key: "exp", label: "Exp Move 1M", field: (r) => mapVal(r.exp_move_1m, pct), format: (s) => s, align: "right", sortable: true },
+  { key: "exp", label: "Exp Move 1M", field: (r) => mapVal(r.exp_move_1m, (v) => ivPct(v)), format: (s) => s, align: "right", sortable: true },
   { key: "as_of", label: "As of", field: (r) => text(date(r.as_of)), format: (s) => s, align: "right", sortable: true, sortAs: "text" },
 ];
 

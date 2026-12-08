@@ -506,13 +506,18 @@ def richcheap(
             iv_hv = missing(
                 "IV/HV needs IV30 and HV20 stored", m.source, m.metrics_date
             )
+        # Vol points (IV x 100): 90D minus 30D ATM IV, and the 25-delta risk reversal.
         term = (
-            ok(m.term_ratio, m.source, m.metrics_date)
-            if m.term_ratio is not None
-            else missing("term ratio not stored", m.source, m.metrics_date)
+            ok(
+                ((m.iv90 - m.iv30) * 100).quantize(Decimal("0.01")),
+                m.source,
+                m.metrics_date,
+            )
+            if m.iv30 is not None and m.iv90 is not None
+            else missing("30-90 needs IV30 and IV90", m.source, m.metrics_date)
         )
         skew = (
-            ok(m.rr25, m.source, m.metrics_date)
+            ok((m.rr25 * 100).quantize(Decimal("0.01")), m.source, m.metrics_date)
             if m.rr25 is not None
             else missing("25D skew not stored", m.source, m.metrics_date)
         )
