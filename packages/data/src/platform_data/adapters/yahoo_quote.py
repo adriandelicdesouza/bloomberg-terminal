@@ -11,6 +11,7 @@ confirmed the use is non-commercial (2026-12-08).
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
@@ -56,4 +57,43 @@ def fetch_quote(symbol: str) -> YahooQuote | None:
         volume=volume,
         currency=str(currency).upper() if currency else None,
         fetched_at=dt.datetime.now(dt.UTC),
+    )
+
+
+@dataclass(frozen=True)
+class YahooSecurity:
+    symbol: str
+    name: str
+    currency: str | None
+
+
+_TICKER_CHARS = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
+
+
+def lookup_security(symbol: str) -> YahooSecurity | None:
+    """Return name and currency for ``symbol`` if Yahoo has a live price for it.
+
+    Only a symbol with a current price counts as existing, so a typo never becomes
+    an instrument. Returns ``None`` when the symbol is malformed or unknown.
+    """
+    import yfinance
+
+    sym = symbol.strip().upper()
+    if not _TICKER_CHARS.match(sym):
+        return None
+    try:
+        ticker = yfinance.Ticker(sym)
+        if _dec(getattr(ticker.fast_info, "last_price", None)) is None:
+            return None
+        info = ticker.info or {}
+    except Exception:  # yfinance raises a variety of errors; treat all as unknown
+        return None
+    name = info.get("longName") or info.get("shortName")
+    if not name:
+        return None
+    currency = getattr(ticker.fast_info, "currency", None)
+    return YahooSecurity(
+        symbol=sym,
+        name=str(name),
+        currency=str(currency).upper() if currency else None,
     )
