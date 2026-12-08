@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import type { Val } from "../api/val";
-import { cssVar, ivRamp } from "../theme/tokens";
+import { hex, ivRamp } from "../theme/tokens";
 import { HiddenTable, type DataTableSpec } from "./Chart";
 import { num } from "./options";
 
@@ -105,48 +105,56 @@ export function extrapolatedPoints(cols: string[], cells: Val[][], extrapolated:
 export function surfaceOption(p: Surface3DProps) {
   const atm = atmPoints(p.cols, p.atm ?? []);
   const dots = quotePoints(p.cols, p.quotes ?? []);
+  const lo = num(p.legend.min);
+  const hi = num(p.legend.max);
+  const pad = (hi - lo) * 0.1 || 0.01;
+  const lift = (hi - lo) * 0.004;
+  // The ATM line and the quote dots sit a hair above the surface so the surface does not hide them.
+  const raise = (pts: [number, number, number][]) => pts.map(([x, y, z]) => [x, y, z + lift * 4]);
   const shaded = extrapolatedPoints(p.cols, p.cells, p.extrapolated ?? []);
-  const axisLine = { lineStyle: { color: cssVar("chart.axis") } };
-  const label = { textStyle: { color: cssVar("text.label") } };
+  // WebGL text and lines are drawn on a canvas, which cannot resolve CSS variables, so this builder uses hex values.
+  const axisLine = { lineStyle: { color: hex("chart.axis") } };
+  const label = { show: true, interval: 0, textStyle: { color: hex("text.value"), fontSize: 12 } };
+  const title = { color: hex("text.label"), fontSize: 13, fontWeight: "bold" };
   return {
     animation: false,
-    visualMap: { show: false, dimension: 2, min: num(p.legend.min), max: num(p.legend.max), inRange: { color: [...ivRamp].reverse() } },
+    visualMap: { show: false, seriesIndex: [0], dimension: 2, min: num(p.legend.min), max: num(p.legend.max), inRange: { color: [...ivRamp].reverse() } },
     grid3D: {
       boxWidth: 100,
       boxDepth: 80,
       viewControl: { projection: "perspective", alpha: 25, beta: 40, distance: 200, zoomSensitivity: 0 },
       light: { main: { intensity: 1.2 }, ambient: { intensity: 0.4 } },
       axisLine,
-      axisLabel: label,
       axisPointer: { show: true },
     },
-    xAxis3D: { type: "category", data: p.cols, name: p.axisTitles.x, nameTextStyle: label.textStyle },
-    yAxis3D: { type: "category", data: p.rows, name: p.axisTitles.y, nameTextStyle: label.textStyle },
-    zAxis3D: { type: "value", name: p.axisTitles.z, nameTextStyle: label.textStyle, axisLabel: { formatter: (v: number) => p.format(String(v)) } },
+    xAxis3D: { type: "category", data: p.cols, name: p.axisTitles.x, nameGap: 28, nameTextStyle: title, axisLabel: label },
+    yAxis3D: { type: "category", data: p.rows, name: p.axisTitles.y, nameGap: 32, nameTextStyle: title, axisLabel: label },
+    zAxis3D: { type: "value", min: Math.max(0, lo - pad), max: hi + pad, name: p.axisTitles.z, nameGap: 22, nameTextStyle: title, axisLabel: { ...label, formatter: (v: number) => p.format(String(v)) } },
     series: [
       {
         type: "surface",
         data: surfacePoints(p.cols, p.cells),
         shading: "color",
-        wireframe: { show: true, lineStyle: { color: cssVar("bg.base"), width: 0.5 } },
+        wireframe: { show: true, lineStyle: { color: hex("bg.base"), width: 0.5 } },
       },
       ...(shaded.some(([x, y]) => p.extrapolated?.[y]?.[x])
         ? [
             {
               type: "surface",
               name: "extrapolated",
-              data: shaded,
+              // Lifted by a hair so it does not fight the main surface for the same pixels (plot position only).
+              data: shaded.map(([x, y, z]) => [x, y, z + lift]),
               shading: "color",
-              itemStyle: { color: cssVar("bg.extrapolated"), opacity: 0.6 },
+              itemStyle: { color: hex("bg.extrapolated"), opacity: 0.5 },
               wireframe: { show: false },
             },
           ]
         : []),
       ...(atm.length > 0
-        ? [{ type: "line3D", name: "ATM", data: atm, lineStyle: { width: 4, color: cssVar("text.atm") } }]
+        ? [{ type: "line3D", name: "ATM", data: raise(atm), lineStyle: { width: 4, color: hex("text.atm") } }]
         : []),
       ...(dots.length > 0
-        ? [{ type: "scatter3D", name: "quotes", data: dots, symbolSize: 4, itemStyle: { color: cssVar("chart.quoteDot") } }]
+        ? [{ type: "scatter3D", name: "quotes", data: raise(dots), symbolSize: 6, itemStyle: { color: hex("chart.quoteDot"), opacity: 1 } }]
         : []),
     ],
   };
@@ -181,7 +189,7 @@ export function Surface3D(p: Surface3DProps & { onReady?: (api: { reset: () => v
   });
   return (
     <div style={{ position: "relative" }}>
-      <div ref={el} role="img" aria-label={p.ariaLabel} tabIndex={0} style={{ height: p.height ?? 360, width: "100%" }} />
+      <div ref={el} role="img" aria-label={p.ariaLabel} tabIndex={0} style={{ height: p.height ?? 560, width: "100%" }} />
       <HiddenTable table={table} caption={p.ariaLabel} />
     </div>
   );

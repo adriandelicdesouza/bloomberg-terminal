@@ -44,6 +44,13 @@ describe("Surface3D", () => {
     const o = surfaceOption({ ...P, atm: ["0.24", "0.23"], quotes: [{ row: 0, x: "95", iv: "0.25" }], extrapolated: flags });
     expect(o.series.map((s: { type: string }) => s.type)).toEqual(["surface", "surface", "line3D", "scatter3D"]);
   });
+  it("labels all three axes and uses canvas-safe colours (no CSS variables) for the WebGL text", () => {
+    const o = surfaceOption(P);
+    expect([o.xAxis3D.name, o.yAxis3D.name, o.zAxis3D.name]).toEqual(["Moneyness", "Tenor", "IV %"]);
+    for (const a of [o.xAxis3D, o.yAxis3D, o.zAxis3D]) expect(a.axisLabel.show).toBe(true);
+    expect(JSON.stringify(o)).not.toContain("var(--");
+    expect(o.zAxis3D.axisLabel.formatter(0.26)).toBe("26.0%");
+  });
   it("draws nothing extra when the API sends no extras", () => {
     expect(surfaceOption(P).series).toHaveLength(1);
   });
