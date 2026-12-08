@@ -102,11 +102,11 @@ export function QuoteStrip({ ticker, exchange, currency, quote }: QuoteStripProp
       </section>
     );
   }
-  if (!("value" in quote)) {
+  if (!("value" in quote) || quote.value === null) {
     return (
       <section aria-label="Quote" style={{ padding: "2px 8px" }}>
         <div>{head}</div>
-        <div style={{ color: cssVar("text.warning") }}>Quote unavailable: {quote.reason}</div>
+        <div style={{ color: cssVar("text.warning") }}>Quote unavailable: {("reason" in quote ? quote.reason : "no data")}</div>
       </section>
     );
   }
