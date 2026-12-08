@@ -159,7 +159,24 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
     inst = session.get(Instrument, instrument_id)
     if inst is None:
         raise not_found(f"instrument {instrument_id}")
-    return {"status": "ok", "item": _json(inst)}
+    item = _json(inst)
+    # DES reads this as a Val: value.cik and value.provider_symbols are Vals.
+    # ``item`` stays for existing callers.
+    value = {
+        **item,
+        "cik": unavailable_val("no CIK mapping stored for this instrument"),
+        "provider_symbols": {
+            "yfinance": ok_val(inst.display_symbol, inst.source, item["retrieved_at"])
+        },
+    }
+    return {
+        "status": "ok",
+        "item": item,
+        "value": value,
+        "source": inst.source,
+        "as_of": item["retrieved_at"],
+        "reason": None,
+    }
 
 
 @router.get("/{instrument_id}/profile", response_model=Val[dict])
