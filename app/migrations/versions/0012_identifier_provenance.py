@@ -4,6 +4,12 @@ The CIK lookup (#SEC ticker list) stores a ticker-to-CIK mapping. Every stored
 value keeps its source and retrieval time (CLAUDE.md: never fabricate sources).
 Existing rows are left with a null source, which the API reports as unknown.
 
+The baseline (0001) already creates ``instrument_identifiers`` with the
+provenance columns (``source``, ``retrieved_at``) through ``_provenance()``.
+So on a database built from the baseline those columns exist, and adding them
+again fails with DuplicateColumn. This revision adds them only when missing,
+which makes it a no-op on the baseline and still fixes any older table.
+
 Revision ID: 0012
 Revises: 0011
 Create Date: 2026-12-08
@@ -12,7 +18,6 @@ Create Date: 2026-12-08
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0012"
@@ -24,23 +29,19 @@ SCHEMA = "ref"
 
 
 def upgrade() -> None:
-    op.add_column(
-        "instrument_identifiers",
-        sa.Column("source", sa.Text(), nullable=True),
-        schema=SCHEMA,
+    # ADD COLUMN IF NOT EXISTS: the baseline already defines these columns.
+    op.execute(
+        f"ALTER TABLE {SCHEMA}.instrument_identifiers "
+        "ADD COLUMN IF NOT EXISTS source text NULL"
     )
-    op.add_column(
-        "instrument_identifiers",
-        sa.Column(
-            "retrieved_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=True,
-        ),
-        schema=SCHEMA,
+    op.execute(
+        f"ALTER TABLE {SCHEMA}.instrument_identifiers "
+        "ADD COLUMN IF NOT EXISTS retrieved_at timestamptz "
+        "DEFAULT now() NULL"
     )
 
 
 def downgrade() -> None:
-    op.drop_column("instrument_identifiers", "retrieved_at", schema=SCHEMA)
-    op.drop_column("instrument_identifiers", "source", schema=SCHEMA)
+    # Keep the columns: the baseline defines them as NOT NULL, so dropping them
+    # here would undo baseline schema rather than this revision.
+    pass
