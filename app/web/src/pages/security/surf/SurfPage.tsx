@@ -14,9 +14,10 @@ import { usePageKey } from "../common";
 import { secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState } from "../shared/state";
-import type { IvHvResponse, RichCheapResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
+import type { DividendsResponse, ExpiriesResponse, IvHvResponse, PricesResponse, RichCheapResponse, RowsResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
 import { Calculator } from "./Calculator";
 import { IvHvPanel, NotBuilt, TermPanel, VolTablePanel } from "./panels";
+import { DividendSourcesPanel, DividendsPanel, EarlyExercisePanel, ForwardInputsPanel, ForwardsPanel, PricesPanel } from "./tables";
 import { RichCheapPanel, richCheapRowCommands } from "./RichCheap";
 
 const AXIS_LABEL: Record<string, string> = { mny: "Moneyness", delta: "Delta" };
@@ -111,24 +112,33 @@ export function SurfPage({ route }: PageProps) {
   const [asof, setAsof] = useQueryParam("asof", "");
   const [match, setMatch] = useQueryParam("match", "on");
   const [strikes, setStrikes] = useQueryParam("strikes", "off");
-  // M and E toggle the axis and expiry mode through the same replaceState setters as the controls (SEC-SURF.md, Keys).
-  const onKey = useCallback(
-    (key: string) => {
-      if (key === "M") setAxis(axis === "delta" ? "mny" : "delta");
-      if (key === "E") setExp(exp === "listed" ? "tenors" : "listed");
-    },
-    [axis, exp, setAxis, setExp],
-  );
-  usePageKey(onKey);
   const base = sec ? `/api/surface/${enc(sec)}` : null;
   const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
   const grid = useApi<SurfaceGridResponse>(
     ["surface", sec, { axis, exp, side, asof }],
     base && sub === "3.1" ? `${base}?axis=${axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
   );
+  const forwards = useApi<RowsResponse>(["surface", sec, "forwards", asof], base && sub === "3.6" ? `${base}/forwards${asof ? `?asof=${enc(asof)}` : ""}` : null);
+  const dividends = useApi<DividendsResponse>(["surface", sec, "dividends"], base && sub === "3.7" ? `${base}/dividends` : null);
+  // 3.8 follows the listed expiries (as OPT does); X steps to the next one.
+  const [expiryParam, setExpiry] = useQueryParam("expiry", "");
+  const expiries = useApi<ExpiriesResponse>(["options", sec, "expiries"], sec && sub === "3.8" ? `/api/options/${enc(sec)}/expiries` : null);
+  const expiryDates = useMemo(() => expiries.data?.expiries.map((e) => e.date) ?? [], [expiries.data]);
+  const expiry = expiryParam || expiryDates[0] || "";
+  const prices = useApi<PricesResponse>(["surface", sec, "prices", expiry, asof], base && sub === "3.8" && expiry ? `${base}/prices?expiry=${enc(expiry)}${asofQuery(asof)}` : null);
   const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm${asofQuery(asof)}` : null);
   const ivhv = useApi<IvHvResponse>(["surface", sec, "ivhv"], base ? `${base}/ivhv?lookback=1Y` : null);
   const rich = useApi<RichCheapResponse>(["surface", "richcheap", "holdings,watchlist"], "/api/surface/richcheap?universe=holdings,watchlist");
+  // M and E toggle the axis and expiry mode through the same replaceState setters as the controls (SEC-SURF.md, Keys).
+  const onKey = useCallback(
+    (key: string) => {
+      if (key === "M") setAxis(axis === "delta" ? "mny" : "delta");
+      if (key === "E") setExp(exp === "listed" ? "tenors" : "listed");
+      if (key === "X" && expiryDates.length > 0) setExpiry(expiryDates[(Math.max(0, expiryDates.indexOf(expiry)) + 1) % expiryDates.length] ?? "");
+    },
+    [axis, exp, setAxis, setExp, expiryDates, expiry, setExpiry],
+  );
+  usePageKey(onKey);
   const header = grid.data?.header;
   const mainState: PanelState = (sub === "3.1" && requestState(grid)) || { kind: "default" };
   const termState = requestState(term) ?? { kind: "default" as const };
@@ -140,7 +150,14 @@ export function SurfPage({ route }: PageProps) {
   useRowNumbers(richCommands);
   // ?calc=<contract> from OPT prefills the calculator (SEC-SURF.md, Option Calculator).
   const [calc] = useQueryParam("calc", "");
-  const mainPanel = sub === "3.1" ? (
+  const reqState = (q: Parameters<typeof requestState>[0]): PanelState => requestState(q) ?? { kind: "default" };
+  const mainPanel = sub === "3.6" ? (
+    <ForwardsPanel state={reqState(forwards)} data={forwards.data} />
+  ) : sub === "3.7" ? (
+    <DividendsPanel state={reqState(dividends)} data={dividends.data} />
+  ) : sub === "3.8" ? (
+    <PricesPanel state={expiry ? reqState(prices) : reqState(expiries)} data={prices.data} expiry={expiry} />
+  ) : sub === "3.1" ? (
     <VolTablePanel state={mainState} grid={grid.data} axis={AXIS_LABEL[axis] ?? "Moneyness"} expMode={exp === "listed" ? "Listed Exp" : "Tenors"} />
   ) : (
     <NotBuilt sub={sub} />
@@ -167,8 +184,18 @@ export function SurfPage({ route }: PageProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "0 8px" }}>
         <div style={{ display: "flex", flex: "3 1 560px", flexDirection: "column" }}>{mainPanel}</div>
         <div style={{ display: "flex", flex: "2 1 380px", flexDirection: "column", gap: "8px" }}>
-          <TermPanel state={termState} term={term.data} />
-          <IvHvPanel state={ivhvState} data={ivhv.data} />
+          {sub === "3.6" ? (
+            <ForwardInputsPanel state={reqState(forwards)} data={forwards.data} />
+          ) : sub === "3.7" ? (
+            <DividendSourcesPanel state={reqState(dividends)} data={dividends.data} />
+          ) : sub === "3.8" ? (
+            <EarlyExercisePanel />
+          ) : (
+            <>
+              <TermPanel state={termState} term={term.data} />
+              <IvHvPanel state={ivhvState} data={ivhv.data} />
+            </>
+          )}
         </div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "8px" }}>
