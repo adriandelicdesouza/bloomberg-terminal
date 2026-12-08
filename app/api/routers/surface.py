@@ -559,17 +559,28 @@ def richcheap(
 
 
 def _expected_move_1m(m: VolMetricsDaily) -> dict:
+    """The stored move for the expiry nearest 30 days out (within 10 days of it)."""
     items = m.expected_move if isinstance(m.expected_move, list) else None
     if items is None:
         return missing("no expected move stored", m.source, m.metrics_date)
+    best: tuple[int, Any] | None = None
     for item in items:
-        if (
-            isinstance(item, dict)
-            and item.get("tenor") == "1M"
-            and item.get("move_pct") is not None
-        ):
+        if not isinstance(item, dict) or item.get("move_pct") is None:
+            continue
+        if item.get("tenor") == "1M":
             return ok(item["move_pct"], m.source, m.metrics_date)
-    return missing("1M expected move not stored", m.source, m.metrics_date)
+        try:
+            days = (dt.date.fromisoformat(str(item["expiry"])) - m.metrics_date).days
+        except (KeyError, ValueError):
+            continue
+        gap = abs(days - 30)
+        if gap <= 10 and (best is None or gap < best[0]):
+            best = (gap, item["move_pct"])
+    if best is None:
+        return missing(
+            "no stored expiry within 10 days of 30D", m.source, m.metrics_date
+        )
+    return ok(best[1], m.source, m.metrics_date)
 
 
 @router.get("/{id}", response_model=SurfaceGridResponse)
