@@ -306,6 +306,8 @@ describe("DES view", () => {
     expect(out).toContain("Headquarters only (more locations need O5)");
     expect(out).toContain("not in filing");
     expect(cikText("320193")).toBe("0000320193");
+    expect(out).toContain("sec.gov/cgi-bin/browse-edgar");
+    expect(out).toContain("CIK=0000320193");
   });
 
   it("shows unavailable states per panel", () => {
