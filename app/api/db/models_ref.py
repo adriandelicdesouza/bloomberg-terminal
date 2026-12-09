@@ -116,7 +116,7 @@ class InstrumentIdentifier(_Provenance, Base):
     valid_from: Mapped[dt.date] = mapped_column(Date)
     valid_to: Mapped[dt.date | None] = mapped_column(Date)
     source: Mapped[str] = mapped_column(Text)
-    retrieved_at: Mapped[dt.datetime | None] = mapped_column(
+    retrieved_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 

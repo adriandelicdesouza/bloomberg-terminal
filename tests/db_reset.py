@@ -1,9 +1,9 @@
 """Shared reset for the DB-backed tests.
 
 The test suite shares one disposable Postgres database. Test files leave rows behind, so
-``alembic downgrade base`` can fail on their foreign keys, and fixtures that insert seed rows
-collide with the rows the migrations already create. Every DB fixture therefore starts from a
-clean slate: drop every schema, then migrate to head.
+``alembic downgrade base`` can fail on their foreign keys, and fixtures that insert
+seed rows collide with the rows the migrations already create. Every DB fixture
+therefore starts from a clean slate: drop every schema, then migrate to head.
 """
 
 from __future__ import annotations

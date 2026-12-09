@@ -73,12 +73,16 @@ def db(monkeypatch):
 
     eng = sqlalchemy.create_engine(DB_URL)
     with eng.begin() as conn:
-        names = conn.execute(
-            sqlalchemy.text(
-                "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' "
-                "AND nspname <> 'information_schema'"
+        names = (
+            conn.execute(
+                sqlalchemy.text(
+                    "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' "
+                    "AND nspname <> 'information_schema'"
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for name in names:
             conn.execute(sqlalchemy.text(f'DROP SCHEMA "{name}" CASCADE'))
         conn.execute(sqlalchemy.text("CREATE SCHEMA public"))
