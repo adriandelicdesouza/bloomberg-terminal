@@ -158,7 +158,8 @@ export interface ShortInterest {
 }
 
 // GP
-export type Bar = [string, string, string, string, string, string]; // date, open, high, low, close, volume
+// date, open, high, low, close, volume. A null value was not supplied by the source.
+export type Bar = [string, string | null, string | null, string | null, string | null, string | null];
 
 export interface PriceBars {
   bars: Bar[];

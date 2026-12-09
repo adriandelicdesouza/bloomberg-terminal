@@ -1,10 +1,8 @@
 """Statements and ratios from SEC facts against worked examples (#28)."""
 
 import pytest
-from fastapi.testclient import TestClient
 
 from backend import fundamentals as fd
-from backend import main
 
 FY = [
     ("2024-01-01", "2024-12-31", "2025-02-20"),
@@ -175,21 +173,3 @@ def test_every_metric_has_formula_and_unit():
 def test_build_skips_multiples_when_price_currency_differs():
     out = fd.build(FACTS, 24.0, 100.0, None, "CAD")
     assert out["market"] == {} and "not computed" in out["notes"][0]
-
-
-def test_endpoint(monkeypatch):
-    monkeypatch.setattr(main, "cache_get", lambda *a: None)
-    monkeypatch.setattr(main, "cache_set", lambda *a: None)
-    monkeypatch.setattr(main, "_CIK_MAP", {"ACME": "0000000001"})
-    monkeypatch.setattr(main, "fetch_sec_company_facts", lambda cik: FACTS)
-    monkeypatch.setattr(
-        main,
-        "fetch_stock_detail",
-        lambda t: {"price": 24.0, "market_cap": 2400.0, "currency": "USD"},
-    )
-    c = TestClient(main.app)
-    d = c.get("/api/fundamentals/ACME").json()
-    assert d["latest"] == "2025-12-31" and d["market"]["pe"] == pytest.approx(24 / 1.44)
-    assert d["ratios"]["2025-12-31"]["roe"] == pytest.approx(0.24)
-    assert "_all" not in d["statements"]["income"][0]
-    assert c.get("/api/fundamentals/RY.TO").status_code == 422

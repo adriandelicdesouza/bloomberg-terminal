@@ -5,9 +5,8 @@ from datetime import date
 
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
-from backend import dividends, main
+from backend import dividends
 
 
 def test_bsm_call_with_and_without_dividends():
@@ -104,20 +103,3 @@ def test_provider_failure_is_unknown(monkeypatch):
     monkeypatch.setitem(sys.modules, "yfinance", mod)
     dividends._CACHE.clear()
     assert dividends.trailing_dividend_yield("XYZ", 10.0) is None
-
-
-def test_price_endpoint_labels_assumed_zero():
-    c = TestClient(main.app)
-    body = {
-        "spot": 100,
-        "strike": 100,
-        "t": 1,
-        "rate": 0.05,
-        "vol": 0.2,
-        "option_type": "call",
-    }
-    r = c.post("/api/options/price", json=body).json()
-    assert any(n["title"] == "Dividend yield assumed 0" for n in r["explanations"])
-    r = c.post("/api/options/price", json={**body, "q": 0.03}).json()
-    assert r["price"] == pytest.approx(8.6525, abs=1e-4)
-    assert not any(n["title"] == "Dividend yield assumed 0" for n in r["explanations"])

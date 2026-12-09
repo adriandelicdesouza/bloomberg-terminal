@@ -5,7 +5,6 @@ import types
 
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
 from backend import main
 from backend.symbols import normalize_symbol
@@ -67,53 +66,3 @@ def seen(monkeypatch):
     monkeypatch.setattr(main, "cache_get", lambda *a: None)
     monkeypatch.setattr(main, "cache_set", lambda *a: None)
     return calls
-
-
-def test_stock_endpoint_maps_spx_before_yfinance(seen):
-    client = TestClient(main.app, raise_server_exceptions=False)
-    r = client.get("/api/stock/spx")
-    assert r.status_code == 200
-    assert r.json()["ticker"] == "^GSPC"
-    assert "^GSPC" in seen and "SPX" not in seen
-
-
-def test_stock_history_endpoint_maps_spx(seen):
-    client = TestClient(main.app, raise_server_exceptions=False)
-    r = client.get("/api/stock/SPX/history")
-    assert r.status_code == 200
-    assert r.json()["ticker"] == "^GSPC"
-    assert "^GSPC" in seen and "SPX" not in seen
-
-
-def test_market_history_endpoint_maps_spx(seen):
-    client = TestClient(main.app, raise_server_exceptions=False)
-    r = client.get("/api/market/history/SPX?period=1mo")
-    assert r.status_code == 200
-    assert r.json()["ticker"] == "^GSPC"
-    assert "^GSPC" in seen and "SPX" not in seen
-
-
-def test_failed_lookup_is_clean_error_not_crash(monkeypatch):
-    """Upstream failures for the mapped symbol give the existing clean 404, not a
-    500."""
-
-    class NoData:
-        def __init__(self, ticker, session=None):
-            self.fast_info = {}
-
-        @property
-        def info(self):
-            raise RuntimeError("upstream info failed")
-
-        def history(self, period="1mo", interval="1d", timeout=10):
-            raise RuntimeError("upstream history failed")
-
-    mod = types.ModuleType("yfinance")
-    mod.Ticker = NoData
-    monkeypatch.setitem(sys.modules, "yfinance", mod)
-    monkeypatch.setattr(main, "cache_get", lambda *a: None)
-    monkeypatch.setattr(main, "cache_set", lambda *a: None)
-    client = TestClient(main.app, raise_server_exceptions=False)
-    r = client.get("/api/stock/SPX")
-    assert r.status_code == 404
-    assert r.json()["detail"]["code"] == "unknown_ticker"

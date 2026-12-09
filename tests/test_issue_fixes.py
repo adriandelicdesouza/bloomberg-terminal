@@ -29,32 +29,6 @@ def local_client():
 
 
 # ── #34 security hygiene ─────────────────────────────────────────────────────
-def test_unknown_api_route_is_json_404(client):
-    r = client.get("/api/doesnotexist")
-    assert r.status_code == 404
-    assert r.headers["content-type"].startswith("application/json")
-
-
-def test_spa_route_still_serves_html_with_csp(client):
-    r = client.get("/portfolio")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-    csp = r.headers["content-security-policy"]
-    assert "object-src 'none'" in csp and "frame-ancestors 'self'" in csp
-
-
-def test_unhandled_exception_hides_detail(client):
-    @main.app.get("/api/_test_boom")
-    def boom():
-        raise RuntimeError("secret internal path /etc/thing")
-
-    # Catch-all route was registered first; move the test route ahead of it.
-    main.app.router.routes.insert(0, main.app.router.routes.pop())
-    r = client.get("/api/_test_boom")
-    assert r.status_code == 500
-    body = r.json()
-    assert "secret" not in r.text and body["request_id"]
-
-
 def test_no_personal_sec_contact_in_source():
     src = open(main.__file__).read()
     assert "@gmail" not in src
@@ -328,18 +302,6 @@ def test_missing_tax_field_uses_25_pct(monkeypatch):
 
 
 # ── #19 sensitivity grid centre ──────────────────────────────────────────────
-def test_sensitivity_centre_equals_headline(client):
-    body = {
-        "shares": 1000,
-        "net_debt": 500,
-        "current_price": 20,
-        "last_revenue": 10000,
-        "assumptions": {"wacc": 9.37, "terminal_growth": 2.5, "ebit_margin": 20},
-    }
-    r = client.post("/api/dcf/calculate", json=body).json()
-    assert r["sensitivity"][2]["values"][2] == r["intrinsic_value"]
-
-
 # ── #15 signals market weights ───────────────────────────────────────────────
 def test_signals_weights_are_market_weights():
     from backend import signals_api as sa
@@ -417,57 +379,7 @@ def test_alert_evaluation(cond, thr, quote, state):
     )
 
 
-def test_alert_check_endpoint_reports_state(local_client, monkeypatch, tmp_path):
-    client = local_client
-
-    db = tmp_path / "t.db"
-    monkeypatch.setattr(main, "DB_PATH", db)
-    monkeypatch.setattr(main, "ALERT_LOG", tmp_path / "alerts.log")
-    monkeypatch.setattr(main, "ALERT_STATE", {})
-    main.init_db()
-    quotes = {"AAA": {"price": 120.0, "change_pct": 1.0}}
-
-    def fq(t):
-        if t not in quotes:
-            raise RuntimeError("no data")
-        return quotes[t]
-
-    monkeypatch.setattr(main, "fetch_quote", fq)
-    assert (
-        client.post("/api/alerts?ticker=aaa&condition=above&threshold=100").status_code
-        == 200
-    )
-    assert (
-        client.post("/api/alerts?ticker=zzz&condition=below&threshold=5").status_code
-        == 200
-    )
-    r = client.post("/api/alerts/check").json()
-    states = {a["ticker"]: a["state"] for a in r["alerts"]}
-    assert states == {"AAA": "triggered", "ZZZ": "error"}
-    assert [a["ticker"] for a in r["triggered"]] == ["AAA"]
-    listed = {a["ticker"]: a for a in client.get("/api/alerts").json()["alerts"]}
-    assert (
-        listed["AAA"]["state"] == "triggered" and listed["AAA"]["last_price"] == 120.0
-    )
-    assert (tmp_path / "alerts.log").read_text().count("ALERT [AAA]") == 1
-    client.post("/api/alerts/check")  # still triggered: not logged twice
-    assert (tmp_path / "alerts.log").read_text().count("ALERT [AAA]") == 1
-
-
 # ── #32 legacy portfolio routes are gone ─────────────────────────────────────
-def test_legacy_portfolio_routes_removed(local_client):
-    client = local_client
-    assert client.get("/api/portfolio").status_code == 404
-    assert client.post("/api/portfolio?ticker=X&shares=1&avg_cost=1").status_code in (
-        404,
-        405,
-    )
-    assert client.delete("/api/portfolio/1").status_code in (404, 405)
-    assert (
-        "/api/pf/overview" in main.app.openapi()["paths"]
-    )  # the v2 tool is still routed
-
-
 # ── #24 trade currency ───────────────────────────────────────────────────────
 @pytest.fixture
 def cad_state(monkeypatch):

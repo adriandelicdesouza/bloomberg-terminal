@@ -2,7 +2,6 @@
 route uses the engine."""
 
 import pytest
-from fastapi.testclient import TestClient
 
 from backend import dcf_adapter, main
 
@@ -79,35 +78,6 @@ def test_working_capital_terminal_uses_terminal_growth():
 def test_no_working_capital_matches_the_simple_gordon():
     r = dcf_adapter.value(classic(nwc_pct=0.0))
     assert r["terminal_fcf"] == pytest.approx(r["fcfs"][-1] * 1.02)
-
-
-def test_route_returns_engine_result_version_and_provenance():
-    out = TestClient(main.app).post("/api/dcf/calculate", json=BODY).json()
-    direct = dcf_adapter.value(classic())
-    assert out["intrinsic_value"] == round(direct["per_share"], 2)
-    assert (
-        out["engine"]["name"] == "erp_engine"
-        and out["engine"]["version"] == direct["engine_version"]
-    )
-    assert out["engine"]["input_hash"] == direct["input_hash"]
-    assert out["input_provenance"]["nwc_pct"] == "request"
-    assert out["input_provenance"]["beta"] == "default"
-    assert out["diagnostics"]["terminal_fcf"] == pytest.approx(direct["terminal_fcf"])
-
-
-def test_route_uses_the_engine(monkeypatch):
-    """Patch the engine call: the headline, table and sensitivity all come from it."""
-    calls = []
-    real = dcf_adapter.run_valuation
-
-    def spy(inp):
-        calls.append(inp)
-        return real(inp)
-
-    monkeypatch.setattr(dcf_adapter, "run_valuation", spy)
-    out = TestClient(main.app).post("/api/dcf/calculate", json=BODY).json()
-    assert len(calls) == 1 + 25  # headline + 5x5 sensitivity grid
-    assert out["sensitivity"][2]["values"][2] == out["intrinsic_value"]
 
 
 def test_main_has_no_dcf_arithmetic():

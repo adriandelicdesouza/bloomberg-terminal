@@ -146,9 +146,7 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
                 if mv is not None
                 else unavailable("no mark stored for this instrument"),
                 "day_pnl_pct": unavailable("no prior-day mark stored"),
-                "total_pnl_pct": unavailable(
-                    "total return is not computed for this view yet"
-                ),
+                "total_pnl_pct": _total_pnl_pct(it),
                 "fv_gap_pct": unavailable("no fair value model stored"),
                 "tp": None,
                 "sl": None,
@@ -171,6 +169,31 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
         "total_pnl_usd": unavailable("total P&L is not computed for this view yet"),
     }
     return {"rows": rows, "totals": totals, "as_of": None}
+
+
+def _total_pnl_pct(it: dict[str, Any]) -> dict[str, Any]:
+    """Unrealized P&L over cost basis for an open position, in percent (2 dp).
+
+    Uses the ledger's own unrealized P&L and USD cost basis, so no price is invented.
+    Unavailable when there is no mark or the cost basis is zero.
+    """
+    unreal = it.get("unrealized_usd")
+    cost = it.get("cost_basis_usd")
+    mark = it.get("mark")
+    if not isinstance(unreal, str) or not isinstance(cost, str):
+        return unavailable("no mark stored for this instrument")
+    basis = Decimal(cost)
+    if basis == 0:
+        return unavailable("cost basis is zero, so return is not defined")
+    pct = (Decimal(unreal) / abs(basis) * 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return {
+        "status": "ok",
+        "value": str(pct),
+        "source": "marks",
+        "as_of": mark.get("as_of") if isinstance(mark, dict) else None,
+    }
 
 
 def _totals_unavailable(reason: str) -> dict[str, Any]:
