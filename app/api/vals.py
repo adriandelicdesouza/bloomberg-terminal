@@ -151,6 +151,13 @@ def request_hydrate(session: Session, instrument_id: int, reason: str) -> None:
     serves these first. A duplicate request is a no-op, so repeated page loads
     cost nothing extra.
     """
+    try:
+        _write_hydrate_request(session, instrument_id, reason)
+    except Exception:  # a page must not fail because a fetch could not be queued
+        session.rollback()
+
+
+def _write_hydrate_request(session: Session, instrument_id: int, reason: str) -> None:
     session.execute(
         text(
             """

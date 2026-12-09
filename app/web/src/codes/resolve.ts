@@ -97,6 +97,11 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
       return err(`${first} needs a security (type <TICKER> ${first})`);
     }
     if (entry.args && !entry.args.check(rest)) return err(`${first} expects ${entry.args.text} (type HELP)`);
+    // "PORT 2" is the same as typing 2 on PORT: a page's own tab number.
+    const tabNumber = rest.length === 1 ? rest[0] : undefined;
+    if (tabNumber !== undefined && entry.pageTabs?.some((t) => String(t.n) === tabNumber)) {
+      return nav({ kind: "global", code: entry.code, query: tabNumber === "1" ? "" : `tab=${tabNumber}` });
+    }
     if (!entry.args && rest.length) return err(`${first} takes no arguments (type HELP)`);
     return nav({ kind: "global", code: entry.code, arg: rest.length ? rest.join(" ") : undefined, query: "" });
   }
