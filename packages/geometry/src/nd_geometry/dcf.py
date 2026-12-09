@@ -195,7 +195,10 @@ def company_model(
 
     def function(v: dict[str, float]) -> dict[str, float]:
         out = valuator.value(v, build.revenues(v))
-        return {o.name: out[o.name] for o in OUTPUTS}
+        result = {o.name: out[o.name] for o in OUTPUTS}
+        # Validity flag for tv_share: 1.0 only where EV > 0 and explicit-period PV >= 0 (#281).
+        result["flag_tv_share"] = out["tv_meaningful"]
+        return result
 
     return Model(
         name=f"{company.ticker or company.name} DCF ({build.name})",
