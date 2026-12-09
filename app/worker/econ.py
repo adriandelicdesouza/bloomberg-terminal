@@ -22,14 +22,18 @@ module yet (see the issue #143 PR body).
 from __future__ import annotations
 
 import datetime as dt
+import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import psycopg
+from platform_data.adapters.fred import FredProvider
+from platform_data.economics import EconSeries, SeedRegistry
 from platform_data.provider import ErrorKind, Observation, ProviderError
 from platform_data.result import Err
 
+from app.worker.config import conninfo
 from app.worker.jobs import Job, TransientError, register, slot_key
 
 NAME = "econ_refresh"
@@ -136,11 +140,18 @@ def refresh(
 
 
 def _job(params: Mapping[str, Any]) -> Mapping[str, int]:
-    """Scheduled entry point. The economics facade (provider keys) is not wired yet,
-    so a live run fails loudly rather than writing nothing and reporting success."""
-    raise RuntimeError(
-        "econ_refresh: no economics facade configured (provider wiring is pending)"
-    )
+    """Scheduled entry point. Wires the FRED adapter into the economics facade.
+
+    Without FRED_API_KEY it fails loudly, never writing nothing and reporting success.
+    """
+    key = os.environ.get("FRED_API_KEY")
+    if not key:
+        raise RuntimeError("econ_refresh: FRED_API_KEY is not set")
+    econ = EconSeries(SeedRegistry(), {"FRED": FredProvider(api_key=key)})
+    with psycopg.connect(conninfo()) as conn:
+        counts = refresh(conn, econ, params)
+        conn.commit()
+    return counts
 
 
 register(Job(NAME, _job, slot_key(NAME, "day")))
