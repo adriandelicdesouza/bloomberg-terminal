@@ -29,3 +29,20 @@ def test_short_history_is_unavailable_not_zero() -> None:
 def test_missing_or_non_positive_end_is_unavailable() -> None:
     assert cagr(_series([None, 90, 80, 70, 60, 50]), 5) == (None, None)
     assert cagr(_series([100, 90, 80, 70, 60, 0]), 5) == (None, None)
+
+
+def test_histogram_bins_cover_every_value() -> None:
+    from app.api.valuation.input_series import histogram
+
+    values = [D(v) for v in (10, 20, 30, 40, 50, 50)]
+    bins = histogram(values, bins=5)
+    assert sum(n for *_, n in bins) == len(values)
+    assert bins[0][0] == D(10) and bins[-1][1] == D(50)
+
+
+def test_percentile_rank_counts_at_or_below() -> None:
+    from app.api.valuation.input_series import percentile_rank
+
+    values = [D(v) for v in (10, 20, 30, 40)]
+    assert percentile_rank(values, D(30)) == D(75)
+    assert percentile_rank([], D(1)) is None

@@ -24,7 +24,14 @@ from app.api.vals import request_hydrate
 from app.api.valuation import runner
 from app.api.valuation.assumptions import Unavailable, capm_wacc
 from app.api.valuation.history import annual_history
-from app.api.valuation.input_series import DEFAULT_WINDOW, WINDOWS, cagr
+from app.api.valuation.input_series import (
+    DEFAULT_WINDOW,
+    MIN_SELF_HISTORY,
+    WINDOWS,
+    cagr,
+    histogram,
+    percentile_rank,
+)
 from app.api.valuation.market import closes
 from app.api.valuation.service import Bundle, get_bundle
 
@@ -685,4 +692,52 @@ def forecast_preview(
         },
         "erp_engine",
         as_of,
+    )
+
+
+@router.get("/{instrument_id}/inputs/{key}/distribution", response_model=Val[dict])
+def input_distribution(
+    instrument_id: int, key: str, session: SessionDep, value: str | None = None
+) -> dict:
+    """Own-history distribution of one input, with an optional value's percentile.
+
+    Peer histograms wait for the peer set (spec 12). Under five years of history is
+    unavailable, never a thin chart.
+    """
+    if key not in HISTORY_KEYS:
+        raise HTTPException(status_code=404, detail=f"no history for input {key}")
+    points, problem = _history_points(session, instrument_id, key)
+    if problem is not None:
+        return problem
+    values = [Decimal(p["value"]) for p in points if p["value"] is not None]
+    if len(values) < MIN_SELF_HISTORY:
+        return unavailable_val(
+            f"Not enough history for a self histogram "
+            f"({len(values)} of {MIN_SELF_HISTORY} years)"
+        )
+    probe = None
+    if value is not None:
+        try:
+            probe = Decimal(value.strip())
+        except InvalidOperation:
+            raise HTTPException(
+                status_code=422, detail="value is not a decimal"
+            ) from None
+    bins = [
+        {"lo": format(lo, "f"), "hi": format(hi, "f"), "count": n}
+        for lo, hi, n in histogram(values)
+    ]
+    pct = percentile_rank(values, probe) if probe is not None else None
+    return ok_val(
+        {
+            "key": key,
+            "bins": bins,
+            "n": len(values),
+            "scope": "self",
+            "percentile": None
+            if pct is None
+            else format(pct.quantize(Decimal("0.1")), "f"),
+        },
+        "SEC companyfacts",
+        None,
     )
