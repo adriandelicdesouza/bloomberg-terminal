@@ -535,6 +535,25 @@ class FakeSec:
     def submissions(self, cik):
         return Ok([])
 
+    def raw_companyfacts(self, cik):
+        from platform_data.adapters.sec import RawFact
+
+        fact = RawFact(
+            taxonomy="us-gaap",
+            tag="Revenues",
+            unit="USD",
+            value=Decimal("1000"),
+            period_start=dt.date(2025, 1, 1),
+            period_end=dt.date(2025, 12, 31),
+            fiscal_year=2025,
+            fiscal_period="FY",
+            form="10-K",
+            filed_date=dt.date(2026, 2, 1),
+            accession="0000000001-26-000001",
+            frame=None,
+        )
+        return int(cik), [fact]
+
 
 class NoChains:
     def expiries(self, symbol):
@@ -594,12 +613,16 @@ def test_hydrate_fills_cold_instrument_and_retries_nothing_after(db):
         ).fetchone()[0]
         == "0000000001"
     )
+    assert _count(db, "source.reported_facts") == 1
     failed = db.execute(
-        "SELECT i.display_symbol FROM jobs.data_quality d"
+        "SELECT i.display_symbol, d.detail FROM jobs.data_quality d"
         " JOIN ref.instruments i ON i.id = d.instrument_id"
         " WHERE d.flag = 'hydrate_failed'"
     ).fetchall()
-    assert failed == [("GONE",)]
+    assert sorted(failed) == [
+        ("GONE", "no SEC facts for GONE"),
+        ("GONE", "no prices found for GONE"),
+    ]
     # Nothing is empty and retryable now: the next run does no work.
     calls = len(fake.calls)
     later = UTC_NOW + dt.timedelta(minutes=2)

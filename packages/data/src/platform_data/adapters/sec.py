@@ -581,6 +581,17 @@ class SecProvider:
     def companyfacts(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
         return self._call({"op": "companyfacts", "cik": cik})
 
+    def raw_companyfacts(self, cik: str) -> tuple[int, list[RawFact]]:
+        """Every XBRL fact of one filer, for storage in ``fin.reported_facts``.
+
+        Raises ProviderError (not_found for a bad CIK, unavailable for a network
+        failure, bad_data for a malformed document).
+        """
+        if not _CIK.fullmatch(cik):
+            raise _error(ErrorKind.NOT_FOUND, f"invalid CIK {cik!r}")
+        body = self._get(f"/api/xbrl/companyfacts/CIK{int(cik):010d}.json")
+        return parse_companyfacts(body)
+
     def frames(
         self, tag: str, unit: str, period: str
     ) -> Result[Sequence[Observation], ProviderError]:
