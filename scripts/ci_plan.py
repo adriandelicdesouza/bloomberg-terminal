@@ -27,6 +27,14 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
+# Cheap, fast tests that run on every PR when a change could affect everything.
+# The full suite runs only nightly (nightly.yml passes --full).
+SMOKE_TESTS = (
+    "tests/test_ci_plan.py",
+    "tests/test_check_forbidden.py",
+    "tests/test_check_engine_version.py",
+)
+
 # Changes here can affect every test, so they select the full suite.
 FULL_PREFIXES = (
     ".github/",
@@ -136,11 +144,14 @@ def plan(changed: list[str]) -> dict:
     reasons: list[str] = []
 
     def full(reason: str) -> dict:
+        # Daytime PRs never run the full suite. A change that could affect
+        # every test gets the smoke set here, and the nightly run (which
+        # calls ci_plan with --full) covers everything.
         return {
-            "full": True,
-            "packages": all_packages(),
-            "root": ["tests"],
-            "reasons": [reason],
+            "full": False,
+            "packages": [],
+            "root": list(SMOKE_TESTS),
+            "reasons": [reason + " (PR smoke set; full suite runs nightly)"],
         }
 
     if not changed:

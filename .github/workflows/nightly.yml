@@ -1,0 +1,46 @@
+name: nightly
+
+# Full checks run overnight, off the daytime development window.
+# 07:00 UTC is 3 AM EST / 4 AM EDT, inside Adrian's 2-5 AM Toronto window.
+# PR CI keeps running only the tests a change affects (scripts/ci_plan.py).
+# The schedule event makes both reusable workflows run in full, because
+# the plan step treats any non-pull_request event as a full run.
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  report-failure:
+    name: open or update the failure issue
+    needs: [ci, tests]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: nightly-ci-failure
+    steps:
+      - name: Open or update the failure issue
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # Create the label once; ignore the error when it already exists.
+          gh api "repos/$GITHUB_REPOSITORY/labels" -f name="$LABEL" -f color="d73a4a" >/dev/null 2>&1 || true
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=$LABEL&per_page=1" -q '.[0].number')
+          body="The overnight full CI run failed: $run_url"
+          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$existing/comments" -f body="$body"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Nightly full CI failed" -f body="$body" -f "labels[]=$LABEL"
+          fi
