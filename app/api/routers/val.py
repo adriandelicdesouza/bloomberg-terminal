@@ -15,6 +15,7 @@ from erp_engine.core.errors import EngineError
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument
 from app.api.db.models_val import ValuationRun
 from app.api.deps import SessionDep, iso, not_found
@@ -22,6 +23,8 @@ from app.api.val import Val, ok_val, unavailable_val
 from app.api.vals import request_hydrate
 from app.api.valuation import runner
 from app.api.valuation.assumptions import Unavailable, capm_wacc
+from app.api.valuation.history import annual_history
+from app.api.valuation.input_series import DEFAULT_WINDOW, WINDOWS, cagr
 from app.api.valuation.market import closes
 from app.api.valuation.service import Bundle, get_bundle
 
@@ -555,3 +558,87 @@ def whatif(instrument_id: int, body: WhatIfBody, session: SessionDep) -> dict:
         "rows": rows,
         "as_of": as_of,
     }
+
+
+HISTORY_KEYS = ("revenue", "ebit", "pretax", "tax", "da", "capex", "cash")
+
+
+def _history_points(session: SessionDep, instrument_id: int, key: str):
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return None, unavailable_val(problem or "no CIK available")
+    years = annual_history(session, cik)
+    points = []
+    for y in years:
+        item = y.items.get(key)
+        points.append(
+            {
+                "year": y.end.isoformat(),
+                "value": None if item is None else str(item.value),
+                "tag": None if item is None else item.tag,
+                "accession": None if item is None else item.accession,
+            }
+        )
+    return points, None
+
+
+@router.get("/{instrument_id}/inputs/{key}/history", response_model=Val[dict])
+def input_history(instrument_id: int, key: str, session: SessionDep) -> dict:
+    """Annual history of one filing-derived input, newest first (spec 12)."""
+    if key not in HISTORY_KEYS:
+        raise HTTPException(status_code=404, detail=f"no history for input {key}")
+    points, problem = _history_points(session, instrument_id, key)
+    if problem is not None:
+        return problem
+    return ok_val({"key": key, "points": points}, "SEC companyfacts", None)
+
+
+@router.get("/{instrument_id}/inputs/{key}/cagr", response_model=Val[dict])
+def input_cagr(
+    instrument_id: int,
+    key: str,
+    session: SessionDep,
+    windows: str = "3,5,10",
+    default: int = DEFAULT_WINDOW,
+) -> dict:
+    """CAGR over 3, 5 and 10 years from the annual history (spec 12)."""
+    if key not in HISTORY_KEYS:
+        raise HTTPException(status_code=404, detail=f"no history for input {key}")
+    try:
+        wanted = [int(w) for w in windows.split(",") if w.strip()]
+    except ValueError:
+        raise HTTPException(
+            status_code=422, detail="windows must be integers"
+        ) from None
+    if any(w not in WINDOWS for w in wanted) or default not in WINDOWS:
+        raise HTTPException(status_code=422, detail="windows must be 3, 5 or 10")
+    points, problem = _history_points(session, instrument_id, key)
+    if problem is not None:
+        return problem
+    series = [
+        (
+            dt.date.fromisoformat(p["year"]),
+            None if p["value"] is None else Decimal(p["value"]),
+        )
+        for p in points
+    ]
+    out = []
+    for w in wanted:
+        rate, base_year = cagr(series, w)
+        out.append(
+            {
+                "years": w,
+                "cagr": None
+                if rate is None
+                else format(rate.quantize(Decimal("0.000001")), "f"),
+                "base_year": base_year,
+                "status": "ok" if rate is not None else "unavailable",
+                "reason": None if rate is not None else f"not enough {w}Y history",
+            }
+        )
+    return ok_val(
+        {"key": key, "windows": out, "default_years": default}, "SEC companyfacts", None
+    )
