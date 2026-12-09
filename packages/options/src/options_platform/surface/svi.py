@@ -223,6 +223,10 @@ class VolSurface:
                         "sigma": s.params.sigma,
                     },
                     "reasons": list(s.reasons),
+                    # The fitted points, so a surface that fell back to raw_interp can
+                    # still be read at any log-moneyness (linear in k, no extrapolation).
+                    "log_moneyness": list(s.log_moneyness),
+                    "total_variance": list(s.total_variance),
                 }
                 for s in self.slices
             ],

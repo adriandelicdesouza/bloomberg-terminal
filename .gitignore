@@ -83,3 +83,7 @@ app/web/dist/
 app/web/catalogue-dist/
 app/web/test-results/
 app/web/playwright-report/
+
+# agent worktrees and import reports are local only
+.claude/worktrees/
+logs/portfolio_v2_import_*.json

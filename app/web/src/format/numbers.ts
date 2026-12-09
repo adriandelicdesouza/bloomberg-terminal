@@ -1,7 +1,7 @@
 // Display formatters (docs/spec/frontend/state-and-data.md, "Number and date formatting").
 // Input: the API's decimal string. Output: display text. Rounding is half-even on the digits.
 // Formatters are never called on non-ok values; ValueCell prints "n/a" and adds arrows.
-import { groupInt, isZero, parseDec, render, roundDec, shiftLeft } from "./decimal";
+import { groupInt, isZero, parseDec, render, roundDec, shiftLeft, shiftRight } from "./decimal";
 
 /** Equity, ETF and bond prices: 2 dp, or 4 dp when the absolute value is below 1. */
 export function price(s: string): string {
@@ -63,6 +63,18 @@ export type PctKind = "iv" | "yield" | "weight";
 /** Percent values in percent units ("23.6" -> "23.6%"): IV 1 dp, yields 2 dp, weights 1 dp. */
 export function pct(s: string, kind: PctKind = "weight"): string {
   return `${render(s, { dp: kind === "yield" ? 2 : 1, group: true })}%`;
+}
+
+/**
+ * A volatility the surface routes send as a fraction ("0.236") shown as a percent ("23.6%"). The shift is exact
+ * decimal-string arithmetic, so no float is involved. `signed` is for differences such as risk reversals.
+ */
+export function ivPct(s: string, dp = 1, signed = false): string {
+  const d = shiftRight(parseDec(s), 2);
+  const r = roundDec(d, dp);
+  const body = r.frac ? `${groupInt(r.int)}.${r.frac}` : groupInt(r.int);
+  if (r.neg && !isZero(r)) return `-${body}%`;
+  return `${signed && !isZero(r) ? "+" : ""}${body}%`;
 }
 
 /** Percent changes: always signed, 2 dp. */

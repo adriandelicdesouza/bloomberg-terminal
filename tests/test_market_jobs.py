@@ -526,3 +526,105 @@ def test_api_database_url_explicit_env_wins(monkeypatch):
 
     monkeypatch.setenv("PF_DATABASE_URL", "postgresql+psycopg://x:y@h/d")
     assert database_url() == "postgresql+psycopg://x:y@h/d"
+
+
+# ---- hydrate_new: fill a ticker the terminal has never loaded ----
+
+
+class FakeSec:
+    def submissions(self, cik):
+        return Ok([])
+
+    def raw_companyfacts(self, cik):
+        from platform_data.adapters.sec import RawFact
+
+        fact = RawFact(
+            taxonomy="us-gaap",
+            tag="Revenues",
+            unit="USD",
+            value=Decimal("1000"),
+            period_start=dt.date(2025, 1, 1),
+            period_end=dt.date(2025, 12, 31),
+            fiscal_year=2025,
+            fiscal_period="FY",
+            form="10-K",
+            filed_date=dt.date(2026, 2, 1),
+            accession="0000000001-26-000001",
+            frame=None,
+        )
+        return int(cik), [fact]
+
+
+class NoChains:
+    def expiries(self, symbol):
+        return Err(ProviderError("yfinance", ErrorKind.NOT_FOUND, "no options"))
+
+
+class NoCurve:
+    def curve(self, curve_id, as_of):
+        return Err(ProviderError("treasury", ErrorKind.NOT_FOUND, "no curve"))
+
+
+def _hydrate_job(market, tickers):
+    import psycopg
+
+    from app.worker import chains, hydrate
+    from app.worker.config import conninfo
+    from app.worker.jobs import Job, slot_key
+
+    def fn(params):
+        with psycopg.connect(conninfo()) as conn:
+            counts = hydrate.hydrate(
+                conn,
+                params,
+                {},
+                market,
+                FakeSec,
+                chains.ChainSources(chains=NoChains(), curve=NoCurve()),
+                lambda: tickers,
+            )
+            conn.commit()
+        return counts
+
+    return Job(hydrate.NAME, fn, slot_key(hydrate.NAME, "minute"))
+
+
+@needs_db
+def test_hydrate_fills_cold_instrument_and_retries_nothing_after(db):
+    db.execute(
+        "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
+        " source, retrieved_at) VALUES ('equity','GONE','Gone Inc','USD','test',now())"
+    )
+    db.execute(
+        "INSERT INTO jobs.definitions (name, schedule) VALUES"
+        " ('hydrate_new', '*/2 * * * *')"
+    )
+    db.commit()
+    fake = FakePrices(
+        errors={"GONE": ProviderError("yfinance", ErrorKind.NOT_FOUND, "unknown")}
+    )
+    market = prices.MarketSources(prices=fake, fx=FakeFx())
+    job = _hydrate_job(market, {"SPY": "0000000001"})
+    assert execute(db, job, UTC_NOW).status == "succeeded"
+    assert _count(db, "market.prices_daily") > 300  # SPY: 400 days of closes
+    assert (
+        db.execute(
+            "SELECT value FROM ref.instrument_identifiers WHERE scheme = 'cik'"
+        ).fetchone()[0]
+        == "0000000001"
+    )
+    assert _count(db, "source.reported_facts") == 1
+    failed = db.execute(
+        "SELECT i.display_symbol, d.detail FROM jobs.data_quality d"
+        " JOIN ref.instruments i ON i.id = d.instrument_id"
+        " WHERE d.flag = 'hydrate_failed'"
+    ).fetchall()
+    assert sorted(failed) == [
+        ("GONE", "no SEC facts for GONE"),
+        ("GONE", "no prices found for GONE"),
+    ]
+    # Nothing is empty and retryable now: the next run does no work.
+    calls = len(fake.calls)
+    later = UTC_NOW + dt.timedelta(minutes=2)
+    assert execute(db, job, later).status == "succeeded"
+    assert len(fake.calls) == calls

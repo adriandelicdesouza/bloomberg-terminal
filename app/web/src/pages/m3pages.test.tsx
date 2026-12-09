@@ -101,6 +101,15 @@ describe("VOLS screener", () => {
     expect(out).toContain("SURF");
   });
 
+  it("formats vol fractions as percents and spreads as points", () => {
+    const out = html(<VolsView rows={richCheapRows} asOf="2026-12-05" filter="all" universe="all" />);
+    expect(out).toContain("58.3%");
+    expect(out).toContain("44.0%");
+    expect(out).toContain("16.8%");
+    expect(out).toContain("+3.2 pts");
+    expect(out).toContain("-0.4 pts");
+  });
+
   it("no snapshots yet shows the page message", () => {
     const out = html(<VolsView rows={[]} asOf="" filter="all" universe="all" />);
     expect(out).toContain("No surfaces stored yet · first snapshot after 16:45");

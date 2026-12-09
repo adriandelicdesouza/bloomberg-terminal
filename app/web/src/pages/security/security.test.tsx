@@ -109,7 +109,7 @@ describe("SURF panels", () => {
     expect(out).toContain("Implied volatility table");
   });
   it("term and IV vs realized panels: default and warming up", () => {
-    const term = { status: "ok" as const, term: [{ tenor: "3M", years: null, iv: ok("23.9") }], smile: [{ x_label: "100", iv: ok("23.1") }], structure: ok("Contango"), ratio_3m_30d: ok("1.06"), spread_pts: ok("1.4") };
+    const term = { status: "ok" as const, term: [{ tenor: "3M", years: null, iv: ok("0.239") }], smile: [{ x_label: "100", iv: ok("0.231") }], structure: ok("Contango"), ratio_3m_30d: ok("1.06"), spread_pts: ok("1.4") };
     const out = html(<TermPanel state={{ kind: "default" }} term={term} />);
     expect(out).toContain("23.90%");
     expect(out).toContain("Contango");

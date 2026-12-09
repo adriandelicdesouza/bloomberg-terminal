@@ -2,7 +2,7 @@
 // not-built placeholder for sub-tabs whose bodies are blocked on owner decisions (#219-#221).
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { Heatmap } from "../../../charts";
-import { pct, pts, ratio } from "../../../format";
+import { ivPct, pts, ratio } from "../../../format";
 import { fromWire, type Val } from "../../../api/val";
 import { naText, text, valState } from "../shared/state";
 import type { IvHvResponse, SurfaceGridResponse, TermResponse, TermPoint, SmilePoint } from "../shared/types";
@@ -37,7 +37,7 @@ export function VolTablePanel({ state, grid, axis, expMode }: { state: PanelStat
         cols={grid.cols}
         cells={grid.cells.map((row) => row.map((c) => fromWire(c)))}
         legend={{ min: grid.legend.min ?? "", max: grid.legend.max ?? "" }}
-        format={(s) => pct(s, "iv")}
+        format={(s) => ivPct(s)}
         height={320}
       />
     </Panel>
@@ -47,11 +47,11 @@ export function VolTablePanel({ state, grid, axis, expMode }: { state: PanelStat
 export function TermPanel({ state, term }: { state: PanelState; term: TermResponse | undefined }) {
   const termCols: Column<TermPoint>[] = [
     { key: "tenor", label: "Tenor", field: (r) => text(r.tenor), format: (s) => s, align: "left", colour: "none" },
-    { key: "iv", label: "IV %", field: (r) => fromWire(r.iv), format: (s) => pct(s, "yield") },
+    { key: "iv", label: "IV %", field: (r) => fromWire(r.iv), format: (s) => ivPct(s, 2) },
   ];
   const smileCols: Column<SmilePoint>[] = [
     { key: "x", label: "Smile (Moneyness) 3M", field: (r) => text(r.x_label), format: (s) => s, align: "left", colour: "none" },
-    { key: "iv", label: "IV %", field: (r) => fromWire(r.iv), format: (s) => pct(s, "yield") },
+    { key: "iv", label: "IV %", field: (r) => fromWire(r.iv), format: (s) => ivPct(s, 2) },
   ];
   return (
     <Panel title="Term Structure · ATM ▾" state={state} flex="2 1 380px">

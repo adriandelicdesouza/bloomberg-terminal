@@ -322,7 +322,8 @@ The project is under active development. Core valuation functionality is being d
 
 ## Contributing
 
-Contributions are welcome.
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Taking part means following the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 Agents and contributors working on the platform must follow [CLAUDE.md](CLAUDE.md): the approved decisions in
 [docs/spec/01-decisions.md](docs/spec/01-decisions.md), the issue workflow, and the test gates. In short:
@@ -335,8 +336,7 @@ Agents and contributors working on the platform must follow [CLAUDE.md](CLAUDE.m
 
 ## License
 
-This project is open source. See the repository license for the applicable terms.
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md).
+This software is proprietary and is **not open source**. All rights are reserved. See [LICENSE](LICENSE). The
+repository is publicly visible, but no use, copying, modification or redistribution is permitted without the copyright
+holder's prior written permission. The licence stays in effect while the repository is public, until a different
+licence is published.

@@ -409,6 +409,13 @@ export interface Quote {
   source: string;
 }
 
+/** One quoted point behind a fitted slice: row index, strike as % of forward, IV. */
+export interface QuotePoint {
+  row: number;
+  x: string;
+  iv: string;
+}
+
 export interface Ratios {
   status: string;
   reason?: string | null;
@@ -463,6 +470,12 @@ export interface RowsResponse {
   status: "ok" | "unavailable";
   reason?: string | null;
   rows: ForwardRow[];
+}
+
+export interface RuleIn {
+  instrument: string;
+  condition: "above" | "below" | "change_pct_above";
+  threshold: string;
 }
 
 export interface RunRowOut {
@@ -595,6 +608,9 @@ export interface SurfaceGridResponse {
   cols: string[];
   cells: ((OkVal | StaleVal | MissingVal)[])[];
   legend: Record<string, string | null>;
+  atm?: (string | null)[];
+  quotes?: QuotePoint[];
+  extrapolated?: boolean[][];
 }
 
 export interface SurfaceHeader {
@@ -676,6 +692,14 @@ export interface Val_Quote_ {
   as_of?: string | null;
 }
 
+export interface Val_dict_ {
+  status: "ok" | "stale" | "unavailable" | "warming_up";
+  value?: Record<string, unknown> | null;
+  reason?: string | null;
+  source?: string | null;
+  as_of?: string | null;
+}
+
 export interface Val_str_ {
   status: "ok" | "stale" | "unavailable" | "warming_up";
   value?: string | null;
@@ -703,6 +727,11 @@ export interface WatchIn {
   instrument_id: number;
   note?: string | null;
   tags?: string[];
+}
+
+export interface WhatIfBody {
+  mode?: string;
+  inputs: Record<string, string>;
 }
 
 export interface WhoAmI {
