@@ -28,6 +28,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import psycopg
+from platform_data.adapters.boc_valet import BocValetProvider
 from platform_data.adapters.fred import FredProvider
 from platform_data.economics import EconSeries, SeedRegistry, split_series_id
 from platform_data.provider import ErrorKind, Observation, ProviderError
@@ -149,7 +150,10 @@ def _job(params: Mapping[str, Any]) -> Mapping[str, int]:
     key = os.environ.get("FRED_API_KEY")
     if not key:
         raise RuntimeError("econ_refresh: FRED_API_KEY is not set")
-    econ = EconSeries(SeedRegistry(), {"FRED": FredProvider(api_key=key)})
+    econ = EconSeries(
+        SeedRegistry(),
+        {"FRED": FredProvider(api_key=key), "BOC": BocValetProvider()},
+    )
     with psycopg.connect(conninfo()) as conn:
         counts = refresh(conn, econ, params)
         conn.commit()

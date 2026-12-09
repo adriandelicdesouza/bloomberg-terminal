@@ -66,7 +66,10 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "commercial_paper": ["CommercialPaper"],
     "total_assets": ["Assets"],
     "total_liabilities": ["Liabilities"],
-    "equity": ["StockholdersEquity"],
+    "equity": [
+        "StockholdersEquity",
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    ],
 }
 MAX_YEARS = 5
 INSTANT_TOLERANCE_DAYS = 10
@@ -116,6 +119,16 @@ def annual_history(
                 pretax.value + interest.value,
                 "derived:pretax+interest_expense",
                 pretax.accession,
+            )
+    # Some filers report no gross profit line. Revenue less cost of revenue is the same
+    # figure; it is flagged on the year, like the EBIT fallback above.
+    for end, revenue in flows["revenue"].items():
+        cost = flows["cost_of_revenue"].get(end)
+        if end not in flows["gross_profit"] and cost is not None:
+            flows["gross_profit"][end] = Item(
+                revenue.value - cost.value,
+                "derived:revenue-cost_of_revenue",
+                revenue.accession,
             )
     ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:max_years]
     instants = {k: _pick(session, cik, t, "instant") for k, t in INSTANT_TAGS.items()}
