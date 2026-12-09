@@ -112,7 +112,10 @@ def run_filings(
     now: dt.datetime,
 ) -> dict[str, int]:
     run_id = params.get("run_id")
-    universe = prices.load_universe(conn, env)
+    only = params.get("only")
+    universe = (
+        prices.universe_of(conn, only) if only else prices.load_universe(conn, env)
+    )
     ciks = cik_for(conn, [iid for iid, _, _ in universe.instruments])
     counts = {
         "instruments": len(universe.instruments),
