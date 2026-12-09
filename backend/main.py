@@ -2332,8 +2332,8 @@ async def preflight_handler(full_path: str):
 # terminal UI stays at /classic
 # and is also the fallback for any other path, so existing deep links keep working.
 NEW_HOME_PAGE = BASE_DIR / "app" / "web" / "dist" / "index.html"
-# "/" stays on the working shell until the new UI's API contract is served (see /new).
-HOME_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
+# "/" serves the new web app build; the old shell stays at /shell.
+HOME_PAGE = NEW_HOME_PAGE
 SHELL_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
 CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
 
