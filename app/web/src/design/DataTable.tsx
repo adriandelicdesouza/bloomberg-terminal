@@ -55,7 +55,8 @@ interface Indexed<R> {
 }
 
 function sortValue(v: Val<string>): string | null {
-  return v.status === "ok" || v.status === "stale" ? v.value : null;
+  if (v.status !== "ok" && v.status !== "stale") return null;
+  return v.value.trim() === "" ? null : v.value;
 }
 
 /** Re-order rows the API returned. Values are compared for ordering only; n/a sorts last. */

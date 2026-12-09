@@ -65,7 +65,8 @@ export interface WireVal<T = string> {
 export function fromWire<T = string>(w: WireVal<T> | null | undefined): Val<T> {
   if (w == null) return { status: "unavailable", reason: "no value" };
   const flags = w.flags?.filter((f): f is Flag => FLAGS.has(f));
-  if (w.value != null && w.status === "ok") {
+  // A blank value is not a number: it is unavailable, so no formatter or comparison ever parses "".
+  if (w.value != null && w.status === "ok" && String(w.value).trim() !== "") {
     return { status: "ok", value: w.value, source: w.source ?? "", as_of: w.as_of ?? "", ...(flags ? { flags } : {}) };
   }
   if (w.value != null && w.status === "stale") {
@@ -83,5 +84,6 @@ export function fromWire<T = string>(w: WireVal<T> | null | undefined): Val<T> {
 export function toVal<T = string>(v: Val<T> | T | null | undefined): Val<T> {
   if (v === null || v === undefined) return { status: "unavailable", reason: "no value" };
   if (typeof v === "object" && "status" in (v as object)) return v as Val<T>;
+  if (typeof v === "string" && v.trim() === "") return { status: "unavailable", reason: "no value" };
   return { status: "ok", value: v as T, source: "", as_of: "" };
 }
