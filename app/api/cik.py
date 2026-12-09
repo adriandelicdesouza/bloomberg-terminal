@@ -12,6 +12,7 @@ import datetime as dt
 from platform_data.adapters.sec import SecProvider, load_user_agent, validate_user_agent
 from platform_data.provider import ProviderError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.db.models_ref import Instrument, InstrumentIdentifier
@@ -55,9 +56,10 @@ def resolve_cik(
     found = tickers.get(symbol) or tickers.get(symbol.replace(".", "-"))
     if found is None:
         return None, f"{instrument.display_symbol} is not in the SEC ticker list"
+    instrument_id = instrument.id
     session.add(
         InstrumentIdentifier(
-            instrument_id=instrument.id,
+            instrument_id=instrument_id,
             scheme="cik",
             value=found,
             valid_from=dt.datetime.now(dt.UTC).date(),
@@ -66,5 +68,14 @@ def resolve_cik(
             retrieved_at=dt.datetime.now(dt.UTC),
         )
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # A concurrent request stored the same CIK first (two panels load one new
+        # ticker at once). Keep theirs and answer with it, not a 500.
+        session.rollback()
+        cik, _ = stored_cik(session, instrument_id)
+        if cik is None:
+            return None, "CIK could not be stored; try again"
+        return cik.zfill(10), None
     return found.zfill(10), None
