@@ -109,6 +109,12 @@ services:
       - "127.0.0.1:${API_HOST_PORT:-8197}:8080"
     group_add:
       - "${PLATFORM_SECRETS_GID:?set PLATFORM_SECRETS_GID in the env file (see infra/README.md)}"
+    # Write token for state-changing routes (app/api/auth.py). The file lives in the
+    # secrets directory outside git. Optional: without it, LAN/Tailscale writes still work
+    # and public writes are refused with no_token_configured.
+    env_file:
+      - path: ${PLATFORM_SECRETS_DIR:?set PLATFORM_SECRETS_DIR in the env file}/terminal_api.env
+        required: false
     environment:
       PGHOST: db
       PGPORT: "5432"
