@@ -20,6 +20,11 @@ from platform_data.adapters.sec import parse_companyfacts
 from app.api.main import create_app
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+# session_factory below is module-scoped and seeds once, so no per-test reset here.
+
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "packages/data/tests/adapters/fixtures/sec/companyfacts_aapl.json"
 LAN = ("192.168.2.40", 50000)
@@ -97,7 +102,7 @@ def _seed(factory) -> None:
     )
 
     with factory() as s:
-        s.add(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
+        s.merge(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
         s.flush()
         s.add(Provider(code=PROVIDER_ID, name="SEC", kind="official", enabled=True))
         s.flush()
@@ -360,7 +365,8 @@ def test_statements_empty_when_no_cik_or_facts(client):
     bare = _id(client, "BARE")
     body = client.get(f"/api/fa/{bare}/statements").json()
     assert body["status"] == "unavailable"
-    assert "CIK" in body["reason"]
+    # No stored CIK: the reason says the CIK lookup could not find it.
+    assert "SEC ticker list" in body["reason"] or "CIK" in body["reason"]
     empt = _id(client, "EMPT")
     body = client.get(f"/api/fa/{empt}/statements").json()
     assert body["status"] == "unavailable"

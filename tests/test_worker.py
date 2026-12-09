@@ -67,8 +67,27 @@ def db(monkeypatch):
     from alembic.config import Config
 
     monkeypatch.setenv("DATABASE_URL", DB_URL)
+    # Drop every schema rather than downgrade: other test files leave rows behind
+    # in the shared database, and a downgrade to base trips over their foreign keys.
+    import sqlalchemy
+
+    eng = sqlalchemy.create_engine(DB_URL)
+    with eng.begin() as conn:
+        names = (
+            conn.execute(
+                sqlalchemy.text(
+                    "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' "
+                    "AND nspname <> 'information_schema'"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for name in names:
+            conn.execute(sqlalchemy.text(f'DROP SCHEMA "{name}" CASCADE'))
+        conn.execute(sqlalchemy.text("CREATE SCHEMA public"))
+    eng.dispose()
     cfg = Config(str(ROOT / "app" / "migrations" / "alembic.ini"))
-    command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
     conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
     conn.execute(

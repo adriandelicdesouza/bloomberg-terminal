@@ -236,7 +236,7 @@ def test_apply_is_idempotent_and_leaves_sources_untouched(migrated_url, tmp_path
             text("SELECT count(*), bool_and(NOT enabled) FROM notify.rules")
         ).one()
     eng.dispose()
-    assert trades == 69
+    assert trades == 71  # same as plan.importable (D48 books CAD listings as USD)
     assert rules == (1, True)  # alerts migrate disabled
 
     assert (_sha(json_copy), _sha(src_sqlite)) == before  # sources never changed

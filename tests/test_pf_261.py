@@ -12,6 +12,19 @@ from pathlib import Path
 import pytest
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_database(monkeypatch):
+    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
+    if not DB_URL:
+        return
+    from tests.db_reset import reset_database
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    reset_database(DB_URL)
+
+
 pytestmark = pytest.mark.skipif(
     not DB_URL, reason="set PF_TEST_DATABASE_URL to a disposable Postgres 17 database"
 )

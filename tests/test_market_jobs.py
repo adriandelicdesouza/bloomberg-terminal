@@ -17,6 +17,19 @@ from app.worker import prices, revalue
 from app.worker.jobs import TransientError, execute
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_database(monkeypatch):
+    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
+    if not DB_URL:
+        return
+    from tests.db_reset import reset_database
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    reset_database(DB_URL)
+
+
 needs_db = pytest.mark.skipif(not DB_URL, reason="set PF_TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parents[1]
 TZ = ZoneInfo("America/Toronto")
@@ -259,6 +272,9 @@ def db(monkeypatch):
         " ('USD','US Dollar',2,'test',now()), ('CAD','Canadian Dollar',2,'test',now())"
         " ON CONFLICT (code) DO NOTHING"
     )
+    # The migrations seed SPY and QQQ as ETFs. Deactivate them so the universe is only
+    # the equities these tests create.
+    conn.execute("UPDATE ref.instruments SET is_active = false WHERE kind = 'etf'")
     conn.execute(
         "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
         " source, retrieved_at) VALUES ('equity','SPY','SPDR S&P "
@@ -328,7 +344,7 @@ def pf_db(db):
         "QQQ','USD','test',now())"
     )
     spy = db.execute(
-        "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
+        "SELECT id FROM ref.instruments WHERE display_symbol='SPY' AND kind = 'equity'"
     ).fetchone()[0]
     acct = db.execute("SELECT id FROM pf.accounts WHERE name='MAIN'").fetchone()[0]
     db.execute(
@@ -479,7 +495,7 @@ def test_filings_job_needs_a_user_agent(monkeypatch):
 @needs_db
 def test_filings_diff_inserts_only_new_accessions(db):
     spy = db.execute(
-        "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
+        "SELECT id FROM ref.instruments WHERE display_symbol='SPY' AND kind = 'equity'"
     ).fetchone()[0]
     db.execute(
         "INSERT INTO ref.instrument_identifiers (instrument_id, scheme, value, "
@@ -545,7 +561,7 @@ class FakeFilingsWithAddress(FakeFilings):
 @needs_db
 def test_filings_load_writes_one_hq_sec_row_per_instrument(db):
     spy = db.execute(
-        "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
+        "SELECT id FROM ref.instruments WHERE display_symbol='SPY' AND kind = 'equity'"
     ).fetchone()[0]
     db.execute(
         "INSERT INTO ref.instrument_identifiers"

@@ -22,6 +22,19 @@ from platform_geo import GeoClient, GeoSettings, GeoUnavailable
 from app.api.main import create_app
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_database(monkeypatch):
+    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
+    if not DB_URL:
+        return
+    from tests.db_reset import reset_database
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    reset_database(DB_URL)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 LAN = ("192.168.2.40", 50000)
 
@@ -314,14 +327,13 @@ def test_econ_dashboard_rows_use_stored_values_only(db):
     group = client.get("/api/econ/dashboards/markets").json()
     assert group["status"] == "ok"
     row = next(r for r in group["rows"] if r["series_id"] == "FRED:DGS10")
-    assert row["last"] == {
-        "status": "ok",
-        "value": "4.10",
-        "source": "test",
-        "as_of": NOW.isoformat(),
-    }
-    assert row["prev"]["value"] == "4.05"
-    assert row["chg"]["value"] == "0.05"
+    # NUMERIC keeps the column scale, so compare the value, not its text.
+    assert row["last"]["status"] == "ok"
+    assert Decimal(row["last"]["value"]) == Decimal("4.10")
+    assert row["last"]["source"] == "test"
+    assert row["last"]["as_of"] == NOW.isoformat()
+    assert Decimal(row["prev"]["value"]) == Decimal("4.05")
+    assert Decimal(row["chg"]["value"]) == Decimal("0.05")
     assert row["period"] == "2026-12-04"
     # A series with no observations stays unavailable, never zero.
     missing = [r for r in group["rows"] if r["series_id"] != "FRED:DGS10"]
