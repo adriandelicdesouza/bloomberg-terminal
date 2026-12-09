@@ -19,8 +19,8 @@ const HOLDINGS_ROWS = 29;
 
 /** The Holdings tab: holdings, allocation and warnings, with the row numbers 11-39 and 51-59. */
 export function HoldingsTab() {
-  const [byRaw, setBy] = useQueryParam("by", "class");
-  const by: AllocBy = (ALLOC_BY as readonly string[]).includes(byRaw) ? (byRaw as AllocBy) : "class";
+  const [byRaw, setBy] = useQueryParam("by", "group");
+  const by: AllocBy = (ALLOC_BY as readonly string[]).includes(byRaw) ? (byRaw as AllocBy) : "group";
   const [groupRaw, setGroup] = useQueryParam("group", "none");
   const group: GroupBy = (GROUP_BY as readonly string[]).includes(groupRaw) ? (groupRaw as GroupBy) : "none";
   const [closedRaw, setClosed] = useQueryParam("closed", "0");

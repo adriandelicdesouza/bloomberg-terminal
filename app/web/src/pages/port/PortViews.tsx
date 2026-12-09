@@ -61,7 +61,8 @@ export const WARN_FIRST = 51;
 
 const orDash = (v: Val<string> | null): string => (v && v.status === "ok" ? price(v.value) : "—");
 
-export const ALLOC_BY = ["class", "currency", "group"] as const;
+// Only "group" is served by the legacy allocation endpoint; class and currency need data the ledger does not have.
+export const ALLOC_BY = ["group"] as const;
 export type AllocBy = (typeof ALLOC_BY)[number];
 
 export function allocTitle(by: string): string {
