@@ -444,6 +444,7 @@ export interface ResolveMatch {
   exchange: string | null;
   name: string;
   kind: string;
+  currency: string;
 }
 
 export interface ResolveResponse {
@@ -506,6 +507,7 @@ export interface RunsBody {
 export interface ScenarioIn {
   name: string;
   inputs: Record<string, string>;
+  paths?: Record<string, string[]> | null;
 }
 
 export interface SectorRow {
@@ -729,6 +731,7 @@ export interface ValidationError {
 
 export interface VersionIn {
   inputs: Record<string, string>;
+  paths?: Record<string, string[]> | null;
 }
 
 export interface VintagesBody {
@@ -747,6 +750,7 @@ export interface WatchIn {
 export interface WhatIfBody {
   mode?: string;
   inputs: Record<string, string>;
+  paths?: Record<string, string[]> | null;
 }
 
 export interface WhoAmI {
