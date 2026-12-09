@@ -29,6 +29,7 @@ RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/portfol
 
 WORKDIR /srv
 COPY app/worker /srv/app/worker
+COPY app/notify /srv/app/notify
 COPY app/api/db /srv/app/api/db
 COPY app/api/__init__.py /srv/app/api/__init__.py
 
