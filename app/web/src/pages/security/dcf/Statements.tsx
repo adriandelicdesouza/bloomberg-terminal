@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { getJson } from "../../../api/client";
+import { apiFetch, getJson } from "../../../api/client";
 import type { Val } from "../../../api/val";
 import { LineChart } from "../../../charts";
 import type { ChartApi } from "../../../charts/Chart";
@@ -55,6 +55,22 @@ export function StatementsPanel({
     queryFn: () => getJson<Val<StatementsBody>>(`/api/val/${instrumentId}/statements/history`),
   });
   const drivers = useDriverHistory(instrumentId);
+  // Forecast revenue, EBIT, D&A and capex implied by the current yearly drivers (server-computed).
+  const projectionKey = JSON.stringify(paths);
+  const projection = useQuery({
+    queryKey: ["val", "projection", instrumentId, projectionKey],
+    queryFn: async () => {
+      const res = await apiFetch(`/api/val/${instrumentId}/projection`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paths }),
+      });
+      return (await res.json()) as Val<{ lines: Record<string, { year: string; value: string | null }[]> }>;
+    },
+    enabled: Object.keys(paths).length > 0,
+  });
+  const forecastLines =
+    projection.data && (projection.data.status === "ok" || projection.data.status === "stale") ? projection.data.value.lines : {};
   const body = q.data && (q.data.status === "ok" || q.data.status === "stale") ? q.data.value : undefined;
   const reason = q.data && body === undefined ? ((q.data as { reason?: string }).reason ?? "not available") : undefined;
   const state: PanelState = q.isError
@@ -77,7 +93,11 @@ export function StatementsPanel({
               const driver = link ? driverByKey.get(link.driver) : undefined;
               return (
                 <Fragment key={item.key}>
-                  <StatementChart item={item} colour={COLOURS[i % COLOURS.length] ?? "chart.s1"} />
+                  <StatementChart
+                    item={item}
+                    colour={COLOURS[i % COLOURS.length] ?? "chart.s1"}
+                    forecast={forecastLines[item.key]}
+                  />
                   {link && driver && (
                     <DriverChart
                       driver={{ ...driver, label: link.label }}
@@ -95,7 +115,15 @@ export function StatementsPanel({
   );
 }
 
-function StatementChart({ item, colour }: { item: StatementLine; colour: (typeof COLOURS)[number] }) {
+function StatementChart({
+  item,
+  colour,
+  forecast,
+}: {
+  item: StatementLine;
+  colour: (typeof COLOURS)[number];
+  forecast?: { year: string; value: string | null }[];
+}) {
   const [api, setApi] = useState<ChartApi | null>(null);
   const onReady = useCallback((a: ChartApi) => setApi(a), []);
   // The band depends on the axes, which settle after each render: redraw when the chart finishes.
@@ -114,10 +142,15 @@ function StatementChart({ item, colour }: { item: StatementLine; colour: (typeof
       <div style={{ position: "relative" }}>
         <LineChart
           ariaLabel={`${item.label} history, USD m`}
-          series={[{ name: item.label, points, colourToken: colour }]}
+          series={[
+            { name: item.label, points, colourToken: colour },
+            ...(forecast && forecast.some((p) => p.value !== null)
+              ? [{ name: `${item.label} forecast`, points: forecast.filter((p): p is { year: string; value: string } => p.value !== null).map((p) => [p.year, p.value] as [string, string]), colourToken: colour, style: "dashed" as const }]
+              : []),
+          ]}
           xType="time"
           yFormat={(v) => money(v)}
-          height={90}
+          height={170}
           onReady={onReady}
         />
         {top !== null && bottom !== null && (
@@ -174,6 +207,8 @@ function DriverChart({
   onPoint: (year: number, fraction: string) => void;
 }) {
   const [api, setApi] = useState<ChartApi | null>(null);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
   const onReady = useCallback((a: ChartApi) => setApi(a), []);
   const wrap = useRef<HTMLDivElement>(null);
   // Handle positions depend on the axes, which change when the option is applied: redraw after each render.
@@ -230,7 +265,7 @@ function DriverChart({
     <div>
       <p style={{ margin: "0 0 2px", color: cssVar("text.label") }}>{driver.label}</p>
       <div ref={wrap} style={{ position: "relative" }}>
-        <LineChart ariaLabel={`${driver.label} history and forecast`} series={series} xType="time" yFormat={percentText} height={150} onReady={onReady} />
+        <LineChart ariaLabel={`${driver.label} history and forecast`} series={series} xType="time" yFormat={percentText} height={210} onReady={onReady} />
         {bandTop !== null && bandBottom !== null && (
           <div
             aria-hidden="true"
@@ -276,8 +311,46 @@ function DriverChart({
           );
         })}
       </div>
+      <button
+        type="button"
+        aria-expanded={entryOpen}
+        onClick={() => setEntryOpen((v) => !v)}
+        style={{ margin: "2px 0 0", background: "none", border: 0, font: "inherit", padding: 0, cursor: "pointer", color: cssVar("text.label"), fontSize: "12px" }}
+      >
+        {entryOpen ? "Hide exact values ▴" : "Enter exact values ▾"}
+      </button>
+      {entryOpen && (
+        <div role="group" aria-label={`${driver.label} exact values`} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "4px", marginTop: "4px" }}>
+          {path.map((fraction, i) => {
+            const shown = drafts[i] ?? fractionToPercentText(fraction);
+            const valid = isDecimal(shown);
+            return (
+              <label key={i} style={{ display: "grid", gap: "1px", fontSize: "12px", color: cssVar("text.label") }}>
+                {forecastDate(i).slice(0, 4)} %
+                <input
+                  inputMode="decimal"
+                  value={shown}
+                  aria-invalid={!valid}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    setDrafts((d) => ({ ...d, [i]: text }));
+                    if (isDecimal(text)) onPoint(i, percentTextToFraction(text.trim()));
+                  }}
+                  onBlur={() => setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== String(i))))}
+                  style={{ font: "inherit", background: "transparent", color: cssVar("text.value"), border: `1px solid ${valid ? cssVar("text.label") : cssVar("text.message")}`, padding: "1px 4px", minWidth: 0 }}
+                />
+              </label>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
+}
+
+/** A plain decimal typed by the user, e.g. "7.7" or "-0.25". */
+function isDecimal(text: string): boolean {
+  return /^-?\d+(\.\d+)?$/.test(text.trim());
 }
 
 /** Add two decimal fractions exactly (decimal text, no float). */
