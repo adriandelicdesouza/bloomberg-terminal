@@ -155,7 +155,7 @@ export function CorrelationPanel({
   const c = data?.correlation;
   // Fixed layout: the matrix fits the panel width and never scrolls sideways.
   return (
-    <Panel title="Correlation matrix (daily returns) ▾" state={state} flex="999 1 560px">
+    <Panel title="Correlation matrix (daily returns) ▾" state={state} flex="1 1 100%">
       {onToggleHeat && (
         <button
           type="button"
@@ -169,7 +169,7 @@ export function CorrelationPanel({
       {data && c && c.symbols.length === 0 && <Muted text={c.reason ?? "No holdings with stored prices"} />}
       {data && c && c.symbols.length > 0 && (
         <div style={{ maxWidth: "100%", overflow: "hidden" }}>
-          <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: "11px" }}>
+          <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: "13px" }}>
             <caption className="sr-only">Correlation matrix of daily returns</caption>
             <thead>
               <tr>
@@ -217,11 +217,11 @@ export function StatsTab() {
   const state = queryState(stats);
   return (
     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px", maxWidth: "100%", boxSizing: "border-box", overflowX: "hidden" }}>
+      <CorrelationPanel state={state} data={stats.data} heat={heat} onToggleHeat={() => setHeat(heat ? "0" : "1")} />
       <StatisticsPanel state={state} data={stats.data} />
       <div style={{ flex: "1 1 260px", display: "flex", flexDirection: "column", gap: "8px" }}>
         <BenchmarkPanel state={state} data={stats.data} />
       </div>
-      <CorrelationPanel state={state} data={stats.data} heat={heat} onToggleHeat={() => setHeat(heat ? "0" : "1")} />
     </div>
   );
 }
