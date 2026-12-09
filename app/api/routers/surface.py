@@ -144,6 +144,8 @@ class SmileTerm(BaseModel):
     points: list[SmilePoint]
     # Quote dots for the nearest stored expiry (moneyness axis only).
     quotes: list[SmileQuote] = []
+    # Quotes left out as implausible bad prints (moneyness axis only).
+    quotes_dropped: int | None = None
 
 
 class SmileResponse(BaseModel):
