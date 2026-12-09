@@ -534,7 +534,7 @@ def whatif(instrument_id: int, body: WhatIfBody, session: SessionDep) -> dict:
             a.rf, a.beta, a.erp, a.spread, a.tax, market_cap, a.debt
         )
         a = a.with_overrides(ke=ke, wacc=wacc)
-        wacc_val = ok_val(_q(wacc), "erp_engine WACC", as_of)
+        wacc_val = ok_val(_pct(wacc), "erp_engine WACC", as_of)
         if body.mode == "wacc":
             reason = "WACC preview only"
             return {
