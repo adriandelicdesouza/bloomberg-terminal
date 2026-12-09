@@ -130,6 +130,14 @@ def shares_outstanding(
     for fact, filing in _facts(session, cik, "CommonStockSharesOutstanding"):
         if fact.taxonomy == "us-gaap":
             return fact.value, fact.period_end, filing.accession
+    # SEC's companyfacts carries no cover or balance-sheet count for some filers
+    # (META). The latest weighted-average basic count is the closest stored share
+    # figure. It is an average over the period, so it is labelled as such.
+    for fact, filing in _facts(
+        session, cik, "WeightedAverageNumberOfSharesOutstandingBasic"
+    ):
+        if fact.taxonomy == "us-gaap":
+            return fact.value, fact.period_end, filing.accession
     return None
 
 
