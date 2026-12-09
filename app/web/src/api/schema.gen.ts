@@ -171,6 +171,10 @@ export interface FomcBody {
   as_of?: string | null;
 }
 
+export interface ForecastIn {
+  paths?: Record<string, string[]> | null;
+}
+
 /** Scalar overrides from the input graphs (spec 12, slice 2). Nothing is stored. */
 export interface ForecastPreviewBody {
   overrides: Record<string, string>;
