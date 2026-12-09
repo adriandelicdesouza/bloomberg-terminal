@@ -38,11 +38,14 @@ export interface ChartApi {
   fromPixel: (pixel: number) => number | null;
   /** Pixel position of an (x, y) point: x as epoch ms on a time axis, y in the first axis. */
   toPixelXY: (x: number, value: number) => { x: number; y: number } | null;
+  /** Called after each render, when axes are final. Positions computed earlier are stale. Returns unsubscribe. */
+  subscribe: (listener: () => void) => () => void;
 }
 
 type Instance = {
   setOption: (o: unknown, notMerge?: boolean) => void;
   dispatchAction: (a: Record<string, unknown>) => void;
+  on: (event: string, handler: () => void) => void;
   convertToPixel: (finder: Record<string, unknown>, value: number | number[]) => number[] | number | undefined;
   convertFromPixel: (finder: Record<string, unknown>, pixel: number) => number[] | number | undefined;
   resize: () => void;
@@ -91,6 +94,7 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
   // ECharts loads asynchronously. `ready` is state so the option is applied the moment the instance exists,
   // not only on the next unrelated render (which is why charts appeared after a key press).
   const [ready, setReady] = useState(false);
+  const listeners = useRef(new Set<() => void>());
   const drawn = state.kind === "default" || state.kind === "loading" || state.kind === "empty";
 
   useEffect(() => {
@@ -100,10 +104,17 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
       if (disposed || !el.current) return;
       const inst = echarts.init(el.current, buildTheme()) as unknown as Instance;
       chart.current = inst;
+      inst.on("finished", () => listeners.current.forEach((l) => l()));
       setReady(true);
       onReady?.({
         reset: () => inst.dispatchAction({ type: "dataZoom", start: 0, end: 100 }),
         // A disposed or not-yet-laid-out chart cannot convert; that is "no position", not an error.
+        subscribe: (listener) => {
+          listeners.current.add(listener);
+          return () => {
+            listeners.current.delete(listener);
+          };
+        },
         toPixel: (value) => {
           try {
             const px = inst.convertToPixel({ yAxisIndex: 0 }, value);
