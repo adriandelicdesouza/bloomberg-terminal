@@ -1,6 +1,6 @@
 // Security code DCF: the classic what-if (FQ9(c), issue #227). Docs: pages/SEC-DCF.md.
 // The browser computes nothing: every result and the WACC preview come from the API calculator via
-// an open POST. Nothing is stored: no localStorage, no draft, the inputs live in this page only.
+// an open POST. Nothing is stored unless you save a scenario (Scenarios.tsx); unsaved inputs live in this page only.
 import { useState, type FormEvent } from "react";
 
 import type { Val } from "../../../api/val";
@@ -9,6 +9,7 @@ import { FormField, Panel, DataTable, type Column } from "../../../design";
 import { millions, money, pct, price } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
 import { cssVar } from "../../../theme/tokens";
+import { LineItemsPanel, ScenarioPanel } from "./Scenarios";
 import { ONE_HOUR, mapVal, panelState, useSecData, useSecurityId } from "../common";
 import type { WhatIfDefaults, WhatIfInput, WhatIfResult } from "../types";
 
@@ -88,7 +89,7 @@ export function DcfView(p: DcfViewProps) {
                 {p.message}
               </p>
             )}
-            <p style={{ margin: 0, color: cssVar("text.muted") }}>Nothing is stored. Results come from the API calculator for these inputs only.</p>
+            <p style={{ margin: 0, color: cssVar("text.muted") }}>Nothing is stored unless you save a scenario. Results come from the API calculator for these inputs only.</p>
           </form>
         </Panel>
       </div>
@@ -131,6 +132,7 @@ export default function DcfPage({ route }: PageProps) {
   const [result, setResult] = useState<Val<WhatIfResult> | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  const [open, setOpen] = useState<{ id: number; name: string } | null>(null);
   const values = { ...defaultsMap(defaults), ...edits };
 
   const run = async (mode: "full" | "wacc") => {
@@ -155,15 +157,29 @@ export default function DcfPage({ route }: PageProps) {
   };
 
   return (
-    <DcfView
-      defaults={defaults}
-      values={values}
-      onChange={(k, v) => setEdits((prev) => ({ ...prev, [k]: v }))}
-      onRun={run}
-      busy={busy}
-      result={result}
-      message={message}
-    />
+    <>
+      <DcfView
+        defaults={defaults}
+        values={values}
+        onChange={(k, v) => setEdits((prev) => ({ ...prev, [k]: v }))}
+        onRun={run}
+        busy={busy}
+        result={result}
+        message={message}
+      />
+      {id.kind === "found" && (
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px", padding: "0 8px 8px" }}>
+          <ScenarioPanel
+            instrumentId={id.id}
+            values={values}
+            openId={open?.id ?? null}
+            onOpen={setOpen}
+            onLoad={(inputs) => setEdits(inputs)}
+          />
+          <LineItemsPanel instrumentId={id.id} />
+        </div>
+      )}
+    </>
   );
 }
 

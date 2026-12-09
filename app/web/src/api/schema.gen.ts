@@ -503,6 +503,11 @@ export interface RunsBody {
   rows: RunRowOut[];
 }
 
+export interface ScenarioIn {
+  name: string;
+  inputs: Record<string, string>;
+}
+
 export interface SectorRow {
   name: string;
   chg_pct: Val_str_;
@@ -720,6 +725,10 @@ export interface ValidationError {
   type: string;
   input?: unknown;
   ctx?: Record<string, unknown>;
+}
+
+export interface VersionIn {
+  inputs: Record<string, string>;
 }
 
 export interface VintagesBody {

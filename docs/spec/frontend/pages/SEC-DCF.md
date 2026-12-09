@@ -6,7 +6,7 @@ Opened by `<TICKER> DCF`, or by typing `DCF` on a security. It is a security cod
 
 The old UI's classic DCF page let the user change the engine's assumptions and see the result. #62 rebuilds the valuation on `erp_engine`. This page keeps the what-if form on top of that engine.
 
-**The browser computes no valuation numbers.** Every WACC preview, fair value and year-by-year row comes from the API calculator, through an open POST. **Nothing is stored:** no draft, no saved scenario, no localStorage. Leaving the page discards the inputs.
+**The browser computes no valuation numbers.** Every WACC preview, fair value and year-by-year row comes from the API calculator, through an open POST. **Nothing is stored unless you save a scenario.** Inputs are not kept in localStorage or as drafts; leaving the page discards unsaved inputs. A saved scenario is a named, versioned record of inputs, result and engine version (`val.scenarios`, `val.scenario_versions`), appended to and never edited. Saving is refused when the run has no fair value. Filing line items are charted per year from the stored filing history.
 
 ## Panels
 
