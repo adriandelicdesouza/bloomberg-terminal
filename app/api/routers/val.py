@@ -642,6 +642,10 @@ def input_cagr(
                 "cagr": None
                 if rate is None
                 else format(rate.quantize(Decimal("0.000001")), "f"),
+                # Percent units for display, so the browser does no arithmetic.
+                "cagr_pct": None
+                if rate is None
+                else format((rate * 100).quantize(Decimal("0.01")), "f"),
                 "base_year": base_year,
                 "status": "ok" if rate is not None else "unavailable",
                 "reason": None if rate is not None else f"not enough {w}Y history",
