@@ -133,3 +133,40 @@ class Score(Base):
     verdict: Mapped[str | None] = mapped_column(Text)
     inputs_hash: Mapped[str] = mapped_column(Text)
     scorer_version: Mapped[str] = mapped_column(Text)
+
+
+class Scenario(Base):
+    """A named DCF scenario for one equity. Its versions hold the inputs and results."""
+
+    __tablename__ = "scenarios"
+    __table_args__ = (
+        Index("ix_val_scenarios_instrument", "instrument_id"),
+        {"schema": VAL},
+    )
+
+    id: Mapped[int] = _pk()
+    instrument_id: Mapped[int] = _instrument()
+    name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ScenarioVersion(Base):
+    """One saved version of a scenario. Append-only: a change is a new version."""
+
+    __tablename__ = "scenario_versions"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="version_positive"),
+        {"schema": VAL},
+    )
+
+    id: Mapped[int] = _pk()
+    scenario_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("val.scenarios.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    inputs: Mapped[dict] = mapped_column(JSONB)
+    result: Mapped[dict] = mapped_column(JSONB)
+    engine_version: Mapped[str] = mapped_column(Text)
+    saved_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

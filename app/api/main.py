@@ -35,6 +35,7 @@ from app.api.routers import (
     system,
     trades,
     val,
+    val_scenarios,
     vols,
     wl,
 )
@@ -81,6 +82,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         forex,
         alerts,
         val,
+        val_scenarios,
     ):
         app.include_router(module.router)
     # The React build is served last, so API routes always match first (#135).
