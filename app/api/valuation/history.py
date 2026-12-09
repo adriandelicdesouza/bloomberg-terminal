@@ -89,7 +89,9 @@ def _pick(
     return out
 
 
-def annual_history(session: Session, cik: str) -> list[Year]:
+def annual_history(
+    session: Session, cik: str, max_years: int = MAX_YEARS
+) -> list[Year]:
     """Newest-first annual years that have both revenue and operating income."""
     flows = {k: _pick(session, cik, t, "annual") for k, t in FLOW_TAGS.items()}
     # Some filers (IBM) tag no operating income. Fall back to pretax income plus
@@ -102,7 +104,7 @@ def annual_history(session: Session, cik: str) -> list[Year]:
                 "derived:pretax+interest_expense",
                 pretax.accession,
             )
-    ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:MAX_YEARS]
+    ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:max_years]
     instants = {k: _pick(session, cik, t, "instant") for k, t in INSTANT_TAGS.items()}
     years: list[Year] = []
     for end in ends:
