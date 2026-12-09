@@ -313,9 +313,21 @@ def observations(series_id: str, session: SessionDep, limit: int = 500) -> dict:
     ).all()
     if not rows:
         return unavailable(f"no stored observations for {series_id}")
+    # The page reads `points` as [date, Val] pairs, oldest first.
+    # `items` stays for other callers.
+    points = [
+        [
+            iso(r.obs_date),
+            ok(money(r.value), r.source, iso(r.retrieved_at))
+            if r.value is not None
+            else missing("no value stored", r.source, iso(r.retrieved_at)),
+        ]
+        for r in reversed(rows)
+    ]
     return {
         "status": "ok",
         "series_id": series_id,
+        "points": points,
         "items": [
             {
                 "obs_date": iso(r.obs_date),

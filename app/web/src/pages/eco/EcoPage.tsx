@@ -186,7 +186,7 @@ function VintageChoice({ pressed, onPick, children }: { pressed?: boolean; onPic
 }
 
 const pointsOf = (b: ObservationsBody | undefined): [string, string][] =>
-  b ? b.points.flatMap(([d, v]): [string, string][] => (v.status === "ok" || v.status === "stale" ? [[d, v.value]] : [])) : [];
+  b && Array.isArray(b.points) ? b.points.flatMap(([d, v]): [string, string][] => (v.status === "ok" || v.status === "stale" ? [[d, v.value]] : [])) : [];
 
 export function SeriesView({ id, range, transform, params = new URLSearchParams() }: { id: string; range: string; transform: string; params?: URLSearchParams }) {
   const enc = encodeURIComponent(id);
