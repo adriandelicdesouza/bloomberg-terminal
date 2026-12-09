@@ -171,3 +171,10 @@ def test_cash_accepts_bank_cash_due_from_banks() -> None:
     from app.api.valuation.history import INSTANT_TAGS
 
     assert "CashAndDueFromBanks" in INSTANT_TAGS["cash"]
+
+
+def test_capex_accepts_reit_capital_improvements() -> None:
+    # REITs (ESS, MAA, O) report capex as capital improvements, not PP&E purchases.
+    from app.api.valuation.history import FLOW_TAGS
+
+    assert "PaymentsForCapitalImprovements" in FLOW_TAGS["capex"]

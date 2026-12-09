@@ -38,6 +38,10 @@ FLOW_TAGS: dict[str, list[str]] = {
         "PaymentsToAcquirePropertyPlantAndEquipment",
         "PaymentsToAcquireProductiveAssets",
         "PropertyPlantAndEquipmentAdditions",
+        # REITs report capex as capital improvements and development spend.
+        "PaymentsForCapitalImprovements",
+        "PaymentsToAcquireAndDevelopRealEstate",
+        "PaymentsToDevelopRealEstateAssets",
     ],
 }
 INSTANT_TAGS: dict[str, list[str]] = {
@@ -52,6 +56,7 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "commercial_paper": ["CommercialPaper"],
 }
 MAX_YEARS = 5
+INSTANT_TOLERANCE_DAYS = 10
 
 
 @dataclass(frozen=True)
@@ -102,9 +107,14 @@ def annual_history(session: Session, cik: str) -> list[Year]:
     years: list[Year] = []
     for end in ends:
         year = Year(end)
-        for key, series in {**flows, **instants}.items():
+        for key, series in flows.items():
             if end in series:
                 year.items[key] = series[end]
+        for key, series in instants.items():
+            # A balance sheet date can sit a few days off the fiscal year end (PG, MMM).
+            near = [d for d in series if abs((d - end).days) <= INSTANT_TOLERANCE_DAYS]
+            if near:
+                year.items[key] = series[min(near, key=lambda d: abs((d - end).days))]
         years.append(year)
     return years
 
