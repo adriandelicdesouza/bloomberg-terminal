@@ -16,6 +16,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 import psycopg
+from procrastinate import exceptions
 
 from app.worker import runs
 from app.worker.config import conninfo, load_schedule
@@ -78,9 +79,13 @@ async def serve() -> None:
     async with app.open_async():
         for spec, slot in missed:
             log.info("catching up missed run %s for %s", spec.name, slot.isoformat())
-            await app.tasks[task_name(spec.name)].defer_async(
-                timestamp=int(slot.timestamp())
-            )
+            try:
+                await app.tasks[task_name(spec.name)].defer_async(
+                    timestamp=int(slot.timestamp())
+                )
+            except exceptions.AlreadyEnqueued:
+                # Already queued (for example before a restart): nothing to add.
+                log.info("catch-up for %s skipped: already queued", spec.name)
         await app.run_worker_async(queues=["jobs"], concurrency=1)
 
 

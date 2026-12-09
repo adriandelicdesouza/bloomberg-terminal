@@ -33,6 +33,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import psycopg
+from portfolio.cash import CashEntry
 from portfolio.ledger import build_ledger
 from portfolio.nav import Marks, ReconciliationError, reconcile
 from sqlalchemy import create_engine, text
@@ -136,6 +137,47 @@ def _fx(
     return out
 
 
+# Manual cash rows keep ids clear of trade and corporate action ids (portfolio.cash).
+MANUAL_ID_BASE = 1_000_000_000
+
+
+def _manual_cash(
+    session: Session, account_id: int, name: str, end: dt.date
+) -> list[CashEntry]:
+    """Manual cash rows (deposits, withdrawals, fees) up to ``end``.
+
+    Trade and dividend cash come from the events, so rows tied to a trade or a
+    corporate action are left out."""
+    rows = session.execute(
+        text(
+            """
+            SELECT id, currency, amount, kind, entry_date, corrects_id
+            FROM pf.cash_ledger
+            WHERE account_id = :a AND entry_date <= :end
+              AND trade_id IS NULL AND corporate_action_id IS NULL
+            ORDER BY entry_date, id
+            """
+        ),
+        {"a": account_id, "end": end},
+    ).all()
+    return [
+        CashEntry(
+            id=MANUAL_ID_BASE + int(r.id),
+            account=name,
+            currency=str(r.currency).strip(),
+            amount=Decimal(r.amount),
+            kind=r.kind,
+            entry_date=r.entry_date,
+            corrects_id=(
+                MANUAL_ID_BASE + int(r.corrects_id)
+                if r.corrects_id is not None
+                else None
+            ),
+        )
+        for r in rows
+    ]
+
+
 def _value_account(
     session: Session, account_id: int, name: str, end: dt.date, run_id: int | None
 ) -> int:
@@ -156,7 +198,8 @@ def _value_account(
         ccys = {p.currency for p in ledger.positions}
         ccys |= {e.currency for e in events if getattr(e, "currency", None)}
         fx = _fx(session, ccys | {USD}, end, run_id)
-        rec = reconcile(events, [], marks, fx, end)
+        manual = _manual_cash(session, account_id, name, end)
+        rec = reconcile(events, manual, marks, fx, end)
         rec.assert_holds()
     except (LoaderError, ReconciliationError) as exc:
         _flag(session, run_id, None, "missing", f"account {name} on {end}: {exc}")
@@ -172,7 +215,18 @@ def _value_account(
         day_pnl_usd=day,
         total_pnl_usd=total,
     )
-    stmt = stmt.on_conflict_do_nothing(index_elements=["account_id", "as_of_date"])
+    # A rerun refreshes the day. The value is derived from stored inputs and can
+    # change when a price or a cash entry is added later.
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["account_id", "as_of_date"],
+        set_={
+            "nav_usd": stmt.excluded.nav_usd,
+            "cash_by_currency": stmt.excluded.cash_by_currency,
+            "day_pnl_usd": stmt.excluded.day_pnl_usd,
+            "total_pnl_usd": stmt.excluded.total_pnl_usd,
+            "written_at": text("now()"),
+        },
+    )
     session.execute(stmt)
     return 1
 
