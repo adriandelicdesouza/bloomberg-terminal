@@ -17,6 +17,7 @@ from erp_engine.inputs import (
     Operating,
     SbcTreatment,
 )
+from erp_engine.three_statement import Opening, YearFlows, roll
 
 MODULE = "forecast"
 
@@ -100,24 +101,40 @@ def project(
             "liability or captured in lease cost).",
         )
     _check_sbc(op, report)
-    revenue, nwc_prev = op.revenue_0, op.nwc_0
-    out: list[ForecastYear] = []
+    # Revenue, lease-adjusted EBIT and D&A, capex, NWC and SBC per year (drivers).
+    flows: list[YearFlows] = []
+    revenue = op.revenue_0
     for k, y in enumerate(op.years, start=1):
         revenue = revenue * (1 + y.growth)
         ebit, da = _lease_adjust(revenue * y.ebit_margin, revenue * y.da_pct, leases, k)
-        nwc = revenue * y.nwc_pct
-        fy = ForecastYear(
-            revenue=revenue,
-            ebit=ebit,
-            da=da,
-            capex=revenue * y.capex_pct,
-            nwc=nwc,
-            delta_nwc=nwc - nwc_prev,
-            tax_rate=y.tax_rate,
-            sbc=revenue * y.sbc_pct,
-            sbc_add_back=op.sbc_treatment is SbcTreatment.ADD_BACK,
+        flows.append(
+            YearFlows(
+                revenue=revenue,
+                ebit=ebit,
+                da=da,
+                capex=revenue * y.capex_pct,
+                operating_current_assets=revenue * y.nwc_pct,
+                operating_current_liabilities=ZERO,
+                tax_rate=y.tax_rate,
+                sbc=revenue * y.sbc_pct,
+                sbc_add_back=op.sbc_treatment is SbcTreatment.ADD_BACK,
+            )
         )
-        nwc_prev = nwc
+    # The three-statement roll validates every year and yields the FCFF inputs.
+    statements = roll(Opening.from_nwc(op.nwc_0), flows)
+    out: list[ForecastYear] = []
+    for k, (f, st) in enumerate(zip(flows, statements, strict=True), start=1):
+        fy = ForecastYear(
+            revenue=f.revenue,
+            ebit=f.ebit,
+            da=f.da,
+            capex=f.capex,
+            nwc=st.operating_current_assets,
+            delta_nwc=st.delta_nwc,
+            tax_rate=f.tax_rate,
+            sbc=f.sbc,
+            sbc_add_back=f.sbc_add_back,
+        )
         out.append(fy)
         trace.record(
             f"forecast.revenue[{k}]",

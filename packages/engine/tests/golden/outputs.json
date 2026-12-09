@@ -2,33 +2,33 @@
   "cases": {
     "B1": {
       "input_hash": "15c293a66282c454a0b5b6753a73b741a41cfa497fd146661515a108661faa92",
-      "output_hash": "c77be3b9d55af08fee75dca82316613238d30449c0b4afb3d089b80a07e215ab",
+      "output_hash": "c06f18c26931c62dfb4f06223496899d16a752b5806a8352a451dd7f76dd6550",
       "per_share": "16.08818181818181818181818181818182"
     },
     "B1-VD": {
       "input_hash": "b3d0ee332c71e302798321f6cf3dd5fa513045e8eb3b5c4de65ed6ad37b8c7fe",
-      "output_hash": "66690124755ffc39707fdb8bfaca54de4ade58c78465fed8044b1927a4ed2d5e",
+      "output_hash": "ee10ef4788192a39627e29ac4b8a3f8b5f47fe403905081b08e099a8de79ce1d",
       "per_share": "15.56469421487603305785123966942148"
     },
     "B2": {
       "input_hash": "64c50fbc59b6c214a837032f2c1d80cb0f5a7a1432bf3c41eaf6ec9e748eba0e",
-      "output_hash": "5e31647fd7f9e9268518ccdc44c34ff3fe6f410483b3d5d881d8223c040c14e7",
+      "output_hash": "1929cc66b80f08c5ab062334eb66951e14ddcfabf5010d477053f0d680c0bc9f",
       "per_share": "17.17145754496314912182625993783449"
     },
     "B3": {
       "input_hash": "95ee3385aa213d37f8074e782e0ed23fd9ddc4cab7ab5b2c6a0b6fd2b6fca56f",
-      "output_hash": "88e28fa21d22aa1a0ca810349a50e49cc4b71f8232fc7025ec5dfd6d3c53e449",
+      "output_hash": "fc2cf5b063461c470312193d36e25b74edc91d0e3b53003d2013db7a44f5bc7e",
       "per_share": "14.6833466198979591836734693877551"
     }
   },
-  "engine_version": "0.3.0",
+  "engine_version": "0.3.1",
   "module_versions": {
     "bridge": "1.0.0",
     "classification": "1.0.0",
     "dilution": "1.0.0",
     "discounting": "1.0.0",
     "flows": "1.0.0",
-    "forecast": "1.0.0",
+    "forecast": "1.1.0",
     "rollforward": "1.0.0",
     "terminal": "1.1.0",
     "wacc": "1.0.0"
