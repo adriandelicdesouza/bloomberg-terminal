@@ -968,13 +968,30 @@ def _moneyness_smile(
             {"x_label": col, "iv": grid["cells"][ri][j]}
             for j, col in enumerate(grid["cols"])
         ]
+        # A quote outside a plausible vol range is a bad print: left out and counted.
+        raw = [q for q in grid["quotes"] if q["row"] == ri]
+        plausible = [
+            q for q in raw if MIN_PLAUSIBLE_IV <= Decimal(q["iv"]) <= MAX_PLAUSIBLE_IV
+        ]
         quotes = [
             {"x": str(round(float(q["x"]))), "iv": ok(Decimal(q["iv"]), src, as_of)}
-            for q in grid["quotes"]
-            if q["row"] == ri
+            for q in plausible
         ]
-        out.append({"label": t, "reason": None, "points": points, "quotes": quotes})
+        out.append(
+            {
+                "label": t,
+                "reason": None,
+                "points": points,
+                "quotes": quotes,
+                "quotes_dropped": len(raw) - len(plausible),
+            }
+        )
     return {"status": "ok", "reason": None, "terms": out}
+
+
+# Implied vols outside this band are bad prints, not smile points (1.00 = 100% vol).
+MIN_PLAUSIBLE_IV = Decimal("0.01")
+MAX_PLAUSIBLE_IV = Decimal("1.00")
 
 
 @router.get("/{id}/smile", response_model=SmileResponse)
