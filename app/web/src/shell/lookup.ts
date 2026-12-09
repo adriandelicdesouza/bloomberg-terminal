@@ -19,7 +19,15 @@ export const apiLookup: Lookup = async (ticker, exch) => {
   let result: LookupResult;
   try {
     const res = await fetch(`/api/instruments/resolve?${q}`);
-    if (res.status === 404) result = { kind: "not_found" };
+    if (res.status === 404) {
+      // The legacy server answers an unknown route with {"error":"Not found","path":...}: the lookup is not served,
+      // which is different from an unknown ticker.
+      const body = (await res.clone().json().catch(() => null)) as { error?: string; path?: string } | null;
+      result =
+        body?.error === "Not found" && body.path?.startsWith("/api/instruments")
+          ? { kind: "unavailable", reason: "security lookup needs the platform API" }
+          : { kind: "not_found" };
+    }
     else if (!res.ok) result = { kind: "unavailable", reason: `HTTP ${res.status}` };
     else {
       const body = (await res.json()) as ResolveResponse;

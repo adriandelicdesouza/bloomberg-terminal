@@ -29,7 +29,15 @@ export async function resolveSecurity(sec: string): Promise<SecId> {
   if (exch) q.set("exch", exch);
   try {
     const res = await fetch(`/api/instruments/resolve?${q}`, { headers: { Accept: "application/json" } });
-    if (res.status === 404) return { kind: "unavailable", reason: `No security found for ${sec}` };
+    if (res.status === 404) {
+      // The legacy server answers an unknown route with {"error":"Not found","path":...}. That is not the same as
+      // an unknown ticker, so say the lookup is not served instead of implying the security does not exist.
+      const body = (await res.clone().json().catch(() => null)) as { error?: string; path?: string } | null;
+      if (body?.error === "Not found" && body.path?.startsWith("/api/instruments")) {
+        return { kind: "unavailable", reason: `Security lookup is not served by this API (${sec}); needs the platform API` };
+      }
+      return { kind: "unavailable", reason: `No security found for ${sec}` };
+    }
     if (!res.ok) return { kind: "unavailable", reason: `HTTP ${res.status}` };
     const matches = ((await res.json()) as ResolveBody).matches ?? [];
     if (matches.length === 0) return { kind: "unavailable", reason: `No security found for ${sec}` };
