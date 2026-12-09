@@ -245,6 +245,46 @@ class YFinanceSource:
             )
         return out
 
+    def daily_ohlcv(
+        self, instrument: str, start: date, end: date
+    ) -> Result[Sequence[dict[str, Any]], ProviderError]:
+        """Open, high, low, close and volume per day, from the same history call as
+        ``daily``. Each missing field stays ``None``; nothing is filled in."""
+        return self._run(self._daily_ohlcv, instrument, start, end)
+
+    def _daily_ohlcv(
+        self, instrument: str, start: date, end: date
+    ) -> list[dict[str, Any]]:
+        if not instrument:
+            raise ProviderError(
+                PROVIDER_ID, ErrorKind.BAD_DATA, "instrument is required"
+            )
+        if end < start:
+            raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, "end before start")
+
+        def load() -> Any:
+            return self._call(
+                self._backend.history, instrument, start, end + timedelta(days=1)
+            )
+
+        frame = self._cached("daily", (instrument, start, end), load)
+        if frame is None or len(frame) == 0:
+            raise ProviderError(
+                PROVIDER_ID, ErrorKind.NOT_FOUND, f"no history for {instrument}"
+            )
+        out: list[dict[str, Any]] = []
+        for ts, row in frame.iterrows():
+            out.append(
+                {
+                    "as_of": _as_date(ts),
+                    "open": _value(row["Open"]) if "Open" in row else None,
+                    "high": _value(row["High"]) if "High" in row else None,
+                    "low": _value(row["Low"]) if "Low" in row else None,
+                    "volume": _value(row["Volume"]) if "Volume" in row else None,
+                }
+            )
+        return out
+
     def _quote(self, instrument: str) -> list[Observation]:
         if not instrument:
             raise ProviderError(
