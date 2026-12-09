@@ -505,6 +505,67 @@ def test_filings_diff_inserts_only_new_accessions(db):
     ).fetchone() == (spy, "sec")
 
 
+class FakeFilingsWithAddress(FakeFilings):
+    """As FakeFilings, plus the SEC business address (#271)."""
+
+    def __init__(self, rows, address):
+        super().__init__(rows)
+        self.address = address
+
+    def submissions_with_address(self, cik):
+        from platform_data.adapters.sec import BusinessAddress
+
+        res = self.submissions(cik)
+        return Ok(
+            (
+                res.value,
+                BusinessAddress(
+                    street1=self.address["street1"],
+                    street2=None,
+                    city=self.address["city"],
+                    state_or_country=self.address["state"],
+                    state_or_country_description=None,
+                    zip_code=self.address["zip"],
+                ),
+            )
+        )
+
+
+@needs_db
+def test_filings_load_writes_one_hq_sec_row_per_instrument(db):
+    spy = db.execute(
+        "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
+    ).fetchone()[0]
+    db.execute(
+        "INSERT INTO ref.instrument_identifiers (instrument_id, scheme, value, valid_from,"
+        " source, retrieved_at) VALUES (%s, 'cik', '320193', '2020-01-01', 'test', now())",
+        (spy,),
+    )
+    db.commit()
+    from app.worker.jobs import Job, slot_key
+
+    rows = [("10-K", "0000320193-26-000001", dt.date(2026, 10, 30))]
+    address = {
+        "street1": "1 INFINITE LOOP",
+        "city": "CUPERTINO",
+        "state": "CA",
+        "zip": "95014",
+    }
+    src = FakeFilingsWithAddress(rows, address)
+    job = Job(
+        filings.NAME, filings.make_job(lambda: src), slot_key(filings.NAME, "day")
+    )
+    assert execute(db, job, UTC_NOW).status == "succeeded"
+    assert execute(db, job, UTC_NOW + dt.timedelta(days=1)).status == "succeeded"
+    hq = db.execute(
+        "SELECT instrument_id, street1, city, state_or_country, as_of, source"
+        " FROM ref.instrument_locations WHERE kind = 'hq_sec'"
+    ).fetchall()
+    assert hq == [
+        (spy, "1 INFINITE LOOP", "CUPERTINO", "CA", dt.date(2026, 10, 30), "sec_edgar")
+    ]
+
+
 def test_api_database_url_composed_from_pg_env_and_password_file(monkeypatch, tmp_path):
     from app.api.deps import database_url
 

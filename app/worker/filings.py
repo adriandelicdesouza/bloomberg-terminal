@@ -30,7 +30,7 @@ from typing import Any
 
 import psycopg
 from platform_data.provider import ErrorKind, Observation, ProviderError
-from platform_data.result import Err, Result
+from platform_data.result import Err, Ok, Result
 
 from app.worker import prices
 from app.worker.config import conninfo
@@ -41,6 +41,11 @@ NAME = "filings_check"
 SOURCE = "sec"
 ARCHIVE_BASE = "https://www.sec.gov/Archives/edgar/data"
 RETRYABLE = {ErrorKind.UNAVAILABLE, ErrorKind.RATE_LIMITED}
+HQ_SOURCE = "sec_edgar"  # provider id, as in platform_data.adapters.sec.PROVIDER_ID
+US_STATE_OR_TERRITORY_CODES = frozenset(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT "
+    "NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR".split()
+)
 
 
 def parse_filing(obs: Observation) -> tuple[str, str, dt.date] | None:
@@ -104,6 +109,75 @@ def insert_new(
     return new
 
 
+def upsert_hq_sec(
+    conn: psycopg.Connection,
+    instrument_id: int,
+    address: Any,
+    as_of: dt.date | None,
+    retrieved_at: dt.datetime,
+) -> None:
+    """Keep exactly one ``hq_sec`` row per instrument, holding the SEC business address.
+
+    Updates the existing row when there is one, inserts otherwise. ``source`` is the SEC
+    provider id, ``as_of`` the latest filing date seen, ``retrieved_at`` this run.
+    """
+    parts = (
+        address.street1,
+        address.street2,
+        address.city,
+        " ".join(p for p in (address.state_or_country, address.zip_code) if p) or None,
+    )
+    line = ", ".join(p for p in parts if p) or None
+    cols = (
+        line,
+        as_of,
+        address.street1,
+        address.street2,
+        address.city,
+        address.state_or_country,
+        address.state_or_country_description,
+        address.zip_code,
+        HQ_SOURCE,
+        retrieved_at,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE ref.instrument_locations
+            SET address = %s, as_of = %s, street1 = %s, street2 = %s, city = %s,
+                state_or_country = %s, state_or_country_description = %s,
+                zip_code = %s, source = %s, retrieved_at = %s
+            WHERE instrument_id = %s AND kind = 'hq_sec'
+            """,
+            (*cols, instrument_id),
+        )
+        if cur.rowcount == 0:
+            cur.execute(
+                """
+                INSERT INTO ref.instrument_locations
+                    (instrument_id, kind, address, as_of, street1, street2, city,
+                     state_or_country, state_or_country_description, zip_code,
+                     source, retrieved_at)
+                VALUES (%s, 'hq_sec', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (instrument_id, *cols),
+            )
+
+
+def _fetch_submissions(
+    source: Any, cik: str
+) -> tuple[Result[Sequence[Observation], ProviderError], Any]:
+    """(filings result, parsed business address or None). One SEC request when the
+    source offers ``submissions_with_address``; otherwise filings only."""
+    if hasattr(source, "submissions_with_address"):
+        res = source.submissions_with_address(cik)
+        if isinstance(res, Ok):
+            observations, address = res.value
+            return Ok(observations), address
+        return res, None
+    return source.submissions(cik), None
+
+
 def ingest_facts(
     conn: psycopg.Connection,
     source: Any,
@@ -160,7 +234,7 @@ def run_filings(
             counts["no_cik"] += 1
             continue
         counts["us_filers"] += 1
-        result: Result[Sequence[Observation], ProviderError] = source.submissions(cik)
+        result, address = _fetch_submissions(source, cik)
         if isinstance(result, Err):
             if result.error.kind in RETRYABLE:
                 raise TransientError(str(result.error))
@@ -171,6 +245,13 @@ def run_filings(
             raise result.error
         filings = [f for f in (parse_filing(o) for o in result.value) if f]
         counts["filings_seen"] += len(filings)
+        if (
+            address is not None
+            and address.state_or_country in US_STATE_OR_TERRITORY_CODES
+        ):
+            as_of = max((d for _, _, d in filings), default=None)
+            upsert_hq_sec(conn, iid, address, as_of, now)
+            counts["hq_sec"] = counts.get("hq_sec", 0) + 1
         new = insert_new(conn, iid, cik, filings, now)
         if new:
             counts["filings_new"] += len(new)
