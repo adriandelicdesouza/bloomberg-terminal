@@ -416,7 +416,8 @@ def instrument_prices(
     rows.reverse()
 
     def text(v):  # noqa: ANN001
-        return "" if v is None else str(v)
+        # A value the source did not supply is null, never an empty string.
+        return None if v is None else str(v)
 
     bars = [
         [

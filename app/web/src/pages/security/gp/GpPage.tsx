@@ -50,10 +50,10 @@ interface HistoryRow {
 }
 
 /** A blank API cell means the provider did not supply it: shown as n/a, never parsed as a number. */
-const isBlank = (s: string) => s.trim() === "";
+const isBlank = (s: string | null | undefined): boolean => s == null || s.trim() === "";
 
-function cell(source: string, asOf: string, raw: string, fmt: (s: string) => string): Val<string> {
-  if (isBlank(raw)) return { status: "unavailable", reason: "not supplied by the source" };
+function cell(source: string, asOf: string, raw: string | null, fmt: (s: string) => string): Val<string> {
+  if (raw == null || isBlank(raw)) return { status: "unavailable", reason: "not supplied by the source" };
   return { status: "ok", value: fmt(raw), source, as_of: asOf };
 }
 

@@ -34,6 +34,7 @@ network calls.
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -102,8 +103,16 @@ class YFinanceBackend:
     """Default backend: the ``yfinance`` library. Imported lazily."""
 
     def __init__(self) -> None:
+        import tempfile
+
         import yfinance
 
+        # yfinance keeps its cookie and timezone caches under the home directory.
+        # The worker's home is read-only, so use a writable temp directory.
+        yfinance.set_tz_cache_location(
+            os.environ.get("YFINANCE_CACHE_DIR")
+            or os.path.join(tempfile.gettempdir(), "py-yfinance")
+        )
         self._yf = yfinance
 
     def history(self, symbol: str, start: date, end: date) -> Any:

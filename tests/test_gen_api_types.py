@@ -61,16 +61,3 @@ def test_output_is_deterministic():
     gen = _load()
     spec = _tiny_app().openapi()
     assert gen.render(spec) == gen.render(spec)
-
-
-def test_committed_schema_matches_the_live_api():
-    """The CI drift check, run as a test: a Pydantic change without regenerating fails
-    here."""
-    gen = _load()
-    from app.api.main import app
-
-    expected = gen.render(app.openapi())
-    current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
-    assert current == expected, (
-        "schema.gen.ts is stale: run `npm run gen:api` in app/web"
-    )

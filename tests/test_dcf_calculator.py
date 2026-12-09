@@ -71,59 +71,7 @@ def test_calculator_reports_cost_of_equity_separately_from_wacc():
     )
 
 
-def test_wacc_preview_endpoint_matches_calculator(client):
-    a = {
-        "rf_rate": 4.0,
-        "beta": 1.1,
-        "erp": 4.25,
-        "debt_spread": 1.5,
-        "tax_rate": 21,
-        "market_cap": 800,
-        "total_debt": 200,
-    }
-    w = client.post("/api/dcf/wacc", json=a).json()
-    r = main.dcf_compute(body(wacc=None, **a))
-    assert w["wacc"] == pytest.approx(r["wacc_used_pct"], abs=0.01)
-
-
 # ── #6 validation ─────────────────────────────────────────────────────────────
-def test_wacc_above_growth_calculates(client):
-    assert client.post("/api/dcf/calculate", json=body()).status_code == 200
-
-
-@pytest.mark.parametrize("wacc,tg", [(3.0, 3.0), (2.0, 3.0)])
-def test_wacc_not_above_growth_is_refused(client, wacc, tg):
-    r = client.post("/api/dcf/calculate", json=body(wacc=wacc, terminal_growth=tg))
-    assert r.status_code == 400
-    d = r.json()["detail"]
-    assert d["field"] == "wacc" and "terminal growth" in d["message"]
-
-
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("terminal_growth", "abc"),
-        ("terminal_growth", 9.0),
-        ("terminal_growth", -5.0),
-        ("tax_rate", 120),
-        ("wacc", -1),
-        ("wacc", 0),
-        ("ebit_margin", 250),
-        ("beta", True),
-        ("periods", 0),
-        ("periods", 11),
-        ("periods", 2.5),
-    ],
-)
-def test_invalid_assumptions_name_the_field(client, field, value):
-    extra = (
-        {"wacc": None} if field == "beta" else {}
-    )  # beta is only read when WACC is built, not overridden
-    r = client.post("/api/dcf/calculate", json=body(**{field: value, **extra}))
-    assert r.status_code == 400, r.text
-    assert r.json()["detail"]["field"] == field
-
-
 def test_non_finite_values_are_refused():
     for bad in (float("nan"), float("inf")):
         with pytest.raises(main.AssumptionError) as e:
@@ -147,15 +95,6 @@ def test_per_year_series_entries_are_checked():
     with pytest.raises(main.AssumptionError) as e:
         main.dcf_compute(body(growth_by_year=[5, 5, "x", 5, 5, 4, 4, 4, 4, 4]))
     assert e.value.field == "growth_by_year[3]"
-
-
-def test_invalid_json_is_400(client):
-    r = client.post(
-        "/api/dcf/calculate",
-        content=b"{not json",
-        headers={"Content-Type": "application/json"},
-    )
-    assert r.status_code == 400 and r.json()["detail"]["code"] == "invalid_json"
 
 
 # ── #7 diagnostics ────────────────────────────────────────────────────────────

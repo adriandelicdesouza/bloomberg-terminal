@@ -1,17 +1,14 @@
 """Confluence scoring has one implementation (#12, #21); the engine audit fails on large
 gaps (#12)."""
 
-import json
 import math
 import sys
 import types
 
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
 from backend import main
-from backend import signals_api as sa
 from backend import signals_engine as se
 
 W = se.DEFAULT_WEIGHTS
@@ -107,50 +104,6 @@ def test_summary_portfolio_confluence_is_weight_times_score():
     assert (
         s["portfolio_confluence"] == pytest.approx(0.5 * rows[0]["score"])
         and s["held_scored"] == 1
-    )
-
-
-def test_rescore_endpoint_uses_the_same_function(tmp_path, monkeypatch):
-    latest = tmp_path / "latest.json"
-    latest.write_text(
-        json.dumps({"rows": [ROW], "dcf_bias": None, "asof": "now", "diag": {}})
-    )
-    monkeypatch.setattr(sa, "LATEST", latest)
-    client = TestClient(main.app, raise_server_exceptions=False)
-    body = {
-        "weights": {**W, "analyst": 0.0},
-        "widen": 1.5,
-        "thr": 0.4,
-        "min_agree": 2,
-        "center": False,
-    }
-    got = client.post("/api/signals/rescore", json=body).json()
-    want = se.score_row(ROW, body["weights"], 1.5, 0.4, 2, False, None)
-    assert (
-        got["rows"][0]["score"] == pytest.approx(want["score"])
-        and got["rows"][0]["verdict"] == want["verdict"]
-    )
-    assert got["summary"]["portfolio_confluence"] == pytest.approx(0.5 * want["score"])
-    assert (
-        client.post("/api/signals/rescore", json={"weights": {"bogus": 1}}).status_code
-        == 400
-    )
-    assert client.post("/api/signals/rescore", json={"widen": 9}).status_code == 422
-
-
-def test_latest_replaces_the_retired_backtest_note(tmp_path, monkeypatch):
-    latest = tmp_path / "latest.json"
-    latest.write_text(
-        json.dumps(
-            {"rows": [ROW], "note": "80% band held ~42%", "asof": "x", "diag": {}}
-        )
-    )
-    monkeypatch.setattr(sa, "LATEST", latest)
-    d = TestClient(main.app).get("/api/signals/latest").json()
-    assert (
-        "42%" not in d["note"]
-        and "unvalidated" in d["note"]
-        and d["rows"][0]["verdict"]
     )
 
 

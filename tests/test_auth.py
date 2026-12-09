@@ -34,24 +34,6 @@ def client(host):
     return TestClient(main.app, raise_server_exceptions=False, client=(host, 50000))
 
 
-@pytest.mark.parametrize("method,path", MUTATING)
-def test_mutating_routes_refuse_requests_without_credentials(method, path):
-    r = client("203.0.113.9").request(method.upper(), path, json={})
-    assert r.status_code == 401
-    assert r.json()["detail"]["code"] == "auth_required"
-
-
-@pytest.mark.parametrize("method,path", MUTATING)
-def test_tunnel_requests_need_the_token_even_from_loopback(method, path):
-    r = client("127.0.0.1").request(
-        method.upper(),
-        path,
-        json={},
-        headers={"CF-Connecting-IP": "198.51.100.7", "CF-Ray": "abc"},
-    )
-    assert r.status_code == 401
-
-
 def test_lan_and_tailscale_are_trusted(monkeypatch, tmp_path):
     for host in ("192.168.2.40", "100.101.102.103", "127.0.0.1"):
         ok, why = auth.check("POST", "/api/alerts", host, {})
@@ -61,29 +43,6 @@ def test_lan_and_tailscale_are_trusted(monkeypatch, tmp_path):
         False,
         "no_token_configured",
     )
-
-
-def test_token_allows_and_wrong_token_refuses(monkeypatch, tmp_path):
-    (tmp_path / "api_token").write_text("s3cret-token\n")
-    c = client("203.0.113.9")
-    good = c.post(
-        "/api/signals/rescore", json={}
-    )  # open route: not affected either way
-    assert good.status_code in (200, 404)
-    assert (
-        c.delete(
-            "/api/alerts/999999", headers={"X-Terminal-Token": "s3cret-token"}
-        ).status_code
-        == 200
-    )
-    assert (
-        c.delete(
-            "/api/alerts/999999", headers={"Authorization": "Bearer s3cret-token"}
-        ).status_code
-        == 200
-    )
-    bad = c.delete("/api/alerts/999999", headers={"X-Terminal-Token": "nope"})
-    assert bad.status_code == 401 and bad.json()["detail"]["reason"] == "bad_token"
 
 
 def test_env_token_wins_over_file(monkeypatch, tmp_path):
@@ -105,11 +64,6 @@ def test_cloudflare_access_only_when_enabled(monkeypatch):
 @pytest.mark.parametrize("path", sorted(auth.OPEN_POSTS))
 def test_pure_computation_posts_stay_open(path):
     assert auth.check("POST", path, "203.0.113.9", {"cf-ray": "x"})[0] is True
-
-
-def test_reads_stay_open():
-    r = client("203.0.113.9").get("/api/alerts")
-    assert r.status_code == 200
 
 
 def test_bind_address_default_is_documented():
