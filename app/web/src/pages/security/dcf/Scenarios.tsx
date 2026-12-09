@@ -181,7 +181,7 @@ interface DriverSeries {
 function useDriverHistory(instrumentId: number) {
   return useQuery({
     queryKey: ["val", "drivers", instrumentId],
-    queryFn: () => getJson<{ drivers: DriverSeries[] }>(`/api/val/${instrumentId}/drivers/history`),
+    queryFn: () => getJson<Val<{ drivers: DriverSeries[] }>>(`/api/val/${instrumentId}/drivers/history`),
   });
 }
 
@@ -191,11 +191,14 @@ const COLOURS = ["chart.s1", "chart.s2", "chart.s3", "chart.s4"] as const;
 /** Each what-if driver against its own filing history (percent per year). Missing years are left out. */
 export function LineItemsPanel({ instrumentId, current }: { instrumentId: number; current: Record<string, string> }) {
   const q = useDriverHistory(instrumentId);
+  // The route returns a Val: the drivers are in `value`, or the Val carries the reason it is unavailable.
+  const body = q.data && (q.data.status === "ok" || q.data.status === "stale") ? q.data.value : undefined;
+  const unavailableReason = q.data && body === undefined ? (q.data as { reason?: string }).reason ?? "not available" : undefined;
   return (
-    <Panel title="Drivers against filing history ▾" state={q.isError ? { kind: "error", status: "network", retryInS: 60 } : q.data ? { kind: "default" } : { kind: "loading" }}>
-      {q.data && (
+    <Panel title="Drivers against filing history ▾" state={q.isError ? { kind: "error", status: "network", retryInS: 60 } : q.data ? (body ? { kind: "default" } : { kind: "unavailable", reason: unavailableReason ?? "not available", source: "SEC companyfacts" }) : { kind: "loading" }}>
+      {body && (
         <div style={{ display: "grid", gap: "8px", padding: "4px 8px" }}>
-          {q.data.drivers.map((d, i) => (
+          {body.drivers.map((d, i) => (
             <DriverChart key={d.key} driver={d} colour={COLOURS[i % COLOURS.length] ?? "chart.s1"} current={current[d.key]} />
           ))}
         </div>
