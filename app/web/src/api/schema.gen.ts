@@ -590,20 +590,6 @@ export interface Statements {
   flags?: string[];
 }
 
-export interface StatsResponse {
-  status?: "ok" | "unavailable";
-  reason?: string | null;
-  rows: StatsRow[];
-  as_of: string;
-}
-
-export interface StatsRow {
-  id: string;
-  display_name: string;
-  weight: Val_str_;
-  risk_share: Val_str_;
-}
-
 export interface Status {
   first_bar: Record<string, unknown>;
   last_bar: Record<string, unknown>;

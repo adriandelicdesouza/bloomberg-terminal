@@ -11,7 +11,8 @@ import { useQueryParam, useRowNumbers } from "../../shell/context";
 import { queryState } from "../shared/data";
 import { ALLOC_BY, AllocationPanel, type AllocBy, GROUP_BY, type GroupBy, HOLDINGS_FIRST, HoldingsPanel, type HoldingsResponse, type AllocationResponse, WARN_FIRST, WarningsPanel, type WarningsResponse } from "./PortViews";
 import type { MenuItem } from "../../design";
-import { ChecksTab, HistoryTab, StatsTab } from "./PortExtras";
+import { ChecksTab, HistoryTab } from "./PortExtras";
+import { StatsTab } from "./PortStats";
 
 const REFRESH_MS = 60_000;
 /** Holdings rows 11-39 are numbered; 40 and above are not typeable. */

@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import { ok, SAMPLE, stale, unavailable, warming } from "../../fixtures/sample";
 import { HoldingsPanel, AllocationPanel, WarningsPanel, type HoldingsResponse, type Holding, type WarningsResponse, type AllocationResponse } from "./PortViews";
-import { ChecksPanel, HistoryPanel, StatsPanel } from "./PortExtras";
-import type { ChecksResponse, HistoryResponse, StatsResponse } from "../../api/schema.gen";
+import { ChecksPanel, HistoryPanel } from "./PortExtras";
+import { BenchmarkPanel, CorrelationPanel, StatisticsPanel, type StatisticsResponse } from "./PortStats";
+import type { ChecksResponse, HistoryResponse } from "../../api/schema.gen";
 import { failureState, queryState } from "../shared/data";
 import { ApiError } from "../../api/client";
 
@@ -124,14 +125,46 @@ describe("PORT Allocation and Warnings", () => {
 });
 
 describe("PORT tabs 2-4 (issue 226)", () => {
-  const stats: StatsResponse = { rows: [{ id: "1", display_name: "Apple Inc", weight: ok("27.1"), risk_share: ok("31.0") }], as_of: "2026-12-05" };
+  const stats: StatisticsResponse = {
+    status: "ok",
+    rf_annual: "0",
+    as_of: "2026-12-09",
+    window: { start: "2026-09-01", end: "2026-12-09", observations: 52 },
+    metrics: [
+      { key: "sharpe", label: "Sharpe ratio", unit: "x", value: ok("1.25") },
+      { key: "cagr", label: "Annualised return (CAGR)", unit: "%", value: { status: "unavailable", reason: "needs at least 20 daily returns (have 5)" } },
+    ],
+    drawdown: { max: ok("-4.20"), peak: "2026-10-01", trough: "2026-10-15", current: ok("-1.10") },
+    benchmark: { symbol: "SPY", overlap_days: 50, correlation: ok("0.82"), beta: ok("0.91") },
+    correlation: {
+      symbols: [{ id: "1", name: "AAPL" }, { id: "2", name: "MSFT" }],
+      matrix: [[ok("1.00"), ok("0.70")], [ok("0.70"), ok("1.00")]],
+      reason: null,
+    },
+  };
   const history: HistoryResponse = { rows: [{ date: "2026-12-04", nav_usd: ok("96103"), day_pnl_usd: ok("412") }], as_of: "2026-12-05" };
   const checks: ChecksResponse = { rows: [{ id: "c", check: "Ledger ties to NAV", status: "fail", message: "off by 0.01" }], as_of: "2026-12-05" };
 
-  it("renders stats weights and risk share", () => {
-    const html = renderToStaticMarkup(<StatsPanel state={{ kind: "default" }} data={stats} />);
-    expect(html).toContain("Weights and Risk Share");
-    expect(html).toContain("27.1%");
+  it("renders the statistics with their basis and an unavailable reason", () => {
+    const html = renderToStaticMarkup(<StatisticsPanel state={{ kind: "default" }} data={stats} />);
+    expect(html).toContain("Sharpe ratio");
+    expect(html).toContain("1.25");
+    expect(html).toContain("-4.20%");
+    expect(html).toContain("2026-10-01");
+    expect(html).toContain("needs at least 20 daily returns");
+  });
+
+  it("renders beta and correlation against the benchmark", () => {
+    const html = renderToStaticMarkup(<BenchmarkPanel state={{ kind: "default" }} data={stats} />);
+    expect(html).toContain("Against SPY");
+    expect(html).toContain("0.91");
+    expect(html).toContain("0.82");
+  });
+
+  it("renders the holdings correlation matrix", () => {
+    const html = renderToStaticMarkup(<CorrelationPanel state={{ kind: "default" }} data={stats} />);
+    expect(html).toContain("AAPL");
+    expect(html).toContain("0.70");
   });
 
   it("renders history rows", () => {
@@ -146,7 +179,7 @@ describe("PORT tabs 2-4 (issue 226)", () => {
 
   it("shows the route-not-built state for a 404", () => {
     const state = queryState({ isPending: false, isError: true, error: new ApiError(404, null, "HTTP 404"), data: undefined });
-    const html = renderToStaticMarkup(<StatsPanel state={state} />);
+    const html = renderToStaticMarkup(<StatisticsPanel state={state} />);
     expect(html).toContain("API route not available yet");
   });
 

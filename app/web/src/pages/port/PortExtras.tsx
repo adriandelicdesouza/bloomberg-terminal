@@ -1,46 +1,19 @@
-// PORT tabs 2-4 (#226, FQ9(b)): Stats (weights, risk share, group table), History (NAV), Checks.
+// PORT tabs 3-4 (#226, FQ9(b)): History (NAV), Checks. Tab 2 (Statistics) is PortStats.tsx.
 // The routes are Proposed in PORT.md and owned by #112. A 404 shows "API route not available yet".
 import { useQuery } from "@tanstack/react-query";
 
-import type { ChecksResponse, HistoryResponse, StatsResponse } from "../../api/schema.gen";
+import type { ChecksResponse, HistoryResponse } from "../../api/schema.gen";
 import { getJson } from "../../api/client";
 import { fromWire } from "../../api/val";
 import { DataTable, Panel, type Column, type PanelState } from "../../design";
+import { money } from "../../format";
 import { cssVar } from "../../theme/tokens";
-import { money, pct } from "../../format";
 import { asVal, queryState } from "../shared/data";
-import { type AllocationResponse } from "./PortViews";
 
 const REFRESH_MS = 60_000;
 
 function Empty({ text }: { text: string }) {
   return <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>{text}</p>;
-}
-
-export function StatsPanel({ state, data }: { state: PanelState; data?: StatsResponse }) {
-  const columns: Column<StatsResponse["rows"][number]>[] = [
-    { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
-    { key: "weight", label: "Weight", field: (r) => fromWire(r.weight), format: (s) => pct(s), sortable: true },
-    { key: "risk", label: "Risk share", field: (r) => fromWire(r.risk_share), format: (s) => pct(s), sortable: true },
-  ];
-  return (
-    <Panel title="Weights and Risk Share ▾" state={state}>
-      {data && (data.rows.length === 0 ? <Empty text="No positions · type TRD to book a trade" /> : <DataTable caption="Weights and risk share" columns={columns} rows={data.rows} emptyMessage="No positions" />)}
-    </Panel>
-  );
-}
-
-/** The group pie of the old UI, as a table (FQ9(b): the spec avoids pie charts). */
-export function GroupPanel({ state, data }: { state: PanelState; data?: AllocationResponse }) {
-  const columns: Column<AllocationResponse["rows"][number]>[] = [
-    { key: "group", label: "Group", field: (r) => asVal(r.bucket), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
-    { key: "weight", label: "Weight", field: (r) => r.current_pct, format: (s) => pct(s), sortable: true },
-  ];
-  return (
-    <Panel title="Group Weights (table) ▾" state={state}>
-      {data && (data.rows.length === 0 ? <Empty text="No groups yet" /> : <DataTable caption="Group weights" columns={columns} rows={data.rows} emptyMessage="No groups yet" />)}
-    </Panel>
-  );
 }
 
 export function HistoryPanel({ state, data }: { state: PanelState; data?: HistoryResponse }) {
@@ -66,21 +39,6 @@ export function ChecksPanel({ state, data }: { state: PanelState; data?: ChecksR
     <Panel title="Checks ▾" state={state}>
       {data && (data.rows.length === 0 ? <Empty text="No checks have run yet" /> : <DataTable caption="Portfolio checks" columns={columns} rows={data.rows} emptyMessage="No checks" />)}
     </Panel>
-  );
-}
-
-export function StatsTab() {
-  const stats = useQuery({ queryKey: ["pf", "stats"], queryFn: () => getJson<StatsResponse>("/api/pf/stats"), refetchInterval: REFRESH_MS });
-  const groups = useQuery({ queryKey: ["pf", "allocation", "group"], queryFn: () => getJson<AllocationResponse>("/api/pf/allocation?by=group"), refetchInterval: REFRESH_MS });
-  return (
-    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px" }}>
-      <div style={{ flex: "999 1 700px" }}>
-        <StatsPanel state={queryState(stats)} data={stats.data} />
-      </div>
-      <div style={{ flex: "1 1 300px" }}>
-        <GroupPanel state={queryState(groups)} data={groups.data} />
-      </div>
-    </div>
   );
 }
 
