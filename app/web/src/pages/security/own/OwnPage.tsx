@@ -4,8 +4,8 @@
 import { useState } from "react";
 
 import type { Val } from "../../../api/val";
-import { DataTable, KeyHints, Panel, type Column, type MenuItem, type Sort } from "../../../design";
-import { moneyAbbr, pct, pctChg, price, qty } from "../../../format";
+import { DataTable, KeyHints, Panel, type Column, type MenuItem, type PanelState, type Sort } from "../../../design";
+import { date, moneyAbbr, pct, pctChg, price, qty } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
 import { useQueryParam } from "../../../shell/context";
 import { cssVar } from "../../../theme/tokens";
@@ -22,6 +22,14 @@ const plain = (s: string) => s;
 
 /** Form 4 codes shown as their word too: the colour never carries the meaning alone. */
 export const INSIDER_CODE_WORD: Record<string, string> = { P: "P buy", S: "S sale", A: "A award", M: "M exercise" };
+
+/** A Val flagged non_us_filer has no SEC filings to show: the panel says so, whatever its status. */
+export function ownPanelState(v: Val<unknown> | undefined): PanelState {
+  if (v && "flags" in v && (v.flags ?? []).includes("non_us_filer")) {
+    return { kind: "unavailable", reason: "No SEC 13F or Form 4 filings for a non-US filer", variant: "non_us_filer" };
+  }
+  return panelState(v);
+}
 
 const chgPct = (s: string) => (s === "NEW" ? "NEW" : pctChg(s));
 
@@ -84,7 +92,7 @@ const HOLDER_COLUMNS: Column<HolderTableRow>[] = [
   { key: "value", label: "Value USD", field: (r) => r.value, format: moneyAbbr, sortable: true },
   { key: "chgShares", label: "Chg Shares", field: (r) => r.chgShares, format: qty, colour: "sign", sortable: true },
   { key: "chgPct", label: "Chg %", field: (r) => r.chgPct, format: chgPct, colour: "sign", sortable: true },
-  { key: "filed", label: "Filed", field: (r) => r.filed, format: plain, sortable: true, sortAs: "text" },
+  { key: "filed", label: "Filed", field: (r) => r.filed, format: date, sortable: true, sortAs: "text" },
 ];
 
 export const DEFAULT_HOLDER_SORT: Sort = { key: "pct", dir: "desc" };
@@ -114,7 +122,7 @@ export function insiderRows(rows: InsiderRow[]): InsiderTableRow[] {
 }
 
 const INSIDER_COLUMNS: Column<InsiderTableRow>[] = [
-  { key: "date", label: "Date", field: (r) => r.date, format: plain, align: "left", link: (r) => r.url },
+  { key: "date", label: "Date", field: (r) => r.date, format: date, align: "left", link: (r) => r.url },
   { key: "name", label: "Insider", field: (r) => r.name, format: plain, align: "left" },
   { key: "role", label: "Role", field: (r) => r.role, format: plain, align: "left" },
   { key: "code", label: "Code", field: (r) => r.code, format: (s) => INSIDER_CODE_WORD[s] ?? s, align: "left", colour: "flag", flagColours: { P: "text.up", S: "text.down" } },
@@ -176,7 +184,7 @@ export function OwnView({ holders, insiders, short, query = DEFAULT_QUERY, onQua
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-start" }}>
       <div style={{ flex: "3 1 640px", minWidth: 0 }}>
-        <Panel title={`Institutional Holders · SEC 13F · ${quarter} ▾`} menu={holderMenu} state={panelState(holders)}>
+        <Panel title={`Institutional Holders · SEC 13F · ${quarter} ▾`} menu={holderMenu} state={ownPanelState(holders)}>
           {quarterOpen && <QuarterPicker current={query.quarter} onQuarter={(q) => onQuarter?.(q)} />}
           <DataTable
             columns={HOLDER_COLUMNS}
@@ -191,10 +199,10 @@ export function OwnView({ holders, insiders, short, query = DEFAULT_QUERY, onQua
         </Panel>
       </div>
       <div style={{ flex: "2 1 380px", minWidth: 0, display: "grid", gap: "8px" }}>
-        <Panel title={`Insider Transactions · SEC Form 4 · ${query.lookback} ▾`} menu={insiderMenu} state={panelState(insiders)}>
+        <Panel title={`Insider Transactions · SEC Form 4 · ${query.lookback} ▾`} menu={insiderMenu} state={ownPanelState(insiders)}>
           <DataTable columns={INSIDER_COLUMNS} rows={ins ? insiderRows(ins.rows) : []} caption="Insider transactions" rowNumberStart={61} emptyMessage={`No Form 4 transactions in ${query.lookback}`} />
         </Panel>
-        <Panel title="Short Interest · FINRA" state={panelState(short)}>
+        <Panel title="Short Interest · FINRA" state={ownPanelState(short)}>
           {shortRows ? (
             <DataTable
               columns={[
