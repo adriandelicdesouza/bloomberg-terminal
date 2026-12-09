@@ -92,7 +92,9 @@ class DataQuality(Base):
     )
 
     id: Mapped[int] = _pk()
-    run_id: Mapped[int] = mapped_column(BigInteger, ForeignKey(f"{JOBS}.runs.id"))
+    run_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey(f"{JOBS}.runs.id")
+    )
     instrument_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("ref.instruments.id")
     )
