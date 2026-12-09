@@ -35,8 +35,8 @@ def test_package_change_runs_the_package_and_its_dependents():
 
 
 def test_changed_test_file_runs_itself():
-    result = ci_plan.plan(["tests/test_fx_routes.py"])
-    assert result["root"] == ["tests/test_fx_routes.py"]
+    result = ci_plan.plan(["tests/test_fx_read_routes.py"])
+    assert result["root"] == ["tests/test_fx_read_routes.py"]
 
 
 @pytest.mark.parametrize(
