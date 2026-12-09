@@ -2,7 +2,7 @@
 
 The CIK lookup (#SEC ticker list) stores a ticker-to-CIK mapping. Every stored
 value keeps its source and retrieval time (CLAUDE.md: never fabricate sources).
-Existing rows are left with a null source, which the API reports as unknown.
+The 0001 baseline already has these columns; this step only adds them where missing.
 
 The baseline (0001) already creates ``instrument_identifiers`` with the
 provenance columns (``source``, ``retrieved_at``) through ``_provenance()``.
@@ -29,19 +29,18 @@ SCHEMA = "ref"
 
 
 def upgrade() -> None:
-    # ADD COLUMN IF NOT EXISTS: the baseline already defines these columns.
+    # The 0001 baseline already creates both columns (NOT NULL), so a fresh
+    # database has them. Databases created before that need them added.
     op.execute(
         f"ALTER TABLE {SCHEMA}.instrument_identifiers "
-        "ADD COLUMN IF NOT EXISTS source text NULL"
+        "ADD COLUMN IF NOT EXISTS source TEXT"
     )
     op.execute(
         f"ALTER TABLE {SCHEMA}.instrument_identifiers "
-        "ADD COLUMN IF NOT EXISTS retrieved_at timestamptz "
-        "DEFAULT now() NULL"
+        "ADD COLUMN IF NOT EXISTS retrieved_at TIMESTAMPTZ DEFAULT now()"
     )
 
 
 def downgrade() -> None:
-    # Keep the columns: the baseline defines them as NOT NULL, so dropping them
-    # here would undo baseline schema rather than this revision.
+    # The columns belong to the 0001 baseline; dropping them here would break it.
     pass

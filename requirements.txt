@@ -18,3 +18,5 @@ soupsieve>=4.0.0
 -e ./packages/geometry
 -e ./packages/dcf-oracle
 -e ./packages/data
+-e ./packages/geo
+-e ./packages/portfolio

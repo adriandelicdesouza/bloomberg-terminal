@@ -31,6 +31,7 @@ pytestmark = needs_db
 RATE = 0.04
 DIVIDEND_YIELD = 0.01
 SPOT = 100.0
+PAR = f"{(math.exp(RATE) - 1) * 100:.8f}"  # percent par yield with continuous rate RATE
 DAYS = 60
 SVI = {"a": 0.01, "b": 0.2, "rho": -0.4, "m": 0.0, "sigma": 0.2}
 
@@ -58,6 +59,7 @@ def _seed_chain(
     expiry: dt.date,
     strikes=(95, 100, 105),
     bad_quote=False,
+    style="European",
 ):
     """A stored chain on an SVI slice with rate, spot and dividend inputs."""
     now = dt.datetime.now(dt.UTC)
@@ -66,15 +68,18 @@ def _seed_chain(
     with session_factory() as s:
         stock = add_stock(s, symbol)
         add_close(s, stock, _today() - dt.timedelta(days=1), "100")
-        add_rate(s, _today() - dt.timedelta(days=1), {1: "0.0400", 3: "0.0410"})
+        add_rate(s, _today() - dt.timedelta(days=1), {1: PAR, 3: PAR}, "UST_PAR")
         surface = add_surface(s, stock, now)
+        surface.params = {
+            "slices": [{"expiry_years": t, "params": dict(SVI), "forward": forward}]
+        }
         add_surface_input(s, surface, expiry, forward=Decimal(f"{forward:.6f}"))
         for strike in strikes:
             vol = _svi_vol(strike, forward, t)
             price = bsm_price(
                 SPOT, strike, t, RATE, vol, OptionType.CALL, DIVIDEND_YIELD
             )
-            c = add_contract(s, stock, str(strike), "C", expiry)
+            c = add_contract(s, stock, str(strike), "C", expiry, style=style)
             mid = Decimal(f"{price:.8f}")
             add_snapshot(
                 s, stock, c, now, f"{mid - Decimal('0.01')}", f"{mid + Decimal('0.01')}"
@@ -142,8 +147,11 @@ def test_chain_ok_recovers_svi_implied_vols(client, session_factory, expiry):
         assert rows[label]["quote_status"]["value"] == "ok"
         assert rows[label]["mid"]["status"] == "ok"
         assert rows[label]["delta"]["status"] == "ok"
-        # The model needs a fitted surface (#108), so it is shown unavailable, not zero.
-        assert rows[label]["model"]["status"] == "unavailable"
+        # The model is the stored fitted slice priced at the same inputs, so the
+        # market mid (built from that slice) sits within the 0.01 half-spread of it.
+        assert rows[label]["model"]["status"] == "ok"
+        assert rows[label]["gap"]["status"] == "ok"
+        assert float(rows[label]["gap"]["value"]) == pytest.approx(0.0, abs=1e-4)
     labels = [i["label"] for i in body["inputs"]]
     assert labels == [
         "Spot",
@@ -156,12 +164,33 @@ def test_chain_ok_recovers_svi_implied_vols(client, session_factory, expiry):
     summary = {row["label"]: row["value"] for row in body["summary"]}
     assert summary["Contracts priced"] == {
         "status": "ok",
-        "value": "0",
+        "value": "3",
         "source": "derived from chain rows",
         "as_of": None,
         "flags": [],
     }
-    assert summary["Median |gap|"]["status"] == "unavailable"
+    assert summary["Median |gap|"]["status"] == "ok"
+    inputs = {i["label"]: i["value"] for i in body["inputs"]}
+    assert float(inputs["Rate (curve to expiry)"]["value"]) == pytest.approx(RATE)
+    assert float(inputs["Dividends (yield, to expiry)"]["value"]) == pytest.approx(
+        DIVIDEND_YIELD, abs=1e-6
+    )
+    assert inputs["Model"]["status"] == "ok"
+
+
+def test_chain_american_crr_greeks_are_computed(client, session_factory, expiry):
+    _seed_chain(session_factory, "CHAINAM", expiry, style="American")
+    body = client.get(
+        f"/api/options/CHAINAM/chain?expiry={expiry.isoformat()}&side=calls&model=crr"
+    ).json()
+    row = next(r for r in body["rows"] if r["label"] == "100C")
+    for k in ("delta", "gamma", "theta", "vega"):
+        assert row[k]["status"] == "ok", row[k]
+    assert 0.3 < float(row["delta"]["value"]) < 0.7
+    assert float(row["gamma"]["value"]) > 0
+    assert float(row["theta"]["value"]) < 0
+    assert float(row["vega"]["value"]) > 0
+    assert "CRR" in row["delta"]["source"]
 
 
 def test_chain_rejected_quote_keeps_row_with_reason(client, session_factory, expiry):
@@ -211,7 +240,7 @@ def test_chain_without_rate_curve_leaves_iv_unavailable(
 ):
     now = dt.datetime.now(dt.UTC)
     with session_factory() as s:
-        clear_rates(s)
+        clear_rates(s, "UST_PAR")
         stock = add_stock(s, "CHAINNORATE")
         add_close(s, stock, _today() - dt.timedelta(days=1), "100")
         surface = add_surface(s, stock, now)
