@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 from platform_data.adapters.fred import FredProvider
-from platform_data.economics import EconSeries, SeedRegistry
+from platform_data.economics import EconSeries, SeedRegistry, split_series_id
 from platform_data.provider import ErrorKind, Observation, ProviderError
 from platform_data.result import Err
 
@@ -74,7 +74,9 @@ def _write(
     written = 0
     with conn.cursor() as cur:
         for obs in rows:
-            if obs.series != series_id:
+            # The facade echoes the adapter's native id (e.g. "A191RL1Q225SBEA"); rows
+            # are keyed by the full id ("FRED:A191RL1Q225SBEA").
+            if obs.series not in (series_id, split_series_id(series_id)[1]):
                 raise ValueError(f"facade returned {obs.series!r} for {series_id!r}")
             vintage = obs.vintage or obs.retrieved_at.astimezone(dt.UTC).date()
             cur.execute(
