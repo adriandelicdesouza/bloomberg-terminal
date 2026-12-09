@@ -570,7 +570,8 @@ def _history_points(session: SessionDep, instrument_id: int, key: str):
     cik, problem = resolve_cik(session, inst)
     if cik is None:
         return None, unavailable_val(problem or "no CIK available")
-    years = annual_history(session, cik)
+    # Ten years of history for the 10-year CAGR; the valuation keeps its own five.
+    years = annual_history(session, cik, max_years=11)
     points = []
     for y in years:
         item = y.items.get(key)
