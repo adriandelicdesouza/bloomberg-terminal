@@ -146,6 +146,8 @@ class SmileTerm(BaseModel):
     quotes: list[SmileQuote] = []
     # Quotes left out as implausible bad prints (moneyness axis only).
     quotes_dropped: int | None = None
+    # Quotes beyond the fitted range: counted, not drawn (moneyness axis only).
+    quotes_outside_fit: int | None = None
 
 
 class SmileResponse(BaseModel):
@@ -975,9 +977,14 @@ def _moneyness_smile(
         plausible = [
             q for q in raw if MIN_PLAUSIBLE_IV <= Decimal(q["iv"]) <= MAX_PLAUSIBLE_IV
         ]
+        # The fit exists only between its first and last columns. Quotes beyond
+        # them are counted, not drawn: no values are invented to reach them.
+        fit_lo, fit_hi = _fit_range(grid["cols"])
+        within = [q for q in plausible if fit_lo <= float(q["x"]) <= fit_hi]
+        outside = len(plausible) - len(within)
         quotes = [
             {"x": str(round(float(q["x"]))), "iv": ok(Decimal(q["iv"]), src, as_of)}
-            for q in plausible
+            for q in within
         ]
         out.append(
             {
@@ -986,9 +993,20 @@ def _moneyness_smile(
                 "points": points,
                 "quotes": quotes,
                 "quotes_dropped": len(raw) - len(plausible),
+                "quotes_outside_fit": outside,
             }
         )
     return {"status": "ok", "reason": None, "terms": out}
+
+
+def _fit_range(cols: list[str]) -> tuple[float, float]:
+    """Lowest and highest moneyness of the fitted columns, e.g. "80%" ... "120%"."""
+    values = [
+        float(c.rstrip("%"))
+        for c in cols
+        if c.rstrip("%").replace(".", "", 1).isdigit()
+    ]
+    return (min(values), max(values)) if values else (float("-inf"), float("inf"))
 
 
 # Implied vols outside this band are bad prints, not smile points (1.00 = 100% vol).
