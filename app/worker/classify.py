@@ -35,6 +35,9 @@ def default_source() -> Any:
     return YFinanceSource()
 
 
+FRESH_DAYS = 90
+
+
 def load_universe(conn: psycopg.Connection) -> list[tuple[int, str]]:
     """``(instrument_id, yahoo symbol)`` for each active instrument with a trade."""
     with conn.cursor() as cur:
@@ -46,8 +49,15 @@ def load_universe(conn: psycopg.Connection) -> list[tuple[int, str]]:
               ON y.instrument_id = i.id AND y.scheme = 'yahoo' AND y.valid_to IS NULL
             WHERE i.is_active
               AND i.id IN (SELECT DISTINCT instrument_id FROM pf.trades)
+              -- Fetch only what is missing or older than FRESH_DAYS. A SEC SIC code
+              -- Fetch only what is missing or older than FRESH_DAYS. A SEC SIC code
+              -- (written by the filings job from data it already fetched) counts.
+                SELECT 1 FROM ref.instrument_classifications c
+                WHERE c.instrument_id = i.id
+                  AND c.retrieved_at > now() - make_interval(days => %s))
             ORDER BY i.display_symbol
-            """
+            """,
+            (FRESH_DAYS,),
         )
         return [(int(r[0]), str(r[1])) for r in cur.fetchall()]
 

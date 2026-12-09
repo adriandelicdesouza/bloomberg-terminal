@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import psycopg
+from platform_data.industry import sic_division
 from platform_data.provider import ErrorKind, Observation, ProviderError
 from platform_data.result import Err, Ok, Result
 
@@ -166,16 +167,44 @@ def upsert_hq_sec(
 
 def _fetch_submissions(
     source: Any, cik: str
-) -> tuple[Result[Sequence[Observation], ProviderError], Any]:
-    """(filings result, parsed business address or None). One SEC request when the
-    source offers ``submissions_with_address``; otherwise filings only."""
+) -> tuple[Result[Sequence[Observation], ProviderError], Any, str | None]:
+    """(filings result, business address or None, SIC code or None). One SEC request.
+
+    The SIC code is the classification the SEC already gives every filer, so it is kept
+    from the same response instead of being fetched again.
+    """
+    if hasattr(source, "submissions_profile"):
+        res = source.submissions_profile(cik)
+        if isinstance(res, Ok):
+            observations, address, sic = res.value
+            return Ok(observations), address, sic
+        return res, None, None
     if hasattr(source, "submissions_with_address"):
         res = source.submissions_with_address(cik)
         if isinstance(res, Ok):
             observations, address = res.value
-            return Ok(observations), address
-        return res, None
-    return source.submissions(cik), None
+            return Ok(observations), address, None
+        return res, None, None
+    return source.submissions(cik), None, None
+
+
+def upsert_sec_classification(
+    conn: psycopg.Connection, instrument_id: int, sic: str, now: dt.datetime
+) -> None:
+    """Store the SEC SIC code as the instrument's classification (division and code)."""
+    sector = sic_division(sic)
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO ref.instrument_classifications
+                (instrument_id, sector, industry, source, retrieved_at)
+            VALUES (%s, %s, %s, 'sec:submissions', %s)
+            ON CONFLICT (instrument_id) DO UPDATE
+            SET sector = EXCLUDED.sector, industry = EXCLUDED.industry,
+                source = EXCLUDED.source, retrieved_at = EXCLUDED.retrieved_at
+            """,
+            (instrument_id, sector, f"SIC {sic}", now),
+        )
 
 
 def ingest_facts(
@@ -234,7 +263,7 @@ def run_filings(
             counts["no_cik"] += 1
             continue
         counts["us_filers"] += 1
-        result, address = _fetch_submissions(source, cik)
+        result, address, sic = _fetch_submissions(source, cik)
         if isinstance(result, Err):
             if result.error.kind in RETRYABLE:
                 raise TransientError(str(result.error))
@@ -243,6 +272,9 @@ def run_filings(
                 flags.append((iid, "missing", f"no SEC submissions for {symbol}"))
                 continue
             raise result.error
+        if sic and sic_division(sic) is not None:
+            upsert_sec_classification(conn, iid, sic, now)
+            counts["sic_classified"] = counts.get("sic_classified", 0) + 1
         filings = [f for f in (parse_filing(o) for o in result.value) if f]
         counts["filings_seen"] += len(filings)
         if (

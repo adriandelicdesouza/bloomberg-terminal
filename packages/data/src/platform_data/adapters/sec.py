@@ -227,6 +227,9 @@ def parse_business_address(doc: Mapping[str, Any]) -> BusinessAddress | None:
     )
 
 
+Profile = tuple[Sequence[Observation], "BusinessAddress | None", "str | None"]
+
+
 @dataclass(frozen=True)
 class Submission:
     cik: int
@@ -526,6 +529,7 @@ class SecProvider:
             "non_us_filer": str(sub.non_us_filer).lower(),
         }
         meta.update(_address_meta(sub.business_address))
+        meta["sic"] = sub.sic or ""
         return Payload(values=values, raw_ref=self._raw_ref(body), meta=meta)
 
     def _facts_payload(self, body: bytes) -> Payload:
@@ -568,6 +572,22 @@ class SecProvider:
 
     def submissions(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
         return self._call({"op": "submissions", "cik": cik})
+
+    def submissions_profile(self, cik: str) -> Result[Profile, ProviderError]:
+        """Filing observations, business address and SIC code (each None if absent).
+
+        One request, the same observations as :meth:`submissions`. The SIC code is the
+        industry classification the SEC already gives every filer.
+        """
+        result = call_with_retry(lambda: self.fetch({"op": "submissions", "cik": cik}))
+        if isinstance(result, Err):
+            return Err(result.error)
+        payload = result.value
+        meta = {key: payload.meta.get(key) or None for key, _ in _ADDRESS_META}
+        address = BusinessAddress(**{attr: meta[key] for key, attr in _ADDRESS_META})
+        has_address = any(meta.values())
+        sic = payload.meta.get("sic") or None
+        return Ok((payload.values, address if has_address else None, sic))
 
     def submissions_with_address(
         self, cik: str
