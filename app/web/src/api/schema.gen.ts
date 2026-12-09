@@ -390,6 +390,10 @@ export interface PricesResponse {
   as_of?: string | null;
 }
 
+export interface ProjectionIn {
+  paths: Record<string, string[]>;
+}
+
 export interface ProviderRowOut {
   provider: string;
   status: string;
