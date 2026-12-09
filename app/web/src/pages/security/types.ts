@@ -209,6 +209,8 @@ export interface WhatIfInput {
 
 export interface WhatIfDefaults {
   inputs: WhatIfInput[];
+  /** The engine's yearly value per path driver (decimal strings), the starting point for dragging. */
+  paths: Record<string, string[]>;
   as_of: string;
 }
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import random
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -46,16 +47,42 @@ def _d(x: float) -> D:
     return D(repr(round(x, 8)))
 
 
-def engine_inputs(a: Assumptions, today: dt.date) -> ValuationInputs:
+PATH_KEYS = ("growth", "ebit_margin", "da_pct", "capex_pct")
+
+
+def default_paths(a: Assumptions) -> dict[str, tuple[D, ...]]:
+    """Per-year drivers when no path is given. Growth fades from year 1 to the terminal
+    rate; the other drivers are held flat."""
     g0, gt = a.growth0, a.terminal_g
     span = D(FORECAST_YEARS - 1)
+    return {
+        "growth": tuple(g0 + (gt - g0) * D(i) / span for i in range(FORECAST_YEARS)),
+        "ebit_margin": (a.ebit_margin,) * FORECAST_YEARS,
+        "da_pct": (a.da_pct,) * FORECAST_YEARS,
+        "capex_pct": (a.capex_pct,) * FORECAST_YEARS,
+    }
+
+
+def engine_inputs(
+    a: Assumptions,
+    today: dt.date,
+    paths: Mapping[str, Sequence[D]] | None = None,
+) -> ValuationInputs:
+    """Engine inputs. A path (one value per forecast year) overrides its driver."""
+    base = default_paths(a)
+    for key, values in (paths or {}).items():
+        if key not in PATH_KEYS:
+            raise ValueError(f"unknown driver path {key}")
+        if len(values) != FORECAST_YEARS:
+            raise ValueError(f"{key} path needs {FORECAST_YEARS} values")
+        base[key] = tuple(values)
     years = tuple(
         YearDrivers(
-            g0 + (gt - g0) * D(i) / span,
-            a.ebit_margin,
+            base["growth"][i],
+            base["ebit_margin"][i],
             a.tax,
-            a.da_pct,
-            a.capex_pct,
+            base["da_pct"][i],
+            base["capex_pct"][i],
             a.nwc_pct,
         )
         for i in range(FORECAST_YEARS)
@@ -79,8 +106,14 @@ def engine_inputs(a: Assumptions, today: dt.date) -> ValuationInputs:
     )
 
 
-def run(a: Assumptions, today: dt.date, *, trace: bool = True) -> ValuationResult:
-    return run_valuation(engine_inputs(a, today), trace=trace)
+def run(
+    a: Assumptions,
+    today: dt.date,
+    *,
+    trace: bool = True,
+    paths: Mapping[str, Sequence[D]] | None = None,
+) -> ValuationResult:
+    return run_valuation(engine_inputs(a, today, paths), trace=trace)
 
 
 @dataclass(frozen=True)

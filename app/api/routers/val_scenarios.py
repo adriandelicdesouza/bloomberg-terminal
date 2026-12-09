@@ -32,17 +32,48 @@ router = APIRouter(prefix="/api/val", tags=["valuation"])
 class ScenarioIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     inputs: dict[str, str]
+    paths: dict[str, list[str]] | None = None
 
 
 class VersionIn(BaseModel):
     inputs: dict[str, str]
+    paths: dict[str, list[str]] | None = None
+
+
+def _flatten(
+    inputs: dict[str, str], paths: dict[str, list[str]] | None
+) -> dict[str, str]:
+    """Stored form: one flat string map. A yearly path value is keyed "growth[2]"."""
+    flat = dict(inputs)
+    for key, values in (paths or {}).items():
+        for i, value in enumerate(values):
+            flat[f"{key}[{i}]"] = value
+    return flat
+
+
+def _unflatten(flat: dict[str, str]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    inputs: dict[str, str] = {}
+    by_name: dict[str, dict[int, str]] = {}
+    for key, value in flat.items():
+        if key.endswith("]") and "[" in key:
+            name, index = key[:-1].split("[", 1)
+            by_name.setdefault(name, {})[int(index)] = value
+        else:
+            inputs[key] = value
+    paths = {name: [years[i] for i in sorted(years)] for name, years in by_name.items()}
+    return inputs, paths
 
 
 def _run(
-    session: SessionDep, instrument_id: int, inputs: dict[str, str]
+    session: SessionDep, instrument_id: int, flat: dict[str, str]
 ) -> dict[str, Any]:
     """The engine's full run for these inputs. Refused when no fair value comes back."""
-    result = whatif(instrument_id, WhatIfBody(mode="full", inputs=inputs), session)
+    inputs, paths = _unflatten(flat)
+    result = whatif(
+        instrument_id,
+        WhatIfBody(mode="full", inputs=inputs, paths=paths or None),
+        session,
+    )
     fair = result["fair_value"]
     if fair.get("status") != "ok":
         raise HTTPException(
@@ -87,7 +118,8 @@ def _version_json(v: ScenarioVersion) -> dict[str, Any]:
 @router.post("/{instrument_id}/scenarios", status_code=201)
 def create_scenario(instrument_id: int, body: ScenarioIn, session: SessionDep) -> dict:
     _require_instrument(session, instrument_id)
-    result = _run(session, instrument_id, body.inputs)
+    flat = _flatten(body.inputs, body.paths)
+    result = _run(session, instrument_id, flat)
     scenario = Scenario(instrument_id=instrument_id, name=body.name.strip())
     session.add(scenario)
     try:
@@ -101,7 +133,7 @@ def create_scenario(instrument_id: int, body: ScenarioIn, session: SessionDep) -
         ScenarioVersion(
             scenario_id=scenario.id,
             version=1,
-            inputs=body.inputs,
+            inputs=flat,
             result=result,
             engine_version=ENGINE_VERSION,
         )
@@ -160,7 +192,8 @@ def save_version(
 ) -> dict:
     _require_instrument(session, instrument_id)
     _scenario(session, instrument_id, scenario_id)
-    result = _run(session, instrument_id, body.inputs)
+    flat = _flatten(body.inputs, body.paths)
+    result = _run(session, instrument_id, flat)
     next_version = (
         session.scalar(
             select(func.max(ScenarioVersion.version)).where(
@@ -173,7 +206,7 @@ def save_version(
         ScenarioVersion(
             scenario_id=scenario_id,
             version=next_version,
-            inputs=body.inputs,
+            inputs=flat,
             result=result,
             engine_version=ENGINE_VERSION,
         )
@@ -188,6 +221,26 @@ DRIVERS = (
     ("da_pct", "D&A % of revenue"),
     ("capex_pct", "Capex % of revenue"),
 )
+
+
+def _band(points: list[dict[str, Any]]) -> dict[str, Any]:
+    """Mean and sample standard deviation of the historical values (percent units).
+
+    None when there are fewer than two years: a spread needs two observations.
+    """
+    values = [Decimal(p["value"]) for p in points if p["value"] is not None]
+    n = len(values)
+    if n == 0:
+        return {"mean": None, "sd": None, "n": 0}
+    mean = sum(values, Decimal(0)) / n
+    if n < 2:
+        return {"mean": str(mean.quantize(Decimal("0.01"))), "sd": None, "n": n}
+    var = sum(((v - mean) ** 2 for v in values), Decimal(0)) / (n - 1)
+    return {
+        "mean": str(mean.quantize(Decimal("0.01"))),
+        "sd": str(var.sqrt().quantize(Decimal("0.01"))),
+        "n": n,
+    }
 
 
 def _ratio(num: Decimal | None, den: Decimal | None) -> Decimal | None:
@@ -236,10 +289,11 @@ def driver_history(instrument_id: int, session: SessionDep) -> dict:
             )
         prev_revenue = revenue
     as_of = dt.datetime.now(dt.UTC).isoformat()
+    band = {key: _band(series[key]) for key, _label in DRIVERS}
     return ok_val(
         {
             "drivers": [
-                {"key": key, "label": label, "points": series[key]}
+                {"key": key, "label": label, "points": series[key], "band": band[key]}
                 for key, label in DRIVERS
             ],
             "as_of": as_of,

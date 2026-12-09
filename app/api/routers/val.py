@@ -22,7 +22,7 @@ from app.api.deps import SessionDep, iso, not_found
 from app.api.val import Val, ok_val, unavailable_val
 from app.api.vals import request_hydrate
 from app.api.valuation import runner
-from app.api.valuation.assumptions import Unavailable, capm_wacc
+from app.api.valuation.assumptions import FORECAST_YEARS, Unavailable, capm_wacc
 from app.api.valuation.history import annual_history
 from app.api.valuation.input_series import (
     DEFAULT_WINDOW,
@@ -480,12 +480,43 @@ def whatif_defaults(instrument_id: int, session: SessionDep) -> dict:
         }
         for key, label, unit, attr in INPUTS
     ]
-    return ok_val({"inputs": inputs, "as_of": as_of}, SOURCE, as_of)
+    # The engine's yearly values per path driver: the starting point for dragging.
+    paths = {
+        key: [_q(v, "0.0001") for v in values]
+        for key, values in runner.default_paths(b.assumptions).items()
+    }
+    return ok_val({"inputs": inputs, "paths": paths, "as_of": as_of}, SOURCE, as_of)
 
 
 class WhatIfBody(BaseModel):
     mode: str = "full"
     inputs: dict[str, str]
+    # Optional yearly drivers: one decimal per forecast year, keyed by driver.
+    paths: dict[str, list[str]] | None = None
+
+
+def _parse_paths(raw: dict[str, list[str]] | None) -> dict[str, list[D]] | None:
+    if not raw:
+        return None
+    out: dict[str, list[D]] = {}
+    for key, values in raw.items():
+        if key not in runner.PATH_KEYS:
+            raise HTTPException(422, f"unknown driver path {key}")
+        if len(values) != FORECAST_YEARS:
+            raise HTTPException(422, f"{key} needs {FORECAST_YEARS} yearly values")
+        parsed: list[D] = []
+        for raw_value in values:
+            try:
+                value = D(raw_value.strip())
+            except InvalidOperation:
+                raise HTTPException(
+                    422, f"{key} has a value that is not a decimal"
+                ) from None
+            if not value.is_finite():
+                raise HTTPException(422, f"{key} has a value that is not finite")
+            parsed.append(value)
+        out[key] = parsed
+    return out
 
 
 def _parse(body: WhatIfBody) -> dict[str, D]:
@@ -544,7 +575,7 @@ def whatif(instrument_id: int, body: WhatIfBody, session: SessionDep) -> dict:
                 "rows": [],
                 "as_of": as_of,
             }
-        res = runner.run(a, b.today, trace=False)
+        res = runner.run(a, b.today, trace=False, paths=_parse_paths(body.paths))
     except EngineError as exc:
         return _result_unavailable(f"engine refused the inputs: {exc}", as_of)
     first_year = a.balance_sheet_date.year

@@ -36,12 +36,14 @@ export interface ChartApi {
   toPixel: (value: number) => number | null;
   /** The y value at a pixel offset from the top of the chart. */
   fromPixel: (pixel: number) => number | null;
+  /** Pixel position of an (x, y) point: x as epoch ms on a time axis, y in the first axis. */
+  toPixelXY: (x: number, value: number) => { x: number; y: number } | null;
 }
 
 type Instance = {
   setOption: (o: unknown, notMerge?: boolean) => void;
   dispatchAction: (a: Record<string, unknown>) => void;
-  convertToPixel: (finder: Record<string, unknown>, value: number) => number[] | number | undefined;
+  convertToPixel: (finder: Record<string, unknown>, value: number | number[]) => number[] | number | undefined;
   convertFromPixel: (finder: Record<string, unknown>, pixel: number) => number[] | number | undefined;
   resize: () => void;
   dispose: () => void;
@@ -104,6 +106,10 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
         toPixel: (value) => {
           const px = inst.convertToPixel({ yAxisIndex: 0 }, value);
           return Array.isArray(px) ? (px[1] ?? null) : typeof px === "number" ? px : null;
+        },
+        toPixelXY: (x, value) => {
+          const px = inst.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [x, value]);
+          return Array.isArray(px) && typeof px[0] === "number" && typeof px[1] === "number" ? { x: px[0], y: px[1] } : null;
         },
         fromPixel: (pixel) => {
           const v = inst.convertFromPixel({ yAxisIndex: 0 }, pixel);

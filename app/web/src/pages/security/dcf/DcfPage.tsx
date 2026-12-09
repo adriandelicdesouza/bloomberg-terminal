@@ -23,10 +23,12 @@ export function inputError(value: string): string | undefined {
 /** Human unit for an input, shown as text next to the label (values are never scaled here). */
 const UNIT_TEXT: Record<WhatIfInput["unit"], string> = { pct: "as decimal fraction (0.085 = 8.5%)", x: "multiple", usd: "USD", m: "USD millions", year: "year" };
 
-export function dcfBody(values: Record<string, string>, mode: "full" | "wacc"): string {
+export function dcfBody(values: Record<string, string>, mode: "full" | "wacc", paths?: Record<string, string[]>): string {
   const inputs: Record<string, string> = {};
   for (const [k, v] of Object.entries(values)) inputs[k] = v.trim();
-  return JSON.stringify({ mode, inputs });
+  const body: { mode: string; inputs: Record<string, string>; paths?: Record<string, string[]> } = { mode, inputs };
+  if (paths && Object.keys(paths).length > 0) body.paths = paths;
+  return JSON.stringify(body);
 }
 
 const plain = (s: string) => s;
@@ -146,14 +148,22 @@ export default function DcfPage({ route }: PageProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState<{ id: number; name: string } | null>(null);
+  const [pathEdits, setPathEdits] = useState<Record<string, string[]>>({});
   const values = { ...defaultsMap(defaults), ...edits };
+  // Yearly paths: the engine's defaults until a point is dragged (or a scenario is opened).
+  const paths = { ...defaultPaths(defaults), ...pathEdits };
+  const setPoint = (key: string, year: number, fraction: string) =>
+    setPathEdits((prev) => {
+      const current = prev[key] ?? paths[key] ?? [];
+      return { ...prev, [key]: current.map((v, i) => (i === year ? fraction : v)) };
+    });
 
   const run = async (mode: "full" | "wacc") => {
     if (id.kind !== "found") return;
     setBusy(true);
     setMessage(undefined);
     try {
-      const res = await apiFetch(`/api/val/${id.id}/whatif`, { method: "POST", headers: { "Content-Type": "application/json" }, body: dcfBody(values, mode) });
+      const res = await apiFetch(`/api/val/${id.id}/whatif`, { method: "POST", headers: { "Content-Type": "application/json" }, body: dcfBody(values, mode, paths) });
       if (!res.ok) {
         setResult({ status: "unavailable", reason: `HTTP ${res.status}` });
         setMessage(`Calculator refused the inputs (HTTP ${res.status})`);
@@ -173,7 +183,7 @@ export default function DcfPage({ route }: PageProps) {
   const ready = id.kind === "found";
   return (
     <div style={{ display: "grid", gap: "8px", padding: "0 8px 8px" }}>
-      {ready && <DriversPanel instrumentId={id.id} values={values} onChange={(k, v) => setEdits((prev) => ({ ...prev, [k]: v }))} />}
+      {ready && <DriversPanel instrumentId={id.id} paths={paths} onPathChange={setPoint} />}
       <DcfForm
         defaults={defaults}
         values={values}
@@ -187,14 +197,23 @@ export default function DcfPage({ route }: PageProps) {
         <ScenarioPanel
           instrumentId={id.id}
           values={values}
+          paths={paths}
           openId={open?.id ?? null}
           onOpen={setOpen}
-          onLoad={(inputs) => setEdits(inputs)}
+          onLoad={(inputs, loaded) => {
+            setEdits(inputs);
+            setPathEdits(loaded);
+          }}
         />
       )}
       <DcfResults result={result} />
     </div>
   );
+}
+
+function defaultPaths(d: Val<WhatIfDefaults> | undefined): Record<string, string[]> {
+  if (!d || (d.status !== "ok" && d.status !== "stale")) return {};
+  return d.value.paths ?? {};
 }
 
 function defaultsMap(d: Val<WhatIfDefaults> | undefined): Record<string, string> {
