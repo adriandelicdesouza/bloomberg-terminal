@@ -12,6 +12,7 @@ import { useRowNumbers } from "../../../shell/context";
 import { cssVar } from "../../../theme/tokens";
 import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText, type SecId } from "../common";
 import { InputsPanel, PANEL_INPUTS, type CagrBody, type DistBody, type InputRowData } from "./InputsPanel";
+import { DriverPathsPanel, type DefaultsVal, type DriverSeriesVal } from "./DriverPathsPanel";
 import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
 
 const HINTS = [
@@ -94,6 +95,8 @@ function signalToCheck(r: SignalRow, asOf: string): CheckRow {
 export interface ValViewProps {
   /** Input CAGR and own-history rows, fetched by the container. */
   inputRows?: InputRowData[];
+  drivers?: Val<{ drivers: DriverSeriesVal[]; as_of?: string | null }>;
+  defaults?: Val<DefaultsVal & { as_of?: string | null }>;
   latest?: Val<ValLatest>;
   belief?: Val<Belief>;
   audit?: Val<Audit>;
@@ -225,6 +228,7 @@ export function ValView(p: ValViewProps) {
         </Panel>
         <BeliefPanel belief={p.belief} />
         <InputsPanel rows={p.inputRows ?? []} />
+        <DriverPathsPanel drivers={p.drivers} defaults={p.defaults} state={p.drivers === undefined ? { kind: "loading" } : panelState(p.drivers)} />
       </div>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
         <Panel
@@ -282,6 +286,8 @@ export default function ValPage({ route }: PageProps) {
   const latest = useSecData<ValLatest>(id, "val-latest", (i) => `/api/val/${i}/latest`, TEN_MINUTES);
   const belief = useSecData<Belief>(id, "val-belief", (i) => `/api/val/${i}/belief`, TEN_MINUTES);
   const audit = useSecData<Audit>(id, "val-audit", (i) => `/api/val/${i}/audit`, TEN_MINUTES);
+  const drivers = useSecData<{ drivers: DriverSeriesVal[]; as_of?: string | null }>(id, "val-drivers", (i) => `/api/val/${i}/drivers/history`, TEN_MINUTES);
+  const defaults = useSecData<DefaultsVal & { as_of?: string | null }>(id, "val-defaults", (i) => `/api/val/${i}/whatif/defaults`, TEN_MINUTES);
   const signals = useSecData<Signals>(id, "val-signals", (i) => `/api/val/${i}/signals`, TEN_MINUTES);
   const draft = useSecData<Draft>(id, "val-draft", (i) => `/api/ai/drafts?subject=${i}&kind=narrative&latest=1`, TEN_MINUTES);
   const inputRows = useInputRows(id);
@@ -291,6 +297,8 @@ export default function ValPage({ route }: PageProps) {
   return (
     <ValView
       inputRows={inputRows}
+      drivers={drivers}
+      defaults={defaults}
       latest={latest}
       belief={belief}
       audit={audit}
