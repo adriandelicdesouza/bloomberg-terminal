@@ -25,6 +25,7 @@ from app.api.deps import SessionDep, not_found
 from app.api.routers.val import WhatIfBody, whatif
 from app.api.val import ok_val, unavailable_val
 from app.api.valuation.history import annual_history
+from app.api.valuation.stats import band
 
 router = APIRouter(prefix="/api/val", tags=["valuation"])
 
@@ -224,23 +225,8 @@ DRIVERS = (
 
 
 def _band(points: list[dict[str, Any]]) -> dict[str, Any]:
-    """Mean and sample standard deviation of the historical values (percent units).
-
-    None when there are fewer than two years: a spread needs two observations.
-    """
-    values = [Decimal(p["value"]) for p in points if p["value"] is not None]
-    n = len(values)
-    if n == 0:
-        return {"mean": None, "sd": None, "n": 0}
-    mean = sum(values, Decimal(0)) / n
-    if n < 2:
-        return {"mean": str(mean.quantize(Decimal("0.01"))), "sd": None, "n": n}
-    var = sum(((v - mean) ** 2 for v in values), Decimal(0)) / (n - 1)
-    return {
-        "mean": str(mean.quantize(Decimal("0.01"))),
-        "sd": str(var.sqrt().quantize(Decimal("0.01"))),
-        "n": n,
-    }
+    """Band of the historical driver values (percent units); None values are skipped."""
+    return band([Decimal(p["value"]) for p in points if p["value"] is not None])
 
 
 def _ratio(num: Decimal | None, den: Decimal | None) -> Decimal | None:

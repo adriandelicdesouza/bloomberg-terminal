@@ -34,6 +34,7 @@ from app.api.valuation.input_series import (
 )
 from app.api.valuation.market import closes
 from app.api.valuation.service import Bundle, get_bundle
+from app.api.valuation.stats import band
 
 router = APIRouter(prefix="/api/val", tags=["valuation"])
 
@@ -726,7 +727,10 @@ def statements_history(instrument_id: int, session: SessionDep) -> dict:
                         else str((v / MILLION).quantize(Decimal("0.1"))),
                     }
                 )
-            items.append({"key": key, "label": label, "points": points})
+            values = [Decimal(pt["value"]) for pt in points if pt["value"] is not None]
+            items.append(
+                {"key": key, "label": label, "points": points, "band": band(values)}
+            )
         statements.append({"name": name, "items": items})
     as_of = dt.datetime.now(dt.UTC).isoformat()
     return ok_val(
