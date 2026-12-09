@@ -75,6 +75,9 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<Instance | null>(null);
   const [point, setPoint] = useState(-1);
+  // ECharts loads asynchronously. `ready` is state so the option is applied the moment the instance exists,
+  // not only on the next unrelated render (which is why charts appeared after a key press).
+  const [ready, setReady] = useState(false);
   const drawn = state.kind === "default" || state.kind === "loading" || state.kind === "empty";
 
   useEffect(() => {
@@ -84,21 +87,23 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
       if (disposed || !el.current) return;
       const inst = echarts.init(el.current, buildTheme()) as unknown as Instance;
       chart.current = inst;
+      setReady(true);
       onReady?.({ reset: () => inst.dispatchAction({ type: "dataZoom", start: 0, end: 100 }) });
     });
     return () => {
       disposed = true;
       chart.current?.dispose();
       chart.current = null;
+      setReady(false);
     };
   }, [drawn, onReady]);
 
   useEffect(() => {
-    if (!chart.current) return;
+    if (!ready || !chart.current) return;
     const withAria = { ...option, aria: { enabled: true, label: { description: ariaLabel } } };
     // Loading and empty draw the axes without series.
     chart.current.setOption(state.kind === "default" ? withAria : { ...withAria, series: [] }, true);
-  });
+  }, [ready, option, ariaLabel, state.kind]);
 
   if (state.kind === "unavailable") {
     return (
