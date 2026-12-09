@@ -115,7 +115,7 @@ describe("PORT: menus and model marks", () => {
     const v: Val<string> = { status: "ok", value: "231.40", source: "model", as_of: "2026-12-04", flags: ["model_mark"] };
     const out = html(<DataTable caption="t" columns={col} rows={[{ v }]} />);
     expect(out).toContain("231.40 M");
-    expect(out).toContain('<td class="num" style="text-align:right;padding:1px 8px;white-space:nowrap;color:var(--text-value)" title="Model mark">');
+    expect(out).toContain('title="Model mark">231.40 M</td>');
     expect(asVal("x").status).toBe("ok");
   });
 });

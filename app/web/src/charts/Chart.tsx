@@ -43,8 +43,8 @@ export function readout(table: DataTableSpec, i: number): string {
 }
 
 export function HiddenTable({ table, caption, visible = false }: { table: DataTableSpec; caption: string; visible?: boolean }) {
-  return (
-    <table className={visible ? undefined : "sr-only"} style={{ color: cssVar("text.value") }}>
+  const tableEl = (
+    <table style={{ color: cssVar("text.value") }}>
       <caption>{caption}</caption>
       <thead>
         <tr>
@@ -66,6 +66,8 @@ export function HiddenTable({ table, caption, visible = false }: { table: DataTa
       </tbody>
     </table>
   );
+  // Hidden data is wrapped in a clipped box: a <table> alone can still widen the page.
+  return visible ? tableEl : <div className="sr-only">{tableEl}</div>;
 }
 
 /** Base chart: lazy ECharts, states, role=img, hidden data table, keyboard point stepping. */
