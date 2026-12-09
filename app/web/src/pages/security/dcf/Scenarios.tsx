@@ -263,7 +263,6 @@ function DriverChart({
   const [api, setApi] = useState<ChartApi | null>(null);
   const onReady = useCallback((a: ChartApi) => setApi(a), []);
   const wrap = useRef<HTMLDivElement>(null);
-  const dragYear = useRef<number | null>(null);
   const history = driver.points.filter((p): p is { year: string; value: string } => p.value !== null).map((p) => [p.year, p.value] as [string, string]);
   if (history.length === 0) {
     return <p style={{ margin: 0, color: cssVar("text.muted") }}>{driver.label}: no filing history stored</p>;
@@ -285,11 +284,22 @@ function DriverChart({
   const bandTop = api && band.mean !== null && band.sd !== null ? api.toPixel(pctNumber(band.mean) + pctNumber(band.sd)) : null;
   const bandBottom = api && band.mean !== null && band.sd !== null ? api.toPixel(pctNumber(band.mean) - pctNumber(band.sd)) : null;
 
-  const onMove = (e: React.PointerEvent) => {
-    if (dragYear.current === null || !api || !wrap.current) return;
-    const y = api.fromPixel(e.clientY - wrap.current.getBoundingClientRect().top);
-    if (y === null) return;
-    onPoint(dragYear.current, percentTextToFraction(y.toFixed(4)));
+  // A drag listens on the window while the button is held, so it keeps working when the pointer leaves the handle.
+  const startDrag = (year: number) => {
+    const move = (e: PointerEvent) => {
+      if (!api || !wrap.current) return;
+      const y = api.fromPixel(e.clientY - wrap.current.getBoundingClientRect().top);
+      if (y === null) return;
+      onPoint(year, percentTextToFraction(y.toFixed(4)));
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
   };
   const onKey = (i: number) => (e: React.KeyboardEvent) => {
     const fraction = path[i];
@@ -331,14 +341,12 @@ function DriverChart({
               tabIndex={0}
               onKeyDown={onKey(i)}
               onPointerDown={(e) => {
-                dragYear.current = i;
-                e.currentTarget.setPointerCapture(e.pointerId);
+                e.preventDefault();
+                startDrag(i);
               }}
-              onPointerMove={onMove}
-              onPointerUp={() => (dragYear.current = null)}
-              onPointerCancel={() => (dragYear.current = null)}
               style={{
                 position: "absolute",
+                zIndex: 2,
                 left: p.x - 7,
                 top: p.y - 7,
                 width: 14,
