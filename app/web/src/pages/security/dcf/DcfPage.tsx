@@ -176,7 +176,7 @@ export default function DcfPage({ route }: PageProps) {
             onOpen={setOpen}
             onLoad={(inputs) => setEdits(inputs)}
           />
-          <LineItemsPanel instrumentId={id.id} />
+          <LineItemsPanel instrumentId={id.id} current={values} />
         </div>
       )}
     </>
