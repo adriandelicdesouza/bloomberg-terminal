@@ -14,11 +14,13 @@ Sources are injected (``make_job``); the registered job uses the yfinance adapte
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import psycopg
 from platform_data.adapters.yf import Classification
+from platform_data.industry import sic_division
 from platform_data.provider import ErrorKind, ProviderError
 from platform_data.result import Err
 
@@ -83,13 +85,76 @@ def upsert_classifications(
     return len(data)
 
 
-def run_classify(
-    conn: psycopg.Connection, source: Any, params: Mapping[str, Any]
+def load_sec_universe(conn: psycopg.Connection) -> list[tuple[int, str]]:
+    """``(instrument_id, CIK)``: active equities with a CIK and no fresh SEC SIC code.
+
+    Covers every equity, not only held or watched ones."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT i.id, k.value
+            FROM ref.instruments i
+            JOIN ref.instrument_identifiers k
+              ON k.instrument_id = i.id AND k.scheme = 'cik' AND k.valid_to IS NULL
+            WHERE i.is_active AND i.kind = 'equity'
+              AND NOT EXISTS (
+                SELECT 1 FROM ref.instrument_classifications c
+                WHERE c.instrument_id = i.id AND c.source = 'sec:submissions'
+                  AND c.retrieved_at > now() - make_interval(days => %s))
+            ORDER BY i.display_symbol
+            """,
+            (FRESH_DAYS,),
+        )
+        return [(int(r[0]), str(r[1])) for r in cur.fetchall()]
+
+
+def sec_sic_pass(
+    conn: psycopg.Connection, sec: Any, now: dt.datetime
 ) -> dict[str, int]:
-    """The job body. ``conn`` is the job's own connection; the caller commits."""
+    """Store the SEC SIC code for each equity without a fresh one.
+
+    One SEC submissions request per company. No SIC code means counted, not guessed.
+    """
+    from app.worker.filings import upsert_sec_classification
+
+    counts = {"sec_classified": 0, "sec_no_sic": 0, "sec_not_found": 0}
+    for iid, cik in load_sec_universe(conn):
+        result = sec.submissions_profile(cik)
+        if isinstance(result, Err):
+            error: ProviderError = result.error
+            if error.kind is ErrorKind.NOT_FOUND:
+                counts["sec_not_found"] += 1
+                continue
+            if error.kind in RETRYABLE:
+                raise TransientError(str(error))
+            raise error
+        _observations, _address, sic = result.value
+        if sic and sic_division(sic) is not None:
+            upsert_sec_classification(conn, iid, sic, now)
+            counts["sec_classified"] += 1
+        else:
+            counts["sec_no_sic"] += 1
+    return counts
+
+
+def run_classify(
+    conn: psycopg.Connection,
+    source: Any,
+    params: Mapping[str, Any],
+    sec: Any = None,
+    now: dt.datetime | None = None,
+) -> dict[str, int]:
+    """The job body. ``conn`` is the job's own connection; the caller commits.
+
+    SEC SIC codes first (every active equity with a CIK), then the yfinance profile for
+    held instruments still without a fresh classification.
+    """
+    counts: dict[str, int] = {}
+    if sec is not None:
+        counts.update(sec_sic_pass(conn, sec, now or dt.datetime.now(dt.UTC)))
     universe = load_universe(conn)
     rows: list[tuple[int, Classification]] = []
-    counts = {"classified": 0, "not_found": 0}
+    counts.update({"classified": 0, "not_found": 0})
     for iid, symbol in universe:
         result = source.classification(symbol)
         if isinstance(result, Err):
@@ -110,8 +175,11 @@ def make_job(
 ) -> Callable[[Mapping[str, Any]], dict[str, int]]:
     def fn(params: Mapping[str, Any]) -> dict[str, int]:
         source = source_factory()
+        from app.worker.filings import sec_source
+
+        sec = sec_source()
         with psycopg.connect(conninfo()) as conn:
-            counts = run_classify(conn, source, params)
+            counts = run_classify(conn, source, params, sec=sec)
             conn.commit()
         return counts
 
