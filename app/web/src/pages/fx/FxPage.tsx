@@ -4,6 +4,7 @@ import type { Ledger } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
 import { CandleChart } from "../../charts";
 import { date, fxRate } from "../../format";
+import { render } from "../../format/decimal";
 import type { MenuItem } from "../../design";
 import type { PageProps } from "../../codes/registry";
 import { cssVar } from "../../theme/tokens";
@@ -56,7 +57,7 @@ export interface StoreBody {
   source: Val<string>;
 }
 
-const signed = (s: string) => (s.startsWith("-") ? s : `+${s}`);
+const signed = (s: string) => render(s, { dp: 4, signed: true });
 
 export function LedgerTable({ body }: { body: LedgerBody }) {
   if (body.rows.length === 0) return <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No ledger rows yet</p>;
