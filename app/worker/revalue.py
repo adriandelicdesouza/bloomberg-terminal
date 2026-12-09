@@ -191,7 +191,8 @@ def _value_account(
         {"a": account_id, "end": end},
     ).scalar()
     try:
-        events = load_events(session, account_id)
+        # Positions on `end`, not today: a position sold later needs its mark that day.
+        events = [e for e in load_events(session, account_id) if e.trade_date <= end]
         ledger = build_ledger(events)
         ids = sorted({int(p.instrument) for p in ledger.positions})
         marks = Marks(prices=_marks(session, ids, end, run_id))
