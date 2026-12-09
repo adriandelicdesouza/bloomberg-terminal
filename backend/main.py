@@ -12,6 +12,7 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -20,7 +21,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from platform_data.result import Err
 
@@ -938,6 +939,73 @@ def trigger_alert_check():
         "alerts": results,
         "triggered": [r for r in results if r["state"] == "triggered"],
     }
+
+
+# ── Platform API (#112) ──────────────────────────────────────────────────────
+# Every /api/* request goes to the platform API on loopback. It runs before routing,
+# so the legacy /api handlers are no longer reached. Loopback only: nothing is exposed.
+PLATFORM_API_URL = os.environ.get("PLATFORM_API_URL", "http://127.0.0.1:8198").rstrip(
+    "/"
+)
+_PROXY_DROP = {
+    "host",
+    "content-length",
+    "connection",
+    "accept-encoding",
+    "transfer-encoding",
+}
+
+
+def _forward_to_platform(
+    method: str, target: str, body: bytes, headers: dict[str, str]
+):
+    req = urllib.request.Request(
+        target, data=body or None, method=method, headers=headers
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.headers.get("content-type", "application/json"), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("content-type", "application/json"), e.read()
+    except (urllib.error.URLError, OSError):
+        return None
+
+
+@app.middleware("http")
+async def platform_api_proxy(request: Request, call_next):
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    from starlette.concurrency import run_in_threadpool
+
+    body = await request.body()
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in _PROXY_DROP}
+    target = (
+        PLATFORM_API_URL
+        + request.url.path
+        + (f"?{request.url.query}" if request.url.query else "")
+    )
+    result = await run_in_threadpool(
+        _forward_to_platform, request.method, target, body, headers
+    )
+    if result is None:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unavailable",
+                "value": None,
+                "reason": "platform API unreachable",
+                "source": None,
+                "as_of": None,
+            },
+            headers={"cache-control": "no-cache"},
+        )
+    status, content_type, data = result
+    return Response(
+        content=data,
+        status_code=status,
+        media_type=content_type,
+        headers={"cache-control": "no-cache"},
+    )
 
 
 # Serve frontend
