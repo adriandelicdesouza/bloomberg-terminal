@@ -121,8 +121,8 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   const style = {
     textAlign: align,
     padding: "1px 8px",
-    whiteSpace: column.wrap ? "normal" : "nowrap",
-    overflowWrap: column.wrap ? "anywhere" : undefined,
+    whiteSpace: "normal",
+    overflowWrap: column.wrap ? "anywhere" : "break-word",
     color: cssVar(first && v.status !== "unavailable" && v.status !== "warming_up" ? "text.label" : cellTone(column, v)),
   } as const;
   const flags = "value" in v ? (v.flags ?? []) : [];
@@ -160,7 +160,7 @@ export function DataTable<R>({
   const ordered = active && sort ? sortRows(indexed, active, sort.dir) : indexed;
   const visible = ordered.slice(0, shown);
   return (
-    <div style={{ overflowX: "auto" }}>
+    <div style={{ overflowX: "auto", position: "relative" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", lineHeight: 1.2 }}>
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -190,7 +190,8 @@ export function DataTable<R>({
                     fontSize: "12px",
                     fontWeight: 500,
                     padding: "2px 8px",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                     textAlign: c.align ?? (i === 0 ? "left" : "right"),
                     position: stickyHeader ? "sticky" : undefined,
                     top: stickyHeader ? 0 : undefined,
