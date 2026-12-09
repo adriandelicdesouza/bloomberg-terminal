@@ -26,12 +26,23 @@ export interface ChartProps {
   table: DataTableSpec;
   showData?: boolean;
   /** Register a reset (page key 0). */
-  onReady?: (api: { reset: () => void }) => void;
+  onReady?: (api: ChartApi) => void;
+}
+
+/** Page-level control: reset zoom, and convert between y values and pixels (drag handles). */
+export interface ChartApi {
+  reset: () => void;
+  /** Pixel offset from the top of the chart for a y value on the first y axis. */
+  toPixel: (value: number) => number | null;
+  /** The y value at a pixel offset from the top of the chart. */
+  fromPixel: (pixel: number) => number | null;
 }
 
 type Instance = {
   setOption: (o: unknown, notMerge?: boolean) => void;
   dispatchAction: (a: Record<string, unknown>) => void;
+  convertToPixel: (finder: Record<string, unknown>, value: number) => number[] | number | undefined;
+  convertFromPixel: (finder: Record<string, unknown>, pixel: number) => number[] | number | undefined;
   resize: () => void;
   dispose: () => void;
 };
@@ -88,7 +99,17 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
       const inst = echarts.init(el.current, buildTheme()) as unknown as Instance;
       chart.current = inst;
       setReady(true);
-      onReady?.({ reset: () => inst.dispatchAction({ type: "dataZoom", start: 0, end: 100 }) });
+      onReady?.({
+        reset: () => inst.dispatchAction({ type: "dataZoom", start: 0, end: 100 }),
+        toPixel: (value) => {
+          const px = inst.convertToPixel({ yAxisIndex: 0 }, value);
+          return Array.isArray(px) ? (px[1] ?? null) : typeof px === "number" ? px : null;
+        },
+        fromPixel: (pixel) => {
+          const v = inst.convertFromPixel({ yAxisIndex: 0 }, pixel);
+          return typeof v === "number" ? v : null;
+        },
+      });
     });
     return () => {
       disposed = true;

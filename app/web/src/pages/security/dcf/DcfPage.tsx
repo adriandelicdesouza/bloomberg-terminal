@@ -9,7 +9,7 @@ import { FormField, Panel, DataTable, type Column } from "../../../design";
 import { millions, money, pct, price } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
 import { cssVar } from "../../../theme/tokens";
-import { LineItemsPanel, ScenarioPanel } from "./Scenarios";
+import { DriversPanel, ScenarioPanel } from "./Scenarios";
 import { ONE_HOUR, mapVal, panelState, useSecData, useSecurityId } from "../common";
 import type { WhatIfDefaults, WhatIfInput, WhatIfResult } from "../types";
 
@@ -49,17 +49,15 @@ export interface DcfViewProps {
   message?: string;
 }
 
-export function DcfView(p: DcfViewProps) {
+export function DcfForm(p: DcfViewProps) {
   const inputs = p.defaults && (p.defaults.status === "ok" || p.defaults.status === "stale") ? p.defaults.value.inputs : [];
-  const r = p.result && (p.result.status === "ok" || p.result.status === "stale") ? p.result.value : undefined;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     p.onRun("full");
   };
   const anyError = inputs.some((i) => inputError(p.values[i.key] ?? "") !== undefined);
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-start" }}>
-      <div style={{ flex: "2 1 360px", minWidth: 0 }}>
+    <div>
         <Panel title="DCF What-if · engine inputs" state={panelState(p.defaults)}>
           <form onSubmit={onSubmit} aria-label="DCF what-if inputs" style={{ display: "grid", gap: "6px", padding: "4px 8px" }}>
             {inputs.map((i, idx) => (
@@ -92,9 +90,15 @@ export function DcfView(p: DcfViewProps) {
             <p style={{ margin: 0, color: cssVar("text.muted") }}>Nothing is stored unless you save a scenario. Results come from the API calculator for these inputs only.</p>
           </form>
         </Panel>
-      </div>
-      <div style={{ flex: "3 1 420px", minWidth: 0, display: "grid", gap: "8px" }}>
-        <Panel title="Result" state={p.result ? panelState(p.result) : { kind: "empty", message: "Run the what-if to see a result" }}>
+    </div>
+  );
+}
+
+export function DcfResults({ result }: { result?: Val<WhatIfResult> }) {
+  const r = result && (result.status === "ok" || result.status === "stale") ? result.value : undefined;
+  return (
+    <div style={{ display: "grid", gap: "8px" }}>
+        <Panel title="Result" state={result ? panelState(result) : { kind: "empty", message: "Run the what-if to see a result" }}>
           {r && (
             <dl className="num" style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "2px 12px", margin: "4px 8px" }}>
               <dt>WACC</dt>
@@ -114,10 +118,19 @@ export function DcfView(p: DcfViewProps) {
             emptyMessage="No result yet"
           />
         </Panel>
-      </div>
     </div>
   );
 }
+
+export function DcfView(p: DcfViewProps) {
+  return (
+    <div style={{ display: "grid", gap: "8px" }}>
+      <DcfForm {...p} />
+      <DcfResults result={p.result} />
+    </div>
+  );
+}
+
 
 function shownVal(v: Val<string>): string {
   if (v.status === "ok" || v.status === "stale") return v.value;
@@ -156,9 +169,12 @@ export default function DcfPage({ route }: PageProps) {
     }
   };
 
+  // Workflow order: assumptions (drivers, with forecast levels to drag), the DCF inputs, saved scenarios, then results.
+  const ready = id.kind === "found";
   return (
-    <>
-      <DcfView
+    <div style={{ display: "grid", gap: "8px", padding: "0 8px 8px" }}>
+      {ready && <DriversPanel instrumentId={id.id} values={values} onChange={(k, v) => setEdits((prev) => ({ ...prev, [k]: v }))} />}
+      <DcfForm
         defaults={defaults}
         values={values}
         onChange={(k, v) => setEdits((prev) => ({ ...prev, [k]: v }))}
@@ -167,19 +183,17 @@ export default function DcfPage({ route }: PageProps) {
         result={result}
         message={message}
       />
-      {id.kind === "found" && (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px", padding: "0 8px 8px" }}>
-          <ScenarioPanel
-            instrumentId={id.id}
-            values={values}
-            openId={open?.id ?? null}
-            onOpen={setOpen}
-            onLoad={(inputs) => setEdits(inputs)}
-          />
-          <LineItemsPanel instrumentId={id.id} current={values} />
-        </div>
+      {ready && (
+        <ScenarioPanel
+          instrumentId={id.id}
+          values={values}
+          openId={open?.id ?? null}
+          onOpen={setOpen}
+          onLoad={(inputs) => setEdits(inputs)}
+        />
       )}
-    </>
+      <DcfResults result={result} />
+    </div>
   );
 }
 
