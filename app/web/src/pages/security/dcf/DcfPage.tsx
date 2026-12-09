@@ -9,7 +9,7 @@ import { FormField, Panel, DataTable, type Column } from "../../../design";
 import { millions, money, pct, price } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
 import { cssVar } from "../../../theme/tokens";
-import { DriversPanel, ScenarioPanel } from "./Scenarios";
+import { CHART_DRIVER_KEYS, DriversPanel, ScenarioPanel } from "./Scenarios";
 import { ONE_HOUR, mapVal, panelState, useSecData, useSecurityId } from "../common";
 import type { WhatIfDefaults, WhatIfInput, WhatIfResult } from "../types";
 
@@ -23,9 +23,16 @@ export function inputError(value: string): string | undefined {
 /** Human unit for an input, shown as text next to the label (values are never scaled here). */
 const UNIT_TEXT: Record<WhatIfInput["unit"], string> = { pct: "as decimal fraction (0.085 = 8.5%)", x: "multiple", usd: "USD", m: "USD millions", year: "year" };
 
+/** The form's own inputs: chart-defined drivers are sent as paths, never as a second value. */
+export function formInputs(values: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(values)) if (!(CHART_DRIVER_KEYS as readonly string[]).includes(k)) out[k] = v;
+  return out;
+}
+
 export function dcfBody(values: Record<string, string>, mode: "full" | "wacc", paths?: Record<string, string[]>): string {
   const inputs: Record<string, string> = {};
-  for (const [k, v] of Object.entries(values)) inputs[k] = v.trim();
+  for (const [k, v] of Object.entries(formInputs(values))) inputs[k] = v.trim();
   const body: { mode: string; inputs: Record<string, string>; paths?: Record<string, string[]> } = { mode, inputs };
   if (paths && Object.keys(paths).length > 0) body.paths = paths;
   return JSON.stringify(body);
@@ -52,7 +59,9 @@ export interface DcfViewProps {
 }
 
 export function DcfForm(p: DcfViewProps) {
-  const inputs = p.defaults && (p.defaults.status === "ok" || p.defaults.status === "stale") ? p.defaults.value.inputs : [];
+  const inputs = (p.defaults && (p.defaults.status === "ok" || p.defaults.status === "stale") ? p.defaults.value.inputs : []).filter(
+    (i) => !(CHART_DRIVER_KEYS as readonly string[]).includes(i.key),
+  );
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     p.onRun("full");
@@ -186,7 +195,7 @@ export default function DcfPage({ route }: PageProps) {
       {ready && <DriversPanel instrumentId={id.id} paths={paths} onPathChange={setPoint} />}
       <DcfForm
         defaults={defaults}
-        values={values}
+        values={formInputs(values)}
         onChange={(k, v) => setEdits((prev) => ({ ...prev, [k]: v }))}
         onRun={run}
         busy={busy}
@@ -196,7 +205,7 @@ export default function DcfPage({ route }: PageProps) {
       {ready && (
         <ScenarioPanel
           instrumentId={id.id}
-          values={values}
+          values={formInputs(values)}
           paths={paths}
           openId={open?.id ?? null}
           onOpen={setOpen}
