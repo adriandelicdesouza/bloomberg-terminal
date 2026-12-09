@@ -11,7 +11,7 @@ from platform_data.provider import ErrorKind, ProviderError
 from platform_data.result import Err, Ok
 
 from app.api.routers import pf_holdings
-from app.worker import classify
+from app.worker import classify, filings
 from app.worker.jobs import TransientError
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
@@ -81,3 +81,35 @@ def test_non_equities_are_their_own_subgroup_never_a_sector():
     assert pf_holdings.subgroup_of("etf", "Technology") == "ETF"
     assert pf_holdings.subgroup_of("option", None) == "OPTION"
     assert pf_holdings.subgroup_of("cash", None) == "CASH"
+
+
+class _Sec:
+    def __init__(self, answers):
+        self.answers = answers
+
+    def submissions_profile(self, cik):
+        return self.answers[cik]
+
+
+def test_sec_pass_stores_sic_and_counts_filers_without_one(monkeypatch):
+    monkeypatch.setattr(
+        classify,
+        "load_sec_universe",
+        lambda conn: [(1, "320193"), (2, "999"), (3, "111")],
+    )
+    stored = []
+    monkeypatch.setattr(
+        filings,
+        "upsert_sec_classification",
+        lambda conn, iid, sic, now: stored.append((iid, sic)),
+    )
+    sec = _Sec(
+        {
+            "320193": Ok((None, None, "3571")),
+            "999": Ok((None, None, None)),
+            "111": Err(ProviderError("sec", ErrorKind.NOT_FOUND, "no submissions")),
+        }
+    )
+    counts = classify.sec_sic_pass(None, sec, NOW)
+    assert counts == {"sec_classified": 1, "sec_no_sic": 1, "sec_not_found": 1}
+    assert stored == [(1, "3571")]
