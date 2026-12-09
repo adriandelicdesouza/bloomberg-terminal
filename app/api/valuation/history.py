@@ -33,7 +33,12 @@ FLOW_TAGS: dict[str, list[str]] = {
         "DepreciationAndAmortization",
         "Depreciation",
     ],
-    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+    # Filers report capex under several tags (Amazon uses ProductiveAssets).
+    "capex": [
+        "PaymentsToAcquirePropertyPlantAndEquipment",
+        "PaymentsToAcquireProductiveAssets",
+        "PropertyPlantAndEquipmentAdditions",
+    ],
 }
 INSTANT_TAGS: dict[str, list[str]] = {
     "cash": ["CashAndCashEquivalentsAtCarryingValue"],
