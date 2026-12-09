@@ -1,7 +1,7 @@
 // Security code DCF: the classic what-if (FQ9(c), issue #227). Docs: pages/SEC-DCF.md.
 // The browser computes nothing: every result and the WACC preview come from the API calculator via
 // an open POST. Nothing is stored unless you save a scenario (Scenarios.tsx); unsaved inputs live in this page only.
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { Val } from "../../../api/val";
 import { apiFetch, ApiError } from "../../../api/client";
@@ -11,6 +11,7 @@ import type { PageProps } from "../../../codes/registry";
 import { cssVar } from "../../../theme/tokens";
 import { CHART_DRIVER_KEYS, ScenarioPanel } from "./Scenarios";
 import { StatementsPanel } from "./Statements";
+import { ForecastStatementsPanel } from "./ForecastStatements";
 import { ONE_HOUR, mapVal, panelState, useSecData, useSecurityId } from "../common";
 import type { WhatIfDefaults, WhatIfInput, WhatIfResult } from "../types";
 
@@ -189,11 +190,31 @@ export default function DcfPage({ route }: PageProps) {
     }
   };
 
+  // Keep the latest run for the effects below.
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  // First load: value the base case once the defaults are in, so the page shows a fair value.
+  const defaultsReady = defaults?.status === "ok" || defaults?.status === "stale";
+  useEffect(() => {
+    if (defaultsReady && id.kind === "found") void runRef.current("full");
+  }, [defaultsReady, id.kind]);
+
+  // Drivers changed: rerun the valuation after a short pause, so fair value follows the statements.
+  const editedPaths = Object.keys(pathEdits).length > 0;
+  useEffect(() => {
+    if (!editedPaths || id.kind !== "found") return undefined;
+    const timer = setTimeout(() => void runRef.current("full"), 600);
+    return () => clearTimeout(timer);
+  }, [editedPaths, JSON.stringify(pathEdits), id.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Workflow order: assumptions (drivers, with forecast levels to drag), the DCF inputs, saved scenarios, then results.
   const ready = id.kind === "found";
   return (
     <div style={{ display: "grid", gap: "8px", padding: "0 8px 8px" }}>
       {ready && <StatementsPanel instrumentId={id.id} paths={paths} onPathChange={setPoint} />}
+      {ready && <ForecastStatementsPanel instrumentId={id.id} paths={paths} />}
       <DcfForm
         defaults={defaults}
         values={formInputs(values)}
