@@ -75,7 +75,6 @@ jobs:
           - data
           - geo
           - dcf-oracle
-          - statements
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -87,8 +86,6 @@ jobs:
           # platform-geometry depends on platform-options and platform-engine (not on PyPI): install
           # them from the repo first.
           if [ "${{ matrix.package }}" = "geometry" ]; then pip install -e packages/options -e packages/engine; fi
-          # statements' equivalence test compares against erp_engine.project() (test-only).
-          if [ "${{ matrix.package }}" = "statements" ]; then pip install -e packages/engine; fi
           pip install -e packages/${{ matrix.package }}[test]
       - name: Test package
         run: pytest packages/${{ matrix.package }}
@@ -107,7 +104,7 @@ jobs:
           pip install import-linter \
             -e packages/engine -e packages/geometry -e packages/options \
             -e packages/forex -e packages/portfolio -e packages/data \
-            -e packages/geo -e packages/dcf-oracle -e packages/statements
+            -e packages/geo -e packages/dcf-oracle
       - name: lint-imports
         # `reference` (engine tests) must be importable for its contract.
         env:
