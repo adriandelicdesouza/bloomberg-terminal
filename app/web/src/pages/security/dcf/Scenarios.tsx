@@ -2,7 +2,7 @@
 // A scenario is saved by the API from a what-if run. Opening one loads its latest inputs into the form.
 // Line items are the filing history from /api/val/{id}/inputs/{key}/history, charted per year.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { apiFetch, ApiError, getJson } from "../../../api/client";
 import type { Val } from "../../../api/val";
@@ -263,6 +263,9 @@ function DriverChart({
   const [api, setApi] = useState<ChartApi | null>(null);
   const onReady = useCallback((a: ChartApi) => setApi(a), []);
   const wrap = useRef<HTMLDivElement>(null);
+  // Handle positions depend on the axes, which change when the option is applied: redraw after each render.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => (api ? api.subscribe(redraw) : undefined), [api]);
   const history = driver.points.filter((p): p is { year: string; value: string } => p.value !== null).map((p) => [p.year, p.value] as [string, string]);
   if (history.length === 0) {
     return <p style={{ margin: 0, color: cssVar("text.muted") }}>{driver.label}: no filing history stored</p>;
