@@ -8,6 +8,32 @@ import type { RouteCtx } from "../codes/route";
 import { useShellApi } from "./context";
 import { PortfolioStrip, PortfolioSummary, QuoteData, QuoteStrip, Subtitle, TitleBar, quoteFromApi } from "./ChromeParts";
 
+/** The legacy /api/pf/summary body (snake_case, bare values). Null fields stay empty, never invented. */
+interface LegacySummary {
+  nav_usd: string | null;
+  day_pnl_usd: string | null;
+  total_pnl_usd: string | null;
+  cash_usd: string | null;
+  positions: number | null;
+  as_of: string | null;
+}
+
+function summaryFromLegacy(v: Val<LegacySummary>): Val<PortfolioSummary> {
+  if (v.status !== "ok" && v.status !== "stale") return v as Val<PortfolioSummary>;
+  const r = v.value;
+  const s: PortfolioSummary = {
+    nav: r.nav_usd ?? "",
+    dayPnl: r.day_pnl_usd ?? "",
+    dayPct: "",
+    totalPnl: r.total_pnl_usd ?? "",
+    cash: r.cash_usd ?? "",
+    positions: String(r.positions ?? 0),
+    asOf: r.as_of ?? "",
+    rates: [],
+  };
+  return { ...v, value: s } as Val<PortfolioSummary>;
+}
+
 /** The header passed to <Shell>: title bar, subtitle and the strip for the route. */
 export function Chrome({ route }: { route: RouteCtx }) {
   const api = useShellApi();
@@ -21,7 +47,7 @@ export function Chrome({ route }: { route: RouteCtx }) {
   const portQuery = useQuery({
     queryKey: ["portfolio-summary"],
     enabled: !isSecurity,
-    queryFn: () => getVal<PortfolioSummary>("/api/pf/summary"),
+    queryFn: async () => summaryFromLegacy(await getVal<LegacySummary>("/api/pf/summary")),
   });
   const context = entry?.context?.(route) ?? "";
   const [ticker = "", exchange = ""] = isSecurity ? route.sec.split(" ") : [];

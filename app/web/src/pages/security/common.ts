@@ -100,7 +100,8 @@ export function panelState(v: Val<unknown> | undefined): PanelState {
 }
 
 /** Applies f to ok and stale values only. Other states pass through unchanged. */
-export function mapVal<T, U>(v: Val<T>, f: (t: T) => U): Val<U> {
+export function mapVal<T, U>(v: Val<T> | null | undefined, f: (t: T) => U): Val<U> {
+  if (v == null) return { status: "unavailable", reason: "no value" };
   if (v.status === "ok" || v.status === "stale") return { ...v, value: f(v.value) } as Val<U>;
   return v;
 }

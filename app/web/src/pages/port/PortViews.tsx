@@ -1,6 +1,6 @@
 // PORT tab 1: Holdings, Allocation and Holding Warnings (docs/spec/frontend/pages/PORT.md).
 // Response shapes are Proposed in PORT.md (issue #112 owns /api/pf/*). Every value is a Val from the API.
-import type { Val } from "../../api/val";
+import { toVal, type Val } from "../../api/val";
 import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Column, type MenuItem, type PanelState } from "../../design";
 import { money, pct, pctChg, price, qty } from "../../format";
 import { cssVar } from "../../theme/tokens";
@@ -117,7 +117,7 @@ export function HoldingsPanel({
   group?: GroupBy;
   closed?: boolean;
 }) {
-  const excluded = data ? data.rows.filter((r) => r.last.status === "unavailable" || r.last.status === "warming_up").length : 0;
+  const excluded = data ? data.rows.filter((r) => toVal(r.last).status === "unavailable" || toVal(r.last).status === "warming_up").length : 0;
   return (
     <Panel title="Holdings - Based on Ledger ▾" state={state} flex="999 1 700px" menu={menu}>
       {data && (

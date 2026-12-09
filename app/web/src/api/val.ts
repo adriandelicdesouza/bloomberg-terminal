@@ -62,7 +62,8 @@ export interface WireVal<T = string> {
 }
 
 /** Narrow a wire value to the Val union. An ok or stale status without a value is unavailable, never a guess. */
-export function fromWire<T = string>(w: WireVal<T>): Val<T> {
+export function fromWire<T = string>(w: WireVal<T> | null | undefined): Val<T> {
+  if (w == null) return { status: "unavailable", reason: "no value" };
   const flags = w.flags?.filter((f): f is Flag => FLAGS.has(f));
   if (w.value != null && w.status === "ok") {
     return { status: "ok", value: w.value, source: w.source ?? "", as_of: w.as_of ?? "", ...(flags ? { flags } : {}) };
