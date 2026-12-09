@@ -142,7 +142,7 @@ def refresh(
 def _job(params: Mapping[str, Any]) -> Mapping[str, int]:
     """Scheduled entry point. Wires the FRED adapter into the economics facade.
 
-    Without FRED_API_KEY it fails loudly rather than writing nothing and reporting success.
+    Without FRED_API_KEY it fails loudly, never writing nothing and reporting success.
     """
     key = os.environ.get("FRED_API_KEY")
     if not key:
