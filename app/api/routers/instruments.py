@@ -64,6 +64,7 @@ class ResolveMatch(BaseModel):
     exchange: str | None
     name: str
     kind: str
+    currency: str
 
 
 class ResolveResponse(BaseModel):
@@ -137,6 +138,7 @@ def _resolve_rows(session, q: str, exch: str | None) -> list[ResolveMatch]:
             exchange=mic,
             name=inst.name,
             kind=inst.kind,
+            currency=inst.native_currency,
         )
         for inst, mic in session.execute(stmt.limit(50)).all()
     ]
@@ -190,6 +192,7 @@ def _add_from_yahoo(session, q: str) -> ResolveMatch | None:
         exchange=None,
         name=inst.name,
         kind=inst.kind,
+        currency=inst.native_currency,
     )
 
 

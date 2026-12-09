@@ -394,7 +394,7 @@ export function TrdPage() {
       if (body.matches.length === 1) {
         const m = body.matches[0] as InstrumentMatch;
         setResolvedId(m.id);
-        setResolved(`${m.name} · ${m.exchange ?? "n/a"} · currency not in resolve response`);
+        setResolved([m.name, m.exchange, m.currency].filter((part) => part).join(" · "));
       } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");
     } catch (e) {
