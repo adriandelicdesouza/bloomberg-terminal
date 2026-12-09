@@ -39,6 +39,20 @@ def _ok_value(item_val: Any) -> bool:
     )
 
 
+def _as_val(value: Any, mark: Any) -> Any:
+    """Market value from the overview as a Val, dated and sourced from its mark."""
+    if value is None or isinstance(value, dict):
+        return value
+    as_of = mark.get("as_of") if isinstance(mark, dict) else None
+    source = mark.get("source") if isinstance(mark, dict) else None
+    return {
+        "status": "ok",
+        "value": str(value),
+        "source": source or "",
+        "as_of": as_of or "",
+    }
+
+
 def _names(session: SessionDep, ids: list[int]) -> dict[int, Instrument]:
     if not ids:
         return {}
@@ -64,7 +78,7 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
         iid = int(it["instrument_id"])
         inst = names.get(iid)
         sym = inst.display_symbol if inst else str(iid)
-        mv = it.get("market_value_usd")
+        mv = _as_val(it.get("market_value_usd"), it.get("mark"))
         if _ok_value(mv):
             mv_values.append(Decimal(mv["value"]))
         else:
@@ -144,7 +158,7 @@ def allocation(session: SessionDep, account: str = "MAIN", by: str = "group") ->
     names = _names(session, [int(i["instrument_id"]) for i in items])
     buckets: dict[str, Decimal] = {}
     for it in items:
-        mv = it.get("market_value_usd")
+        mv = _as_val(it.get("market_value_usd"), it.get("mark"))
         if not _ok_value(mv):
             return {
                 "rows": [],

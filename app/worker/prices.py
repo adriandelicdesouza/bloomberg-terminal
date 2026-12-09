@@ -83,8 +83,10 @@ def load_universe(conn: psycopg.Connection, env: Mapping[str, str]) -> Universe:
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT i.id, i.display_symbol, i.native_currency
+            SELECT i.id, COALESCE(y.value, i.display_symbol), i.native_currency
             FROM ref.instruments i
+            LEFT JOIN ref.instrument_identifiers y
+              ON y.instrument_id = i.id AND y.scheme = 'yahoo' AND y.valid_to IS NULL
             WHERE i.is_active
               AND (
                 i.id IN (SELECT DISTINCT instrument_id FROM pf.trades)
@@ -104,8 +106,11 @@ def universe_of(conn: psycopg.Connection, ids: Sequence[int]) -> Universe:
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, display_symbol, native_currency FROM ref.instruments
-            WHERE is_active AND id = ANY(%s) ORDER BY display_symbol
+            SELECT i.id, COALESCE(y.value, i.display_symbol), i.native_currency
+            FROM ref.instruments i
+            LEFT JOIN ref.instrument_identifiers y
+              ON y.instrument_id = i.id AND y.scheme = 'yahoo' AND y.valid_to IS NULL
+            WHERE i.is_active AND i.id = ANY(%s) ORDER BY i.display_symbol
             """,
             (list(ids),),
         )

@@ -7,13 +7,16 @@ without one reports ``unavailable`` for its value and does not show zero.
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from platform_data.result import Err
 from portfolio.ledger import build_ledger
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.api.db.fx_daily import fx_to_usd
 from app.api.db.models_market import Mark
@@ -42,6 +45,27 @@ def accounts(session: SessionDep) -> dict:
     }
 
 
+def _latest_close(session: SessionDep, instrument_id: int) -> SimpleNamespace | None:
+    today = dt.datetime.now(ZoneInfo("America/Toronto")).date()
+    px = session.execute(
+        text(
+            "SELECT trade_date, close, currency, source FROM market.prices_daily "
+            "WHERE instrument_id = :i AND trade_date <= :d "
+            "ORDER BY trade_date DESC LIMIT 1"
+        ),
+        {"i": instrument_id, "d": today},
+    ).first()
+    if px is None:
+        return None
+    return SimpleNamespace(
+        value=Decimal(px.close),
+        currency=px.currency,
+        mark_date=px.trade_date,
+        method="close",
+        source=px.source,
+    )
+
+
 @router.get("/overview")
 def overview(session: SessionDep, account: str = "MAIN") -> dict:
     acct = session.scalar(select(Account).where(Account.name == account))
@@ -68,6 +92,10 @@ def overview(session: SessionDep, account: str = "MAIN") -> dict:
     for p in ledger.positions:
         sign = Decimal(1) if p.direction == "long" else Decimal(-1)
         mark = latest.get(int(p.instrument))
+        if mark is None:
+            # No stored mark: use the latest daily close (the NAV revalue's price).
+            # The close keeps its own date and source.
+            mark = _latest_close(session, int(p.instrument))
         row = {
             "instrument_id": int(p.instrument),
             "direction": p.direction,
