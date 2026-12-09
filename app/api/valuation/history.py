@@ -41,7 +41,8 @@ FLOW_TAGS: dict[str, list[str]] = {
     ],
 }
 INSTANT_TAGS: dict[str, list[str]] = {
-    "cash": ["CashAndCashEquivalentsAtCarryingValue"],
+    # Banks report cash and due-from-banks instead of cash and equivalents.
+    "cash": ["CashAndCashEquivalentsAtCarryingValue", "CashAndDueFromBanks"],
     "sti": ["MarketableSecuritiesCurrent", "ShortTermInvestments"],
     "current_assets": ["AssetsCurrent"],
     "current_liabilities": ["LiabilitiesCurrent"],
@@ -114,6 +115,10 @@ def shares_outstanding(
     """Latest cover-page share count: (shares, as-of date, accession)."""
     for fact, filing in _facts(session, cik, "EntityCommonStockSharesOutstanding"):
         if fact.taxonomy == "dei":
+            return fact.value, fact.period_end, filing.accession
+    # Some filers tag only the balance-sheet share count (GE).
+    for fact, filing in _facts(session, cik, "CommonStockSharesOutstanding"):
+        if fact.taxonomy == "us-gaap":
             return fact.value, fact.period_end, filing.accession
     return None
 

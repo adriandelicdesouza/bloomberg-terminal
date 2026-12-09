@@ -164,3 +164,10 @@ def test_capex_accepts_productive_assets_tag() -> None:
 
     assert "PaymentsToAcquireProductiveAssets" in FLOW_TAGS["capex"]
     assert "PaymentsToAcquirePropertyPlantAndEquipment" in FLOW_TAGS["capex"]
+
+
+def test_cash_accepts_bank_cash_due_from_banks() -> None:
+    # Banks such as Citi report CashAndDueFromBanks rather than cash equivalents.
+    from app.api.valuation.history import INSTANT_TAGS
+
+    assert "CashAndDueFromBanks" in INSTANT_TAGS["cash"]
