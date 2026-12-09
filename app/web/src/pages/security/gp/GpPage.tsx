@@ -49,15 +49,22 @@ interface HistoryRow {
   volume: Val<string>;
 }
 
+/** A blank API cell means the provider did not supply it: shown as n/a, never parsed as a number. */
+const isBlank = (s: string) => s.trim() === "";
+
+function cell(source: string, asOf: string, raw: string, fmt: (s: string) => string): Val<string> {
+  if (isBlank(raw)) return { status: "unavailable", reason: "not supplied by the source" };
+  return { status: "ok", value: fmt(raw), source, as_of: asOf };
+}
+
 function vals(source: string, asOf: string, bar: Bar): HistoryRow {
-  const wrap = (s: string) => ({ status: "ok" as const, value: s, source, as_of: asOf });
   return {
-    date: wrap(shortDate(bar[0])),
-    open: wrap(price(bar[1])),
-    high: wrap(price(bar[2])),
-    low: wrap(price(bar[3])),
-    close: wrap(price(bar[4])),
-    volume: wrap(qty(bar[5])),
+    date: { status: "ok", value: shortDate(bar[0]), source, as_of: asOf },
+    open: cell(source, asOf, bar[1], price),
+    high: cell(source, asOf, bar[2], price),
+    low: cell(source, asOf, bar[3], price),
+    close: cell(source, asOf, bar[4], price),
+    volume: cell(source, asOf, bar[5], qty),
   };
 }
 
@@ -77,8 +84,11 @@ export function GpView({ data, type, range, sec, more = false, volume = false, o
   const state = empty ? { kind: "empty" as const, message: "No price history" } : panelState(data);
   const shown = more ? bars.length : HISTORY_ROWS;
   const history = body ? [...bars].reverse().slice(0, shown).map((b) => vals(body.source, body.as_of, b)) : [];
-  const chartBars = bars.map((b) => [b[0], b[1], b[2], b[3], b[4]] as [string, string, string, string, string]);
-  const linePoints = bars.map((b) => [b[0], b[4]] as [string, string]);
+  // Charts plot only bars with every value they need; a blank value is left out, not plotted as zero.
+  const ohlcBars = bars.filter((b) => b.slice(1, 5).every((x) => !isBlank(x)));
+  const chartBars = ohlcBars.map((b) => [b[0], b[1], b[2], b[3], b[4]] as [string, string, string, string, string]);
+  const linePoints = bars.filter((b) => !isBlank(b[4])).map((b) => [b[0], b[4]] as [string, string]);
+  const volumePoints = bars.filter((b) => !isBlank(b[5])).map((b) => [b[0], b[5]] as [string, string]);
   return (
     <div style={{ display: "grid", gap: "8px" }}>
       <Panel
@@ -110,7 +120,7 @@ export function GpView({ data, type, range, sec, more = false, volume = false, o
           <LineChart ariaLabel="Price line" series={[{ name: "Close", points: linePoints, colourToken: "chart.s1" }]} xType="time" yFormat={price} height={260} />
         ))}
         {!empty && body && volume && (
-          <VolumeChart ariaLabel="Price volume" bars={bars.map((b) => [b[0], b[5]] as [string, string])} yFormat={qty} height={90} />
+          <VolumeChart ariaLabel="Price volume" bars={volumePoints} yFormat={qty} height={90} />
         )}
         {body?.adjusted && <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>Adjusted for splits and dividends</p>}
       </Panel>
