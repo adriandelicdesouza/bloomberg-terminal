@@ -1,5 +1,6 @@
 // Chrome above the tabs (#118): title bar, subtitle and the two strips. Every value comes from the API as
 // a Val and is shown with its state. No financial arithmetic here: formatting only.
+import { missingVal } from "../pages/shared/data";
 import type { Val } from "../api/val";
 import { ValueCell } from "../design/ValueCell";
 import { quoteTime, type Delay } from "../format/dates";
@@ -213,14 +214,14 @@ export function PortfolioStrip({ summary }: PortfolioStripProps) {
     <section aria-label="Portfolio" style={{ padding: "2px 8px" }}>
       <div>
         <span style={{ fontWeight: 700 }}>PORT</span> <span style={{ color: cssVar("text.label") }}>USD</span>{" "}
-        <span style={{ color: cssVar("text.label") }}>NAV</span> <span>{money(s.nav)}</span>{" "}
-        <ValueCell value={{ ...summary, value: s.dayPnl }} format={money} arrow colour="sign" />{" "}
-        <ValueCell value={{ ...summary, value: s.dayPct }} format={pctChg} colour="sign" />
+        <span style={{ color: cssVar("text.label") }}>NAV</span> <span>{s.nav === "" ? "n/a" : money(s.nav)}</span>{" "}
+        <ValueCell value={s.dayPnl === "" ? missingVal("no value") : { ...summary, value: s.dayPnl }} format={money} arrow colour="sign" />{" "}
+        <ValueCell value={s.dayPct === "" ? missingVal("no value") : { ...summary, value: s.dayPct }} format={pctChg} colour="sign" />
       </div>
       <div style={{ fontSize: "14px" }}>
         <span style={{ color: cssVar("text.label") }}>At</span> {s.asOf}{" "}
-        <span style={{ color: cssVar("text.label") }}>Tot P&amp;L</span> {money(s.totalPnl)}{" "}
-        <span style={{ color: cssVar("text.label") }}>Cash</span> {money(s.cash)}{" "}
+        <span style={{ color: cssVar("text.label") }}>Tot P&amp;L</span> {s.totalPnl === "" ? "n/a" : money(s.totalPnl)}{" "}
+        <span style={{ color: cssVar("text.label") }}>Cash</span> {s.cash === "" ? "n/a" : money(s.cash)}{" "}
         <span style={{ color: cssVar("text.label") }}>Pos</span> {s.positions}
         {s.rates.map((r) => (
           <span key={r.key}>
