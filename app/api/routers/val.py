@@ -598,7 +598,81 @@ def whatif(instrument_id: int, body: WhatIfBody, session: SessionDep) -> dict:
     }
 
 
-HISTORY_KEYS = ("revenue", "ebit", "pretax", "tax", "da", "capex", "cash")
+HISTORY_KEYS = (
+    "revenue",
+    "ebit",
+    "pretax",
+    "tax",
+    "da",
+    "capex",
+    "cash",
+    "cost_of_revenue",
+    "gross_profit",
+    "rd",
+    "sga",
+    "net_income",
+    "interest_expense",
+    "cfo",
+    "cfi",
+    "cff",
+    "buybacks",
+    "dividends",
+    "sti",
+    "current_assets",
+    "current_liabilities",
+    "debt_current",
+    "debt_noncurrent",
+    "commercial_paper",
+    "total_assets",
+    "total_liabilities",
+    "equity",
+)
+
+# Statements as charted, each in its statement order (income statement top to bottom).
+STATEMENTS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    (
+        "Income statement",
+        (
+            ("revenue", "Revenue"),
+            ("cost_of_revenue", "Cost of revenue"),
+            ("gross_profit", "Gross profit"),
+            ("rd", "Research and development"),
+            ("sga", "Selling, general and administrative"),
+            ("ebit", "Operating income (EBIT)"),
+            ("interest_expense", "Interest expense"),
+            ("pretax", "Pre-tax income"),
+            ("tax", "Income tax"),
+            ("net_income", "Net income"),
+        ),
+    ),
+    (
+        "Cash flow",
+        (
+            ("da", "Depreciation and amortisation"),
+            ("cfo", "Operating cash flow"),
+            ("capex", "Capital expenditure"),
+            ("cfi", "Investing cash flow"),
+            ("cff", "Financing cash flow"),
+            ("buybacks", "Share buybacks"),
+            ("dividends", "Dividends paid"),
+        ),
+    ),
+    (
+        "Balance sheet",
+        (
+            ("cash", "Cash and equivalents"),
+            ("sti", "Short-term investments"),
+            ("current_assets", "Current assets"),
+            ("total_assets", "Total assets"),
+            ("current_liabilities", "Current liabilities"),
+            ("debt_current", "Debt, current"),
+            ("debt_noncurrent", "Debt, non-current"),
+            ("commercial_paper", "Commercial paper"),
+            ("total_liabilities", "Total liabilities"),
+            ("equity", "Shareholders' equity"),
+        ),
+    ),
+)
 
 
 def _history_points(session: SessionDep, instrument_id: int, key: str):
@@ -622,6 +696,44 @@ def _history_points(session: SessionDep, instrument_id: int, key: str):
             }
         )
     return points, None
+
+
+@router.get("/{instrument_id}/statements/history", response_model=Val[dict])
+def statements_history(instrument_id: int, session: SessionDep) -> dict:
+    """Filing line items by statement, oldest first, in USD millions.
+
+    A line the filings do not report for a year is null. Feeds the DCF statement charts.
+    """
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return unavailable_val(problem or "no CIK available")
+    years = sorted(annual_history(session, cik, max_years=11), key=lambda y: y.end)
+    statements = []
+    for name, lines in STATEMENTS:
+        items = []
+        for key, label in lines:
+            points = []
+            for y in years:
+                v = y.get(key)
+                points.append(
+                    {
+                        "year": y.end.isoformat(),
+                        "value": None
+                        if v is None
+                        else str((v / MILLION).quantize(Decimal("0.1"))),
+                    }
+                )
+            items.append({"key": key, "label": label, "points": points})
+        statements.append({"name": name, "items": items})
+    as_of = dt.datetime.now(dt.UTC).isoformat()
+    return ok_val(
+        {"statements": statements, "unit": "USD m", "as_of": as_of},
+        "SEC companyfacts",
+        as_of,
+    )
 
 
 @router.get("/{instrument_id}/inputs/{key}/history", response_model=Val[dict])
