@@ -85,7 +85,10 @@ RETIRED_LEGACY_API_TESTS = {
 
 
 def pytest_collection_modifyitems(config, items):
-    reason = "legacy /api handler; proxied to the platform API since e0de26f78 (owner decision 2026-12-09)"
+    reason = (
+        "legacy /api handler; proxied to the platform API since e0de26f78 "
+        "(owner decision 2026-12-09)"
+    )
     for item in items:
         if item.nodeid in RETIRED_LEGACY_API_TESTS:
             item.add_marker(pytest.mark.skip(reason=reason))
