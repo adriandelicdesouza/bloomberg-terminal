@@ -569,6 +569,23 @@ class SecProvider:
     def submissions(self, cik: str) -> Result[Sequence[Observation], ProviderError]:
         return self._call({"op": "submissions", "cik": cik})
 
+    def submissions_with_address(
+        self, cik: str
+    ) -> Result[tuple[Sequence[Observation], BusinessAddress | None], ProviderError]:
+        """Filing observations plus the filer's parsed business address (or None).
+
+        One request, the same observations as :meth:`submissions`; the address is read
+        back from the payload meta written by ``_submissions_payload``.
+        """
+        result = call_with_retry(lambda: self.fetch({"op": "submissions", "cik": cik}))
+        if isinstance(result, Err):
+            return Err(result.error)
+        payload = result.value
+        meta = {key: payload.meta.get(key) or None for key, _ in _ADDRESS_META}
+        address = BusinessAddress(**{attr: meta[key] for key, attr in _ADDRESS_META})
+        has_address = any(getattr(address, attr) for _, attr in _ADDRESS_META)
+        return Ok((payload.values, address if has_address else None))
+
     def company_tickers(self) -> dict[str, str]:
         """SEC's ticker list as {TICKER: zero-padded CIK}. Raises ProviderError.
 

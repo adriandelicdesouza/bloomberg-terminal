@@ -132,9 +132,13 @@ class EngineValuator:
         # enterprise value is not positive, all of the value is terminal and the exit multiple is 0.
         last = len(revenues) - 1
         ebitda_n = revenues[last] * (_at(draw, "ebit_margin", last) + _at(draw, "da_pct", last))
+        # tv_share is meaningful only when EV > 0 and the explicit-period PV (EV - PV(TV)) >= 0
+        # (issue #281). Other draws keep the convention values above but are flagged.
+        meaningful = ev > 0 and (ev - pv_tv) >= 0
         return {
             "implied_price": float(result.per_share.value),
             "enterprise_value": ev,
             "tv_share": pv_tv / ev if ev > 0 else 1.0,
             "exit_multiple": tv / ebitda_n if ebitda_n > 0 else 0.0,
+            "tv_meaningful": 1.0 if meaningful else 0.0,
         }

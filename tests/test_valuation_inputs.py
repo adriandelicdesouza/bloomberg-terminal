@@ -155,3 +155,26 @@ def test_derived_ebit_is_flagged_and_explained() -> None:
     assert "ebit_derived" in a.flags
     margin_note = next(n for n in a.notes if n.key == "ebit_margin")
     assert "pretax income plus interest" in margin_note.rule
+
+
+def test_capex_accepts_productive_assets_tag() -> None:
+    # Amazon reports capex as PaymentsToAcquireProductiveAssets, not the PP&E tag.
+    # Without this alias its VAL inputs were unavailable ("no capital expenditure").
+    from app.api.valuation.history import FLOW_TAGS
+
+    assert "PaymentsToAcquireProductiveAssets" in FLOW_TAGS["capex"]
+    assert "PaymentsToAcquirePropertyPlantAndEquipment" in FLOW_TAGS["capex"]
+
+
+def test_cash_accepts_bank_cash_due_from_banks() -> None:
+    # Banks such as Citi report CashAndDueFromBanks rather than cash equivalents.
+    from app.api.valuation.history import INSTANT_TAGS
+
+    assert "CashAndDueFromBanks" in INSTANT_TAGS["cash"]
+
+
+def test_capex_accepts_reit_capital_improvements() -> None:
+    # REITs (ESS, MAA, O) report capex as capital improvements, not PP&E purchases.
+    from app.api.valuation.history import FLOW_TAGS
+
+    assert "PaymentsForCapitalImprovements" in FLOW_TAGS["capex"]

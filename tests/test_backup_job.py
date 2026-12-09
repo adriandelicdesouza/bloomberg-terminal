@@ -34,8 +34,14 @@ class FakeRunner:
 def env_for(tmp_path, keep="3"):
     pw = tmp_path / "pw"
     pw.write_text("s3cret\n")
-    return {"BACKUP_DIR": str(tmp_path / "b"), "BACKUP_KEEP": keep, "PGHOST": "db",
-            "PGUSER": "platform", "PGPASSWORD_FILE": str(pw), "PATH": "/usr/bin"}  # fmt: skip
+    return {
+        "BACKUP_DIR": str(tmp_path / "b"),
+        "BACKUP_KEEP": keep,
+        "PGHOST": "db",
+        "PGUSER": "platform",
+        "PGPASSWORD_FILE": str(pw),
+        "PATH": "/usr/bin",
+    }
 
 
 def test_registered_and_scheduled_at_0315_toronto():

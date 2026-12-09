@@ -1,4 +1,5 @@
-"""Portfolio statistics: performance ratios, benchmark regression, tail risk, and covariance-based risk decomposition."""
+"""Portfolio statistics: performance ratios, benchmark regression, tail risk, and
+covariance-based risk decomposition."""
 
 from __future__ import annotations
 
@@ -90,7 +91,8 @@ def perf_stats(
 
 
 def risk_decomp(rets, weights: dict[str, float], bench_ret=None) -> dict:
-    """rets: DataFrame of daily returns (columns = tickers). weights sum to 1 over held names."""
+    """rets: DataFrame of daily returns (columns = tickers). weights sum to 1 over held
+    names."""
     cols = [c for c in weights if c in rets.columns and rets[c].notna().sum() > 30]
     if len(cols) < 2:
         return {"note": "not enough holdings history"}

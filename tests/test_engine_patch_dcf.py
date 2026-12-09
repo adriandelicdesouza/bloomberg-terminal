@@ -2,10 +2,14 @@
 
 Two checks on the classic DCF route:
 
-1. The engine is actually run for the request, and the headline value is the engine's own
-   per-share figure (the call is counted, and the real result is compared with the response).
-2. With the adapter's engine output replaced by a sentinel, the sentinel reaches the headline
-   per-share value and the projection table. So no DCF number is computed outside the adapter.
+1. The engine is actually run for the request, and the headline value is the engine's
+own
+   per-share figure (the call is counted, and the real result is compared with the
+   response).
+2. With the adapter's engine output replaced by a sentinel, the sentinel reaches the
+headline
+   per-share value and the projection table. So no DCF number is computed outside the
+   adapter.
 """
 
 import pytest

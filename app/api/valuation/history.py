@@ -33,10 +33,20 @@ FLOW_TAGS: dict[str, list[str]] = {
         "DepreciationAndAmortization",
         "Depreciation",
     ],
-    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+    # Filers report capex under several tags (Amazon uses ProductiveAssets).
+    "capex": [
+        "PaymentsToAcquirePropertyPlantAndEquipment",
+        "PaymentsToAcquireProductiveAssets",
+        "PropertyPlantAndEquipmentAdditions",
+        # REITs report capex as capital improvements and development spend.
+        "PaymentsForCapitalImprovements",
+        "PaymentsToAcquireAndDevelopRealEstate",
+        "PaymentsToDevelopRealEstateAssets",
+    ],
 }
 INSTANT_TAGS: dict[str, list[str]] = {
-    "cash": ["CashAndCashEquivalentsAtCarryingValue"],
+    # Banks report cash and due-from-banks instead of cash and equivalents.
+    "cash": ["CashAndCashEquivalentsAtCarryingValue", "CashAndDueFromBanks"],
     "sti": ["MarketableSecuritiesCurrent", "ShortTermInvestments"],
     "current_assets": ["AssetsCurrent"],
     "current_liabilities": ["LiabilitiesCurrent"],
@@ -46,6 +56,7 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "commercial_paper": ["CommercialPaper"],
 }
 MAX_YEARS = 5
+INSTANT_TOLERANCE_DAYS = 10
 
 
 @dataclass(frozen=True)
@@ -78,7 +89,9 @@ def _pick(
     return out
 
 
-def annual_history(session: Session, cik: str) -> list[Year]:
+def annual_history(
+    session: Session, cik: str, max_years: int = MAX_YEARS
+) -> list[Year]:
     """Newest-first annual years that have both revenue and operating income."""
     flows = {k: _pick(session, cik, t, "annual") for k, t in FLOW_TAGS.items()}
     # Some filers (IBM) tag no operating income. Fall back to pretax income plus
@@ -91,14 +104,19 @@ def annual_history(session: Session, cik: str) -> list[Year]:
                 "derived:pretax+interest_expense",
                 pretax.accession,
             )
-    ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:MAX_YEARS]
+    ends = sorted(set(flows["revenue"]) & set(flows["ebit"]), reverse=True)[:max_years]
     instants = {k: _pick(session, cik, t, "instant") for k, t in INSTANT_TAGS.items()}
     years: list[Year] = []
     for end in ends:
         year = Year(end)
-        for key, series in {**flows, **instants}.items():
+        for key, series in flows.items():
             if end in series:
                 year.items[key] = series[end]
+        for key, series in instants.items():
+            # A balance sheet date can sit a few days off the fiscal year end (PG, MMM).
+            near = [d for d in series if abs((d - end).days) <= INSTANT_TOLERANCE_DAYS]
+            if near:
+                year.items[key] = series[min(near, key=lambda d: abs((d - end).days))]
         years.append(year)
     return years
 
@@ -109,6 +127,18 @@ def shares_outstanding(
     """Latest cover-page share count: (shares, as-of date, accession)."""
     for fact, filing in _facts(session, cik, "EntityCommonStockSharesOutstanding"):
         if fact.taxonomy == "dei":
+            return fact.value, fact.period_end, filing.accession
+    # Some filers tag only the balance-sheet share count (GE).
+    for fact, filing in _facts(session, cik, "CommonStockSharesOutstanding"):
+        if fact.taxonomy == "us-gaap":
+            return fact.value, fact.period_end, filing.accession
+    # SEC's companyfacts carries no cover or balance-sheet count for some filers
+    # (META). The latest weighted-average basic count is the closest stored share
+    # figure. It is an average over the period, so it is labelled as such.
+    for fact, filing in _facts(
+        session, cik, "WeightedAverageNumberOfSharesOutstandingBasic"
+    ):
+        if fact.taxonomy == "us-gaap":
             return fact.value, fact.period_end, filing.accession
     return None
 

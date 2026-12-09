@@ -1,4 +1,5 @@
-"""Economic series refresh job (#143, series part). Fake facade, real Postgres when set."""
+"""Economic series refresh job (#143, series part). Fake facade, real Postgres when
+set."""
 
 import datetime as dt
 import os
@@ -49,8 +50,9 @@ def test_window_defaults_and_backfill_bounds():
         econ._window({"slot": SLOT, "from": "2026-12-02", "to": "2026-12-01"})
 
 
-def test_scheduled_entry_point_fails_loudly_without_facade():
-    with pytest.raises(RuntimeError, match="no economics facade"):
+def test_scheduled_entry_point_fails_loudly_without_fred_key(monkeypatch):
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="FRED_API_KEY is not set"):
         REGISTRY["econ_refresh"].fn({"slot": SLOT})
 
 

@@ -89,18 +89,18 @@ export function quoteFromApi(raw: unknown): Val<QuoteData> | undefined {
   const s = r.value as Record<string, string | null | undefined>;
   const value: QuoteData = {
     last: s.last ?? "",
-    change: "",
+    change: s.change ?? "",
     at: r.as_of ?? "",
     delay: "delayed",
     bid: s.bid ?? null,
     ask: s.ask ?? null,
     bidSize: s.bid_size ?? null,
     askSize: s.ask_size ?? null,
-    volume: null,
-    open: null,
-    high: null,
-    low: null,
-    valueTraded: null,
+    volume: s.volume ?? null,
+    open: s.open ?? null,
+    high: s.high ?? null,
+    low: s.low ?? null,
+    valueTraded: s.value_traded ?? null,
   };
   return { status: "ok", value, source: r.source ?? "", as_of: r.as_of ?? "" } as Val<QuoteData>;
 }

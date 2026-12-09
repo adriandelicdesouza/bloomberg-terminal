@@ -38,6 +38,18 @@ daily = true
 
 # Fills a ticker opened in the terminal (prices, CIK and filings, one chain snapshot)
 # without waiting for the nightly jobs. Does nothing when no instrument is empty.
+# Daily digest from stored data (#150). Sends nothing (outbound is off). After the nightly revalue.
+[jobs.digest]
+cron = "0 23 * * 1-5"
+description = "Daily digest from stored NAV, P&L, events and filings into notify.digests (#150)"
+daily = true
+
+# FRED economic series refresh (#143). Overnight, after US releases settle. Daily.
+[jobs.econ_refresh]
+cron = "0 7 * * *"
+description = "FRED economic series refresh into econ.observations (#143)"
+daily = true
+
 [jobs.hydrate_new]
 cron = "*/2 * * * *"
 description = "Fill prices, filings and options for tickers with no stored data"

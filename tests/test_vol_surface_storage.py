@@ -1,6 +1,7 @@
 """Store a fitted SVI/SSVI/raw_interp surface in market.vol_surfaces (#108).
 
-Runs only when PF_TEST_DATABASE_URL names a disposable, fresh Postgres 17 database, because the
+Runs only when PF_TEST_DATABASE_URL names a disposable, fresh Postgres 17 database,
+because the
 fixture migrates it to head and deletes its own rows. Skipped otherwise.
 """
 
@@ -16,7 +17,8 @@ import pytest
 from options_platform.surface.ssvi import fit_ssvi_surface, ssvi_total_variance
 from options_platform.surface.svi import SliceInput, SVIParams, fit_surface
 
-# Synthetic chain helpers, mirrored from packages/options/tests/surface_fixtures.py (not importable
+# Synthetic chain helpers, mirrored from packages/options/tests/surface_fixtures.py (not
+# importable
 # from the root test run).
 SPOT = 100.0
 RATE = 0.04
@@ -92,7 +94,8 @@ def session(monkeypatch):
     with engine.begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO ref.currencies (code, name, minor_units, source, retrieved_at)"
+                "INSERT INTO ref.currencies (code, name, minor_units, source, "
+                "retrieved_at)"
                 " VALUES ('USD', 'US Dollar', 2, 'test', now()) ON CONFLICT DO NOTHING"
             )
         )
@@ -116,8 +119,10 @@ def _underlying(session) -> int:
 
     return session.execute(
         text(
-            "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency, is_active,"
-            " source, retrieved_at) VALUES ('equity', 'TSTSURF', 'Synthetic test', 'USD', true,"
+            "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency, "
+            "is_active,"
+            " source, retrieved_at) VALUES ('equity', 'TSTSURF', 'Synthetic test', "
+            "'USD', true,"
             " 'test', now()) RETURNING id"
         )
     ).scalar_one()

@@ -56,7 +56,8 @@ def session(monkeypatch):
         ):
             conn.execute(
                 text(
-                    "INSERT INTO ref.currencies (code, name, minor_units, source, retrieved_at)"
+                    "INSERT INTO ref.currencies (code, name, minor_units, source, "
+                    "retrieved_at)"
                     " VALUES (:c, :n, 2, 'test', now()) ON CONFLICT DO NOTHING"
                 ),
                 {"c": code, "n": name},

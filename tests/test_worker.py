@@ -72,7 +72,8 @@ def db(monkeypatch):
     command.upgrade(cfg, "head")
     conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
     conn.execute(
-        "INSERT INTO jobs.definitions (name, schedule) VALUES ('heartbeat', '*/15 * * * *'),"
+        "INSERT INTO jobs.definitions (name, schedule) VALUES ('heartbeat', '*/15 * * "
+        "* *'),"
         " ('flaky', '0 * * * *'), ('broken', '0 * * * *')"
     )
     conn.commit()

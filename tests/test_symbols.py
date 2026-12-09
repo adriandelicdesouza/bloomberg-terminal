@@ -94,7 +94,8 @@ def test_market_history_endpoint_maps_spx(seen):
 
 
 def test_failed_lookup_is_clean_error_not_crash(monkeypatch):
-    """Upstream failures for the mapped symbol give the existing clean 404, not a 500."""
+    """Upstream failures for the mapped symbol give the existing clean 404, not a
+    500."""
 
     class NoData:
         def __init__(self, ticker, session=None):

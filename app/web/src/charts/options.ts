@@ -21,6 +21,8 @@ export interface LineSeries {
   style?: LineStyleName;
   colourToken: ChartToken;
   width?: number;
+  /** Quote dots only: no line, one symbol per point. */
+  dots?: boolean;
 }
 
 export interface LineProps {
@@ -49,11 +51,14 @@ function lineSeries(s: LineSeries) {
   return {
     type: "line",
     name: s.name,
-    showSymbol: false,
+    showSymbol: s.dots === true,
+    symbolSize: s.dots ? 5 : 4,
     // [x, plotY, rawY]: the raw string feeds the readout.
     data: s.points.map(([x, y]) => [x, num(y), y]),
     encode: { x: 0, y: 1 },
-    lineStyle: { color: hexOf(s.colourToken), width: s.width ?? 1, type: DASH[s.style ?? "solid"] },
+    lineStyle: s.dots
+      ? { width: 0, opacity: 0 }
+      : { color: hexOf(s.colourToken), width: s.width ?? 1, type: DASH[s.style ?? "solid"] },
     itemStyle: { color: hexOf(s.colourToken) },
   };
 }

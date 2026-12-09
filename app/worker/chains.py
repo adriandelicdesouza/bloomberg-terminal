@@ -74,9 +74,9 @@ from app.api.db.models_market import (
 from app.api.db.models_market import VolSurfaceInput as VolSurfaceInputRow
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.db.vol_surface_store import store_vol_surface
+from app.worker import prices as _prices_mod  # cycle: prices imports jobs
 from app.worker.config import conninfo
 from app.worker.jobs import Job, TransientError, register, slot_key
-from app.worker.prices import load_universe
 from app.worker.quality import record_flags
 
 NAME = "chain_snapshot"
@@ -528,7 +528,7 @@ def _chain_universe(
     A ticker opened on SURF is created as an instrument, so it gets a chain from the
     next run without being a holding or a watchlist entry.
     """
-    base = list(load_universe(conn, env).instruments)
+    base = list(_prices_mod.load_universe(conn, env).instruments)
     seen = {iid for iid, _, _ in base}
     with conn.cursor() as cur:
         cur.execute(

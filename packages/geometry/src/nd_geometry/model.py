@@ -37,6 +37,8 @@ class Output:
             raise ValueError(f"output name {self.name!r} must be a valid identifier")
 
 
+FLAG_PREFIX = "flag_"
+
 ModelFunction = Callable[[dict[str, float]], Mapping[str, float]]
 
 
@@ -73,6 +75,17 @@ class Model:
 
     def evaluate(self, values: Mapping[str, float]) -> dict[str, float]:
         """Run the model on named inputs and return named, validated outputs."""
+        return self.evaluate_with_flags(values)[0]
+
+    def evaluate_with_flags(
+        self, values: Mapping[str, float]
+    ) -> tuple[dict[str, float], dict[str, bool]]:
+        """Run the model; return (outputs, flags).
+
+        A model function may return extra keys named `flag_<output>`. Each one is a validity
+        flag for that output at this point (True when the output is meaningful). Flags are split
+        off here and are not outputs. Models without flags return an empty dict.
+        """
         missing = set(self.input_names) - set(values)
         unknown = set(values) - set(self.input_names)
         if missing:
@@ -81,6 +94,11 @@ class Model:
             raise ValueError(f"unknown inputs: {sorted(unknown)}")
 
         result = dict(self.function({name: float(values[name]) for name in self.input_names}))
+        flags = {
+            key[len(FLAG_PREFIX) :]: bool(result.pop(key))
+            for key in list(result)
+            if key.startswith(FLAG_PREFIX)
+        }
         if set(result) != set(self.output_names):
             raise ValueError(f"model must return exactly the outputs {sorted(self.output_names)}")
 
@@ -88,4 +106,4 @@ class Model:
             if not np.isfinite(result[name]):
                 raise ValueError(f"output {name!r} is not finite at these inputs")
 
-        return {name: float(result[name]) for name in self.output_names}
+        return {name: float(result[name]) for name in self.output_names}, flags

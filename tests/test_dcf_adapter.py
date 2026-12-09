@@ -1,4 +1,5 @@
-"""Classic DCF on erp_engine (#62): adapter mapping, working-capital terminal value, route uses the engine."""
+"""Classic DCF on erp_engine (#62): adapter mapping, working-capital terminal value,
+route uses the engine."""
 
 import pytest
 from fastapi.testclient import TestClient

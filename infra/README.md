@@ -45,6 +45,21 @@ The directory needs group execute (`750`) so the group can reach the file.
 Other host users get no access. If `migrate` reports "permission denied" on
 `/run/secrets/postgres_password`, the group or mode is wrong.
 
+### Write token (optional)
+
+State-changing `/api` routes need a write token for requests that arrive through
+Cloudflare (see `app/api/auth.py`). LAN and Tailscale requests need none. To set
+the token for the API, write it to a file in the secrets directory:
+
+```sh
+umask 077 && printf 'TERMINAL_API_TOKEN=%s\n' "$(openssl rand -hex 24)" > "$PLATFORM_SECRETS_DIR/terminal_api.env"
+```
+
+`compose.yaml` loads that file into the `api` service with `env_file`. It is
+optional, so a missing file leaves public writes refused. After you change it,
+recreate the API with `docker compose ... up -d --no-deps api`. Enter the same
+value once in the site's Settings page to send it on writes.
+
 The `worker` service (uid 10001) reads the same file, so it gets the same
 `group_add`. Both services need the group, or the `chmod 640` above locks the
 worker out.

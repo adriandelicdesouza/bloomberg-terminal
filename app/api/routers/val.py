@@ -15,12 +15,23 @@ from erp_engine.core.errors import EngineError
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument
 from app.api.db.models_val import ValuationRun
 from app.api.deps import SessionDep, iso, not_found
 from app.api.val import Val, ok_val, unavailable_val
+from app.api.vals import request_hydrate
 from app.api.valuation import runner
 from app.api.valuation.assumptions import Unavailable, capm_wacc
+from app.api.valuation.history import annual_history
+from app.api.valuation.input_series import (
+    DEFAULT_WINDOW,
+    MIN_SELF_HISTORY,
+    WINDOWS,
+    cagr,
+    histogram,
+    percentile_rank,
+)
 from app.api.valuation.market import closes
 from app.api.valuation.service import Bundle, get_bundle
 
@@ -110,6 +121,9 @@ def _pts_change(cur: D, prior: D | None) -> str | None:
 def latest(instrument_id: int, session: SessionDep) -> dict:
     b = _bundle(session, instrument_id)
     if not isinstance(b, Bundle):
+        # Missing data for a loaded security: queue a fetch. Unknown ids get none.
+        if session.get(Instrument, instrument_id) is not None:
+            request_hydrate(session, instrument_id, "fair value unavailable")
         return b
     a, res, prior = b.assumptions, b.result, b.prior
     as_of = iso(b.run.run_ts)
@@ -520,7 +534,7 @@ def whatif(instrument_id: int, body: WhatIfBody, session: SessionDep) -> dict:
             a.rf, a.beta, a.erp, a.spread, a.tax, market_cap, a.debt
         )
         a = a.with_overrides(ke=ke, wacc=wacc)
-        wacc_val = ok_val(_q(wacc), "erp_engine WACC", as_of)
+        wacc_val = ok_val(_pct(wacc), "erp_engine WACC", as_of)
         if body.mode == "wacc":
             reason = "WACC preview only"
             return {
@@ -551,3 +565,183 @@ def whatif(instrument_id: int, body: WhatIfBody, session: SessionDep) -> dict:
         "rows": rows,
         "as_of": as_of,
     }
+
+
+HISTORY_KEYS = ("revenue", "ebit", "pretax", "tax", "da", "capex", "cash")
+
+
+def _history_points(session: SessionDep, instrument_id: int, key: str):
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return None, unavailable_val(problem or "no CIK available")
+    # Ten years of history for the 10-year CAGR; the valuation keeps its own five.
+    years = annual_history(session, cik, max_years=11)
+    points = []
+    for y in years:
+        item = y.items.get(key)
+        points.append(
+            {
+                "year": y.end.isoformat(),
+                "value": None if item is None else str(item.value),
+                "tag": None if item is None else item.tag,
+                "accession": None if item is None else item.accession,
+            }
+        )
+    return points, None
+
+
+@router.get("/{instrument_id}/inputs/{key}/history", response_model=Val[dict])
+def input_history(instrument_id: int, key: str, session: SessionDep) -> dict:
+    """Annual history of one filing-derived input, newest first (spec 12)."""
+    if key not in HISTORY_KEYS:
+        raise HTTPException(status_code=404, detail=f"no history for input {key}")
+    points, problem = _history_points(session, instrument_id, key)
+    if problem is not None:
+        return problem
+    return ok_val({"key": key, "points": points}, "SEC companyfacts", None)
+
+
+@router.get("/{instrument_id}/inputs/{key}/cagr", response_model=Val[dict])
+def input_cagr(
+    instrument_id: int,
+    key: str,
+    session: SessionDep,
+    windows: str = "3,5,10",
+    default: int = DEFAULT_WINDOW,
+) -> dict:
+    """CAGR over 3, 5 and 10 years from the annual history (spec 12)."""
+    if key not in HISTORY_KEYS:
+        raise HTTPException(status_code=404, detail=f"no history for input {key}")
+    try:
+        wanted = [int(w) for w in windows.split(",") if w.strip()]
+    except ValueError:
+        raise HTTPException(
+            status_code=422, detail="windows must be integers"
+        ) from None
+    if any(w not in WINDOWS for w in wanted) or default not in WINDOWS:
+        raise HTTPException(status_code=422, detail="windows must be 3, 5 or 10")
+    points, problem = _history_points(session, instrument_id, key)
+    if problem is not None:
+        return problem
+    series = [
+        (
+            dt.date.fromisoformat(p["year"]),
+            None if p["value"] is None else Decimal(p["value"]),
+        )
+        for p in points
+    ]
+    out = []
+    for w in wanted:
+        rate, base_year = cagr(series, w)
+        out.append(
+            {
+                "years": w,
+                "cagr": None
+                if rate is None
+                else format(rate.quantize(Decimal("0.000001")), "f"),
+                # Percent units for display, so the browser does no arithmetic.
+                "cagr_pct": None
+                if rate is None
+                else format((rate * 100).quantize(Decimal("0.01")), "f"),
+                "base_year": base_year,
+                "status": "ok" if rate is not None else "unavailable",
+                "reason": None if rate is not None else f"not enough {w}Y history",
+            }
+        )
+    return ok_val(
+        {"key": key, "windows": out, "default_years": default}, "SEC companyfacts", None
+    )
+
+
+class ForecastPreviewBody(BaseModel):
+    """Scalar overrides from the input graphs (spec 12, slice 2). Nothing is stored."""
+
+    overrides: dict[str, str]
+
+
+@router.post("/{instrument_id}/forecast/preview")
+def forecast_preview(
+    instrument_id: int, body: ForecastPreviewBody, session: SessionDep
+) -> dict:
+    """Fair value with the given inputs changed, and the change against the stored run.
+
+    Same engine call as the what-if route. The stored fair value is the baseline.
+    Returns the preview and delta, both from erp_engine; nothing is written.
+    """
+    b = _bundle(session, instrument_id)
+    if not isinstance(b, Bundle):
+        return b
+    base = b.result.per_share.value
+    preview = whatif(
+        instrument_id, WhatIfBody(mode="full", inputs=body.overrides), session
+    )
+    fv = preview.get("fair_value") or {}
+    if fv.get("status") != "ok":
+        return {
+            "status": "unavailable",
+            "reason": fv.get("reason") or "preview unavailable",
+        }
+    value = D(fv["value"])
+    delta = (value / base - 1) * 100 if base else None
+    as_of = iso(b.run.run_ts)
+    return ok_val(
+        {
+            "fair_value": str(value.quantize(D("0.0001"))),
+            "baseline": str(base.quantize(D("0.0001"))),
+            "delta_pct": None if delta is None else str(delta.quantize(D("0.0001"))),
+            "stored": False,
+        },
+        "erp_engine",
+        as_of,
+    )
+
+
+@router.get("/{instrument_id}/inputs/{key}/distribution", response_model=Val[dict])
+def input_distribution(
+    instrument_id: int, key: str, session: SessionDep, value: str | None = None
+) -> dict:
+    """Own-history distribution of one input, with an optional value's percentile.
+
+    Peer histograms wait for the peer set (spec 12). Under five years of history is
+    unavailable, never a thin chart.
+    """
+    if key not in HISTORY_KEYS:
+        raise HTTPException(status_code=404, detail=f"no history for input {key}")
+    points, problem = _history_points(session, instrument_id, key)
+    if problem is not None:
+        return problem
+    values = [Decimal(p["value"]) for p in points if p["value"] is not None]
+    if len(values) < MIN_SELF_HISTORY:
+        return unavailable_val(
+            f"Not enough history for a self histogram "
+            f"({len(values)} of {MIN_SELF_HISTORY} years)"
+        )
+    probe = None
+    if value is not None:
+        try:
+            probe = Decimal(value.strip())
+        except InvalidOperation:
+            raise HTTPException(
+                status_code=422, detail="value is not a decimal"
+            ) from None
+    bins = [
+        {"lo": format(lo, "f"), "hi": format(hi, "f"), "count": n}
+        for lo, hi, n in histogram(values)
+    ]
+    pct = percentile_rank(values, probe) if probe is not None else None
+    return ok_val(
+        {
+            "key": key,
+            "bins": bins,
+            "n": len(values),
+            "scope": "self",
+            "percentile": None
+            if pct is None
+            else format(pct.quantize(Decimal("0.1")), "f"),
+        },
+        "SEC companyfacts",
+        None,
+    )

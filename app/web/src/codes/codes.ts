@@ -137,6 +137,7 @@ export const CODES: CodeEntry[] = [
     hints: [
       { key: "5", text: "financials", command: "5" },
       { key: "6", text: "ownership", command: "6" },
+      { key: "GEO", text: "map", command: "GEO" },
     ],
     page: lazy(() => import("../pages/security/des/DesPage")),
   }),

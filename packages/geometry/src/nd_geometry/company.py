@@ -72,6 +72,13 @@ class CompanyAnalysis:
                 else "Gaussian copula over the drivers"
             ),
         ]
+        if self.result.not_meaningful_share() > 0:
+            low, high = self.result.support("tv_share")
+            out.append(
+                f"tv_share bounds {low:.4g} .. {high:.4g} (meaningful draws only); "
+                f"{self.result.not_meaningful_share():.1%} of draws not_meaningful "
+                "(EV <= 0 or explicit-period PV < 0)"
+            )
         if self.independent is not None:
             out.append(
                 "Price sd, independent vs correlated: "

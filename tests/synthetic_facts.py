@@ -1,4 +1,5 @@
-"""Synthetic SEC company facts for tests: a steady grower, nine fiscal years, no network."""
+"""Synthetic SEC company facts for tests: a steady grower, nine fiscal years, no
+network."""
 
 from __future__ import annotations
 
@@ -39,7 +40,8 @@ def make_raw(
     base: float = 1_000e6,
     growths: dict | None = None,
 ) -> dict:
-    """Facts for revenue growing at `growth` (or at `growths[year]` where given), with ratios exactly as given."""
+    """Facts for revenue growing at `growth` (or at `growths[year]` where given), with
+    ratios exactly as given."""
     rev = {FIRST_YEAR: base}
     for y in range(FIRST_YEAR + 1, LAST_YEAR + 1):
         rev[y] = rev[y - 1] * (1 + (growths or {}).get(y, growth))
@@ -47,7 +49,8 @@ def make_raw(
     tags = {
         "Revenues": [_flow(y, rev[y]) for y in rev],
         "OperatingIncomeLoss": [_flow(y, rev[y] * margin) for y in rev],
-        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest": [
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
+        "ExtraordinaryItemsNoncontrollingInterest": [
             _flow(y, rev[y] * margin) for y in rev
         ],
         "IncomeTaxExpenseBenefit": [_flow(y, rev[y] * margin * tax) for y in rev],

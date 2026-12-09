@@ -59,7 +59,8 @@ def test_live_plan_has_88_trades_and_matches_live_realized_pnl():
     assert len(plan.importable) == 88
     assert plan.errors == []
     avg = sum(plan.realized_avg_cost.values(), Decimal(0))
-    # The live API reports realized 4455.719954376223 (GET /api/pf/overview, 2026-12-07).
+    # The live API reports realized 4455.719954376223 (GET /api/pf/overview,
+    # 2026-12-07).
     assert abs(avg - Decimal("4455.719954376223")) < Decimal("0.000001")
 
 
@@ -127,7 +128,8 @@ def test_alerts_read_from_sqlite_and_missing_file_is_none(tmp_path):
         "threshold REAL, active INTEGER)"
     )
     con.execute(
-        "INSERT INTO alerts (ticker, condition, threshold, active) VALUES ('ANF','above',150,1)"
+        "INSERT INTO alerts (ticker, condition, threshold, active) VALUES "
+        "('ANF','above',150,1)"
     )
     con.commit()
     con.close()
@@ -200,7 +202,8 @@ def test_apply_is_idempotent_and_leaves_sources_untouched(migrated_url, tmp_path
         "threshold REAL, active INTEGER)"
     )
     con.execute(
-        "INSERT INTO alerts (ticker, condition, threshold, active) VALUES ('ANF','above',150,1)"
+        "INSERT INTO alerts (ticker, condition, threshold, active) VALUES "
+        "('ANF','above',150,1)"
     )
     con.commit()
     con.close()

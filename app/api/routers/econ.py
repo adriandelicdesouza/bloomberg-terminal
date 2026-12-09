@@ -225,7 +225,7 @@ def dashboard(group: str, session: SessionDep) -> dict:
         raise not_found(f"dashboard group {group}")
     label, members = found
     rows = [_indicator_row(session, sid, fmt) for sid, fmt in members]
-    if not any(r["last"]["status"] == "ok" for r in rows):
+    if not any(r["last"].status == "ok" for r in rows):
         return {
             "status": "unavailable",
             "reason": f"no stored observations for the {label} group",

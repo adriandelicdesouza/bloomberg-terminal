@@ -24,9 +24,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from platform_data.result import Err
 
-# SEC asks for a contact in the User-Agent ("Name you@example.com"); www.sec.gov answers 403
-# without one, and the geometry package refuses to call SEC without an "@". It comes from
-# SEC_USER_AGENT (standard name, DG-10), or the legacy ND_SEC_USER_AGENT, or the git-ignored file
+# SEC asks for a contact in the User-Agent ("Name you@example.com"); www.sec.gov answers
+# 403
+# without one, and the geometry package refuses to call SEC without an "@". It comes
+# from
+# SEC_USER_AGENT (standard name, DG-10), or the legacy ND_SEC_USER_AGENT, or the
+# git-ignored file
 # data/sec_user_agent. No personal default lives in source.
 SEC_UA_FILE = Path(__file__).resolve().parent.parent / "data" / "sec_user_agent"
 
@@ -97,14 +100,17 @@ CSP = "; ".join(
 AUTH_MESSAGES = {
     "no_token": "Changes from outside the local network need the terminal write token.",
     "bad_token": "The terminal write token is wrong.",
-    "no_token_configured": "Changes from outside the local network are disabled: no write token is set on the server "
-    "(TERMINAL_API_TOKEN or data/api_token). Use the terminal from the LAN or Tailscale.",
+    "no_token_configured": "Changes from outside the local network are disabled: "
+    "no write token is set on the server "
+    "(TERMINAL_API_TOKEN or data/api_token). Use the terminal from the LAN or "
+    "Tailscale.",
 }
 
 
 @app.middleware("http")
 async def require_write_auth(request: Request, call_next):
-    """State-changing /api routes need the write token unless they come straight from the LAN (#25)."""
+    """State-changing /api routes need the write token unless they come straight from
+    the LAN (#25)."""
     ok, reason = write_auth.check(
         request.method,
         request.url.path,
@@ -201,7 +207,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 
     request_id = uuid.uuid4().hex[:12]
     log.error(
-        f"Global exception [{request_id}] {request.method} {request.url.path}: {exc}\n{traceback.format_exc()}"
+        f"Global exception [{request_id}] {request.method} "
+        f"{request.url.path}: {exc}\n{traceback.format_exc()}"
     )
     return JSONResponse(
         status_code=500,
@@ -269,7 +276,8 @@ CACHE_TTL = {
 def cache_get(table: str, key: str, ttl: int):
     conn = get_db()
     row = conn.execute(
-        f"SELECT data, updated_at FROM {table} WHERE {'ticker' if table == 'price_cache' else 'key'} = ?",
+        f"SELECT data, updated_at FROM {table} WHERE "
+        f"{'ticker' if table == 'price_cache' else 'key'} = ?",
         (key,),
     ).fetchone()
     conn.close()
@@ -282,7 +290,8 @@ def cache_set(table: str, key: str, data):
     conn = get_db()
     key_col = "ticker" if table == "price_cache" else "key"
     conn.execute(
-        f"INSERT OR REPLACE INTO {table} ({key_col}, data, updated_at) VALUES (?, ?, ?)",
+        f"INSERT OR REPLACE INTO {table} ({key_col}, data, updated_at) "
+        "VALUES (?, ?, ?)",
         (key, json.dumps(data), time.time()),
     )
     conn.commit()
@@ -367,8 +376,10 @@ def fetch_history(ticker: str, period: str = "1mo") -> list:
 def fetch_stock_detail(ticker: str) -> dict:
     """Quote plus optional company metadata (#9).
 
-    `Ticker.info` (metadata, P/E, description) fails often upstream; when it does, the price
-    comes from fast_info / recent history and the metadata fields are null. Only a ticker with
+    `Ticker.info` (metadata, P/E, description) fails often upstream; when it does, the
+    price
+    comes from fast_info / recent history and the metadata fields are null. Only a
+    ticker with
     no price from any source is an error (404).
     """
     cache_key = f"detail_{ticker}"
@@ -500,7 +511,8 @@ def fetch_fred_series(series_id: str, limit: int = 24) -> list:
         except (urllib.error.URLError, urllib.error.HTTPError, Exception) as e:
             if attempt < 2:
                 log.warning(
-                    f"FRED fetch attempt {attempt + 1} failed for {series_id}: {e}, retrying..."
+                    f"FRED fetch attempt {attempt + 1} failed for {series_id}: "
+                    f"{e}, retrying..."
                 )
                 time.sleep(2**attempt)
             else:
@@ -632,7 +644,8 @@ def fetch_news(limit: int = 150) -> list:
                     title = item.findtext("title", "").strip()
                     link = item.findtext("link", "").strip()
                     pubdate = item.findtext("pubDate", "").strip()
-                    # Google News puts actual source in <source> tag, fall back to feed source name
+                    # Google News puts actual source in <source> tag, fall back to feed
+                    # source name
                     src_el = item.find("source")
                     src = (
                         src_el.text.strip()
@@ -652,7 +665,8 @@ def fetch_news(limit: int = 150) -> list:
             except (urllib.error.URLError, urllib.error.HTTPError, Exception) as e:
                 if attempt < 1:
                     log.warning(
-                        f"RSS fetch attempt {attempt + 1} failed [{source}]: {e}, retrying..."
+                        f"RSS fetch attempt {attempt + 1} failed [{source}]: "
+                        f"{e}, retrying..."
                     )
                     time.sleep(1)
                 else:
@@ -706,7 +720,10 @@ def check_alerts() -> list[dict]:
         prev = ALERT_STATE.get(alert["id"], {}).get("state")
         ALERT_STATE[alert["id"]] = ev
         if ev["state"] == "triggered" and prev != "triggered":
-            msg = f"ALERT [{alert['ticker']}] {alert['condition']} {alert['threshold']} | price={ev['last_price']}"
+            msg = (
+                f"ALERT [{alert['ticker']}] {alert['condition']} "
+                f"{alert['threshold']} | price={ev['last_price']}"
+            )
             log.warning(msg)
             with open(ALERT_LOG, "a") as f:
                 f.write(f"{ev['checked_at']} {msg}\n")
@@ -726,7 +743,8 @@ def health_check():
         "status": "ok",
         "timestamp": time.time(),
         "database": "connected" if DB_PATH.exists() else "missing",
-        # False until ND_SEC_USER_AGENT or data/sec_user_agent names a contact; SEC lookups then fail.
+        # False until ND_SEC_USER_AGENT or data/sec_user_agent names a contact; SEC
+        # lookups then fail.
         "sec_contact_configured": SEC_CONTACT_CONFIGURED,
     }
 
@@ -770,7 +788,8 @@ def diagnostics():
     return diagnostics_report
 
 
-# The ticker bar shows a cross-asset strip; the market cards show the WATCHLIST indices with charts.
+# The ticker bar shows a cross-asset strip; the market cards show the WATCHLIST indices
+# with charts.
 # They no longer repeat the same quotes (#36).
 STRIP = [
     ("^DJI", "DOW"),
@@ -792,7 +811,8 @@ WATCH_LABELS = {
 
 
 def _quotes(pairs) -> list[dict]:
-    """Quotes for (ticker, label) pairs, fetched in parallel; a failed quote has price None."""
+    """Quotes for (ticker, label) pairs, fetched in parallel; a failed quote has price
+    None."""
     from concurrent.futures import ThreadPoolExecutor
 
     pairs = list(pairs)
@@ -865,8 +885,10 @@ def news_feed(limit: int = 150):
     return {"items": fetch_news(limit)}
 
 
-# The legacy /api/portfolio endpoints were removed (#32); the portfolio tool is /api/pf (portfolio_api.py).
-# The old `portfolio` table stays in terminal.db, untouched (it held no rows when the routes were removed).
+# The legacy /api/portfolio endpoints were removed (#32); the portfolio tool is /api/pf
+# (portfolio_api.py).
+# The old `portfolio` table stays in terminal.db, untouched (it held no rows when the
+# routes were removed).
 
 
 # Alert endpoints
@@ -990,7 +1012,8 @@ def fetch_sec_company_facts(cik: str) -> dict:
 
 _CIK_MAP: dict | None = None
 
-# Yahoo exchange suffixes for non-US listings. A share-class suffix (BRK.B) is one letter and
+# Yahoo exchange suffixes for non-US listings. A share-class suffix (BRK.B) is one
+# letter and
 # maps to the SEC's dash form; these are exchanges, whose listings file outside the SEC.
 NON_US_SUFFIXES = {
     "TO": "Toronto (TSX)",
@@ -1039,7 +1062,8 @@ NON_US_SUFFIXES = {
 
 
 class SecDataError(Exception):
-    """The classic DCF cannot get SEC annual financials for a ticker; `code` says why."""
+    """The classic DCF cannot get SEC annual financials for a ticker; `code` says
+    why."""
 
     STATUS = {
         "non_us_listing": 422,
@@ -1060,7 +1084,8 @@ class SecDataError(Exception):
 
 
 def exchange_suffix(ticker: str) -> tuple[str, str] | None:
-    """(suffix, exchange name) when a Yahoo ticker carries a non-US exchange suffix, else None."""
+    """(suffix, exchange name) when a Yahoo ticker carries a non-US exchange suffix,
+    else None."""
     base, _, suf = ticker.upper().rpartition(".")
     if base and suf in NON_US_SUFFIXES:
         return suf, NON_US_SUFFIXES[suf]
@@ -1070,8 +1095,10 @@ def exchange_suffix(ticker: str) -> tuple[str, str] | None:
 def lookup_cik(ticker: str) -> str | None:
     """Map an SEC-listed ticker to its 10-digit CIK. Cached on disk for 7 days.
 
-    Non-US exchange listings (RY.TO, VOD.L) return None even when the company also has a US
-    listing: the classic DCF does not silently swap a TSX quote for a US filer's statements.
+    Non-US exchange listings (RY.TO, VOD.L) return None even when the company also has a
+    US
+    listing: the classic DCF does not silently swap a TSX quote for a US filer's
+    statements.
     """
     if exchange_suffix(ticker):
         return None
@@ -1109,21 +1136,24 @@ def sec_cik_or_error(ticker: str) -> str:
         base = ticker.upper().rpartition(".")[0]
         raise SecDataError(
             "non_us_listing",
-            f"{ticker.upper()} is listed on {ex[1]}. SEC filings cover US-registered companies only. If the "
+            f"{ticker.upper()} is listed on {ex[1]}. SEC filings cover "
+            "US-registered companies only. If the "
             f"company also lists in the US, try that ticker (for example {base}).",
         )
     cik = lookup_cik(ticker)
     if not cik:
         raise SecDataError(
             "not_sec_registered",
-            f"{ticker.upper()} is not in the SEC ticker list, so there are no 10-K filings for it.",
+            f"{ticker.upper()} is not in the SEC ticker list, so there are no "
+            "10-K filings for it.",
         )
     return cik
 
 
 @app.get("/api/fundamentals/{ticker}")
 def fundamentals_endpoint(ticker: str):
-    """Income statement, balance sheet, cash flow and ratios from SEC filings, with market multiples (#28)."""
+    """Income statement, balance sheet, cash flow and ratios from SEC filings, with
+    market multiples (#28)."""
     t = ticker.upper()
     key = f"fund_v1_{t}"
     cached = cache_get("price_cache", key, 3600)
@@ -1150,7 +1180,8 @@ def fundamentals_endpoint(ticker: str):
     if not res["fiscal_year_ends"]:
         raise SecDataError(
             "no_sec_financials",
-            f"{t} has no annual us-gaap statements in its SEC filings (foreign filers report IFRS).",
+            f"{t} has no annual us-gaap statements in its SEC filings "
+            "(foreign filers report IFRS).",
         ).http()
     res = {"ticker": t, "cik": cik, "price_as_of": time.strftime("%Y-%m-%d"), **res}
     cache_set("price_cache", key, res)
@@ -1172,8 +1203,10 @@ def fetch_sec_historicals(ticker: str) -> dict:
         base = ticker.upper().rpartition(".")[0]
         raise SecDataError(
             "non_us_listing",
-            f"{ticker.upper()} is listed on {ex[1]}. The classic DCF needs SEC 10-K filings, so it "
-            f"covers US-registered companies only. If the company also lists in the US, try that "
+            f"{ticker.upper()} is listed on {ex[1]}. The classic DCF needs "
+            "SEC 10-K filings, so it "
+            "covers US-registered companies only. If the company also lists "
+            "in the US, try that "
             f"ticker (for example {base}).",
         )
 
@@ -1183,7 +1216,8 @@ def fetch_sec_historicals(ticker: str) -> dict:
         log.warning(f"No SEC CIK mapping for {ticker}")
         raise SecDataError(
             "not_sec_registered",
-            f"{ticker.upper()} is not in the SEC ticker list, so there are no 10-K filings to "
+            f"{ticker.upper()} is not in the SEC ticker list, so there are no "
+            "10-K filings to "
             f"build the classic DCF from.",
         )
 
@@ -1382,7 +1416,8 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     try:
         import yfinance as yf
 
-        # SEC is the authoritative source for annual historical financials, and is checked
+        # SEC is the authoritative source for annual historical financials, and is
+        # checked
         # first so an unsupported ticker fails fast. yfinance supplies market data.
         sec_data = fetch_sec_historicals(ticker)
 
@@ -1391,8 +1426,10 @@ def fetch_dcf_historicals(ticker: str) -> dict:
         ):
             raise SecDataError(
                 "no_sec_financials",
-                f"{ticker.upper()} files with the SEC but its filings have no annual us-gaap revenue "
-                f"(foreign filers report IFRS on Form 20-F or 40-F), so the classic DCF cannot run.",
+                f"{ticker.upper()} files with the SEC but its filings have "
+                "no annual us-gaap revenue "
+                "(foreign filers report IFRS on Form 20-F or 40-F), so the "
+                "classic DCF cannot run.",
             )
 
         t = yf.Ticker(ticker)
@@ -1431,7 +1468,8 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     total_debt = info.get("totalDebt", 0) or 0
     total_cash = info.get("totalCash", 0) or 0
     market_cap = info.get("marketCap") or None
-    # Long-term marketable securities are cash-like too. yfinance totalCash leaves them out.
+    # Long-term marketable securities are cash-like too. yfinance totalCash leaves them
+    # out.
     liquid_investments = 0.0
     try:
         latest = yf.Ticker(ticker).balance_sheet.iloc[:, 0]
@@ -1566,14 +1604,16 @@ def fetch_dcf_historicals(ticker: str) -> dict:
     capex_pcts = [r["capex_pct"] for r in chronological_rows]
     tax_rates = [r["tax_rate"] for r in chronological_rows]
 
-    # Risk-free rate, ERP, debt spread and beta adjustment are shared with the valuation engine (#17).
+    # Risk-free rate, ERP, debt spread and beta adjustment are shared with the valuation
+    # engine (#17).
     def _fred_dgs10():
         data = fetch_fred_series("DGS10", limit=1)
         return data[-1]["value"] if data else None
 
     rf_rate, rf_source = vd.risk_free_rate(fred=_fred_dgs10)
     erp = vd.ERP
-    # Normalised tax rate (#5): loss years, tax benefits and one-off spikes are left out.
+    # Normalised tax rate (#5): loss years, tax benefits and one-off spikes are left
+    # out.
     tax_norm = vd.normalized_tax_rate(
         [(y, tax_s.get(y), pretax_s.get(y)) for y in all_years_chrono]
     )
@@ -1666,7 +1706,8 @@ def fetch_dcf_historicals(ticker: str) -> dict:
             "3y": avg(capex_pcts[-3:]),
         },
         "tax_rate": {
-            # Averages use only the years the normalisation keeps; "normalized" is the DCF default.
+            # Averages use only the years the normalisation keeps; "normalized" is the
+            # DCF default.
             "avg": avg(tax_rates),
             "median": median(tax_rates),
             "cagr": None,
@@ -1739,7 +1780,8 @@ def dcf_historicals(ticker: str):
 
 
 class AssumptionError(ValueError):
-    """An input to the DCF calculator is missing, non-numeric, non-finite or out of range (#6)."""
+    """An input to the DCF calculator is missing, non-numeric, non-finite or out of
+    range (#6)."""
 
     def __init__(self, field: str, message: str):
         super().__init__(message)
@@ -1781,7 +1823,8 @@ def _num(
     default: float | None = None,
     lo_open: bool = False,
 ) -> float:
-    """A finite float inside [lo, hi] (or (lo, hi] when lo_open), else AssumptionError naming the field."""
+    """A finite float inside [lo, hi] (or (lo, hi] when lo_open), else AssumptionError
+    naming the field."""
     if value is None or value == "":
         if required and default is None:
             raise AssumptionError(field, f"{field} is required")
@@ -1799,7 +1842,8 @@ def _num(
     if lo is not None and (x <= lo if lo_open else x < lo):
         raise AssumptionError(
             field,
-            f"{field} = {x:g} is below the accepted range ({'>' if lo_open else '>='} {lo:g})",
+            f"{field} = {x:g} is below the accepted range "
+            f"({'>' if lo_open else '>='} {lo:g})",
         )
     if hi is not None and x > hi:
         raise AssumptionError(
@@ -1809,11 +1853,15 @@ def _num(
 
 
 def dcf_compute(body: dict) -> dict:
-    """Classic DCF: validated inputs -> projection, value, sensitivity grid and diagnostics.
+    """Classic DCF: validated inputs -> projection, value, sensitivity grid and
+    diagnostics.
 
-    Validates the page's inputs and runs them through erp_engine (backend/dcf_adapter.py):
-    end-of-period discounting, Gordon terminal value on the terminal-year FCF with working capital
-    growing at terminal growth (#62). Rates in the request and the response are percentages.
+    Validates the page's inputs and runs them through erp_engine
+    (backend/dcf_adapter.py):
+    end-of-period discounting, Gordon terminal value on the terminal-year FCF with
+    working capital
+    growing at terminal growth (#62). Rates in the request and the response are
+    percentages.
     Raises AssumptionError for invalid input.
     """
     if not isinstance(body, dict):
@@ -1870,7 +1918,8 @@ def dcf_compute(body: dict) -> dict:
     nwc_pct = pct("nwc_pct", 0.0, "nwc_pct")
     tgr = pct("terminal_growth", vd.TERMINAL_GROWTH, "terminal_growth")
 
-    # Where each input came from: the request, or the page default used when it was left blank.
+    # Where each input came from: the request, or the page default used when it was left
+    # blank.
     provenance = {"last_revenue": "request", "shares": "request", "net_debt": "request"}
     for key in (
         "rev_growth_1_5",
@@ -1893,7 +1942,8 @@ def dcf_compute(body: dict) -> dict:
     ):
         provenance[key] = "request" if a.get(key) not in (None, "") else "default"
 
-    # WACC (#4): manual override wins; otherwise CAPM cost of equity blended with after-tax debt.
+    # WACC (#4): manual override wins; otherwise CAPM cost of equity blended with
+    # after-tax debt.
     if a.get("wacc") not in (None, ""):
         wacc = pct("wacc", None, "wacc")
         wacc_detail = {"source": "manual override"}
@@ -1924,10 +1974,12 @@ def dcf_compute(body: dict) -> dict:
     if wacc <= 0:
         raise AssumptionError("wacc", f"WACC must be positive (got {wacc * 100:.2f}%)")
     if wacc <= tgr:
-        # Refuse rather than return a value with the terminal value silently set to zero.
+        # Refuse rather than return a value with the terminal value silently set to
+        # zero.
         raise AssumptionError(
             "wacc",
-            f"WACC ({wacc * 100:.2f}%) must be greater than terminal growth ({tgr * 100:.2f}%)",
+            f"WACC ({wacc * 100:.2f}%) must be greater than terminal growth "
+            f"({tgr * 100:.2f}%)",
         )
 
     # Every number below comes from erp_engine through the adapter (#62, D8).
@@ -1979,36 +2031,42 @@ def dcf_compute(body: dict) -> dict:
     if tv_share is not None and tv_share > DIAG["tv_share_pct"]:
         flag(
             "high_terminal_share",
-            f"Terminal value is {tv_share:.0f}% of enterprise value. Most of the answer "
+            f"Terminal value is {tv_share:.0f}% of enterprise value. "
+            "Most of the answer "
             "depends on years after the forecast.",
         )
     if (wacc - tgr) * 100 < DIAG["min_spread_pct"]:
         flag(
             "thin_spread",
-            f"WACC is only {(wacc - tgr) * 100:.2f} points above terminal growth. Small changes "
+            f"WACC is only {(wacc - tgr) * 100:.2f} points above terminal "
+            "growth. Small changes "
             "swing the value a lot.",
         )
     neg = [i + 1 for i, f in enumerate(fcfs) if f < 0]
     if neg:
         flag(
             "negative_fcf",
-            f"Projected free cash flow is negative in year(s) {', '.join(map(str, neg))}.",
+            "Projected free cash flow is negative in year(s) "
+            f"{', '.join(map(str, neg))}.",
         )
     if terminal_fcf is None or terminal_fcf <= 0:
         flag(
             "negative_terminal_fcf",
-            "The terminal-year free cash flow is not positive, so the terminal value is "
+            "The terminal-year free cash flow is not positive, so the terminal value "
+            "is "
             "zero or negative and the Gordon formula is not meaningful.",
         )
     if any(abs(g) * 100 > DIAG["growth_pct"] for g in growth):
         flag(
             "extreme_growth",
-            f"A revenue growth rate beyond +/-{DIAG['growth_pct']:.0f}% a year was entered.",
+            "A revenue growth rate beyond "
+            f"+/-{DIAG['growth_pct']:.0f}% a year was entered.",
         )
     if any(m * 100 > DIAG["margin_high_pct"] for m in margins):
         flag(
             "extreme_margin",
-            f"An EBIT margin above {DIAG['margin_high_pct']:.0f}% was entered. Check it is intended.",
+            f"An EBIT margin above {DIAG['margin_high_pct']:.0f}% was entered. "
+            "Check it is intended.",
         )
     elif any(m * 100 < DIAG["margin_low_pct"] for m in margins):
         flag(
@@ -2030,7 +2088,8 @@ def dcf_compute(body: dict) -> dict:
     else:
         signal = "FAIR VALUE"
 
-    # Sensitivity (#19): computed on the unrounded rates so the centre cell equals the headline.
+    # Sensitivity (#19): computed on the unrounded rates so the centre cell equals the
+    # headline.
     wacc_pct, tgr_pct = wacc * 100, tgr * 100
     wacc_steps = [wacc_pct + x * 0.5 for x in range(-2, 3)]
     tgr_steps = [tgr_pct + x * 0.5 for x in range(-2, 3)]
@@ -2132,7 +2191,8 @@ async def dcf_calculate(request: Request):
 
 @app.post("/api/dcf/wacc")
 async def dcf_wacc(request: Request):
-    """WACC preview for the classic DCF form, from the same formula the calculator uses (#12)."""
+    """WACC preview for the classic DCF form, from the same formula the calculator uses
+    (#12)."""
     try:
         a = await request.json()
         if not isinstance(a, dict):
@@ -2260,7 +2320,8 @@ async def preflight_handler(full_path: str):
     return {"status": "ok"}
 
 
-# Homepage is the command-line shell (frontend/static/terminal.html). The previous terminal UI stays at /classic
+# Homepage is the command-line shell (frontend/static/terminal.html). The previous
+# terminal UI stays at /classic
 # and is also the fallback for any other path, so existing deep links keep working.
 HOME_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
 CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
@@ -2294,8 +2355,10 @@ def serve_frontend(full_path: str):
     return _page(CLASSIC_PAGE)
 
 
-# Bind address (#25): 0.0.0.0:8080 so LAN and Tailscale clients reach the terminal directly; the Cloudflare tunnel
-# connects over loopback. TERMINAL_HOST=127.0.0.1 limits it to the tunnel and this machine. Changing the default
+# Bind address (#25): 0.0.0.0:8080 so LAN and Tailscale clients reach the terminal
+# directly; the Cloudflare tunnel
+# connects over loopback. TERMINAL_HOST=127.0.0.1 limits it to the tunnel and this
+# machine. Changing the default
 # changes network exposure and needs the owner's approval.
 BIND_HOST = os.environ.get("TERMINAL_HOST", "0.0.0.0")
 BIND_PORT = int(os.environ.get("TERMINAL_PORT", "8080"))

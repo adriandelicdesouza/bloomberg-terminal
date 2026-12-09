@@ -162,16 +162,22 @@ def _seed(factory) -> None:
         raw.commit()
 
         filing = s.query(Filing).filter_by(accession="0000320193-25-000079").one()
-        # Income and cash flow facts the fixture does not carry, for ratio and FCF tests.
+        # Income and cash flow facts the fixture does not carry, for ratio and FCF
+        # tests.
         s.execute(
             text(
-                "INSERT INTO source.reported_facts (filing_id, taxonomy, tag, unit, period_start,"
-                " period_end, fiscal_year, fiscal_period, value, source, retrieved_at) VALUES"
-                " (:f,'us-gaap','NetIncomeLoss','USD','2024-09-29','2025-09-27',2025,'FY',"
+                "INSERT INTO source.reported_facts (filing_id, taxonomy, tag, unit, "
+                "period_start,"
+                " period_end, fiscal_year, fiscal_period, value, source, retrieved_at) "
+                "VALUES"
+                " "
+                "(:f,'us-gaap','NetIncomeLoss','USD','2024-09-29','2025-09-27',2025,'FY',"
                 "  '93736000000', 'test', :r),"
-                " (:f,'us-gaap','NetCashProvidedByUsedInOperatingActivities','USD','2024-09-29',"
+                " "
+                "(:f,'us-gaap','NetCashProvidedByUsedInOperatingActivities','USD','2024-09-29',"
                 "  '2025-09-27',2025,'FY','111482000000','test', :r),"
-                " (:f,'us-gaap','PaymentsToAcquirePropertyPlantAndEquipment','USD','2024-09-29',"
+                " "
+                "(:f,'us-gaap','PaymentsToAcquirePropertyPlantAndEquipment','USD','2024-09-29',"
                 "  '2025-09-27',2025,'FY','12715000000','test', :r),"
                 " (:f,'us-gaap','StockholdersEquity','USD',NULL,'2025-09-27',2025,'FY',"
                 "  '56950000000','test', :r),"

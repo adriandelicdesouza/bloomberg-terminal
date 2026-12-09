@@ -287,3 +287,23 @@ def test_missing_business_address_is_empty_meta():
     result = _provider(body=body).fetch({"op": "submissions", "cik": "1"})
     meta = unwrap(result).meta
     assert meta["hq_street1"] == "" and meta["hq_zip_code"] == ""
+
+
+def test_submissions_with_address_returns_filings_and_parsed_business_address():
+    body = (FIX / "submissions_business_address.json").read_bytes()
+    provider = _provider(body=body)
+    observations, address = unwrap(provider.submissions_with_address("1234567"))
+    assert len(observations) > 0
+    assert address is not None
+    assert address.street1 == "1 INFINITE LOOP"
+    assert address.state_or_country == "CA"
+    assert address.zip_code == "95014"
+
+
+def test_submissions_with_address_without_business_block_is_none():
+    body = (
+        b'{"cik": 1, "name": "X", "filings": {"recent": '
+        b'{"accessionNumber": [], "form": [], "filingDate": []}}}'
+    )
+    observations, address = unwrap(_provider(body=body).submissions_with_address("1"))
+    assert observations == () and address is None

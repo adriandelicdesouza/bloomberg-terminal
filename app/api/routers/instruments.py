@@ -81,6 +81,44 @@ class Quote(BaseModel):
     venue: str | None
     currency: str
     source: str
+    # Day fields from the latest stored daily bar. Null when that bar lacks them.
+    # The bar's own date and source are in the response envelope.
+    change: str | None = None
+    change_pct: str | None = None
+    open: str | None = None
+    high: str | None = None
+    low: str | None = None
+    volume: str | None = None
+    value_traded: str | None = None
+    bar_date: str | None = None
+
+
+def _day_fields(session, inst_id: int) -> dict:
+    """Change, OHLC and volume from the last two stored daily bars. Nothing invented."""
+    bars = session.scalars(
+        select(PriceDaily)
+        .where(PriceDaily.instrument_id == inst_id)
+        .order_by(PriceDaily.trade_date.desc())
+        .limit(2)
+    ).all()
+    if not bars:
+        return {}
+    bar = bars[0]
+    prev = bars[1].close if len(bars) > 1 else None
+    out: dict = {
+        "bar_date": bar.trade_date.isoformat(),
+        "open": money(bar.open),
+        "high": money(bar.high),
+        "low": money(bar.low),
+        "volume": money(bar.volume),
+    }
+    if prev is not None and bar.close is not None:
+        chg = bar.close - prev
+        out["change"] = money(chg)
+        out["change_pct"] = money(chg / prev * 100) if prev else None
+    if bar.close is not None and bar.volume is not None:
+        out["value_traded"] = money(bar.close * bar.volume)
+    return out
 
 
 def _resolve_rows(session, q: str, exch: str | None) -> list[ResolveMatch]:
@@ -235,6 +273,7 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
         venue=snap.venue,
         currency=snap.currency,
         source=snap.source,
+        **_day_fields(session, inst.id),
     )
     return ok_val(value.model_dump(), snap.source, iso(snap.ts))
 

@@ -1,8 +1,0 @@
-{
-  "description": "Pre-registered calibration basket (issue #8). Sorted tickers: even positions are development, odd positions are held-out. Do not edit after results are recorded.",
-  "tickers": ["AAPL","ADBE","AMGN","AMZN","CAT","COST","CRM","CSCO","DIS","GOOGL","HD","IBM","INTC","JNJ","KO","LOW","MCD","META","MSFT","NFLX","NKE","NVDA","ORCL","PEP","PG","QCOM","TXN","UNP","WMT","XOM"],
-  "target_coverage": 0.8,
-  "widths": [0.5, 0.75, 1.0, 1.5, 2.0, 3.0],
-  "horizons": [1, 2, 3],
-  "draws": 3000
-}

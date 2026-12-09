@@ -171,6 +171,11 @@ export interface FomcBody {
   as_of?: string | null;
 }
 
+/** Scalar overrides from the input graphs (spec 12, slice 2). Nothing is stored. */
+export interface ForecastPreviewBody {
+  overrides: Record<string, string>;
+}
+
 export interface ForwardRow {
   expiry: string;
   forward: OkVal | StaleVal | MissingVal;
@@ -407,6 +412,21 @@ export interface Quote {
   venue: string | null;
   currency: string;
   source: string;
+  change?: string | null;
+  change_pct?: string | null;
+  open?: string | null;
+  high?: string | null;
+  low?: string | null;
+  volume?: string | null;
+  value_traded?: string | null;
+  bar_date?: string | null;
+}
+
+/** One quoted point behind a fitted slice: row index, strike as % of forward, IV. */
+export interface QuotePoint {
+  row: number;
+  x: string;
+  iv: string;
 }
 
 /** One quoted point behind a fitted slice: row index, strike as % of forward, IV. */
@@ -537,6 +557,12 @@ export interface SmilePoint {
   iv: OkVal | StaleVal | MissingVal;
 }
 
+/** A quoted point behind the fitted smile, as % of forward and IV. */
+export interface SmileQuote {
+  x: string;
+  iv: OkVal | StaleVal | MissingVal;
+}
+
 export interface SmileResponse {
   status: "ok" | "unavailable";
   reason?: string | null;
@@ -547,6 +573,7 @@ export interface SmileTerm {
   label: string;
   reason?: string | null;
   points: SmilePoint[];
+  quotes?: SmileQuote[];
 }
 
 export interface StaleVal {

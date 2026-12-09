@@ -1,4 +1,5 @@
-"""Confluence scoring has one implementation (#12, #21); the engine audit fails on large gaps (#12)."""
+"""Confluence scoring has one implementation (#12, #21); the engine audit fails on large
+gaps (#12)."""
 
 import json
 import math
@@ -76,7 +77,8 @@ ROW = {
 
 
 def test_valuation_is_clipped_then_scaled_by_confidence():
-    # (150 - 100) / (10 x 2.5) = 2.0 -> clip 2.0 -> x 0.5 = 1.0; the stored family value is ignored.
+    # (150 - 100) / (10 x 2.5) = 2.0 -> clip 2.0 -> x 0.5 = 1.0; the stored family value
+    # is ignored.
     r = se.score_row(ROW)
     assert r["fam"]["valuation"] == pytest.approx(1.0)
     big = {

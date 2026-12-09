@@ -14,7 +14,8 @@ def test_bsm_call_with_and_without_dividends():
     from options_platform.domain import OptionType
     from options_platform.pricing.bsm import bsm_price
 
-    # Values from the assessment, checked against an independent Black-Scholes calculation.
+    # Values from the assessment, checked against an independent Black-Scholes
+    # calculation.
     assert bsm_price(100, 100, 1, 0.05, 0.20, OptionType.CALL, 0.0) == pytest.approx(
         10.4506, abs=1e-4
     )
@@ -43,7 +44,8 @@ def test_density_forward_uses_q():
     from nd_geometry.option_combine import _bsm_call, option_density
 
     spot, r, t = 100.0, 0.04, 0.5
-    # 50..150: wide enough that neither wing exceeds the package's 5% extrapolation cap (#57).
+    # 50..150: wide enough that neither wing exceeds the package's 5% extrapolation cap
+    # (#57).
     strikes = [50 + 2.5 * i for i in range(41)]
     for q in (0.0, 0.03):
         calls = [_bsm_call(spot, k, t, r, 0.25, q) for k in strikes]

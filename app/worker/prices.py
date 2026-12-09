@@ -171,6 +171,31 @@ def upsert_prices(
     return len(data)
 
 
+def upsert_ohlcv(conn: psycopg.Connection, iid: int, bars: Sequence[dict]) -> int:
+    """Fill open, high, low and volume on rows the close job already stored.
+
+    Only existing trade dates are updated. A missing field is written as NULL, never
+    estimated (the header shows n/a for it).
+    """
+    data = [
+        (b["open"], b["high"], b["low"], b["volume"], iid, b["as_of"])
+        for b in bars
+        if any(b[k] is not None for k in ("open", "high", "low", "volume"))
+    ]
+    if not data:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            UPDATE market.prices_daily
+            SET open = %s, high = %s, low = %s, volume = %s
+            WHERE instrument_id = %s AND trade_date = %s
+            """,
+            data,
+        )
+    return len(data)
+
+
 def upsert_fx(conn: psycopg.Connection, base: str, obs: Sequence[Observation]) -> int:
     rows = [
         (base, USD, o.as_of, o.value, o.source, o.retrieved_at)
@@ -233,6 +258,18 @@ def run_prices_fx(
             for f in sorted(obs.flags):
                 flags.append((iid, f, f"{symbol} {obs.as_of}"))
     counts["prices"] = upsert_prices(conn, price_rows)
+
+    # Open, high, low and volume from the same provider. A failure here is a flag,
+    # not a failed run: the closes above are already stored.
+    counts["ohlcv"] = 0
+    ohlcv = getattr(sources.prices, "daily_ohlcv", None)
+    if ohlcv is not None:
+        for iid, symbol, _ccy in universe.instruments:
+            result = ohlcv(symbol, start, end)
+            if isinstance(result, Err):
+                flags.append((iid, "ohlcv_failed", f"{symbol}: {result.error.message}"))
+                continue
+            counts["ohlcv"] += upsert_ohlcv(conn, iid, result.value)
 
     for ccy in universe.currencies:
         result = sources.fx.daily(ccy, USD, start, end)
