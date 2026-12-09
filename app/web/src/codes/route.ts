@@ -34,6 +34,7 @@ export function label(r: RouteCtx): string {
   return [r.sec, r.func, r.sub].filter(Boolean).join(" ");
 }
 
+/** Same page and same query: PORT and PORT?tab=2 are different routes (tabs and ranges live in the query). */
 export function sameRoute(a: RouteCtx, b: RouteCtx): boolean {
-  return path(a) === path(b);
+  return url(a) === url(b);
 }
