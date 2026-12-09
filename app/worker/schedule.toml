@@ -26,6 +26,12 @@ cron = "45 17 * * 1-5"
 description = "Option chain snapshot, surface fit, delta grid and daily vol metrics (#141)"
 daily = true
 
+# Sector and industry for held instruments (yfinance, unofficial). Weekly: profiles change slowly.
+[jobs.classify_holdings]
+cron = "30 6 * * 0"
+description = "Sector and industry for held instruments (weekly, yfinance profile)"
+daily = false
+
 [jobs.filings_check]
 cron = "0 19 * * 1-5"
 description = "SEC submissions diff for US filers; new filings flagged for revalue"

@@ -13,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from fastapi import APIRouter
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.api.db.models_ref import Instrument
 from app.api.deps import SessionDep, unavailable
@@ -60,6 +60,44 @@ def _names(session: SessionDep, ids: list[int]) -> dict[int, Instrument]:
     return {r.id: r for r in rows}
 
 
+def _classifications(session: SessionDep, ids: list[int]) -> dict[int, dict[str, Any]]:
+    """Latest sector and industry per instrument, with source and retrieval time."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        text(
+            "SELECT instrument_id, sector, industry, source, retrieved_at "
+            "FROM ref.instrument_classifications WHERE instrument_id = ANY(:ids)"
+        ),
+        {"ids": ids},
+    ).all()
+    return {
+        int(r[0]): {
+            "sector": r[1],
+            "industry": r[2],
+            "source": r[3],
+            "as_of": r[4].isoformat() if r[4] is not None else None,
+        }
+        for r in rows
+    }
+
+
+UNCLASSIFIED = "Unclassified"
+
+
+def coverage_of(kind: str) -> str:
+    """Coverage: the instrument's asset class (equity, ETF, option, bond, FX, cash)."""
+    return _KIND_CLASS.get(kind, "OTHER")
+
+
+def subgroup_of(kind: str, sector: str | None) -> str:
+    """Subgroup: the sector for an equity with one stored; other kinds are their own
+    coverage, so an ETF or option is never shown as a sector it does not have."""
+    if kind == "equity":
+        return sector or UNCLASSIFIED
+    return coverage_of(kind)
+
+
 @router.get("/holdings")
 def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     ov = overview(session, account)
@@ -70,7 +108,9 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
             "as_of": None,
         }
     items = ov.get("positions", [])
-    names = _names(session, [int(i["instrument_id"]) for i in items])
+    ids = [int(i["instrument_id"]) for i in items]
+    names = _names(session, ids)
+    classes = _classifications(session, ids)
     rows: list[dict[str, Any]] = []
     mv_values: list[Decimal] = []
     all_marked = True
@@ -94,6 +134,11 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
                 "display_name": sym,
                 "instrument_id": str(iid),
                 "asset_class": _KIND_CLASS.get(inst.kind if inst else "", "OTHER"),
+                "coverage": coverage_of(inst.kind if inst else ""),
+                "subgroup": subgroup_of(
+                    inst.kind if inst else "",
+                    classes.get(iid, {}).get("sector"),
+                ),
                 "qty": it["quantity"],
                 "currency": it["currency"],
                 "last": last,
@@ -136,13 +181,20 @@ def _totals_unavailable(reason: str) -> dict[str, Any]:
     }
 
 
+ALLOC_BY = ("group", "coverage", "subgroup")
+
+
 @router.get("/allocation")
 def allocation(session: SessionDep, account: str = "MAIN", by: str = "group") -> dict:
-    """Share of market value by instrument kind (the only grouping the ledger has)."""
-    if by != "group":
+    """Share of market value by coverage (asset class), subgroup (sector) or group.
+
+    ``group`` is the coverage grouping (kept for the existing tab). Each row lists its
+    holdings as ``members`` for drilldown. Unavailable when any position lacks a mark.
+    """
+    if by not in ALLOC_BY:
         return {
             "status": "unavailable",
-            "reason": "only by=group is available",
+            "reason": "by must be one of group, coverage, subgroup",
             "rows": [],
             "as_of": None,
         }
@@ -155,8 +207,11 @@ def allocation(session: SessionDep, account: str = "MAIN", by: str = "group") ->
             "reason": ov.get("reason"),
         }
     items = ov.get("positions", [])
-    names = _names(session, [int(i["instrument_id"]) for i in items])
+    ids = [int(i["instrument_id"]) for i in items]
+    names = _names(session, ids)
+    classes = _classifications(session, ids)
     buckets: dict[str, Decimal] = {}
+    members: dict[str, list[dict[str, Any]]] = {}
     for it in items:
         mv = _as_val(it.get("market_value_usd"), it.get("mark"))
         if not _ok_value(mv):
@@ -166,24 +221,55 @@ def allocation(session: SessionDep, account: str = "MAIN", by: str = "group") ->
                 "status": "unavailable",
                 "reason": "some positions have no mark stored",
             }
-        inst = names.get(int(it["instrument_id"]))
-        key = _KIND_CLASS.get(inst.kind if inst else "", "OTHER")
-        buckets[key] = buckets.get(key, Decimal(0)) + Decimal(mv["value"])
+        iid = int(it["instrument_id"])
+        inst = names.get(iid)
+        kind = inst.kind if inst else ""
+        key = (
+            subgroup_of(kind, classes.get(iid, {}).get("sector"))
+            if by == "subgroup"
+            else coverage_of(kind)
+        )
+        value = Decimal(mv["value"])
+        buckets[key] = buckets.get(key, Decimal(0)) + value
+        members.setdefault(key, []).append(
+            {
+                "display_name": inst.display_symbol if inst else str(iid),
+                "instrument_id": str(iid),
+                "link": inst.display_symbol if inst else str(iid),
+                "mv_usd": mv,
+                "value": value,
+            }
+        )
     total = sum(buckets.values(), Decimal(0))
+
+    def pct_val(value: Decimal) -> dict[str, Any]:
+        pct = (value / total * 100) if total else Decimal(0)
+        return {
+            "status": "ok",
+            "value": str(pct.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)),
+            "source": "marks",
+            "as_of": None,
+        }
+
     rows = []
     for bucket, value in sorted(buckets.items()):
-        pct = (value / total * 100) if total else Decimal(0)
+        held = sorted(members[bucket], key=lambda m: m["value"], reverse=True)
         rows.append(
             {
                 "bucket": bucket,
-                "current_pct": {
-                    "status": "ok",
-                    "value": str(pct.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)),
-                    "source": "marks",
-                    "as_of": None,
-                },
+                "current_pct": pct_val(value),
                 "target_pct": None,
                 "diff_pct": None,
+                "members": [
+                    {
+                        "display_name": m["display_name"],
+                        "instrument_id": m["instrument_id"],
+                        "link": m["link"],
+                        "mv_usd": m["mv_usd"],
+                        "pct": pct_val(m["value"]),
+                    }
+                    for m in held
+                ],
             }
         )
     return {"rows": rows, "as_of": None}

@@ -14,6 +14,8 @@ const holding = (over: Partial<Holding> = {}): Holding => ({
   display_name: "Apple Inc",
   instrument_id: "i1",
   asset_class: "EQUITY",
+  coverage: "EQUITY",
+  subgroup: "Technology",
   qty: "120",
   currency: "USD",
   last: ok("231.40"),
@@ -87,6 +89,30 @@ describe("PORT Allocation and Warnings", () => {
   it("titles the allocation by the selected dimension", () => {
     expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="currency" />)).toContain("Allocation by Currency (%)");
     expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="class" />)).toContain("41) EQUITY");
+  });
+
+  it("drills an allocation bucket into its holdings", () => {
+    const drill: AllocationResponse = {
+      rows: [
+        {
+          bucket: "Technology",
+          current_pct: ok("70.0"),
+          target_pct: null,
+          diff_pct: null,
+          members: [
+            { display_name: "AAPL", instrument_id: "i1", link: "AAPL US", mv_usd: ok("27768"), pct: ok("60.0") },
+            { display_name: "MSFT", instrument_id: "i2", link: "MSFT US", mv_usd: ok("8000"), pct: ok("10.0") },
+          ],
+        },
+        { bucket: "Energy", current_pct: ok("30.0"), target_pct: null, diff_pct: null, members: [] },
+      ],
+      as_of: "2026-12-05",
+    };
+    const html = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={drill} by="subgroup" />);
+    expect(html).toContain("Allocation by Subgroup (%)");
+    expect(html).toContain("Holdings in");
+    expect(html).toContain("AAPL");
+    expect(html).toContain("MSFT");
   });
 
   it("shows the warnings banner while notifications are off", () => {
