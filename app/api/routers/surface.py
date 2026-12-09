@@ -131,10 +131,19 @@ class IvHvResponse(BaseModel):
     series: dict[str, list[list[str]]]
 
 
+class SmileQuote(BaseModel):
+    """A quoted point behind the fitted smile, as % of forward and IV."""
+
+    x: str
+    iv: Val
+
+
 class SmileTerm(BaseModel):
     label: str
     reason: str | None = None
     points: list[SmilePoint]
+    # Quote dots for the nearest stored expiry (moneyness axis only).
+    quotes: list[SmileQuote] = []
 
 
 class SmileResponse(BaseModel):
@@ -921,16 +930,53 @@ def ivhv(
     }
 
 
+def _moneyness_smile(
+    session: SessionDep,
+    underlying_id: int,
+    asof: dt.date | None,
+    labels: list[str],
+    base: dict,
+) -> dict:
+    """Smile per tenor on the moneyness axis: the stored expiry nearest each tenor."""
+    grid = _moneyness_grid(session, underlying_id, asof, base)
+    if grid["status"] != "ok":
+        return {
+            "status": "unavailable",
+            "reason": grid.get("reason"),
+            "terms": [{"label": t, "reason": grid.get("reason"), "points": [], "quotes": []} for t in labels],
+        }
+    days = [int(r[:-1]) for r in grid["rows"]]
+    src, as_of = grid["header"]["source"], grid["header"]["as_of"]
+    out = []
+    for t in labels:
+        target = _tenor_months(t) * 30.4375
+        if not days or not target:
+            out.append({"label": t, "reason": "no stored expiry near this tenor", "points": [], "quotes": []})
+            continue
+        ri = min(range(len(days)), key=lambda i: abs(days[i] - target))
+        points = [
+            {"x_label": col, "iv": grid["cells"][ri][j]}
+            for j, col in enumerate(grid["cols"])
+        ]
+        quotes = [
+            {"x": str(round(float(q["x"]))), "iv": ok(Decimal(q["iv"]), src, as_of)}
+            for q in grid["quotes"]
+            if q["row"] == ri
+        ]
+        out.append({"label": t, "reason": None, "points": points, "quotes": quotes})
+    return {"status": "ok", "reason": None, "terms": out}
+
+
 @router.get("/{id}/smile", response_model=SmileResponse)
 def smile(
     id: str,
     session: SessionDep,
     response: Response,
     terms: str = "3M,1M,6M",
-    axis: Literal["delta"] = "delta",
+    axis: Literal["delta", "moneyness"] = "delta",
     asof: dt.date | None = None,
 ) -> dict:
-    """Smile per requested tenor across the delta buckets."""
+    """Smile per requested tenor: delta buckets, or strike as % of forward."""
     _cache_if_past(response, asof)
     labels = _parse_terms(terms)
     u = resolve_underlying(session, id)
@@ -940,6 +986,9 @@ def smile(
             "reason": f"unknown security {id}",
             "terms": [],
         }
+    if axis == "moneyness":
+        base = {"header": _header(session, u, asof)}
+        return _moneyness_smile(session, u.id, asof, labels, base)
     day = _grid_date(session, u.id, asof)
     if day is None:
         return {

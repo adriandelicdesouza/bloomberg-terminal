@@ -130,7 +130,7 @@ export function SurfPage({ route }: PageProps) {
   const prices = useApi<PricesResponse>(["surface", sec, "prices", expiry, asof], base && sub === "3.8" && expiry ? `${base}/prices?expiry=${enc(expiry)}${asofQuery(asof)}` : null);
   // 3.3: the chosen term plus up to 3 comparison terms (?terms=3M,1M,6M). The smile route is delta-only.
   const [terms] = useQueryParam("terms", "3M,1M,6M");
-  const smile = useApi<SmileResponse>(["surface", sec, "smile", terms, asof], base && sub === "3.3" ? `${base}/smile?terms=${enc(terms)}${asofQuery(asof)}` : null);
+  const smile = useApi<SmileResponse>(["surface", sec, "smile", terms, asof], base && sub === "3.3" ? `${base}/smile?terms=${enc(terms)}&axis=${axis === "mny" ? "moneyness" : "delta"}${asofQuery(asof)}` : null);
   const skew = useApi<SkewResponse>(["surface", sec, "skew", asof], base && sub === "3.5" ? `${base}/skew?lookback=1Y${asofQuery(asof)}` : null);
   const moves = useApi<ExpectedMoveResponse>(["surface", sec, "expected-move"], base && sub === "3.4" ? `${base}/expected-move` : null);
   const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm${asofQuery(asof)}` : null);

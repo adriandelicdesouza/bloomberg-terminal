@@ -19,9 +19,10 @@ const STYLES = ["solid", "dashed", "dotted", "dashed"] as const;
 const iv = (s: string) => ivPct(s);
 const ivSigned = (s: string) => ivPct(s, 1, true);
 
-/** Smile lines for up to 4 terms (the chosen one plus 3 comparisons), x axis = the delta buckets in API order. */
+/** Smile lines for up to 4 terms (the chosen one plus 3 comparisons), x axis = the API's buckets in order.
+ *  The chosen term's stored quotes are dots on top of its fitted line. */
 export function smileSeries(data: SmileResponse): LineSeries[] {
-  return data.terms.slice(0, 4).map((t, i) => ({
+  const lines: LineSeries[] = data.terms.slice(0, 4).map((t, i) => ({
     name: t.label,
     colourToken: TERM_TOKENS[i] ?? "chart.s1",
     style: STYLES[i] ?? "solid",
@@ -30,6 +31,25 @@ export function smileSeries(data: SmileResponse): LineSeries[] {
       return y === null ? [] : [[p.x_label, y]];
     }),
   }));
+  const first = data.terms[0];
+  if (first && first.quotes?.length) {
+    lines.push({
+      name: `${first.label} quotes`,
+      colourToken: "chart.s1",
+      dots: true,
+      points: first.quotes.flatMap((q): [string, string][] => {
+        const y = usable(val(q.iv));
+        return y === null ? [] : [[`${q.x}%`, y]];
+      }),
+    });
+  }
+  return lines;
+}
+
+/** The quote IV at this x label (percent of forward). */
+function quoteAt(term: SmileResponse["terms"][number] | undefined, x: string): Val {
+  const hit = term?.quotes?.find((q) => `${q.x}%` === x);
+  return hit ? val(hit.iv) : ({ status: "unavailable", reason: "no quote stored at this point" } as Val);
 }
 
 interface SmileRow {
@@ -50,11 +70,10 @@ export function SmilePanel({ state, data, expiryLabel }: { state: PanelState; da
     <Panel title={`Smile · ${expiryLabel} ▾`} state={s} flex="3 1 560px" chart>
       {s.kind === "default" && data && (
         <>
-          <LineChart ariaLabel="Implied volatility smile by delta" height={300} series={series} xType="category" yFormat={iv} state={has ? { kind: "default" } : { kind: "empty", message: "No smile stored for these terms" }} />
+          <LineChart ariaLabel="Implied volatility smile" height={300} series={series} xType="category" yFormat={iv} state={has ? { kind: "default" } : { kind: "empty", message: "No smile stored for these terms" }} />
           {data.terms.filter((t) => t.reason).map((t) => (
             <p key={t.label} style={{ margin: "2px 8px" }}>{t.label}: {t.reason}</p>
           ))}
-          <p style={{ margin: "2px 8px" }}>Quote dots are not in this response (the API returns fitted IV per delta only).</p>
         </>
       )}
     </Panel>
@@ -67,6 +86,7 @@ export function SmileTablePanel({ state, data }: { state: PanelState; data: Smil
   const cols: Column<SmileRow>[] = [
     { key: "x", label: "Delta", field: (r) => text(r.x), format: (v) => v, align: "left", colour: "none" },
     ...(data?.terms ?? []).map((t, i): Column<SmileRow> => ({ key: `t${i}`, label: `${t.label} IV %`, field: (r) => r.ivs[i] ?? ({ status: "unavailable", reason: "not stored for this term" } as Val), format: iv })),
+    { key: "quote", label: "Quote IV %", field: (r) => quoteAt(data?.terms[0], r.x), format: iv },
   ];
   return (
     <Panel title="Smile Table ▾" state={s} flex="2 1 380px">
