@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.api.db.models_market import PriceDaily, VolSurface, VolSurfaceInput
@@ -142,3 +142,26 @@ def latest_surface_input(
     if asof_before is not None:
         stmt = stmt.where(VolSurface.as_of_ts < asof_before)
     return session.scalar(stmt.order_by(VolSurface.as_of_ts.desc()).limit(1))
+
+
+def request_hydrate(session: Session, instrument_id: int, reason: str) -> None:
+    """Ask the worker to load this security soon (on-demand, #on-demand-hydrate).
+
+    Writes one ``hydrate_requested`` row per instrument per hour. The hydrate job
+    serves these first. A duplicate request is a no-op, so repeated page loads
+    cost nothing extra.
+    """
+    session.execute(
+        text(
+            """
+            INSERT INTO jobs.data_quality (instrument_id, flag, detail)
+            SELECT :iid, 'hydrate_requested', :detail
+            WHERE NOT EXISTS (
+              SELECT 1 FROM jobs.data_quality
+              WHERE instrument_id = :iid AND flag = 'hydrate_requested'
+                AND created_at > now() - interval '1 hour')
+            """
+        ),
+        {"iid": instrument_id, "detail": reason[:200]},
+    )
+    session.commit()

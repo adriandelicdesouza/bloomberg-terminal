@@ -58,7 +58,12 @@ def _cold(conn: psycopg.Connection, limit: int, kinds: str, missing: str) -> lis
                 SELECT 1 FROM jobs.data_quality d
                 WHERE d.instrument_id = i.id AND d.flag = 'hydrate_failed'
                   AND d.created_at > now() - interval '{RETRY_AFTER}')
-            ORDER BY i.id DESC LIMIT %s
+            ORDER BY
+              EXISTS (SELECT 1 FROM jobs.data_quality q
+                      WHERE q.instrument_id = i.id AND q.flag = 'hydrate_requested'
+                        AND q.created_at > now() - interval '1 hour') DESC,
+              i.id DESC
+            LIMIT %s
             """,
             (limit,),
         )
