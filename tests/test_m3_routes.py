@@ -1,4 +1,5 @@
-"""API routes for #184 (GIS proxy) and the M3 pages: geo, econ, rates, pred, surface, jobs.
+"""API routes for #184 (GIS proxy) and the M3 pages: geo, econ, rates, pred, surface,
+jobs.
 
 GIS tests never touch the network: a fake GeoClient, or a GeoClient whose httpx
 transport is a mock that records calls. DB route tests run only when
@@ -48,7 +49,8 @@ def _no_token(monkeypatch):
 
 
 class FakeGeo:
-    """Stands in for packages/geo.GeoClient. Each method returns canned data or a failure."""
+    """Stands in for packages/geo.GeoClient. Each method returns canned data or a
+    failure."""
 
     def __init__(self, answer=None):
         self.answer = answer
@@ -348,7 +350,8 @@ def test_rates_curve_ok_compare_and_unavailable(db):
     assert body["status"] == "ok" and body["curve_date"] == "2026-12-04"
     ten = next(r for r in body["rows"] if r["tenor"]["value"] == "10Y")
     assert Decimal(ten["yield"]["value"]) == Decimal("4.30")
-    # No curve on or before 2026-11-27, so the 1W comparison is the 2025-12-04 curve (3.80).
+    # No curve on or before 2026-11-27, so the 1W comparison is the 2025-12-04 curve
+    # (3.80).
     assert Decimal(ten["chg_1w_bp"]["value"]) == Decimal("50")
     assert Decimal(ten["chg_1y_bp"]["value"]) == Decimal("50")
     assert {c["name"] for c in body["curves"]} == {"today", "1W", "1Y"}

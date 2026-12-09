@@ -1,6 +1,8 @@
-"""Static checks for the live terminal's HELP and SET pages (frontend/static/terminal.html).
+"""Static checks for the live terminal's HELP and SET pages
+(frontend/static/terminal.html).
 
-The page has no JS test harness, so these tests check the wiring and that the script parses.
+The page has no JS test harness, so these tests check the wiring and that the script
+parses.
 """
 
 import re
@@ -39,7 +41,8 @@ def test_show_dispatches_help_and_set():
 
 def test_set_never_renders_token_value():
     script = _script()
-    # The token is read from storage only to report set / not set; the input is cleared after save.
+    # The token is read from storage only to report set / not set; the input is cleared
+    # after save.
     assert "tokenIsSet" in script
     assert 'document.getElementById("set-token").value = "";' in script
     assert "localStorage.getItem(TOKEN_KEY)" in script

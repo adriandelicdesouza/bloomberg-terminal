@@ -7,15 +7,7 @@ extend-exclude = ["legacy"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
-# Legacy debt in backend/ and tests/ (issue #248). These rules are ignored there
-# rather than rewritten, because the fixes would change behaviour or churn
-# legacy code:
-#   E501  long lines left after `ruff format` (long strings, comments, SQL text)
-#   B905  zip() without strict=; adding strict= changes runtime behaviour on
-#         length mismatch, so each call site needs a deliberate decision
 [tool.ruff.lint.per-file-ignores]
-"backend/**" = ["E501", "B905"]
-"tests/**" = ["E501", "B905"]
 # packages/forex: long lines are research prose and inline HTML/SVG report strings
 # that `ruff format` cannot wrap; ignored rather than rewritten (no logic change).
 "packages/forex/**" = ["E501"]

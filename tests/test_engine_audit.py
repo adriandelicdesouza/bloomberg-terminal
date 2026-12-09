@@ -1,4 +1,5 @@
-"""Engine audit rows and thresholds (04-engines-and-analytics.md, "Engine audit, reframed")."""
+"""Engine audit rows and thresholds (04-engines-and-analytics.md, "Engine audit,
+reframed")."""
 
 import pytest
 

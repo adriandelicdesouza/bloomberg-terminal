@@ -118,7 +118,8 @@ def test_recent_3_year_revenue_growth_uses_latest_three(dcf_result):
 
 def test_older_5_year_window_unavailable_with_ten_revenue_years(dcf_result):
     # Ten revenue years give nine growth rates: not enough for a five-rate older window.
-    # The years 6-10 assumption fades halfway from the years 1-5 rate toward terminal growth.
+    # The years 6-10 assumption fades halfway from the years 1-5 rate toward terminal
+    # growth.
     from backend import valuation_defaults as vd
 
     defaults = dcf_result["defaults"]
@@ -143,7 +144,8 @@ def test_older_5_year_window_uses_five_rates_with_eleven_years(monkeypatch):
     )
     mock_yfinance(monkeypatch)
     result = main.fetch_dcf_historicals("TEST11")
-    # Revenues 500, 1000, 2000, ... 10000: rates 6-10 years back are 100, 100, 50, 33.3, 25.
+    # Revenues 500, 1000, 2000, ... 10000: rates 6-10 years back are 100, 100, 50, 33.3,
+    # 25.
     expected = (100.0 + 100.0 + 50.0 + 100 / 3 + 25.0) / 5
     assert result["defaults"]["history_older_5yr_avg"] == pytest.approx(
         expected, rel=1e-6

@@ -1,4 +1,5 @@
-"""Digest (#150): renders from fixtures with no network; unavailable inputs stay unavailable."""
+"""Digest (#150): renders from fixtures with no network; unavailable inputs stay
+unavailable."""
 
 import os
 import socket

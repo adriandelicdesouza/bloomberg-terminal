@@ -1,4 +1,5 @@
-"""Stock lookup resilience (#9, #10) and missing SEC data (#11, #23), with a fake yfinance."""
+"""Stock lookup resilience (#9, #10) and missing SEC data (#11, #23), with a fake
+yfinance."""
 
 import sys
 import types

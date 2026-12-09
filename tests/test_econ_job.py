@@ -1,4 +1,5 @@
-"""Economic series refresh job (#143, series part). Fake facade, real Postgres when set."""
+"""Economic series refresh job (#143, series part). Fake facade, real Postgres when
+set."""
 
 import datetime as dt
 import os

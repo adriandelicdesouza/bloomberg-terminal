@@ -1,6 +1,8 @@
-"""Confluence signal engine: regression-based relative value, price statistics, DCF z-scores, and a weighted confluence score.
+"""Confluence signal engine: regression-based relative value, price statistics, DCF
+z-scores, and a weighted confluence score.
 
-Convention: every signal z is signed so that POSITIVE means "looks cheap / bullish" and NEGATIVE means "looks rich / bearish".
+Convention: every signal z is signed so that POSITIVE means "looks cheap / bullish" and
+NEGATIVE means "looks rich / bearish".
 """
 
 from __future__ import annotations
@@ -33,7 +35,8 @@ def zscore(x):
 
 
 def ols_loo(X: np.ndarray, y: np.ndarray, ridge: float = 1e-3) -> dict:
-    """OLS with intercept. Returns fit, leave-one-out studentised residuals (no in-sample flattery), R2, coefficients."""
+    """OLS with intercept. Returns fit, leave-one-out studentised residuals (no
+    in-sample flattery), R2, coefficients."""
     n, k = X.shape
     A = np.column_stack([np.ones(n), X])
     P = np.eye(k + 1) * ridge
@@ -62,7 +65,8 @@ def ols_loo(X: np.ndarray, y: np.ndarray, ridge: float = 1e-3) -> dict:
 
 
 def relative_value(rows: list[dict]) -> dict:
-    """Cross-sectional regressions of log multiples on fundamentals. rows need: ticker, ps, pe, growth, margin, roe, beta."""
+    """Cross-sectional regressions of log multiples on fundamentals. rows need: ticker,
+    ps, pe, growth, margin, roe, beta."""
     out: dict[str, dict] = {}
     diag = {}
     specs = [
@@ -174,7 +178,8 @@ def clipz(x):
 
 
 def families_for(sig: dict, xs: dict) -> dict:
-    """Build family z-scores for one ticker. xs holds cross-sectional z of momentum etc. computed over the universe."""
+    """Build family z-scores for one ticker. xs holds cross-sectional z of momentum etc.
+    computed over the universe."""
     f: dict = {}
     v = sig.get("valuation")
     if v is not None:
@@ -221,7 +226,8 @@ def families_for(sig: dict, xs: dict) -> dict:
 def confluence(fams: dict, weights: dict, thr: float = 0.5, min_agree: int = 3) -> dict:
     """Weighted confluence of family z-scores and the verdict.
 
-    Calibration status (#21): the weights, `thr`, `min_agree`, the z clip and the mispricing rule
+    Calibration status (#21): the weights, `thr`, `min_agree`, the z clip and the
+    mispricing rule
     are hand-set screening choices. No backtest in this repository validates them.
     """
     ws = {k: weights.get(k, 0) for k in fams}
@@ -265,7 +271,8 @@ def confluence(fams: dict, weights: dict, thr: float = 0.5, min_agree: int = 3) 
     }
 
 
-DEFAULT_WIDEN = 2.5  # hand-set widening of the DCF belief sd; not validated by a backtest here (#21)
+# hand-set widening of the DCF belief sd; not validated by a backtest here (#21)
+DEFAULT_WIDEN = 2.5
 DEFAULT_THR = 0.5
 DEFAULT_MIN_AGREE = 3
 
@@ -276,9 +283,11 @@ def valuation_z(
     center: bool = False,
     dcf_bias: float | None = None,
 ) -> float | None:
-    """DCF family z: (belief mean - price) / (sd x widen), clipped, then scaled by data confidence.
+    """DCF family z: (belief mean - price) / (sd x widen), clipped, then scaled by data
+    confidence.
 
-    `center` compares with price x exp(median log gap) instead of price, removing the model's
+    `center` compares with price x exp(median log gap) instead of price, removing the
+    model's
     market-wide bias. Excluded names (banks, loss-makers) get None.
     """
     if not dcf or not dcf.get("sd") or dcf.get("excluded"):
@@ -302,7 +311,8 @@ def score_row(
     center: bool = False,
     dcf_bias: float | None = None,
 ) -> dict:
-    """Score one signals row. The only implementation: the job and /api/signals/rescore both use it (#12)."""
+    """Score one signals row. The only implementation: the job and /api/signals/rescore
+    both use it (#12)."""
     fam = {
         k: float(v)
         for k, v in (row.get("families") or {}).items()
@@ -331,7 +341,8 @@ def score_row(
 
 
 def summarize_rows(rows: list[dict]) -> dict:
-    """Headline counts and the market-weighted portfolio confluence (sum of weight x score)."""
+    """Headline counts and the market-weighted portfolio confluence (sum of weight x
+    score)."""
     held = [r for r in rows if r.get("weight")]
     return {
         "long_candidates": sum(1 for r in rows if r.get("verdict") == "LONG CANDIDATE"),

@@ -1,7 +1,10 @@
-"""Valuation engine API: assumptions in, probability densities, polytope geometry, options and audit valuations out.
+"""Valuation engine API: assumptions in, probability densities, polytope geometry,
+options and audit valuations out.
 
-Merges the DCF belief/polytope system (nd_geometry), the options pricing library (options_platform), the research
-platform's deterministic engine (erp_engine) and the small dcf_core package. They are installed from packages/ (editable path dependencies in requirements.txt).
+Merges the DCF belief/polytope system (nd_geometry), the options pricing library
+(options_platform), the research
+platform's deterministic engine (erp_engine) and the small dcf_core package. They are
+installed from packages/ (editable path dependencies in requirements.txt).
 Runs take 30 to 90 seconds, so work happens in background jobs that the page polls.
 """
 
@@ -102,7 +105,8 @@ def _polytope_mesh(vertices: np.ndarray) -> dict:
 
 
 def _tornado(model, output: str = "implied_price") -> list[dict]:
-    """One-at-a-time swings: the output with each input at its low and high, all others at base."""
+    """One-at-a-time swings: the output with each input at its low and high, all others
+    at base."""
     base = model.base_case()
     centre = model.evaluate(base)[output]
     rows = []
@@ -237,7 +241,8 @@ def _polytope(analysis, sample: int = 1200) -> dict:
 
 
 def _base_paths(analysis):
-    """Base-case revenue path and per-year driver lists, read from the model's own base inputs."""
+    """Base-case revenue path and per-year driver lists, read from the model's own base
+    inputs."""
     from nd_geometry.dcf import _at, wacc_of
 
     model, build = analysis.model, analysis.build
@@ -262,10 +267,14 @@ def _base_paths(analysis):
     return v, revs, growth, cols, wacc_of(v), v["terminal_growth"]
 
 
-# Engine audit, reframed (04-engines-and-analytics.md "Engine audit, reframed"). erp_engine is the
-# baseline. Four rows: the engine itself, the dcf_core oracle, the belief median and the prior run.
-# Limits: the oracle gap is at most 2% after aligning its convention, the engine must sit inside
-# the 10-90% belief band, and the prior run may move at most 10% unless a new filing explains it.
+# Engine audit, reframed (04-engines-and-analytics.md "Engine audit, reframed").
+# erp_engine is the
+# baseline. Four rows: the engine itself, the dcf_core oracle, the belief median and the
+# prior run.
+# Limits: the oracle gap is at most 2% after aligning its convention, the engine must
+# sit inside
+# the 10-90% belief band, and the prior run may move at most 10% unless a new filing
+# explains it.
 AUDIT_ORACLE_MAX_GAP_PCT = 2.0
 AUDIT_PRIOR_MAX_CHANGE_PCT = 10.0
 AUDIT_BELIEF_QUANTILES = (0.1, 0.5, 0.9)
@@ -280,12 +289,17 @@ def _is_finite(x) -> bool:
 
 
 def audit_checks(audit: dict) -> dict:
-    """Four audit rows against the erp_engine baseline, each pass / flag / unavailable / error.
+    """Four audit rows against the erp_engine baseline, each pass / flag / unavailable /
+    error.
 
-    `audit` holds: `erp_engine` ({"price"} or {"error"}), `dcf_core` (same shape, priced with
-    mid-year discounting so it matches the engine), `belief` ({"p10", "p50", "p90"} or {"error"}
-    or None when there are no draws) and `prior_run` ({"price", "new_filing"} or None when no
-    earlier run is stored). Overall: "fail" if any row is flagged, "incomplete" if any row
+    `audit` holds: `erp_engine` ({"price"} or {"error"}), `dcf_core` (same shape, priced
+    with
+    mid-year discounting so it matches the engine), `belief` ({"p10", "p50", "p90"} or
+    {"error"}
+    or None when there are no draws) and `prior_run` ({"price", "new_filing"} or None
+    when no
+    earlier run is stored). Overall: "fail" if any row is flagged, "incomplete" if any
+    row
     errored, otherwise "ok". Unavailable rows do not change the overall status.
     """
     eng = audit.get("erp_engine") or {}
@@ -350,7 +364,8 @@ def audit_checks(audit: dict) -> dict:
                 "pass" if inside else "flag",
                 None
                 if inside
-                else f"engine value {base:.2f} outside the 10-90% band [{lo:.2f}, {hi:.2f}]",
+                else f"engine value {base:.2f} outside the 10-90% band "
+                f"[{lo:.2f}, {hi:.2f}]",
             )
         )
 
@@ -397,9 +412,12 @@ def _row(name, value, gap, status, reason) -> dict:
 def _audit(analysis, prior_run: dict | None = None) -> dict:
     """Audit the base case with erp_engine as the baseline.
 
-    erp_engine runs with its full trace (trace=True), so the audit keeps the input and output
-    hashes. dcf_core is the test oracle: it is priced with mid-year discounting to match the
-    engine's convention. `prior_run` is the last stored valuation ({"price", "new_filing"}); the
+    erp_engine runs with its full trace (trace=True), so the audit keeps the input and
+    output
+    hashes. dcf_core is the test oracle: it is priced with mid-year discounting to match
+    the
+    engine's convention. `prior_run` is the last stored valuation ({"price",
+    "new_filing"}); the
     caller supplies it once runs are persisted (M2), and it is None until then.
     """
 
@@ -466,7 +484,8 @@ def _audit(analysis, prior_run: dict | None = None) -> dict:
             "input_hash": res.input_hash[:12],
             "output_hash": res.output_hash[:12],
         }
-    except Exception as error:  # the engine is strict about inputs; show why instead of failing the run
+    # the engine is strict about inputs; show why instead of failing the run
+    except Exception as error:
         out["erp_engine"] = {"error": f"{type(error).__name__}: {error}"}
 
     try:  # oracle: dcf_core, nwc as a share of revenue, mid-year to match the engine
@@ -502,7 +521,8 @@ def _audit(analysis, prior_run: dict | None = None) -> dict:
     except Exception as error:
         out["dcf_core"] = {"error": f"{type(error).__name__}: {error}"}
 
-    try:  # belief: the median and 10-90% band of the draws, each valued by the same engine
+    # belief: the median and 10-90% band of the draws, each valued by the same engine
+    try:
         if analysis.result is None:
             raise ValueError("no belief draws")
         q = analysis.result.quantiles("implied_price", AUDIT_BELIEF_QUANTILES)
@@ -512,8 +532,10 @@ def _audit(analysis, prior_run: dict | None = None) -> dict:
 
     out.update(audit_checks(out))
     out["notes"] = [
-        "Baseline is erp_engine (traced). Oracle: dcf_core with mid-year discounting, which must agree "
-        f"within {AUDIT_ORACLE_MAX_GAP_PCT:.0f}%. Belief median: the engine value must sit inside the "
+        "Baseline is erp_engine (traced). Oracle: dcf_core with mid-year discounting, "
+        "which must agree "
+        f"within {AUDIT_ORACLE_MAX_GAP_PCT:.0f}%. Belief median: the engine value must "
+        "sit inside the "
         "10-90% band of the draws. Prior run: a change above "
         f"{AUDIT_PRIOR_MAX_CHANGE_PCT:.0f}% is flagged unless a new filing explains it."
     ]
@@ -521,7 +543,8 @@ def _audit(analysis, prior_run: dict | None = None) -> dict:
 
 
 def _options(analysis, market: float, expiry: date | None) -> dict:
-    """Option chain -> smile, risk-neutral density, ATM Greeks and expected move, combined with the DCF density."""
+    """Option chain -> smile, risk-neutral density, ATM Greeks and expected move,
+    combined with the DCF density."""
     import math
     from dataclasses import asdict
 
@@ -616,7 +639,8 @@ def _options(analysis, market: float, expiry: date | None) -> dict:
         "dividend_yield": dy,
         "q": q,
         "note": (
-            "Option density is brought to today with the forward factor e^(-(r-q)T), an assumption. "
+            "Option density is brought to today with the forward factor e^(-(r-q)T), "
+            "an assumption. "
             + (
                 f"q = {q:.2%} ({dy['source']}, as of {dy['as_of']})."
                 if dy
@@ -638,19 +662,25 @@ _market_cache: dict[str, tuple[float, dict]] = {}
 
 
 def is_financial(industry: str | None) -> bool:
-    """Banks, brokers and insurers: debt is raw material for them, so an FCFF DCF does not value them."""
+    """Banks, brokers and insurers: debt is raw material for them, so an FCFF DCF does
+    not value them."""
     return bool(industry) and any(
         industry.startswith(x) or x in industry for x in FINANCIAL_INDUSTRIES
     )
 
 
 def market_inputs(ticker: str) -> dict:
-    """Market-based WACC parts and share count, each with its source; empty parts fall back to model defaults.
+    """Market-based WACC parts and share count, each with its source; empty parts fall
+    back to model defaults.
 
-    rf: US 10-year Treasury yield (FRED DGS10, then ^TNX). Beta: Yahoo 5-year monthly beta, Blume-adjusted
-    (0.67 b + 0.33) toward 1 and held to 0.5..2.0. Debt weight: total debt over debt plus market cap, capped at
-    50% (above that a flat credit spread is wrong, and the debt is usually a captive finance arm). Cost of debt:
-    rf plus the shared spread. These rules live in valuation_defaults and are shared with the classic DCF.
+    rf: US 10-year Treasury yield (FRED DGS10, then ^TNX). Beta: Yahoo 5-year monthly
+    beta, Blume-adjusted
+    (0.67 b + 0.33) toward 1 and held to 0.5..2.0. Debt weight: total debt over debt
+    plus market cap, capped at
+    50% (above that a flat credit spread is wrong, and the debt is usually a captive
+    finance arm). Cost of debt:
+    rf plus the shared spread. These rules live in valuation_defaults and are shared
+    with the classic DCF.
     Shares: market cap / price (all share classes), else Yahoo shares outstanding.
     """
     key = ticker.upper()
@@ -715,7 +745,8 @@ def market_inputs(ticker: str) -> dict:
         Exception
     ) as error:  # no network or no data: the model defaults stand, and the page says so
         sources["error"] = (
-            f"market data unavailable ({type(error).__name__}); WACC parts use model defaults"
+            f"market data unavailable ({type(error).__name__}); "
+            "WACC parts use model defaults"
         )
     _market_cache[key] = (time.time(), out)
     return out

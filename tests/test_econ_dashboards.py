@@ -1,4 +1,5 @@
-"""ECO dashboard groups: the lists are consistent with the economics seed (no DB needed)."""
+"""ECO dashboard groups: the lists are consistent with the economics seed (no DB
+needed)."""
 
 from __future__ import annotations
 

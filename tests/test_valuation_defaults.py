@@ -1,4 +1,5 @@
-"""Shared valuation defaults (#5, #12, #17): one set of numbers, checked against the geometry package."""
+"""Shared valuation defaults (#5, #12, #17): one set of numbers, checked against the
+geometry package."""
 
 import re
 

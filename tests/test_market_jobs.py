@@ -254,13 +254,15 @@ def db(monkeypatch):
     command.upgrade(cfg, "head")
     conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
     conn.execute(
-        "INSERT INTO ref.currencies (code, name, minor_units, source, retrieved_at) VALUES"
+        "INSERT INTO ref.currencies (code, name, minor_units, source, retrieved_at) "
+        "VALUES"
         " ('USD','US Dollar',2,'test',now()), ('CAD','Canadian Dollar',2,'test',now())"
         " ON CONFLICT (code) DO NOTHING"
     )
     conn.execute(
         "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
-        " source, retrieved_at) VALUES ('equity','SPY','SPDR S&P 500','USD','test',now())"
+        " source, retrieved_at) VALUES ('equity','SPY','SPDR S&P "
+        "500','USD','test',now())"
     )
     conn.execute(
         "INSERT INTO jobs.definitions (name, schedule) VALUES"
@@ -317,25 +319,29 @@ def test_prices_backfill_30_day_window_loads_every_day_once(db):
 @pytest.fixture
 def pf_db(db):
     db.execute(
-        "INSERT INTO pf.accounts (name, base_currency, is_active) VALUES ('MAIN','USD',true)"
+        "INSERT INTO pf.accounts (name, base_currency, is_active) VALUES "
+        "('MAIN','USD',true)"
     )
     db.execute(
         "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
-        " source, retrieved_at) VALUES ('equity','QQQ','Invesco QQQ','USD','test',now())"
+        " source, retrieved_at) VALUES ('equity','QQQ','Invesco "
+        "QQQ','USD','test',now())"
     )
     spy = db.execute(
         "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
     ).fetchone()[0]
     acct = db.execute("SELECT id FROM pf.accounts WHERE name='MAIN'").fetchone()[0]
     db.execute(
-        "INSERT INTO pf.trades (account_id, instrument_id, side, quantity, price, currency,"
+        "INSERT INTO pf.trades (account_id, instrument_id, side, quantity, price, "
+        "currency,"
         " fees, trade_date)"
         " VALUES (%s, %s, 'buy', 10, 100, 'USD', 0, '2026-12-01')",
         (acct, spy),
     )
     for day, close in (("2026-12-01", "100"), ("2026-12-07", "110")):
         db.execute(
-            "INSERT INTO market.prices_daily (instrument_id, trade_date, close, currency,"
+            "INSERT INTO market.prices_daily (instrument_id, trade_date, close, "
+            "currency,"
             " source, retrieved_at) VALUES (%s, %s, %s, 'USD', 'test', now())",
             (spy, day, close),
         )
@@ -372,7 +378,8 @@ def test_nav_rows_follow_the_portfolio_identity_and_rerun_is_noop(pf_db):
     out = _revalue_run(pf_db, {"from": "2026-12-01", "to": "2026-12-07"})
     assert out.status == "succeeded"
     rows = pf_db.execute(
-        "SELECT as_of_date, nav_usd, total_pnl_usd, day_pnl_usd FROM pf.nav_daily ORDER BY as_of_date"
+        "SELECT as_of_date, nav_usd, total_pnl_usd, day_pnl_usd FROM pf.nav_daily "
+        "ORDER BY as_of_date"
     ).fetchall()
     assert len(rows) == 7
     first, last = rows[0], rows[-1]
@@ -394,7 +401,8 @@ def test_position_without_any_close_is_unavailable_not_guessed(pf_db):
     ).fetchone()[0]
     acct = pf_db.execute("SELECT id FROM pf.accounts WHERE name='MAIN'").fetchone()[0]
     pf_db.execute(
-        "INSERT INTO pf.trades (account_id, instrument_id, side, quantity, price, currency,"
+        "INSERT INTO pf.trades (account_id, instrument_id, side, quantity, price, "
+        "currency,"
         " fees, trade_date)"
         " VALUES (%s, %s, 'buy', 5, 50, 'USD', 0, '2026-12-02')",
         (acct, qqq),
@@ -415,7 +423,8 @@ from app.worker import filings  # noqa: E402
 
 
 class FakeFilings:
-    """Recorded-style SEC submissions: domain Observations, one per filing. No network."""
+    """Recorded-style SEC submissions: domain Observations, one per filing. No
+    network."""
 
     def __init__(self, rows):
         self.rows = rows
@@ -473,8 +482,10 @@ def test_filings_diff_inserts_only_new_accessions(db):
         "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
     ).fetchone()[0]
     db.execute(
-        "INSERT INTO ref.instrument_identifiers (instrument_id, scheme, value, valid_from,"
-        " source, retrieved_at) VALUES (%s, 'cik', '320193', '2020-01-01', 'test', now())",
+        "INSERT INTO ref.instrument_identifiers (instrument_id, scheme, value, "
+        "valid_from,"
+        " source, retrieved_at) VALUES (%s, 'cik', '320193', '2020-01-01', 'test', "
+        "now())",
         (spy,),
     )
     db.commit()
