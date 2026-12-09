@@ -410,6 +410,8 @@ Adrian answered these in the issue comments on 2026-12-08 and accepted #203 and 
 
 **D54. `tv_share` reported only for meaningful draws** (#281, option 1). `tv_share` is reported only where EV > 0 and explicit-period PV ≥ 0. Other draws are marked `not_meaningful`, and their share is shown. Engine numbers are unchanged. Work in #361.
 
+**D55. Rich/Cheap rule for the vol screener and SURF** (Adrian, 2026-12-08, option 1). A name is Rich at IV rank 70 or more and Cheap at 30 or less, else Fair, once it has 252 days of stored IV history. Until then the label comes from IV30 over HV20: Rich at 1.20 or more, Cheap at 0.90 or less, else Fair. With neither input stored the label is unavailable. The rule lives in `_rich_cheap` in `app/api/routers/surface.py`.
+
 The #206 review outcome (R1–R24) is recorded on [#206](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/206); its changes are in #363–#366.
 
 ### Rules carried over from equity-research-platform (binding)

@@ -20,6 +20,12 @@ cron = "30 17 * * 1-5"
 description = "Daily prices and FX after the close (holdings, watchlist, benchmarks)"
 daily = true
 
+# After prices_fx_daily, so the spot used for the forward is the same day's close.
+[jobs.chain_snapshot]
+cron = "45 17 * * 1-5"
+description = "Option chain snapshot, surface fit, delta grid and daily vol metrics (#141)"
+daily = true
+
 [jobs.filings_check]
 cron = "0 19 * * 1-5"
 description = "SEC submissions diff for US filers; new filings flagged for revalue"
@@ -29,3 +35,10 @@ daily = true
 cron = "0 22 * * 1-5"
 description = "Nightly NAV revalue (pf.nav_daily); engine, belief and signal runs remain (#140)"
 daily = true
+
+# Fills a ticker opened in the terminal (prices, CIK and filings, one chain snapshot)
+# without waiting for the nightly jobs. Does nothing when no instrument is empty.
+[jobs.hydrate_new]
+cron = "*/2 * * * *"
+description = "Fill prices, filings and options for tickers with no stored data"
+daily = false
