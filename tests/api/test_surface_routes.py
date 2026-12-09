@@ -492,7 +492,8 @@ def test_prices_unavailable_without_snapshot_and_empty_for_other_expiry(
         add_snapshot(s, stock, c, now, "5.00", "5.20")
         s.commit()
     other = client.get(
-        f"/api/surface/SRFPRICEEMPTY/prices?expiry={(expiry + dt.timedelta(days=30)).isoformat()}"
+        "/api/surface/SRFPRICEEMPTY/prices?expiry="
+        f"{(expiry + dt.timedelta(days=30)).isoformat()}"
     ).json()
     assert other["status"] == "unavailable"
     assert other["rows"] == []

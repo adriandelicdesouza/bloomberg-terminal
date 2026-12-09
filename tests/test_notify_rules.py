@@ -1,4 +1,5 @@
-"""M5 rule tests (#147 threshold, #148 TP/SL, #149 holding). Expectations are hand-computed."""
+"""M5 rule tests (#147 threshold, #148 TP/SL, #149 holding). Expectations are
+hand-computed."""
 
 import os
 from datetime import date
@@ -54,7 +55,8 @@ def test_missing_prev_close_is_unavailable():
 
 
 def test_decimal_precision_not_float():
-    # exact Decimal: 0.30000000000000001 is above 0.3 (a float compare would round it to equal)
+    # exact Decimal: 0.30000000000000001 is above 0.3 (a float compare would round it to
+    # equal)
     assert (
         evaluate_threshold({"above": "0.3"}, "0.30000000000000001").state == "triggered"
     )
@@ -81,7 +83,8 @@ def test_long_tp_hit_at_level():
 
 
 def test_long_sl_hit_on_gap_down():
-    # gap from 100 straight to 85 through SL 90: still a hit, and the crossing was observed
+    # gap from 100 straight to 85 through SL 90: still a hit, and the crossing was
+    # observed
     r = evaluate_tp_sl("long", "110", "90", "85", prev_mark="100")
     assert (r.state, r.detail["level"], r.detail["crossed_from_prev"]) == (
         "hit",
@@ -91,7 +94,8 @@ def test_long_sl_hit_on_gap_down():
 
 
 def test_long_gap_already_beyond_level_is_not_flagged_as_crossing():
-    # previous mark already below SL: the warning still fires but crossed_from_prev is False
+    # previous mark already below SL: the warning still fires but crossed_from_prev is
+    # False
     r = evaluate_tp_sl("long", "110", "90", "85", prev_mark="88")
     assert r.state == "hit" and r.detail["crossed_from_prev"] is False
 

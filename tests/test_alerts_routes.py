@@ -161,7 +161,8 @@ def test_bad_rule_rejected(factory, body):
 
 
 def test_write_without_token_refused_from_outside_lan(factory):
-    # the LAN client is trusted by app.api.auth; a public client without a token is refused
+    # the LAN client is trusted by app.api.auth; a public client without a token is
+    # refused
     outside = TestClient(
         create_app(session_factory=factory), client=("203.0.113.9", 50000)
     )

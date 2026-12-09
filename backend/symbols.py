@@ -1,7 +1,8 @@
 """Normalize user-typed index shorthands to Yahoo Finance symbols.
 
 Only bare index names are mapped (e.g. "SPX" -> "^GSPC"). Anything else is returned
-unchanged, so normal tickers (AAPL, XIU.TO, BTC-USD) and already-prefixed symbols (^GSPC)
+unchanged, so normal tickers (AAPL, XIU.TO, BTC-USD) and already-prefixed symbols
+(^GSPC)
 pass through as they were typed.
 """
 

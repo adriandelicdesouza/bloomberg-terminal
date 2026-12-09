@@ -1,6 +1,8 @@
-"""The signals DCF family reads erp_engine results through geometry's belief model (#63, D8).
+"""The signals DCF family reads erp_engine results through geometry's belief model (#63,
+D8).
 
-Nothing in the signals path computes a DCF. These tests pin the values it reports against direct
+Nothing in the signals path computes a DCF. These tests pin the values it reports
+against direct
 engine runs on the same offline company (synthetic SEC facts, no network).
 """
 
@@ -41,7 +43,8 @@ def analysis(tmp_path_factory):
 
 @pytest.fixture
 def run_payload(analysis, monkeypatch):
-    """What engine_api.run_engine returns for this company, built from the same analysis."""
+    """What engine_api.run_engine returns for this company, built from the same
+    analysis."""
     payload = {
         "distribution": engine_api._distribution(analysis, MARKET),
         "market_price": MARKET,
@@ -57,7 +60,8 @@ def test_dcf_belief_is_the_engine_sample_over_draws(analysis, run_payload):
     d = sa._dcf_one("SYN")
     assert "error" not in d
     prices = analysis.result.column("implied_price")
-    # belief mean and sd are the statistics of the per-share values erp_engine gave each draw
+    # belief mean and sd are the statistics of the per-share values erp_engine gave each
+    # draw
     assert d["mean"] == pytest.approx(float(np.mean(prices)), rel=1e-12)
     assert d["sd"] == pytest.approx(float(np.std(prices)), rel=1e-12)
     assert d["price"] == MARKET
@@ -80,7 +84,8 @@ def test_base_case_equals_a_direct_erp_engine_run(analysis, run_payload):
 
 
 def test_signal_row_dcf_uses_engine_mean_and_sd(analysis, run_payload):
-    """The valuation family's z comes from the engine belief, widened by the hand-set factor."""
+    """The valuation family's z comes from the engine belief, widened by the hand-set
+    factor."""
     d = sa._dcf_one("SYN")
     prices = analysis.result.column("implied_price")
     expected_z = (float(np.mean(prices)) - MARKET) / (float(np.std(prices)) * 2.5)

@@ -1,4 +1,5 @@
-"""Portfolio tool v2 API (replaces the old Portfolio tab): ledger, holdings, summary, checks, history."""
+"""Portfolio tool v2 API (replaces the old Portfolio tab): ledger, holdings, summary,
+checks, history."""
 
 from __future__ import annotations
 
@@ -238,7 +239,8 @@ SUPPORTED_CCY = ("USD", "CAD")
 
 
 def fx_to_usd(state: dict, ccy: str, date: str, mk: dict | None = None) -> float:
-    """USD per unit of `ccy` on `date` (the last CADUSD=X close on or before it). 1.0 for USD."""
+    """USD per unit of `ccy` on `date` (the last CADUSD=X close on or before it). 1.0
+    for USD."""
     if ccy == "USD":
         return 1.0
     if ccy != "CAD":
@@ -254,7 +256,8 @@ def fx_to_usd(state: dict, ccy: str, date: str, mk: dict | None = None) -> float
 
 
 def priced_fill(local: float, ccy: str, fx: float) -> dict:
-    """Trade price fields: the fill in its own currency, the FX rate used, and the USD price the ledger uses."""
+    """Trade price fields: the fill in its own currency, the FX rate used, and the USD
+    price the ledger uses."""
     return {
         "fill_price": local,
         "currency": ccy,
@@ -330,7 +333,8 @@ class CurrencyIn(BaseModel):
 
 @router.put("/trades/{tid}/currency")
 def set_trade_currency(tid: str, c: CurrencyIn):
-    """Record the currency of an existing fill (#24). The fill price is kept as entered; a CAD fill is
+    """Record the currency of an existing fill (#24). The fill price is kept as entered;
+    a CAD fill is
     converted to USD at the CAD/USD close on its trade date."""
     state = load()
     tr = next((x for x in state["trades"] if x["id"] == tid), None)
@@ -352,7 +356,8 @@ def set_trade_currency(tid: str, c: CurrencyIn):
 
 
 def unconfirmed_currency(state: dict) -> list[dict]:
-    """Trades in a non-USD listing whose currency was never recorded (treated as USD until confirmed)."""
+    """Trades in a non-USD listing whose currency was never recorded (treated as USD
+    until confirmed)."""
     return [
         x
         for x in state["trades"]

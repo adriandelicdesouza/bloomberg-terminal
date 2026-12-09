@@ -1,13 +1,17 @@
 """Trailing dividend yield with its source and date (#29).
 
-Two sources, one definition (trailing 12-month cash dividends per share / current price):
+Two sources, one definition (trailing 12-month cash dividends per share / current
+price):
 
-- from_info(): Yahoo `Ticker.info` (trailingAnnualDividendRate, else trailingAnnualDividendYield).
+- from_info(): Yahoo `Ticker.info` (trailingAnnualDividendRate, else
+trailingAnnualDividendYield).
   Used where `info` is already loaded (the stock page), so no extra request is made.
-- trailing_dividend_yield(): Yahoo dividend history summed over the last 365 days. Used where
+- trailing_dividend_yield(): Yahoo dividend history summed over the last 365 days. Used
+where
   only a ticker and a price are known (options lab, valuation engine).
 
-A company with no dividends in the last year gets value 0.0 with a source, which is a fact, not an
+A company with no dividends in the last year gets value 0.0 with a source, which is a
+fact, not an
 assumption. None means the yield could not be determined; callers then say "assumed 0".
 """
 
@@ -65,7 +69,8 @@ def from_info(info: dict, price: float | None) -> dict | None:
 
 
 def from_history(dividends, price: float, today: date | None = None) -> dict | None:
-    """Trailing yield from a dividend history (pandas Series of cash amounts indexed by date)."""
+    """Trailing yield from a dividend history (pandas Series of cash amounts indexed by
+    date)."""
     if price is None or not math.isfinite(price) or price <= 0:
         return None
     today = today or date.today()
@@ -97,7 +102,8 @@ def from_history(dividends, price: float, today: date | None = None) -> dict | N
 
 
 def trailing_dividend_yield(ticker: str, price: float | None = None) -> dict | None:
-    """Trailing 12-month dividend yield for a ticker, cached 12 hours. None when it cannot be found."""
+    """Trailing 12-month dividend yield for a ticker, cached 12 hours. None when it
+    cannot be found."""
     key = ticker.upper()
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < _TTL and price is None:

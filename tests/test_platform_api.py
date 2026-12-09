@@ -682,7 +682,8 @@ def test_whoami_reports_lan_and_tunnel(unconfigured_client):
 
 
 def test_auth_check_needs_the_right_token(unconfigured_client):
-    # From the trusted LAN the guard lets a POST through, so the route checks the token itself.
+    # From the trusted LAN the guard lets a POST through, so the route checks the token
+    # itself.
     assert unconfigured_client.post("/api/auth/check").status_code == 401
     wrong = unconfigured_client.post(
         "/api/auth/check", headers={"X-Terminal-Token": "nope"}

@@ -1,6 +1,8 @@
-"""Portfolio tool v2 engine: average-cost trade ledger, holdings, summary and reconciliation checks.
+"""Portfolio tool v2 engine: average-cost trade ledger, holdings, summary and
+reconciliation checks.
 
-Pure functions, no I/O. Mirrors the logic of the Portfolio tool v2 workbook (Trades, Holdings, Portfolio, tStrat).
+Pure functions, no I/O. Mirrors the logic of the Portfolio tool v2 workbook (Trades,
+Holdings, Portfolio, tStrat).
 """
 
 from __future__ import annotations
@@ -11,7 +13,8 @@ from collections import defaultdict
 def run_ledger(trades: list[dict], capital: float) -> dict:
     """Apply trades in date order (stable) with average-cost accounting.
 
-    Invalid trades are flagged and not applied. Returns rows, positions, cash, realized totals.
+    Invalid trades are flagged and not applied. Returns rows, positions, cash, realized
+    totals.
     """
     order = sorted(range(len(trades)), key=lambda i: (str(trades[i]["date"]), i))
     pos: dict[str, list[float]] = {}  # ticker -> [shares, cost]
@@ -23,7 +26,8 @@ def run_ledger(trades: list[dict], capital: float) -> dict:
         tk = str(tr.get("ticker") or "").strip().upper()
         act = str(tr.get("action") or "").strip().upper()
         qty = float(tr.get("quantity") or 0)
-        # The ledger runs in USD. A fill with a recorded currency carries its USD price; older fills
+        # The ledger runs in USD. A fill with a recorded currency carries its USD price;
+        # older fills
         # without one are taken as USD (#24).
         px = float(tr.get("fill_price_usd") or tr.get("fill_price") or 0)
         shares, cost = pos.get(tk, [0.0, 0.0])

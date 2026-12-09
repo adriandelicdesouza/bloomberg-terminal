@@ -1,9 +1,13 @@
 """Classic DCF page -> erp_engine (#62, D8).
 
-The classic DCF page sends float percentages-as-fractions; this module maps them to engine inputs
-(Decimal, FCFF, end-of-period convention, simple Gordon terminal value with steady-state working
-capital) and returns the engine's numbers as floats for the JSON response. No DCF arithmetic lives
-here: projection, terminal value, discounting and the equity bridge all come from erp_engine.
+The classic DCF page sends float percentages-as-fractions; this module maps them to
+engine inputs
+(Decimal, FCFF, end-of-period convention, simple Gordon terminal value with steady-state
+working
+capital) and returns the engine's numbers as floats for the JSON response. No DCF
+arithmetic lives
+here: projection, terminal value, discounting and the equity bridge all come from
+erp_engine.
 """
 
 from __future__ import annotations
@@ -59,7 +63,8 @@ def to_engine_inputs(
     terminal_growth: float | None = None,
     today: date | None = None,
 ) -> ValuationInputs:
-    """Engine inputs for the page's assumptions; `wacc`/`terminal_growth` override for sensitivity cells."""
+    """Engine inputs for the page's assumptions; `wacc`/`terminal_growth` override for
+    sensitivity cells."""
     today = today or date.today()
     tax, da, cx, nwc = _d(c.tax), _d(c.da_pct), _d(c.capex_pct), _d(c.nwc_pct)
     years = tuple(
@@ -74,7 +79,8 @@ def to_engine_inputs(
         balance_sheet_date=today,
         valuation_date=today,
         convention=Convention.END_OF_PERIOD,
-        # Opening NWC at the same share of revenue, so year 1's change is nwc% x the revenue increase.
+        # Opening NWC at the same share of revenue, so year 1's change is nwc% x the
+        # revenue increase.
         operating=Operating(revenue_0=revenue_0, nwc_0=revenue_0 * nwc, years=years),
         terminal=Terminal(
             TERMINAL_FORM,
@@ -89,10 +95,12 @@ def to_engine_inputs(
 def value(
     c: ClassicInputs, *, wacc: float | None = None, terminal_growth: float | None = None
 ) -> dict:
-    """Run the engine; floats for the response plus the engine version and input hash."""
+    """Run the engine; floats for the response plus the engine version and input
+    hash."""
     inp = to_engine_inputs(c, wacc=wacc, terminal_growth=terminal_growth)
     res = run_valuation(inp)
-    # Same projection the engine ran, re-run only to read revenue and NOPAT for the table.
+    # Same projection the engine ran, re-run only to read revenue and NOPAT for the
+    # table.
     forecast = project(inp.operating, inp.leases, ValidationReport(), Trace())
     return {
         "per_share": float(res.per_share.value),

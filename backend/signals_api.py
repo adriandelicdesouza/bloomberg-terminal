@@ -1,4 +1,5 @@
-"""Confluence signals API: background job that scores tickers on valuation, relative value, momentum, analyst and reversion."""
+"""Confluence signals API: background job that scores tickers on valuation, relative
+value, momentum, analyst and reversion."""
 
 from __future__ import annotations
 
@@ -28,13 +29,16 @@ DCF = DATA / "signals_dcf.json"
 LATEST = DATA / "signals_latest.json"
 JOBS: dict[str, dict] = {}
 UNIVERSE = (
-    "AAPL MSFT GOOGL AMZN META NVDA AVGO ORCL CRM ADBE JPM BAC WFC C GS MS BLK V MA UNH JNJ PFE MRK ABBV LLY TMO KO PEP PG COST WMT "
-    "MCD HD LOW NKE DIS NFLX XOM CVX COP CAT DE GE HON RTX LMT MMM UPS NEE DUK SO T VZ CMCSA TXN QCOM INTC AMD CSCO IBM"
+    "AAPL MSFT GOOGL AMZN META NVDA AVGO ORCL CRM ADBE JPM BAC WFC C GS MS BLK V MA "
+    "UNH JNJ PFE MRK ABBV LLY TMO KO PEP PG COST WMT "
+    "MCD HD LOW NKE DIS NFLX XOM CVX COP CAT DE GE HON RTX LMT MMM UPS NEE DUK SO T VZ "
+    "CMCSA TXN QCOM INTC AMD CSCO IBM"
 ).split()
 FUND_TTL, DCF_TTL = 12 * 3600, 6 * 3600
 # Bump when the DCF engine changes so cached values from the old engine are recomputed.
 MODEL_VERSION = "2026-11-11.2"
-# Data-quality flags from the engine. EXCLUDE: the DCF says nothing useful, so the valuation family is left out.
+# Data-quality flags from the engine. EXCLUDE: the DCF says nothing useful, so the
+# valuation family is left out.
 # LOW_CONF: the DCF is usable but its z-score is halved.
 EXCLUDE = {"financial_company", "negative_base_margin", "no_shares", "no_balance_sheet"}
 LOW_CONF = {
@@ -103,7 +107,10 @@ def _dcf_one(tk: str, widen_dummy=None) -> dict | None:
             "not found in the SEC ticker table" in msg
             or "fewer than three annual revenue" in msg
         ):
-            msg = "no US-GAAP filings (non-US filer or not SEC-registered); DCF not available"
+            msg = (
+                "no US-GAAP filings (non-US filer or not SEC-registered); "
+                "DCF not available"
+            )
         return {
             "error": f"{type(e).__name__}: {msg[:140]}",
             "v": MODEL_VERSION,
@@ -254,7 +261,9 @@ def _run(job_id: str, p: JobIn) -> None:
             sg["relative"] = rel["by_ticker"].get(t)
             d = dc.get(t)
             if d and d.get("v") != MODEL_VERSION:
-                d = None  # computed by an older engine and not rerun (DCF switched off): do not use it
+                # computed by an older engine and not rerun (DCF switched off): do not
+                # use it
+                d = None
             dcf = None
             if d and "mean" in d and d.get("price"):
                 q = list(d.get("quality") or [])
@@ -330,9 +339,12 @@ def _run(job_id: str, p: JobIn) -> None:
 
 
 CALIBRATION_NOTE = (
-    "Calibration is hand-set and unvalidated: the family weights, the 2.5x widening of the DCF belief sd, the "
-    "agreement threshold and the mispricing rule are screening choices, and no backtest in this repository tests "
-    "them (see docs/SIGNALS.md). Banks, insurers, brokers and loss-makers get no DCF score; names with "
+    "Calibration is hand-set and unvalidated: the family weights, the 2.5x widening of "
+    "the DCF belief sd, the "
+    "agreement threshold and the mispricing rule are screening choices, and no "
+    "backtest in this repository tests "
+    "them (see docs/SIGNALS.md). Banks, insurers, brokers and loss-makers get no DCF "
+    "score; names with "
     "data-quality flags count at half weight."
 )
 

@@ -1,6 +1,8 @@
-"""Web API for the options PoC. FastAPI JSON backend. Serves the static frontend from ../web/static.
+"""Web API for the options PoC. FastAPI JSON backend. Serves the static frontend from
+../web/static.
 
-Every response carries an `explanations` list so the page can say what each number means.
+Every response carries an `explanations` list so the page can say what each number
+means.
 """
 
 from __future__ import annotations
@@ -33,7 +35,8 @@ from options_platform.pricing.signals import mispricing
 
 BLOOMBERG_QUOTE_URL = "http://127.0.0.1:8080/api/stock/{ticker}"
 CACHE_TTL = 900
-# Option-chain snapshots live under the repository's data/ directory, not the options package's
+# Option-chain snapshots live under the repository's data/ directory, not the options
+# package's
 # default (which resolved to backend/data/cache) (#35).
 OPTIONS_CACHE = Path(__file__).resolve().parent.parent / "data" / "options_cache"
 
@@ -124,10 +127,12 @@ def quote(ticker: str):
     q["explanations"] = [
         _note(
             "Dividend yield",
-            f"Trailing 12-month dividend yield {dy['value']:.2%} ({dy['source']}, as of {dy['as_of']}). "
+            f"Trailing 12-month dividend yield {dy['value']:.2%} "
+            f"({dy['source']}, as of {dy['as_of']}). "
             "It pre-fills q."
             if dy
-            else "No dividend data for this ticker, so q is assumed to be 0. For a dividend payer that overprices "
+            else "No dividend data for this ticker, so q is assumed to be 0. "
+            "For a dividend payer that overprices "
             "calls and underprices puts.",
             "info" if dy else "warn",
         ),
@@ -139,7 +144,8 @@ def quote(ticker: str):
         ),
         _note(
             "Delay",
-            "Free market data can lag real time. Treat as indicative, not a trade price.",
+            "Free market data can lag real time. Treat as indicative, not a trade "
+            "price.",
         ),
     ]
     return q
@@ -166,7 +172,8 @@ def expiries(ticker: str):
         "explanations": [
             _note(
                 "Expiries",
-                "Listed expiry dates from the data feed. Past dates are not useful for pricing.",
+                "Listed expiry dates from the data feed. Past dates are not useful for "
+                "pricing.",
             )
         ],
     }
@@ -277,21 +284,24 @@ def price(req: PriceRequest):
         _note(
             "Price split",
             f"Intrinsic {intrinsic:.4f} + time value {time_value:.4f} = {value:.4f}. "
-            "Time value is what you pay for the chance the option moves further in the money.",
+            "Time value is what you pay for the chance the option moves further in the "
+            "money.",
         )
     ]
     if ex is ExerciseStyle.AMERICAN:
         expl.append(
             _note(
                 "American exercise",
-                "Priced on a CRR tree that allows early exercise. Early exercise adds value mainly for puts, "
+                "Priced on a CRR tree that allows early exercise. Early exercise adds "
+                "value mainly for puts, "
                 "or for calls on stock that pays dividends.",
             )
         )
         expl.append(
             _note(
                 "American vs European",
-                f"Same inputs under BSM give {bsm_ref:.4f}. The gap {value - bsm_ref:+.4f} is the early exercise premium.",
+                f"Same inputs under BSM give {bsm_ref:.4f}. "
+                f"The gap {value - bsm_ref:+.4f} is the early exercise premium.",
             )
         )
     else:
@@ -305,7 +315,8 @@ def price(req: PriceRequest):
         expl.append(
             _note(
                 "Dividend yield assumed 0",
-                "q = 0 was used. If the stock pays dividends, enter its yield (the quote fills it when the data "
+                "q = 0 was used. If the stock pays dividends, enter its yield (the "
+                "quote fills it when the data "
                 "feed has one): ignoring it overprices calls and underprices puts.",
                 "warn",
             )
@@ -321,7 +332,8 @@ def price(req: PriceRequest):
         expl.append(
             _note(
                 "No time value",
-                "Price sits at intrinsic. Happens near expiry, or when vol is so low it barely matters.",
+                "Price sits at intrinsic. Happens near expiry, or when vol is so low "
+                "it barely matters.",
                 "warn",
             )
         )
@@ -329,7 +341,8 @@ def price(req: PriceRequest):
         expl.append(
             _note(
                 "Short dated",
-                "Under two weeks. Greeks change fast and small input errors move price a lot.",
+                "Under two weeks. Greeks change fast and small input errors move price "
+                "a lot.",
                 "warn",
             )
         )
@@ -346,7 +359,8 @@ def price(req: PriceRequest):
             expl.append(
                 _note(
                     "Model above market",
-                    "Model says the option is worth more than the quote. Either the market is cheap, "
+                    "Model says the option is worth more than the quote. Either the "
+                    "market is cheap, "
                     "or your vol input is too high.",
                 )
             )
@@ -354,7 +368,8 @@ def price(req: PriceRequest):
             expl.append(
                 _note(
                     "Model below market",
-                    "Quote is above model value. Either the market is rich, or your vol input is too low.",
+                    "Quote is above model value. Either the market is rich, or your "
+                    "vol input is too low.",
                 )
             )
         else:
@@ -362,7 +377,8 @@ def price(req: PriceRequest):
         expl.append(
             _note(
                 "A gap is not an edge",
-                "Gaps come from bad inputs, wide bid-ask spreads and stale quotes too. Check the spread first.",
+                "Gaps come from bad inputs, wide bid-ask spreads and stale quotes too. "
+                "Check the spread first.",
                 "warn",
             )
         )
@@ -372,7 +388,8 @@ def price(req: PriceRequest):
         _note(
             "Expected move",
             f"At this vol the market prices a typical move of about +/-{one_sd:.2f} "
-            f"({one_sd / req.spot * 100:.1f}%) by expiry. That is one standard deviation: "
+            f"({one_sd / req.spot * 100:.1f}%) by expiry. "
+            "That is one standard deviation: "
             "roughly 2 in 3 outcomes should land inside it if the vol is right.",
         )
     )
@@ -425,12 +442,14 @@ def implied_vol(req: IVRequest):
             "explanations": [
                 _note(
                     "No implied vol",
-                    f"No vol fits price {req.market_price:.4f} (intrinsic {intrinsic:.4f}). Solver said: {exc}.",
+                    f"No vol fits price {req.market_price:.4f} "
+                    f"(intrinsic {intrinsic:.4f}). Solver said: {exc}.",
                     "warn",
                 ),
                 _note(
                     "Common causes",
-                    "Price below intrinsic, a stale quote, a crossed bid-ask, or a deep in-the-money option "
+                    "Price below intrinsic, a stale quote, a crossed bid-ask, or a "
+                    "deep in-the-money option "
                     "where vol barely changes the price.",
                 ),
             ],
@@ -548,22 +567,26 @@ def surface(
     expl = [
         _note(
             "What this is",
-            "Implied vol by strike (x) and days to expiry (y). Built from out-of-the-money mid prices, "
+            "Implied vol by strike (x) and days to expiry (y). Built from "
+            "out-of-the-money mid prices, "
             "since those are usually the most reliable quotes.",
         ),
         _note(
             "Smile or skew",
-            "Vol that changes with strike is the smile or skew. Index and single-stock puts often trade "
+            "Vol that changes with strike is the smile or skew. Index and single-stock "
+            "puts often trade "
             "higher vol than calls. A flat surface means one vol fits everything.",
         ),
         _note(
             "Term structure",
-            "Vol that changes with days to expiry is the term structure. Near-dated vol above far-dated vol "
+            "Vol that changes with days to expiry is the term structure. Near-dated "
+            "vol above far-dated vol "
             "often means a near-term event is priced in.",
         ),
         _note(
             "Blank regions",
-            "Blank areas sit outside the quoted points. The grid between points is interpolated, "
+            "Blank areas sit outside the quoted points. The grid between points is "
+            "interpolated, "
             "so edges are less reliable than the dots.",
         ),
     ]
@@ -571,7 +594,8 @@ def surface(
         expl.append(
             _note(
                 "Quotes thrown out",
-                f"{skipped_total} quotes had no solvable vol and are left out, not filled in.",
+                f"{skipped_total} quotes had no solvable vol and are left out, "
+                "not filled in.",
                 "warn",
             )
         )
@@ -579,7 +603,8 @@ def surface(
         expl.append(
             _note(
                 "Thin expiries",
-                f"Fewer than 3 usable quotes for {', '.join(thin)}. Those slices are weak.",
+                f"Fewer than 3 usable quotes for {', '.join(thin)}. "
+                "Those slices are weak.",
                 "warn",
             )
         )
@@ -611,8 +636,10 @@ def surface(
             read.append(
                 _note(
                     "Term structure: near is higher",
-                    f"Vol for {near['expiry']} is {near['atm_iv_pct']}%, above {far['atm_iv_pct']}% further out. "
-                    "The market expects a bigger move soon, often around an event such as earnings. "
+                    f"Vol for {near['expiry']} is {near['atm_iv_pct']}%, "
+                    f"above {far['atm_iv_pct']}% further out. "
+                    "The market expects a bigger move soon, often around an event such "
+                    "as earnings. "
                     "This shape is called backwardation.",
                 )
             )
@@ -620,7 +647,8 @@ def surface(
             read.append(
                 _note(
                     "Term structure: rising with time",
-                    f"Vol is {near['atm_iv_pct']}% near term and {far['atm_iv_pct']}% further out. "
+                    f"Vol is {near['atm_iv_pct']}% near term and "
+                    f"{far['atm_iv_pct']}% further out. "
                     "Calm now, more uncertainty later. This shape is called contango.",
                 )
             )
@@ -628,7 +656,8 @@ def surface(
             read.append(
                 _note(
                     "Term structure: flat",
-                    "Vol is about the same across expiries. No single event dominates the market's view.",
+                    "Vol is about the same across expiries. No single event dominates "
+                    "the market's view.",
                 )
             )
         sk = near["skew_pts"]
@@ -636,7 +665,8 @@ def surface(
             read.append(
                 _note(
                     "Skew: puts richer than calls",
-                    f"Downside strikes trade {sk} vol points above upside strikes. Investors pay extra for "
+                    f"Downside strikes trade {sk} vol points above upside "
+                    "strikes. Investors pay extra for "
                     "protection against a fall. This is normal for stocks and indexes.",
                 )
             )
@@ -644,7 +674,8 @@ def surface(
             read.append(
                 _note(
                     "Skew: calls richer than puts",
-                    f"Upside strikes trade {-sk} vol points above downside strikes. Unusual. Could reflect "
+                    f"Upside strikes trade {-sk} vol points above downside "
+                    "strikes. Unusual. Could reflect "
                     "demand for upside bets or takeover talk.",
                 )
             )
@@ -652,20 +683,23 @@ def surface(
             read.append(
                 _note(
                     "Skew: balanced",
-                    "Puts and calls at matching distances from spot trade at similar vol. No strong fear or greed tilt.",
+                    "Puts and calls at matching distances from spot trade at similar "
+                    "vol. No strong fear or greed tilt.",
                 )
             )
         read.append(
             _note(
                 "Expected move",
-                f"For {near['expiry']} the market prices about +/-{near['expected_move_pct']}% by expiry "
+                f"For {near['expiry']} the market prices about "
+                f"+/-{near['expected_move_pct']}% by expiry "
                 "(one standard deviation).",
             )
         )
     read.append(
         _note(
             "What this means for the stock",
-            "Vol shows how big a move the market expects, not which way the stock will go. A high surface means "
+            "Vol shows how big a move the market expects, not which way the stock will "
+            "go. A high surface means "
             "wide swings are priced in. It does not say the stock will rise or fall.",
             "warn",
         )

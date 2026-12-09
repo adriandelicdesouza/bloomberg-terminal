@@ -1,4 +1,5 @@
-"""Regression tests for paths the assessment found untested (#33). Expected values are worked by hand."""
+"""Regression tests for paths the assessment found untested (#33). Expected values are
+worked by hand."""
 
 import json
 import math
@@ -181,7 +182,8 @@ def hist_state(monkeypatch):
 
 def test_history_values(hist_state):
     h = pa.history()
-    # day 1: cash 900 + 10 x 10; day 2: 900 + 110; day 3: sell 5 @ 12 -> cash 960 + 5 x 12; day 4: 960 + 65
+    # day 1: cash 900 + 10 x 10; day 2: 900 + 110; day 3: sell 5 @ 12 -> cash 960 + 5 x
+    # 12; day 4: 960 + 65
     assert h["series"]["Portfolio"] == [1000.0, 1010.0, 1020.0, 1025.0]
     assert h["series"]["S&P 500"] == [1000.0, 1010.0, 1020.0, 1030.0]
     assert (
@@ -215,8 +217,10 @@ def test_frontend_helpers(tmp_path):
 const location = { href: 'https://terminal.example/' };
 console.log(JSON.stringify({
   chgNull: chgStr(null), chgUp: chgStr(1.5), esc: esc('<img src=x onerror="a">'),
-  hrefJs: safeHref('javascript:alert(1)'), hrefOk: safeHref('https://news.example/a?b=1'),
-  cad: currencySymbol('CAD'), usd: currencySymbol('USD'), none: currencySymbol(null)}));"""
+  hrefJs: safeHref('javascript:alert(1)'),
+  hrefOk: safeHref('https://news.example/a?b=1'),
+  cad: currencySymbol('CAD'), usd: currencySymbol('USD'),
+  none: currencySymbol(null)}));"""
     )
     f = tmp_path / "h.js"
     f.write_text(js)

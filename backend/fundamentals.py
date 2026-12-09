@@ -1,12 +1,17 @@
 """Financial statements and ratios from SEC company facts (#28).
 
-Statements are the annual (10-K, full fiscal year) us-gaap values: income statement and cash
-flow items are 330-380 day durations; balance-sheet items are the values at each fiscal year end.
-Every figure keeps its fiscal-year end date. Amounts are in the filing currency (USD for us-gaap
+Statements are the annual (10-K, full fiscal year) us-gaap values: income statement and
+cash
+flow items are 330-380 day durations; balance-sheet items are the values at each fiscal
+year end.
+Every figure keeps its fiscal-year end date. Amounts are in the filing currency (USD for
+us-gaap
 filers); per-share amounts are USD/share.
 
-METRICS lists each ratio with its formula and unit; ratios() computes them from the statements
-and, for the market multiples, from a price and share count. A ratio whose inputs are missing
+METRICS lists each ratio with its formula and unit; ratios() computes them from the
+statements
+and, for the market multiples, from a price and share count. A ratio whose inputs are
+missing
 is None, never zero.
 """
 
@@ -14,7 +19,8 @@ from __future__ import annotations
 
 from datetime import date
 
-# (key, label, candidate us-gaap concepts in priority order, kind: "duration" | "instant", unit)
+# (key, label, candidate us-gaap concepts in priority order, kind: "duration" |
+# "instant", unit)
 STATEMENTS = {
     "income": [
         (
@@ -207,7 +213,8 @@ STATEMENTS = {
     ],
 }
 
-# Ratio definitions shown on the page. "avg" means the average of the year-start and year-end balance.
+# Ratio definitions shown on the page. "avg" means the average of the year-start and
+# year-end balance.
 METRICS = [
     {
         "key": "gross_margin",
@@ -254,7 +261,8 @@ METRICS = [
     {
         "key": "roic",
         "name": "Return on invested capital",
-        "formula": "EBIT x (1 - effective tax rate) / (total debt + equity - cash - short-term investments)",
+        "formula": "EBIT x (1 - effective tax rate) / "
+        "(total debt + equity - cash - short-term investments)",
         "unit": "%",
     },
     {
@@ -266,7 +274,8 @@ METRICS = [
     {
         "key": "quick_ratio",
         "name": "Quick ratio",
-        "formula": "(cash + short-term investments + receivables) / current liabilities",
+        "formula": "(cash + short-term investments + receivables) / "
+        "current liabilities",
         "unit": "x",
     },
     {
@@ -341,7 +350,8 @@ METRICS = [
 
 
 def _annual(fact: dict, unit: str, kind: str) -> dict[str, dict]:
-    """{fiscal-year-end ISO date: {value, filed}} from 10-K full-year observations; the latest filing wins."""
+    """{fiscal-year-end ISO date: {value, filed}} from 10-K full-year observations; the
+    latest filing wins."""
     out: dict[str, dict] = {}
     for item in (fact.get("units") or {}).get(unit, []):
         if item.get("form") != "10-K" or "val" not in item or not item.get("end"):
@@ -366,7 +376,8 @@ def _annual(fact: dict, unit: str, kind: str) -> dict[str, dict]:
 
 
 def statements(facts: dict, years: int = 5) -> dict:
-    """Annual statements for the last `years` fiscal years (newest first), with the concept used per line."""
+    """Annual statements for the last `years` fiscal years (newest first), with the
+    concept used per line."""
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
     lines: dict[str, dict] = {}
     ends: set[str] = set()
@@ -426,7 +437,8 @@ def _line(st: dict, key: str) -> dict:
 
 
 def _avg_balance(series: dict, end: str, ends_all: list[str]) -> float | None:
-    """Average of this year-end balance and the previous fiscal year-end's, else the year-end value."""
+    """Average of this year-end balance and the previous fiscal year-end's, else the
+    year-end value."""
     cur = series.get(end)
     if cur is None:
         return None
@@ -525,7 +537,8 @@ def market_ratios(
     shares: float | None,
     market_cap: float | None = None,
 ) -> dict:
-    """Multiples on the latest fiscal year with today's price. Market cap = price x shares unless given."""
+    """Multiples on the latest fiscal year with today's price. Market cap = price x
+    shares unless given."""
     keys = ("pe", "pb", "ev", "ev_ebitda", "ev_revenue", "earnings_yield", "fcf_yield")
     if not price or price <= 0:
         return {k: None for k in keys}
@@ -568,7 +581,8 @@ def build(
     price_currency: str | None,
     years: int = 5,
 ) -> dict:
-    """Statements, ratios by year and market multiples for the API (internal series dropped)."""
+    """Statements, ratios by year and market multiples for the API (internal series
+    dropped)."""
     st = statements(facts, years)
     by_year = {end: year_ratios(st, end) for end in st["fiscal_year_ends"]}
     latest = st["fiscal_year_ends"][0] if st["fiscal_year_ends"] else None
@@ -577,7 +591,8 @@ def build(
     if latest:
         if price_currency and price_currency != st["currency"]:
             notes.append(
-                f"Price is in {price_currency} and the filings in {st['currency']}; market multiples "
+                f"Price is in {price_currency} and the filings in "
+                f"{st['currency']}; market multiples "
                 "are not computed."
             )
         else:

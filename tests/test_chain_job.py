@@ -1,4 +1,5 @@
-"""chain_snapshot (#141): synthetic chains priced from a known flat vol, with fake sources.
+"""chain_snapshot (#141): synthetic chains priced from a known flat vol, with fake
+sources.
 
 The pure tests need nothing. DB tests run only when PF_TEST_DATABASE_URL names a
 disposable Postgres database. No test touches the network.
@@ -157,7 +158,8 @@ def db(monkeypatch):
     )
     conn.execute(
         "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
-        " source, retrieved_at) VALUES ('equity','SPY','SPDR S&P 500','USD','test',now())"
+        " source, retrieved_at) VALUES ('equity','SPY','SPDR S&P "
+        "500','USD','test',now())"
     )
     conn.execute(
         "INSERT INTO market.prices_daily (instrument_id, trade_date, close, source,"
@@ -166,7 +168,8 @@ def db(monkeypatch):
         (DAY,),
     )
     conn.execute(
-        "INSERT INTO jobs.definitions (name, schedule) VALUES ('chain_snapshot', '45 17 * * 1-5')"
+        "INSERT INTO jobs.definitions (name, schedule) VALUES ('chain_snapshot', '45 "
+        "17 * * 1-5')"
     )
     conn.commit()
     yield conn

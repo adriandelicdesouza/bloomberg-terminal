@@ -1,4 +1,5 @@
-"""Classic DCF calculator: WACC (#4), validation (#6), diagnostics (#7), agreement with dcf_core (#17)."""
+"""Classic DCF calculator: WACC (#4), validation (#6), diagnostics (#7), agreement with
+dcf_core (#17)."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -159,8 +160,10 @@ def test_invalid_json_is_400(client):
 
 # ── #7 diagnostics ────────────────────────────────────────────────────────────
 def test_reference_value_matches_a_first_principles_calculation():
-    # Recomputed here step by step (#33): 5% growth years 1-5, 4% years 6-10, 20% margin,
-    # 25% tax, D&A and capex 3% of revenue, no working capital, end-of-period discounting.
+    # Recomputed here step by step (#33): 5% growth years 1-5, 4% years 6-10, 20%
+    # margin,
+    # 25% tax, D&A and capex 3% of revenue, no working capital, end-of-period
+    # discounting.
     w, g, rev, fcfs = 0.0937, 0.025, 10000.0, []
     for year in range(10):
         rev *= 1.05 if year < 5 else 1.04

@@ -52,7 +52,8 @@ def test_seed_present_and_downgrade_keeps_referenced_code(alembic_cfg):
     with engine.begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency, source) "
+                "INSERT INTO ref.instruments (kind, display_symbol, name, "
+                "native_currency, source) "
                 "VALUES ('equity', 'SEEDTST', 'Seed test', 'USD', 'test')"
             )
         )

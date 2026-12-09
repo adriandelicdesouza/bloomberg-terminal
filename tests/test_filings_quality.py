@@ -1,4 +1,5 @@
-"""Regression tests for the filings fixes that were depressing (or inflating) DCF values in the signals page."""
+"""Regression tests for the filings fixes that were depressing (or inflating) DCF values
+in the signals page."""
 
 import copy
 import sys
@@ -24,7 +25,8 @@ def test_baseline_has_no_quality_flags():
 
 
 def test_stale_cover_page_falls_back_to_market_shares():
-    # Visa: only a 2010 cover-page count and no undimensioned diluted count in the company facts.
+    # Visa: only a 2010 cover-page count and no undimensioned diluted count in the
+    # company facts.
     raw = make_raw()
     raw["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"] = [
         {"end": "2010-01-27", "val": 469e6, "form": "10-Q", "filed": "2010-01-28"}
@@ -45,7 +47,8 @@ def test_share_mismatch_with_market_is_flagged_not_replaced():
 
 
 def test_newer_cash_tag_is_used_over_an_abandoned_one():
-    # 3M: CashAndCashEquivalentsAtCarryingValue stops in 2017, the restricted-cash total continues.
+    # 3M: CashAndCashEquivalentsAtCarryingValue stops in 2017, the restricted-cash total
+    # continues.
     raw = make_raw()
     _gaap(raw)["CashAndCashEquivalentsAtCarryingValue"]["units"]["USD"] = [
         _instant(2017, 50e6)
@@ -71,7 +74,8 @@ def test_missing_debt_tags_use_market_debt_instead_of_zero():
 
 
 def test_negative_cash_gap_is_kept():
-    # Retailers with negative working capital convert more than NOPAT + D&A into cash; that used to be clipped to 0.
+    # Retailers with negative working capital convert more than NOPAT + D&A into cash;
+    # that used to be clipped to 0.
     co = company_from_facts(make_raw(cfo_gap=-0.02))
     assert co.drivers["other_reinvest_pct"].base == pytest.approx(-0.02, abs=1e-9)
 

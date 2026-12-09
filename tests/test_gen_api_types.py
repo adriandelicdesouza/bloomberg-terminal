@@ -64,7 +64,8 @@ def test_output_is_deterministic():
 
 
 def test_committed_schema_matches_the_live_api():
-    """The CI drift check, run as a test: a Pydantic change without regenerating fails here."""
+    """The CI drift check, run as a test: a Pydantic change without regenerating fails
+    here."""
     gen = _load()
     from app.api.main import app
 

@@ -1,6 +1,7 @@
 """Spec-shaped portfolio endpoints (docs/spec/frontend/pages/PORT.md, issue #112).
 
-These are thin views over the existing SQLite-backed engine in portfolio_api.py. They do no
+These are thin views over the existing SQLite-backed engine in portfolio_api.py. They do
+no
 financial maths of their own. Money and quantities are returned as decimal strings. The
 Postgres-backed routes, instruments, rates and econ parts of #112 are not built here.
 """
@@ -137,7 +138,8 @@ def post_trade(t: TradeIn):
     return add_trade(t)
 
 
-# ── WL: watchlist (spec /api/wl). Stored in the portfolio state file under "watchlist". ──
+# ── WL: watchlist (spec /api/wl). Stored in the portfolio state file under "watchlist".
+# ──
 
 try:
     from .portfolio_api import load as _load
