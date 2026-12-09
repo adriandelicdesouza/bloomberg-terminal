@@ -20,6 +20,19 @@ from platform_data.adapters.sec import parse_companyfacts
 from app.api.main import create_app
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_database(monkeypatch):
+    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
+    if not DB_URL:
+        return
+    from tests.db_reset import reset_database
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    reset_database(DB_URL)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "packages/data/tests/adapters/fixtures/sec/companyfacts_aapl.json"
 LAN = ("192.168.2.40", 50000)
@@ -97,7 +110,7 @@ def _seed(factory) -> None:
     )
 
     with factory() as s:
-        s.add(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
+        s.merge(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
         s.flush()
         s.add(Provider(code=PROVIDER_ID, name="SEC", kind="official", enabled=True))
         s.flush()

@@ -22,6 +22,19 @@ from platform_geo import GeoClient, GeoSettings, GeoUnavailable
 from app.api.main import create_app
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_database(monkeypatch):
+    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
+    if not DB_URL:
+        return
+    from tests.db_reset import reset_database
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    reset_database(DB_URL)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 LAN = ("192.168.2.40", 50000)
 

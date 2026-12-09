@@ -15,6 +15,19 @@ from app.worker import econ
 from app.worker.jobs import REGISTRY, TransientError
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_database(monkeypatch):
+    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
+    if not DB_URL:
+        return
+    from tests.db_reset import reset_database
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    reset_database(DB_URL)
+
+
 TZ = ZoneInfo("America/Toronto")
 SLOT = dt.datetime(2026, 12, 7, 3, 15, tzinfo=TZ)
 RETRIEVED = dt.datetime(2026, 12, 7, 8, 0, tzinfo=dt.UTC)
