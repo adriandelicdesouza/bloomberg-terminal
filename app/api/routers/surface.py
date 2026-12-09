@@ -943,7 +943,10 @@ def _moneyness_smile(
         return {
             "status": "unavailable",
             "reason": grid.get("reason"),
-            "terms": [{"label": t, "reason": grid.get("reason"), "points": [], "quotes": []} for t in labels],
+            "terms": [
+                {"label": t, "reason": grid.get("reason"), "points": [], "quotes": []}
+                for t in labels
+            ],
         }
     days = [int(r[:-1]) for r in grid["rows"]]
     src, as_of = grid["header"]["source"], grid["header"]["as_of"]
@@ -951,7 +954,14 @@ def _moneyness_smile(
     for t in labels:
         target = _tenor_months(t) * 30.4375
         if not days or not target:
-            out.append({"label": t, "reason": "no stored expiry near this tenor", "points": [], "quotes": []})
+            out.append(
+                {
+                    "label": t,
+                    "reason": "no stored expiry near this tenor",
+                    "points": [],
+                    "quotes": [],
+                }
+            )
             continue
         ri = min(range(len(days)), key=lambda i: abs(days[i] - target))
         points = [
