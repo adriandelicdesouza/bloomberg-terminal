@@ -17,7 +17,7 @@ from erp_engine.inputs import (
     Operating,
     SbcTreatment,
 )
-from erp_engine.three_statement import Opening, YearFlows, roll
+from erp_engine.three_statement import Opening, YearFlows, YearStatements, roll
 
 MODULE = "forecast"
 
@@ -94,6 +94,15 @@ def _lease_adjust(ebit: Decimal, da: Decimal, leases: Leases, k: int) -> tuple[D
 def project(
     op: Operating, leases: Leases, report: ValidationReport, trace: Trace
 ) -> list[ForecastYear]:
+    """The forecast years (see :func:`project_with_statements` for the statements too)."""
+    years, _statements = project_with_statements(op, leases, report, trace)
+    return years
+
+
+def project_with_statements(
+    op: Operating, leases: Leases, report: ValidationReport, trace: Trace
+) -> tuple[list[ForecastYear], tuple[YearStatements, ...]]:
+    """Forecast years and the per-year statements the three-statement roll produced."""
     if leases.capex_includes_rou_additions:
         raise EngineError(
             "rou_double_count",
@@ -178,7 +187,7 @@ def project(
                 Severity.INFO,
                 f"Year {k}: negative EBIT; no tax credit applied (R1, no NOLs).",
             )
-    return out
+    return out, statements
 
 
 def _check_sbc(op: Operating, report: ValidationReport) -> None:

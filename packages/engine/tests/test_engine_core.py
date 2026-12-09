@@ -132,3 +132,11 @@ def test_output_kinds_flow_ev_to_equity_to_per_share() -> None:
         "equity_value",
         "per_share_value",
     )
+
+
+def test_result_carries_the_three_statement_years() -> None:
+    """Each forecast year's statements come back with the result, and every check passes."""
+    r = run_valuation(to_inputs(load("B2")))
+    assert len(r.statements) == len(r.flows) > 0
+    for st in r.statements:
+        assert st.checks and all(c.ok for c in st.checks)
