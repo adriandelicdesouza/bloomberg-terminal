@@ -103,17 +103,30 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
       setReady(true);
       onReady?.({
         reset: () => inst.dispatchAction({ type: "dataZoom", start: 0, end: 100 }),
+        // A disposed or not-yet-laid-out chart cannot convert; that is "no position", not an error.
         toPixel: (value) => {
-          const px = inst.convertToPixel({ yAxisIndex: 0 }, value);
-          return Array.isArray(px) ? (px[1] ?? null) : typeof px === "number" ? px : null;
+          try {
+            const px = inst.convertToPixel({ yAxisIndex: 0 }, value);
+            return Array.isArray(px) ? (px[1] ?? null) : typeof px === "number" ? px : null;
+          } catch {
+            return null;
+          }
         },
         toPixelXY: (x, value) => {
-          const px = inst.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [x, value]);
-          return Array.isArray(px) && typeof px[0] === "number" && typeof px[1] === "number" ? { x: px[0], y: px[1] } : null;
+          try {
+            const px = inst.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [x, value]);
+            return Array.isArray(px) && typeof px[0] === "number" && typeof px[1] === "number" ? { x: px[0], y: px[1] } : null;
+          } catch {
+            return null;
+          }
         },
         fromPixel: (pixel) => {
-          const v = inst.convertFromPixel({ yAxisIndex: 0 }, pixel);
-          return typeof v === "number" ? v : null;
+          try {
+            const v = inst.convertFromPixel({ yAxisIndex: 0 }, pixel);
+            return typeof v === "number" ? v : null;
+          } catch {
+            return null;
+          }
         },
       });
     });
