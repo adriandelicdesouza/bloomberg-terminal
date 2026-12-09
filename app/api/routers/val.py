@@ -135,8 +135,6 @@ def latest(instrument_id: int, session: SessionDep) -> dict:
     p_price = _prior_assumption(prior, "price")
     p_wacc = _prior_assumption(prior, "wacc")
     p_tg = _prior_assumption(prior, "terminal_growth")
-    p_g = _prior_assumption(prior, "growth")
-    p_margin = _prior_assumption(prior, "ebit_margin")
     p_upside = p_fair / p_price - 1 if p_fair is not None and p_price else None
     share = res.pv_terminal / (res.sum_pv_flows + res.pv_terminal)
     rows = [
@@ -175,8 +173,6 @@ def latest(instrument_id: int, session: SessionDep) -> dict:
     for key, label, cur, old in (
         ("wacc", "WACC", a.wacc, p_wacc),
         ("terminal_growth", "Terminal growth", a.terminal_g, p_tg),
-        ("growth", "Year-1 revenue growth", a.growth0, p_g),
-        ("ebit_margin", "Operating margin", a.ebit_margin, p_margin),
     ):
         rows.append(
             _row(
