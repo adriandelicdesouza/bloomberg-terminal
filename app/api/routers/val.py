@@ -643,3 +643,46 @@ def input_cagr(
     return ok_val(
         {"key": key, "windows": out, "default_years": default}, "SEC companyfacts", None
     )
+
+
+class ForecastPreviewBody(BaseModel):
+    """Scalar overrides from the input graphs (spec 12, slice 2). Nothing is stored."""
+
+    overrides: dict[str, str]
+
+
+@router.post("/{instrument_id}/forecast/preview")
+def forecast_preview(
+    instrument_id: int, body: ForecastPreviewBody, session: SessionDep
+) -> dict:
+    """Fair value with the given inputs changed, and the change against the stored run.
+
+    Same engine call as the what-if route. The stored fair value is the baseline.
+    Returns the preview and delta, both from erp_engine; nothing is written.
+    """
+    b = _bundle(session, instrument_id)
+    if not isinstance(b, Bundle):
+        return b
+    base = b.result.per_share.value
+    preview = whatif(
+        instrument_id, WhatIfBody(mode="full", inputs=body.overrides), session
+    )
+    fv = preview.get("fair_value") or {}
+    if fv.get("status") != "ok":
+        return {
+            "status": "unavailable",
+            "reason": fv.get("reason") or "preview unavailable",
+        }
+    value = D(fv["value"])
+    delta = (value / base - 1) * 100 if base else None
+    as_of = iso(b.run.run_ts)
+    return ok_val(
+        {
+            "fair_value": str(value.quantize(D("0.0001"))),
+            "baseline": str(base.quantize(D("0.0001"))),
+            "delta_pct": None if delta is None else str(delta.quantize(D("0.0001"))),
+            "stored": False,
+        },
+        "erp_engine",
+        as_of,
+    )
