@@ -582,6 +582,7 @@ export interface SmileTerm {
   reason?: string | null;
   points: SmilePoint[];
   quotes?: SmileQuote[];
+  quotes_dropped?: number | null;
 }
 
 export interface StaleVal {
