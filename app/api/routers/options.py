@@ -254,8 +254,8 @@ def _crr_greeks(
     """Greeks of an American option by central differences of the CRR tree.
 
     Bumps: 1% of spot (or three tree nodes, if wider) for delta and gamma, 1 vol
-    point for vega, one calendar day for theta (reported per year like the BSM Greeks; the caller divides). Rho is not used
-    by the chain panel and is left at zero.
+    point for vega, one calendar day for theta (reported per year like the BSM Greeks;
+    the caller divides). Rho is not used by the chain panel and is left at zero.
     """
 
     def price(s: float = spot, v: float = vol, tt: float = t) -> float:
