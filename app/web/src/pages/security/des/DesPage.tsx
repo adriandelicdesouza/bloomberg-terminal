@@ -31,6 +31,14 @@ const KV_COLUMNS: Column<KV>[] = [
     align: "left",
     // Website opens in a new tab (rel noopener noreferrer); other values are plain text.
     render: (r) => {
+      // CIK links to the SEC EDGAR company page (the spec's Click column for Identifiers).
+      if (r.label === "CIK" && "value" in r.value && r.value.value) {
+        return (
+          <a href={filingIndexHref(r.value.value)} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+            {r.value.value}
+          </a>
+        );
+      }
       const href = r.label === "Website" ? websiteLink(r.value) : undefined;
       if (!href || !("value" in r.value)) return <>{"value" in r.value ? r.value.value : ""}</>;
       return (
