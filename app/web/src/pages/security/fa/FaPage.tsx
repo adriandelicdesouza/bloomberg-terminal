@@ -4,7 +4,7 @@ import { useCallback } from "react";
 
 import type { Val } from "../../../api/val";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
-import { count, millions, price, ratio, pct } from "../../../format";
+import { count, millions, price, ratio, pct, usdMillions } from "../../../format";
 import { cssVar } from "../../../theme/tokens";
 import type { PageProps } from "../../../codes/registry";
 import type { Command } from "../../../codes/route";
@@ -27,10 +27,13 @@ const plain = (s: string) => s;
 
 /** Financial lines: millions, except per-share lines in price format. Values are formatted, never computed. */
 export function amountFormat(line: FaLine): (s: string) => string {
-  return PER_SHARE.test(`${line.key} ${line.label}`) ? price : (s) => millions(s);
+  if (PER_SHARE.test(`${line.key} ${line.label}`)) return price;
+  // Share counts are counts, not dollars: shown as whole numbers. Dollar lines are converted to millions.
+  return SHARE_COUNT.test(`${line.key} ${line.label}`) ? (s) => millions(s) : usdMillions;
 }
 
 const PER_SHARE = /per[ _-]?share|\beps\b/i;
+const SHARE_COUNT = /shares/i;
 
 function cellVal(cell: FaCell | undefined, fmt: (s: string) => string): Val<string> {
   if (!cell) return { status: "unavailable", reason: "not reported in this filing" };

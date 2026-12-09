@@ -179,6 +179,7 @@ def _fact_val(fact: ReportedFact, filing: Filing) -> dict:
 STATEMENT_LINES: list[
     tuple[str, str, str, list[str], Literal["annual", "quarterly", "instant"]]
 ] = [
+    # Income statement
     (
         "revenue",
         "Revenue",
@@ -190,8 +191,33 @@ STATEMENT_LINES: list[
         ],
         "duration",
     ),
-    ("cost_of_revenue", "Cost of revenue", "income", ["CostOfRevenue"], "duration"),
+    (
+        "cost_of_revenue",
+        "Cost of revenue",
+        "income",
+        [
+            "CostOfRevenue",
+            "CostOfGoodsAndServicesSold",
+            "CostOfSales",
+            "CostOfGoodsSold",
+        ],
+        "duration",
+    ),
     ("gross_profit", "Gross profit", "income", ["GrossProfit"], "duration"),
+    (
+        "rd",
+        "Research and development",
+        "income",
+        ["ResearchAndDevelopmentExpense"],
+        "duration",
+    ),
+    (
+        "sga",
+        "Selling, general and administrative",
+        "income",
+        ["SellingGeneralAndAdministrativeExpense"],
+        "duration",
+    ),
     (
         "operating_income",
         "Operating income",
@@ -199,26 +225,62 @@ STATEMENT_LINES: list[
         ["OperatingIncomeLoss"],
         "duration",
     ),
-    ("net_income", "Net income", "income", ["NetIncomeLoss"], "duration"),
-    ("eps_diluted", "EPS (diluted)", "income", ["EarningsPerShareDiluted"], "duration"),
     (
-        "cash",
-        "Cash and equivalents",
-        "balance",
-        ["CashAndCashEquivalentsAtCarryingValue"],
-        "instant",
+        "interest_expense",
+        "Interest expense",
+        "income",
+        ["InterestExpense", "InterestExpenseNonoperating"],
+        "duration",
     ),
-    ("current_assets", "Current assets", "balance", ["AssetsCurrent"], "instant"),
-    ("assets", "Total assets", "balance", ["Assets"], "instant"),
     (
-        "current_liabilities",
-        "Current liabilities",
-        "balance",
-        ["LiabilitiesCurrent"],
-        "instant",
+        "pretax",
+        "Pre-tax income",
+        "income",
+        [
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+        ],
+        "duration",
     ),
-    ("liabilities", "Total liabilities", "balance", ["Liabilities"], "instant"),
-    ("equity", "Stockholders' equity", "balance", ["StockholdersEquity"], "instant"),
+    ("tax", "Income tax", "income", ["IncomeTaxExpenseBenefit"], "duration"),
+    (
+        "net_income",
+        "Net income",
+        "income",
+        [
+            "NetIncomeLoss",
+            "ProfitLoss",
+            "NetIncomeLossAvailableToCommonStockholdersBasic",
+        ],
+        "duration",
+    ),
+    (
+        "eps_diluted",
+        "EPS (diluted)",
+        "income",
+        ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
+        "duration",
+    ),
+    (
+        "shares_diluted",
+        "Shares, diluted (weighted)",
+        "income",
+        ["WeightedAverageNumberOfDilutedSharesOutstanding"],
+        "duration",
+    ),
+    # Cash flow
+    (
+        "da",
+        "Depreciation and amortisation",
+        "cashflow",
+        [
+            "DepreciationDepletionAndAmortization",
+            "DepreciationAmortizationAndAccretionNet",
+            "DepreciationAndAmortization",
+            "Depreciation",
+        ],
+        "duration",
+    ),
     (
         "cfo",
         "Operating cash flow",
@@ -230,10 +292,127 @@ STATEMENT_LINES: list[
         "capex",
         "Capital expenditure",
         "cashflow",
-        ["PaymentsToAcquirePropertyPlantAndEquipment"],
+        [
+            "PaymentsToAcquirePropertyPlantAndEquipment",
+            "PaymentsToAcquireProductiveAssets",
+            "PropertyPlantAndEquipmentAdditions",
+            "PaymentsForCapitalImprovements",
+            "PaymentsToAcquireAndDevelopRealEstate",
+        ],
         "duration",
     ),
+    (
+        "cfi",
+        "Investing cash flow",
+        "cashflow",
+        ["NetCashProvidedByUsedInInvestingActivities"],
+        "duration",
+    ),
+    (
+        "cff",
+        "Financing cash flow",
+        "cashflow",
+        ["NetCashProvidedByUsedInFinancingActivities"],
+        "duration",
+    ),
+    (
+        "dividends",
+        "Dividends paid",
+        "cashflow",
+        ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"],
+        "duration",
+    ),
+    (
+        "buybacks",
+        "Share buybacks",
+        "cashflow",
+        ["PaymentsForRepurchaseOfCommonStock"],
+        "duration",
+    ),
+    # Balance sheet
+    (
+        "cash",
+        "Cash and equivalents",
+        "balance",
+        ["CashAndCashEquivalentsAtCarryingValue", "CashAndDueFromBanks"],
+        "instant",
+    ),
+    (
+        "sti",
+        "Short-term investments",
+        "balance",
+        ["MarketableSecuritiesCurrent", "ShortTermInvestments"],
+        "instant",
+    ),
+    (
+        "receivables",
+        "Receivables",
+        "balance",
+        ["AccountsReceivableNetCurrent"],
+        "instant",
+    ),
+    ("inventory", "Inventory", "balance", ["InventoryNet"], "instant"),
+    ("current_assets", "Current assets", "balance", ["AssetsCurrent"], "instant"),
+    (
+        "ppe_net",
+        "Property, plant and equipment, net",
+        "balance",
+        ["PropertyPlantAndEquipmentNet"],
+        "instant",
+    ),
+    ("goodwill", "Goodwill", "balance", ["Goodwill"], "instant"),
+    ("assets", "Total assets", "balance", ["Assets"], "instant"),
+    (
+        "payables",
+        "Accounts payable",
+        "balance",
+        ["AccountsPayableCurrent"],
+        "instant",
+    ),
+    (
+        "current_liabilities",
+        "Current liabilities",
+        "balance",
+        ["LiabilitiesCurrent"],
+        "instant",
+    ),
+    (
+        "debt_noncurrent",
+        "Long-term debt, non-current",
+        "balance",
+        ["LongTermDebtNoncurrent", "LongTermDebt"],
+        "instant",
+    ),
+    ("liabilities", "Total liabilities", "balance", ["Liabilities"], "instant"),
+    (
+        "equity",
+        "Stockholders' equity",
+        "balance",
+        [
+            "StockholdersEquity",
+            "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+        ],
+        "instant",
+    ),
 ]
+
+# Derived lines fill only where the filing reports no value, from two lines of the same
+# period. Each cites its inputs' filings and is tagged derived:.
+# (key, label, statement, minuend, sign, subtrahend-or-addend)
+DERIVED_LINES: list[tuple[str, str, str, str, str, str]] = [
+    (
+        "gross_profit",
+        "Gross profit (derived)",
+        "income",
+        "revenue",
+        "-",
+        "cost_of_revenue",
+    ),
+    ("ebitda", "EBITDA (derived)", "income", "operating_income", "+", "da"),
+    ("free_cash_flow", "Free cash flow (derived)", "cashflow", "cfo", "-", "capex"),
+]
+
+
 _LINE_KEYS = {k for k, *_ in STATEMENT_LINES}
 
 
@@ -274,34 +453,38 @@ def _statement_cells(
                 row[end.isoformat()] = cell
         cells[key] = row
 
-    # Derived: free cash flow = operating cash flow minus capex (payments positive).
-    fcf: dict[str, dict] = {}
-    for end in periods_desc:
-        cfo, capex = cells["cfo"][end.isoformat()], cells["capex"][end.isoformat()]
-        if cfo["status"] != "ok" or capex["status"] != "ok":
-            missing = (
-                "operating cash flow"
-                if cfo["status"] != "ok"
-                else "capital expenditure"
-            )
-            fcf[end.isoformat()] = miss(f"missing {missing}")
-            continue
-        value = Decimal(cfo["value"]) - Decimal(capex["value"])
-        fcf[end.isoformat()] = ok(
-            money(value) or "",
-            SEC_SOURCE,
-            _max_iso(cfo["as_of"], capex["as_of"]),
-        ) | {
-            "tag": "derived:free_cash_flow",
-            "filing_url": cfo["filing_url"],
-            "accession": cfo["accession"],
-            "derived": (
-                f"{cfo['tag']} ({cfo['accession']}) minus {capex['tag']} "
-                f"({capex['accession']}, {capex['filing_url']})"
-            ),
-        }
-        as_of_values.append(fcf[end.isoformat()]["as_of"])
-    cells["free_cash_flow"] = fcf
+    # Derived lines: where nothing is reported, combine two lines of one period.
+    # Both inputs must be present; otherwise the cell says what is missing.
+    for key, _label, _stmt, left, sign, right in DERIVED_LINES:
+        row: dict[str, dict] = {}
+        for end in periods_desc:
+            iso = end.isoformat()
+            reported = cells.get(key, {}).get(iso)
+            if reported is not None and reported["status"] == "ok":
+                row[iso] = reported
+                continue
+            a_cell, b_cell = cells[left][iso], cells[right][iso]
+            if a_cell["status"] != "ok" or b_cell["status"] != "ok":
+                missing = left if a_cell["status"] != "ok" else right
+                row[iso] = miss(f"missing {missing.replace('_', ' ')}")
+                continue
+            a_val, b_val = Decimal(a_cell["value"]), Decimal(b_cell["value"])
+            value = a_val - b_val if sign == "-" else a_val + b_val
+            row[iso] = ok(
+                money(value) or "",
+                SEC_SOURCE,
+                _max_iso(a_cell["as_of"], b_cell["as_of"]),
+            ) | {
+                "tag": f"derived:{key}",
+                "filing_url": a_cell["filing_url"],
+                "accession": a_cell["accession"],
+                "derived": (
+                    f"{a_cell['tag']} ({a_cell['accession']}) {sign} {b_cell['tag']} "
+                    f"({b_cell['accession']})"
+                ),
+            }
+            as_of_values.append(row[iso]["as_of"])
+        cells[key] = row
     return period_keys, cells, _max_iso(*as_of_values)
 
 
@@ -310,7 +493,8 @@ def _lines(
 ) -> list[dict]:
     out = []
     labels = {k: (k_label, stmt) for k, k_label, stmt, *_ in STATEMENT_LINES}
-    labels["free_cash_flow"] = ("Free cash flow (derived)", "cashflow")
+    for key, label, stmt, *_ in DERIVED_LINES:
+        labels[key] = (label, stmt)
     for key, (label, stmt) in labels.items():
         if only and only != "all" and stmt != only:
             continue

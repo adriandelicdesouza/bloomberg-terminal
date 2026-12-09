@@ -143,3 +143,9 @@ export function fractionToPercentText(fraction: string): string {
 export function percentTextToFraction(text: string): string {
   return decText(shiftLeft(parseDec(text), 2), 4);
 }
+
+/** Dollars (decimal text) shown in USD millions, exactly: a shift of six places, then 0 dp with separators. */
+export function usdMillions(s: string): string {
+  const d = shiftLeft(parseDec(s), 6);
+  return millions(`${d.neg ? "-" : ""}${d.int}${d.frac ? `.${d.frac}` : ""}`);
+}
