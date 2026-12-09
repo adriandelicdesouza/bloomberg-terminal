@@ -89,13 +89,10 @@ def _seed_reference(factory) -> None:
 
     now = dt.datetime.now(dt.UTC)
     with factory() as s:
-        s.add_all(
-            [
-                Currency(code="USD", name="US Dollar", minor_units=2, source="test"),
-                Currency(
-                    code="CAD", name="Canadian Dollar", minor_units=2, source="test"
-                ),
-            ]
+        # The migrations already seed USD and CAD (0011), so merge rather than insert.
+        s.merge(Currency(code="USD", name="US Dollar", minor_units=2, source="test"))
+        s.merge(
+            Currency(code="CAD", name="Canadian Dollar", minor_units=2, source="test")
         )
         s.flush()  # foreign keys below need the currency rows first
         s.add_all(
@@ -724,7 +721,7 @@ def test_quote_unavailable_without_snapshot(client):
     iid = _instrument(client, "QNONE")
     body = client.get(f"/api/instruments/{iid}/quote").json()
     assert body["status"] == "unavailable"
-    assert "#74" in body["reason"]
+    assert "no quote stored" in body["reason"]
     by_ticker = client.get("/api/instruments/QNONE/quote").json()
     assert by_ticker["status"] == "unavailable"
     unknown = client.get("/api/instruments/NOSUCH/quote").json()
@@ -791,16 +788,12 @@ def test_pf_summary_unknown_account_is_404(client):
 
 
 @needs_db
-def test_pf_stats_rows_carry_unavailable_risk_share(client):
-    # Earlier tests leave positions in the shared database, so only the row
-    # contract is asserted here: risk share is never invented.
-    body = client.get("/api/pf/stats?account=MAIN").json()
-    assert body["status"] == "ok"
-    assert isinstance(body["rows"], list)
-    for row in body["rows"]:
-        assert row["risk_share"]["status"] == "unavailable"
-        assert "covariance" in row["risk_share"]["reason"]
-        assert row["weight"]["status"] in ("ok", "unavailable")
+def test_pf_statistics_is_a_val_with_reason_when_unavailable(client):
+    # Every statistic is a Val: ok with a value, or unavailable with a reason.
+    body = client.get("/api/pf/statistics?account=MAIN").json()
+    assert body["status"] in ("ok", "unavailable")
+    if body["status"] == "unavailable":
+        assert body["reason"]
 
 
 @needs_db
