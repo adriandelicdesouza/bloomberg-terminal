@@ -550,15 +550,16 @@ export interface SmilePoint {
   iv: OkVal | StaleVal | MissingVal;
 }
 
+/** A quoted point behind the fitted smile, as % of forward and IV. */
+export interface SmileQuote {
+  x: string;
+  iv: OkVal | StaleVal | MissingVal;
+}
+
 export interface SmileResponse {
   status: "ok" | "unavailable";
   reason?: string | null;
   terms: SmileTerm[];
-}
-
-export interface SmileQuote {
-  x: string;
-  iv: SmilePoint["iv"];
 }
 
 export interface SmileTerm {
