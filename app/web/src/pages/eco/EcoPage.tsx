@@ -48,7 +48,9 @@ const FORMATTERS: Record<EcoFormat, (s: string) => string> = { pct, count, rateP
 
 /** Maps the value inside a Val with a formatter. Only ok or stale values are formatted (val.ts display). */
 export function formatVal(v: Val<string>, f: (s: string) => string): Val<string> {
-  return v.status === "ok" || v.status === "stale" ? { ...v, value: f(v.value) } : v;
+  if (v.status !== "ok" && v.status !== "stale") return v;
+  if (v.value.trim() === "") return { status: "unavailable", reason: "no value" };
+  return { ...v, value: f(v.value) };
 }
 
 export const TAB_LABELS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"];

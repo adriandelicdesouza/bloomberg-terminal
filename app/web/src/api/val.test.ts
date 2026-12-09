@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { display, fromWire, isOk, reason, type Val } from "./val";
+import { display, fromWire, isOk, reason, toVal, type Val } from "./val";
 
 const fmt = (s: string) => `[${s}]`;
 const ok: Val = { status: "ok", value: "1.50", source: "t", as_of: "2026-12-05" };
@@ -58,5 +58,13 @@ describe("fromWire", () => {
     expect(fromWire({ status: "ok", value: null })).toEqual({ status: "unavailable", reason: "no value" });
     expect(fromWire({ status: "unavailable", reason: "no source" })).toEqual({ status: "unavailable", reason: "no source" });
     expect(fromWire({ status: "warming_up", reason: "needs 1Y" })).toEqual({ status: "warming_up", reason: "needs 1Y" });
+  });
+});
+
+describe("blank API values", () => {
+  it("treats an ok status with an empty string as unavailable, never a decimal to parse", () => {
+    expect(fromWire({ status: "ok", value: "", source: "FRED", as_of: "2026-12-01" }).status).toBe("unavailable");
+    expect(fromWire({ status: "ok", value: "   ", source: "FRED", as_of: "2026-12-01" }).status).toBe("unavailable");
+    expect(toVal("").status).toBe("unavailable");
   });
 });
