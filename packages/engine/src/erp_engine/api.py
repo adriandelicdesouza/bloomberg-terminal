@@ -29,6 +29,7 @@ from erp_engine.dcf.discounting import present_values
 from erp_engine.dcf.terminal import TerminalResult, terminal_value
 from erp_engine.inputs import ExitMetric, Method, ValuationInputs
 from erp_engine.outputs import OutputKind, ValuationOutput
+from erp_engine.three_statement import YearStatements
 from erp_engine.version import ENGINE_VERSION, MODULE_VERSIONS
 
 
@@ -47,6 +48,8 @@ class ValuationResult:
     terminal: TerminalResult
     pv_terminal: Decimal
     diluted_shares: Decimal
+    # Per forecast year: the three-statement roll (income, cash flow, balance sheet, checks).
+    statements: tuple[YearStatements, ...]
     trace: dict[str, dict[str, object]]
     validation: ValidationReport
     engine_version: str
@@ -94,7 +97,11 @@ def _modules(inp: ValuationInputs) -> list[Module]:
         ctx["gate"] = True
 
     def project(ctx: Context) -> None:
-        ctx["forecast"] = forecast.project(inp.operating, inp.leases, ctx["report"], ctx["trace"])
+        years, statements = forecast.project_with_statements(
+            inp.operating, inp.leases, ctx["report"], ctx["trace"]
+        )
+        ctx["forecast"] = years
+        ctx["statements"] = statements
 
     def build_flows(ctx: Context) -> None:
         years = ctx["forecast"]
@@ -317,6 +324,7 @@ def _result(
         sum_pv_flows=sum((pv for _, pv in pvs), Decimal(0)),
         terminal=ctx["terminal"],
         pv_terminal=ctx["pv_tv"],
+        statements=ctx["statements"],
         diluted_shares=dil.diluted_shares,
         trace=trace_dict,
         validation=report,
