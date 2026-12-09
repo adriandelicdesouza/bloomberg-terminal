@@ -50,3 +50,11 @@ def test_ok_run_is_stored_as_plain_json(monkeypatch):
     monkeypatch.setattr(val_scenarios, "whatif", fake_whatif)
     out = val_scenarios._run(None, 1, {"growth": "0.05"})
     assert out["fair_value"]["value"] == "123.4500"  # strings are kept exactly
+
+
+def test_driver_ratio_is_null_when_a_year_is_missing():
+    from decimal import Decimal as D
+
+    assert val_scenarios._ratio(None, D(100)) is None
+    assert val_scenarios._ratio(D(10), D(0)) is None
+    assert val_scenarios._ratio(D(25), D(100)) == D("0.25")

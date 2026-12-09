@@ -8,6 +8,7 @@ so a scenario never holds a value the engine did not produce.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from typing import Any
 
 from erp_engine.version import ENGINE_VERSION
@@ -17,10 +18,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument
 from app.api.db.models_val import Scenario, ScenarioVersion
 from app.api.deps import SessionDep, not_found
 from app.api.routers.val import WhatIfBody, whatif
+from app.api.val import ok_val, unavailable_val
+from app.api.valuation.history import annual_history
 
 router = APIRouter(prefix="/api/val", tags=["valuation"])
 
@@ -176,3 +180,70 @@ def save_version(
     )
     session.commit()
     return {"id": scenario_id, "version": next_version}
+
+
+DRIVERS = (
+    ("growth", "Revenue growth (year on year)"),
+    ("ebit_margin", "Operating margin"),
+    ("da_pct", "D&A % of revenue"),
+    ("capex_pct", "Capex % of revenue"),
+)
+
+
+def _ratio(num: Decimal | None, den: Decimal | None) -> Decimal | None:
+    if num is None or den is None or den == 0:
+        return None
+    return num / den
+
+
+@router.get("/{instrument_id}/drivers/history")
+def driver_history(instrument_id: int, session: SessionDep) -> dict:
+    """Each what-if driver as a yearly ratio from the filings (percent), oldest first.
+
+    The engine uses trailing averages and CAGRs of these ratios; the chart shows each
+    year so the driver can be judged against its history. A year the filings do not
+    report is null, never filled in.
+    """
+    inst = _require_instrument(session, instrument_id)
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return unavailable_val(problem or "no CIK available")
+    years = sorted(annual_history(session, cik, max_years=11), key=lambda y: y.end)
+    series: dict[str, list[dict[str, Any]]] = {key: [] for key, _ in DRIVERS}
+    prev_revenue: Decimal | None = None
+    for y in years:
+        revenue = y.get("revenue")
+        capex = y.get("capex")
+        values = {
+            "growth": None
+            if prev_revenue is None or revenue is None
+            else _ratio(revenue, prev_revenue),
+            "ebit_margin": _ratio(y.get("ebit"), revenue),
+            "da_pct": _ratio(y.get("da"), revenue),
+            "capex_pct": _ratio(None if capex is None else abs(capex), revenue),
+        }
+        if values["growth"] is not None:
+            values["growth"] = values["growth"] - 1
+        for key, _label in DRIVERS:
+            v = values[key]
+            # Percent units, so the browser formats without scaling.
+            pct_text = None if v is None else str((v * 100).quantize(Decimal("0.01")))
+            series[key].append(
+                {
+                    "year": y.end.isoformat(),
+                    "value": pct_text,
+                }
+            )
+        prev_revenue = revenue
+    as_of = dt.datetime.now(dt.UTC).isoformat()
+    return ok_val(
+        {
+            "drivers": [
+                {"key": key, "label": label, "points": series[key]}
+                for key, label in DRIVERS
+            ],
+            "as_of": as_of,
+        },
+        "SEC companyfacts",
+        as_of,
+    )

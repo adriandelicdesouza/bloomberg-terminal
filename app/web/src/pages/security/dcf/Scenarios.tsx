@@ -8,7 +8,7 @@ import { apiFetch, ApiError, getJson } from "../../../api/client";
 import type { Val } from "../../../api/val";
 import { LineChart } from "../../../charts";
 import { DataTable, Panel, type Column } from "../../../design";
-import { money, price } from "../../../format";
+import { price } from "../../../format";
 import { cssVar } from "../../../theme/tokens";
 
 export interface ScenarioRow {
@@ -167,57 +167,55 @@ export function ScenarioPanel({
   );
 }
 
-const LINE_ITEMS: { key: string; label: string; colourToken: "chart.s1" | "chart.s2" | "chart.s3" | "chart.s4" }[] = [
-  { key: "revenue", label: "Revenue", colourToken: "chart.s1" },
-  { key: "ebit", label: "EBIT", colourToken: "chart.s2" },
-  { key: "da", label: "D&A", colourToken: "chart.s3" },
-  { key: "capex", label: "Capex", colourToken: "chart.s4" },
-];
-
-interface HistoryPoint {
+interface DriverPoint {
   year: string;
   value: string | null;
-  tag: string | null;
-  accession: string | null;
 }
 
-function useLineItem(instrumentId: number, key: string) {
+interface DriverSeries {
+  key: string;
+  label: string;
+  points: DriverPoint[];
+}
+
+function useDriverHistory(instrumentId: number) {
   return useQuery({
-    queryKey: ["val", "history", instrumentId, key],
-    queryFn: () => getJson<{ key: string; points: HistoryPoint[] }>(`/api/val/${instrumentId}/inputs/${key}/history`),
+    queryKey: ["val", "drivers", instrumentId],
+    queryFn: () => getJson<{ drivers: DriverSeries[] }>(`/api/val/${instrumentId}/drivers/history`),
   });
 }
 
-/** One chart per filing line item: annual values from the filings, oldest to newest. Missing years are left out. */
-export function LineItemsPanel({ instrumentId }: { instrumentId: number }) {
+const percentText = (s: string) => `${s}%`;
+const COLOURS = ["chart.s1", "chart.s2", "chart.s3", "chart.s4"] as const;
+
+/** Each what-if driver against its own filing history (percent per year). Missing years are left out. */
+export function LineItemsPanel({ instrumentId, current }: { instrumentId: number; current: Record<string, string> }) {
+  const q = useDriverHistory(instrumentId);
   return (
-    <Panel title="Filing line items (annual)" state={{ kind: "default" }}>
-      <div style={{ display: "grid", gap: "8px", padding: "4px 8px" }}>
-        {LINE_ITEMS.map((item) => (
-          <LineItemChart key={item.key} instrumentId={instrumentId} item={item} />
-        ))}
-      </div>
+    <Panel title="Drivers against filing history ▾" state={q.isError ? { kind: "error", status: "network", retryInS: 60 } : q.data ? { kind: "default" } : { kind: "loading" }}>
+      {q.data && (
+        <div style={{ display: "grid", gap: "8px", padding: "4px 8px" }}>
+          {q.data.drivers.map((d, i) => (
+            <DriverChart key={d.key} driver={d} colour={COLOURS[i % COLOURS.length] ?? "chart.s1"} current={current[d.key]} />
+          ))}
+        </div>
+      )}
     </Panel>
   );
 }
 
-function LineItemChart({ instrumentId, item }: { instrumentId: number; item: (typeof LINE_ITEMS)[number] }) {
-  const q = useLineItem(instrumentId, item.key);
-  const points = (q.data?.points ?? [])
-    .filter((p): p is HistoryPoint & { value: string } => p.value !== null)
-    .slice()
-    .reverse()
-    .map((p) => [p.year, p.value] as [string, string]);
-  if (q.isError) {
-    return <p style={{ margin: 0, color: cssVar("text.muted") }}>{item.label}: history not available</p>;
-  }
+function DriverChart({ driver, colour, current }: { driver: DriverSeries; colour: (typeof COLOURS)[number]; current?: string }) {
+  const points = driver.points.filter((p): p is { year: string; value: string } => p.value !== null).map((p) => [p.year, p.value] as [string, string]);
   if (points.length === 0) {
-    return <p style={{ margin: 0, color: cssVar("text.muted") }}>{item.label}: no filing history stored</p>;
+    return <p style={{ margin: 0, color: cssVar("text.muted") }}>{driver.label}: no filing history stored</p>;
   }
   return (
     <div>
-      <p style={{ margin: "0 0 2px", color: cssVar("text.label") }}>{item.label}</p>
-      <LineChart ariaLabel={`${item.label} history`} series={[{ name: item.label, points, colourToken: item.colourToken }]} xType="time" yFormat={(s) => money(s)} height={120} />
+      <p style={{ margin: "0 0 2px", color: cssVar("text.label") }}>
+        {driver.label}
+        {current !== undefined && <span style={{ color: cssVar("text.value") }}> · what-if input {current}</span>}
+      </p>
+      <LineChart ariaLabel={`${driver.label} history`} series={[{ name: driver.label, points, colourToken: colour }]} xType="time" yFormat={percentText} height={120} />
     </div>
   );
 }
