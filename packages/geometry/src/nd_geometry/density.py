@@ -20,6 +20,10 @@ from .model import Model
 from .output_polytope import OutputPolytope, output_polytope
 from .support import support_polytope
 
+# Output whose draws carry a validity flag: tv_share is reported only where it is meaningful
+# (EV > 0 and explicit-period PV >= 0), issue #281.
+FLAGGED_OUTPUT = "tv_share"
+
 
 @dataclass(frozen=True)
 class Belief:
@@ -101,27 +105,54 @@ class DensityResult:
     outputs: np.ndarray
     feasible: OutputPolytope
     correlation: Correlation | None = None
+    meaningful: np.ndarray | None = None  # per draw: tv_share meaningful (None = all)
 
     def column(self, output: str) -> np.ndarray:
         return self.outputs[:, self.model.output_names.index(output)]
 
+    def tv_meaningful(self) -> np.ndarray:
+        """Boolean mask over draws: True where tv_share is meaningful."""
+        if self.meaningful is None:
+            return np.ones(len(self.outputs), dtype=bool)
+        return self.meaningful
+
+    def not_meaningful_share(self) -> float:
+        """Share of belief draws whose tv_share is not meaningful (EV <= 0 or explicit PV < 0)."""
+        return float(1.0 - self.tv_meaningful().mean()) if len(self.outputs) else 0.0
+
+    def _values(self, output: str) -> np.ndarray:
+        """Draw values of one output; tv_share uses meaningful draws only."""
+        values = self.column(output)
+        if output == FLAGGED_OUTPUT:
+            return values[self.tv_meaningful()]
+        return values
+
     def support(self, output: str) -> tuple[float, float]:
-        """Feasible interval of one output: the polytope projected onto that axis."""
+        """Feasible interval of one output.
+
+        For most outputs this is the polytope projected onto that axis. For tv_share it is the
+        range of meaningful draws only (NaN, NaN when no draw is meaningful).
+        """
+        if output == FLAGGED_OUTPUT:
+            values = self._values(output)
+            if values.size == 0:
+                return float("nan"), float("nan")
+            return float(values.min()), float(values.max())
         index = self.model.output_names.index(output)
         low, high = self.feasible.bounds()[index]
         return float(low), float(high)
 
     def quantiles(self, output: str, levels=(0.05, 0.25, 0.5, 0.75, 0.95)) -> dict[float, float]:
-        return {q: float(np.quantile(self.column(output), q)) for q in levels}
+        return {q: float(np.quantile(self._values(output), q)) for q in levels}
 
     def density(self, output: str, points: int = 200) -> tuple[np.ndarray, np.ndarray]:
         """Kernel density of one output on a grid spanning its feasible interval."""
         low, high = self.support(output)
         grid = np.linspace(low, high, points)
-        return grid, gaussian_kde(self.column(output))(grid)
+        return grid, gaussian_kde(self._values(output))(grid)
 
     def probability_between(self, output: str, low: float, high: float) -> float:
-        column = self.column(output)
+        column = self._values(output)
         return float(np.mean((column >= low) & (column <= high)))
 
     def joint_density(
@@ -149,6 +180,17 @@ class DensityResult:
         return rows
 
 
+def _evaluate_flagged(model: Model, inputs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Outputs (n, M) and the tv_share meaningful mask (n,) for each row of inputs."""
+    outputs = np.empty((len(inputs), len(model.output_names)), dtype=float)
+    meaningful = np.empty(len(inputs), dtype=bool)
+    for row_index, row in enumerate(inputs):
+        values, flags = model.evaluate_with_flags(dict(zip(model.input_names, row, strict=False)))
+        outputs[row_index] = [values[name] for name in model.output_names]
+        meaningful[row_index] = flags.get(FLAGGED_OUTPUT, True)
+    return outputs, meaningful
+
+
 def belief_density(
     model: Model,
     beliefs: dict[str, Belief] | None = None,
@@ -170,7 +212,7 @@ def belief_density(
     """
     beliefs = beliefs or {}
     inputs = sample_beliefs(model, beliefs, draws, seed, correlation)
-    outputs = evaluate_rows(model, inputs)
+    outputs, meaningful = _evaluate_flagged(model, inputs)
     n = len(model.inputs)
     if n <= corner_limit:
         lows = np.array([i.low for i in model.inputs])
@@ -181,4 +223,4 @@ def belief_density(
     else:
         feasible_points = np.vstack([support_polytope(model, directions, seed).outputs, outputs])
     feasible = output_polytope(feasible_points, output_names=model.output_names)
-    return DensityResult(model, beliefs, inputs, outputs, feasible, correlation)
+    return DensityResult(model, beliefs, inputs, outputs, feasible, correlation, meaningful)
