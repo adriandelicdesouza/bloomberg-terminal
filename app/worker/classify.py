@@ -52,8 +52,8 @@ def load_universe(conn: psycopg.Connection) -> list[tuple[int, str]]:
             WHERE i.is_active
               AND i.id IN (SELECT DISTINCT instrument_id FROM pf.trades)
               -- Fetch only what is missing or older than FRESH_DAYS. A SEC SIC code
-              -- Fetch only what is missing or older than FRESH_DAYS. A SEC SIC code
               -- (written by the filings job from data it already fetched) counts.
+              AND NOT EXISTS (
                 SELECT 1 FROM ref.instrument_classifications c
                 WHERE c.instrument_id = i.id
                   AND c.retrieved_at > now() - make_interval(days => %s))
