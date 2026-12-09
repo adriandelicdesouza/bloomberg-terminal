@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Called by nightly.yml, which runs every check in full overnight.
+  workflow_call:
 
 # legacy/ is excluded through [tool.ruff] extend-exclude and
 # [tool.importlinter] root_packages, not through paths-ignore, so these

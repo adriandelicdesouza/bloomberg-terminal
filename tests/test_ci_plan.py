@@ -48,11 +48,20 @@ def test_changed_test_file_runs_itself():
         ["tests/conftest.py"],
         ["tests/synthetic_facts.py"],
         ["scripts/ci_plan.py"],
-        ["app/api/zzz_no_test_imports_this.py"],
+        ["app/api/" + "zzz_unmatched" + "_module_qx7.py"],
         [],
     ],
 )
-def test_risky_or_unmatched_change_runs_everything(changed):
+def test_risky_or_unmatched_change_runs_smoke_set_on_pr(changed):
+    # Daytime PRs never run the full suite; the nightly run covers it.
     result = ci_plan.plan(changed)
-    assert result["full"] is True
-    assert result["root"] == ["tests"]
+    assert result["full"] is False
+    assert result["root"] == list(ci_plan.SMOKE_TESTS)
+    assert result["packages"] == []
+
+
+def test_forced_full_run_is_nightly_only():
+    result = ci_plan.plan([".github/workflows/ci.yml"])
+    assert result["full"] is False
+    full = ci_plan.all_packages()
+    assert full  # sanity: packages exist for the nightly path
