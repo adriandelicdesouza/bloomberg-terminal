@@ -13,6 +13,7 @@ import { cssVar } from "../../../theme/tokens";
 import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText, type SecId } from "../common";
 import { InputsPanel, PANEL_INPUTS, type CagrBody, type DistBody, type InputRowData } from "./InputsPanel";
 import { DriverPathsPanel, type DefaultsVal, type DriverSeriesVal } from "./DriverPathsPanel";
+import { ForecastStatementsPanel } from "../dcf/ForecastStatements";
 import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
 
 const HINTS = [
@@ -93,6 +94,8 @@ function signalToCheck(r: SignalRow, asOf: string): CheckRow {
 }
 
 export interface ValViewProps {
+  /** The security's instrument id, for panels that call the API. */
+  instrumentId?: number;
   /** Input CAGR and own-history rows, fetched by the container. */
   inputRows?: InputRowData[];
   drivers?: Val<{ drivers: DriverSeriesVal[]; as_of?: string | null }>;
@@ -229,6 +232,9 @@ export function ValView(p: ValViewProps) {
         <BeliefPanel belief={p.belief} />
         <InputsPanel rows={p.inputRows ?? []} />
         <DriverPathsPanel drivers={p.drivers} defaults={p.defaults} state={p.drivers === undefined ? { kind: "loading" } : panelState(p.drivers)} />
+        {p.defaults && p.defaults.status === "ok" && p.instrumentId !== undefined && (
+          <ForecastStatementsPanel instrumentId={p.instrumentId} paths={p.defaults.value.paths} />
+        )}
       </div>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
         <Panel
@@ -296,6 +302,7 @@ export default function ValPage({ route }: PageProps) {
     draft && draft.status === "unavailable" && draft.reason === "HTTP 404" ? "none" : draft;
   return (
     <ValView
+      instrumentId={id.kind === "found" ? id.id : undefined}
       inputRows={inputRows}
       drivers={drivers}
       defaults={defaults}
