@@ -10,7 +10,8 @@ import type { Command } from "../../../codes/route";
 import type { PageProps } from "../../../codes/registry";
 import { useRowNumbers } from "../../../shell/context";
 import { cssVar } from "../../../theme/tokens";
-import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText } from "../common";
+import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText, type SecId } from "../common";
+import { InputsPanel, PANEL_INPUTS, type CagrBody, type DistBody, type InputRowData } from "./InputsPanel";
 import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
 
 const HINTS = [
@@ -91,6 +92,8 @@ function signalToCheck(r: SignalRow, asOf: string): CheckRow {
 }
 
 export interface ValViewProps {
+  /** Input CAGR and own-history rows, fetched by the container. */
+  inputRows?: InputRowData[];
   latest?: Val<ValLatest>;
   belief?: Val<Belief>;
   audit?: Val<Audit>;
@@ -221,6 +224,7 @@ export function ValView(p: ValViewProps) {
           )}
         </Panel>
         <BeliefPanel belief={p.belief} />
+        <InputsPanel rows={p.inputRows ?? []} />
       </div>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
         <Panel
@@ -255,6 +259,23 @@ export function valRowCommands(latest: Val<ValLatest> | undefined): Record<numbe
   return out;
 }
 
+/** One CAGR and one own-history distribution per filing input (spec 12, slice 4a). */
+function useInputRows(id: SecId): InputRowData[] {
+  const revCagr = useSecData<CagrBody>(id, "val-input-cagr-revenue", (i) => `/api/val/${i}/inputs/revenue/cagr`, TEN_MINUTES);
+  const revDist = useSecData<DistBody>(id, "val-input-dist-revenue", (i) => `/api/val/${i}/inputs/revenue/distribution`, TEN_MINUTES);
+  const ebitCagr = useSecData<CagrBody>(id, "val-input-cagr-ebit", (i) => `/api/val/${i}/inputs/ebit/cagr`, TEN_MINUTES);
+  const ebitDist = useSecData<DistBody>(id, "val-input-dist-ebit", (i) => `/api/val/${i}/inputs/ebit/distribution`, TEN_MINUTES);
+  const capexCagr = useSecData<CagrBody>(id, "val-input-cagr-capex", (i) => `/api/val/${i}/inputs/capex/cagr`, TEN_MINUTES);
+  const capexDist = useSecData<DistBody>(id, "val-input-dist-capex", (i) => `/api/val/${i}/inputs/capex/distribution`, TEN_MINUTES);
+  const daCagr = useSecData<CagrBody>(id, "val-input-cagr-da", (i) => `/api/val/${i}/inputs/da/cagr`, TEN_MINUTES);
+  const daDist = useSecData<DistBody>(id, "val-input-dist-da", (i) => `/api/val/${i}/inputs/da/distribution`, TEN_MINUTES);
+  const taxCagr = useSecData<CagrBody>(id, "val-input-cagr-tax", (i) => `/api/val/${i}/inputs/tax/cagr`, TEN_MINUTES);
+  const taxDist = useSecData<DistBody>(id, "val-input-dist-tax", (i) => `/api/val/${i}/inputs/tax/distribution`, TEN_MINUTES);
+  const cagrs: Record<string, Val<CagrBody> | undefined> = { revenue: revCagr, ebit: ebitCagr, capex: capexCagr, da: daCagr, tax: taxCagr };
+  const dists: Record<string, Val<DistBody> | undefined> = { revenue: revDist, ebit: ebitDist, capex: capexDist, da: daDist, tax: taxDist };
+  return PANEL_INPUTS.map(([key, name]) => ({ key, name, cagr: cagrs[key], dist: dists[key] }));
+}
+
 export default function ValPage({ route }: PageProps) {
   const sec = route.kind === "security" ? route.sec : "";
   const id = useSecurityId(sec);
@@ -263,11 +284,13 @@ export default function ValPage({ route }: PageProps) {
   const audit = useSecData<Audit>(id, "val-audit", (i) => `/api/val/${i}/audit`, TEN_MINUTES);
   const signals = useSecData<Signals>(id, "val-signals", (i) => `/api/val/${i}/signals`, TEN_MINUTES);
   const draft = useSecData<Draft>(id, "val-draft", (i) => `/api/ai/drafts?subject=${i}&kind=narrative&latest=1`, TEN_MINUTES);
+  const inputRows = useInputRows(id);
   useRowNumbers(valRowCommands(latest));
   const draftView: Val<Draft> | "none" | undefined =
     draft && draft.status === "unavailable" && draft.reason === "HTTP 404" ? "none" : draft;
   return (
     <ValView
+      inputRows={inputRows}
       latest={latest}
       belief={belief}
       audit={audit}
