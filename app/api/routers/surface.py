@@ -15,6 +15,7 @@ dates never change.
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from decimal import Decimal
 from typing import Any, Literal
@@ -53,7 +54,10 @@ IV_RANK_WINDOW = 252  # trading days of IV history before rank is shown
 LOOKBACKS = {"1M": 31, "3M": 92, "6M": 183, "1Y": 366}
 NO_SNAPSHOT = "No chain snapshot stored yet"
 NO_METRICS = "No volatility metrics stored yet"
-RICH_CHEAP_UNDEFINED = "rich/cheap rule is not defined yet (open decision)"
+RICH_CHEAP_UNDEFINED = "needs IV rank or IV30 and HV20 stored"
+# Adrian's rule (2026-12-08): IV rank once a name has a year of history, else IV30/HV20.
+RICH_IVR, CHEAP_IVR = Decimal("70"), Decimal("30")
+RICH_IV_HV, CHEAP_IV_HV = Decimal("1.20"), Decimal("0.90")
 Lookback = Literal["1M", "3M", "6M", "1Y"]
 
 _TENOR = re.compile(r"^(\d+)([MY])$")
@@ -70,6 +74,14 @@ class SurfaceHeader(BaseModel):
     as_of: str | None = None
 
 
+class QuotePoint(BaseModel):
+    """One quoted point behind a fitted slice: row index, strike as % of forward, IV."""
+
+    row: int
+    x: str
+    iv: str
+
+
 class SurfaceGridResponse(BaseModel):
     status: Literal["ok", "unavailable"]
     reason: str | None = None
@@ -78,6 +90,12 @@ class SurfaceGridResponse(BaseModel):
     cols: list[str]
     cells: list[list[Val]]
     legend: dict[str, str | None]
+    # Per row, the IV at the at-the-money column (100% of forward or 50 delta).
+    atm: list[str | None] = []
+    # The quoted points the fit used (moneyness axis only; empty if not stored).
+    quotes: list[QuotePoint] = []
+    # Same shape as cells: true where the cell lies outside the quoted strike range.
+    extrapolated: list[list[bool]] = []
 
 
 class TermPoint(BaseModel):
@@ -488,25 +506,31 @@ def richcheap(
             iv_hv = missing(
                 "IV/HV needs IV30 and HV20 stored", m.source, m.metrics_date
             )
+        # Vol points (IV x 100): 90D minus 30D ATM IV, and the 25-delta risk reversal.
         term = (
-            ok(m.term_ratio, m.source, m.metrics_date)
-            if m.term_ratio is not None
-            else missing("term ratio not stored", m.source, m.metrics_date)
+            ok(
+                ((m.iv90 - m.iv30) * 100).quantize(Decimal("0.01")),
+                m.source,
+                m.metrics_date,
+            )
+            if m.iv30 is not None and m.iv90 is not None
+            else missing("30-90 needs IV30 and IV90", m.source, m.metrics_date)
         )
         skew = (
-            ok(m.rr25, m.source, m.metrics_date)
+            ok((m.rr25 * 100).quantize(Decimal("0.01")), m.source, m.metrics_date)
             if m.rr25 is not None
             else missing("25D skew not stored", m.source, m.metrics_date)
         )
         em = _expected_move_1m(m)
+        ivr_val = _iv_rank_val(session, inst.id, None, "iv_rank")
         rows.append(
             {
                 "symbol": inst.display_symbol,
                 "last": last,
                 "iv30": iv30,
-                "ivr": _iv_rank_val(session, inst.id, None, "iv_rank"),
+                "ivr": ivr_val,
                 "ivp": _iv_rank_val(session, inst.id, None, "iv_percentile"),
-                "rich_cheap": missing(RICH_CHEAP_UNDEFINED),
+                "rich_cheap": _rich_cheap(ivr_val, iv_hv, m.source, m.metrics_date),
                 "term_30_90": term,
                 "skew_25d": skew,
                 "hv20": hv,
@@ -543,18 +567,42 @@ def richcheap(
     }
 
 
+def _rich_cheap(ivr: dict, iv_hv: dict, source: str | None, day: dt.date) -> dict:
+    """Rich, Cheap or Fair: IV rank (70, 30) if stored, else IV30/HV20 (1.2, 0.9)."""
+    if ivr["status"] == "ok":
+        v = Decimal(str(ivr["value"]))
+        label = "Rich" if v >= RICH_IVR else "Cheap" if v <= CHEAP_IVR else "Fair"
+        return ok(label, source, day)
+    if iv_hv["status"] == "ok":
+        v = Decimal(str(iv_hv["value"]))
+        label = "Rich" if v >= RICH_IV_HV else "Cheap" if v <= CHEAP_IV_HV else "Fair"
+        return ok(label, source, day)
+    return missing(RICH_CHEAP_UNDEFINED, source, day)
+
+
 def _expected_move_1m(m: VolMetricsDaily) -> dict:
+    """The stored move for the expiry nearest 30 days out (within 10 days of it)."""
     items = m.expected_move if isinstance(m.expected_move, list) else None
     if items is None:
         return missing("no expected move stored", m.source, m.metrics_date)
+    best: tuple[int, Any] | None = None
     for item in items:
-        if (
-            isinstance(item, dict)
-            and item.get("tenor") == "1M"
-            and item.get("move_pct") is not None
-        ):
+        if not isinstance(item, dict) or item.get("move_pct") is None:
+            continue
+        if item.get("tenor") == "1M":
             return ok(item["move_pct"], m.source, m.metrics_date)
-    return missing("1M expected move not stored", m.source, m.metrics_date)
+        try:
+            days = (dt.date.fromisoformat(str(item["expiry"])) - m.metrics_date).days
+        except (KeyError, ValueError):
+            continue
+        gap = abs(days - 30)
+        if gap <= 10 and (best is None or gap < best[0]):
+            best = (gap, item["move_pct"])
+    if best is None:
+        return missing(
+            "no stored expiry within 10 days of 30D", m.source, m.metrics_date
+        )
+    return ok(best[1], m.source, m.metrics_date)
 
 
 @router.get("/{id}", response_model=SurfaceGridResponse)
@@ -586,11 +634,7 @@ def grid(
         return {"status": "unavailable", "reason": f"unknown security {id}", **base}
     base["header"] = _header(session, u, asof)
     if axis == "moneyness":
-        return {
-            "status": "unavailable",
-            "reason": "moneyness grid needs a fitted surface (#109)",
-            **base,
-        }
+        return _moneyness_grid(session, u.id, asof, base)
     day = _grid_date(session, u.id, asof)
     if day is None:
         return {"status": "unavailable", "reason": NO_SNAPSHOT, **base}
@@ -603,6 +647,13 @@ def grid(
         "min": dec_str(min(values)) if values else None,
         "max": dec_str(max(values)) if values else None,
     }
+    atm_col = cols.index("50") if "50" in cols else None
+    atm = [
+        row[atm_col]["value"]
+        if atm_col is not None and row[atm_col]["status"] == "ok"
+        else None
+        for row in cells
+    ]
     return {
         "status": "ok",
         "reason": None,
@@ -611,6 +662,128 @@ def grid(
         "cols": cols,
         "cells": cells,
         "legend": legend,
+        "atm": atm,
+    }
+
+
+MONEYNESS_POINTS = (80, 90, 95, 100, 105, 110, 120)
+
+
+def _svi_iv(params: dict[str, Any], t: float, strike_pct: int) -> float | None:
+    """SVI implied vol at K/F = strike_pct %, from stored raw SVI parameters."""
+    a, b, rho = params["a"], params["b"], params["rho"]
+    m, sigma = params["m"], params["sigma"]
+    k = math.log(strike_pct / 100)
+    w = a + b * (rho * (k - m) + math.sqrt((k - m) ** 2 + sigma**2))
+    if t <= 0 or w <= 0:
+        return None
+    return math.sqrt(w / t)
+
+
+def _raw_iv(sl: dict[str, Any], t: float, strike_pct: int) -> float | None:
+    """IV from stored raw_interp points, linear in k, only inside the fitted range."""
+    ks, ws = sl.get("log_moneyness"), sl.get("total_variance")
+    if not ks or not ws or t <= 0:
+        return None
+    k = math.log(strike_pct / 100)
+    if k < ks[0] or k > ks[-1]:
+        return None
+    for i in range(1, len(ks)):
+        if k <= ks[i]:
+            span = ks[i] - ks[i - 1]
+            lam = 0.0 if span == 0 else (k - ks[i - 1]) / span
+            w = (1 - lam) * ws[i - 1] + lam * ws[i]
+            return math.sqrt(w / t) if w > 0 else None
+    return None
+
+
+def _moneyness_grid(
+    session: SessionDep, underlying_id: int, asof: dt.date | None, base: dict
+) -> dict:
+    """Expiries by strike as % of forward, evaluated from the stored SVI slices."""
+    stmt = (
+        select(VolSurface)
+        .where(VolSurface.underlying_id == underlying_id)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    if asof is not None:
+        stmt = stmt.where(func.date(VolSurface.as_of_ts) <= asof)
+    surf = session.scalar(stmt)
+    if surf is None:
+        return {"status": "unavailable", "reason": NO_SNAPSHOT, **base}
+    day = surf.as_of_ts.date()
+    slices = [
+        sl
+        for sl in (surf.params or {}).get("slices", [])
+        if sl.get("params") is not None or sl.get("log_moneyness")
+    ]
+    if not slices:
+        return {
+            "status": "unavailable",
+            "reason": f"stored {surf.model} surface has no per-expiry points to read",
+            **base,
+        }
+    used = slices[:GRID_MAX_ROWS]
+    rows = [f"{round(sl['expiry_years'] * 365)}D" for sl in used]
+    cols = [f"{p}%" for p in MONEYNESS_POINTS]
+    cells = []
+    extrapolated = []
+    values: list[Decimal] = []
+    quotes: list[dict[str, Any]] = []
+    atm: list[str | None] = []
+    atm_col = MONEYNESS_POINTS.index(100)
+    for ri, sl in enumerate(used):
+        t = float(sl["expiry_years"])
+        ks = sl.get("log_moneyness") or []
+        forward = sl.get("forward")
+        if not ks and forward and sl.get("strikes_used"):
+            ks = sorted(math.log(k / forward) for k in sl["strikes_used"])
+        lo, hi = (min(ks), max(ks)) if ks else (None, None)
+        line = []
+        flags = []
+        for p in MONEYNESS_POINTS:
+            iv = (
+                _svi_iv(sl["params"], t, p)
+                if sl.get("params") is not None
+                else _raw_iv(sl, t, p)
+            )
+            k = math.log(p / 100)
+            flags.append(lo is not None and (k < lo or k > hi))
+            if iv is None:
+                line.append(missing("outside the quoted strike range"))
+            else:
+                d = Decimal(repr(round(iv, 8)))
+                values.append(d)
+                line.append(ok(d, surf.source, day))
+        cells.append(line)
+        extrapolated.append(flags)
+        atm.append(line[atm_col]["value"] if line[atm_col]["status"] == "ok" else None)
+        for k, w in zip(
+            sl.get("log_moneyness") or [], sl.get("total_variance") or [], strict=False
+        ):
+            if w > 0 and t > 0:
+                quotes.append(
+                    {
+                        "row": ri,
+                        "x": f"{100 * math.exp(k):.2f}",
+                        "iv": f"{math.sqrt(w / t):.8f}",
+                    }
+                )
+    return {
+        "status": "ok",
+        "reason": None,
+        "header": base["header"],
+        "rows": rows,
+        "cols": cols,
+        "cells": cells,
+        "legend": {
+            "min": dec_str(min(values)) if values else None,
+            "max": dec_str(max(values)) if values else None,
+        },
+        "atm": atm,
+        "quotes": quotes,
+        "extrapolated": extrapolated,
     }
 
 
