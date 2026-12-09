@@ -25,7 +25,7 @@ RUN pip install -r /tmp/worker-requirements.txt
 # Jobs read the ledger and write market and NAV rows (#138-#140): the portfolio ledger,
 # the ORM models and the data adapters are installed from the copied tree.
 COPY packages /srv/packages
-RUN pip install /srv/packages/engine /srv/packages/portfolio /srv/packages/data
+RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/portfolio /srv/packages/data
 
 WORKDIR /srv
 COPY app/worker /srv/app/worker

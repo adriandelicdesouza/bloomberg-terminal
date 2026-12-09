@@ -13,22 +13,24 @@ the quote rule is the spread limit of D34. The browser does no arithmetic.
 from __future__ import annotations
 
 import datetime as dt
+import math
 from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import crr_price
-from options_platform.pricing.bsm import bsm_greeks, bsm_price
+from options_platform.pricing.bsm import Greeks, bsm_greeks, bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
 from options_platform.surface.deamericanise import escrowed_spot
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.db.models_market import OptionChainSnapshot, YieldCurve
+from app.api.db.models_market import OptionChainSnapshot, VolSurface, YieldCurve
 from app.api.db.models_ref import OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec
+from app.api.slice_iv import nearest_slice, slice_iv
 from app.api.vals import (
     Val,
     dec_str,
@@ -43,9 +45,13 @@ router = APIRouter(prefix="/api/options", tags=["options"])
 
 NO_CHAIN_SOURCE = "No approved option-chain source (#74)"
 SPREAD_LIMIT = Decimal("0.25")  # D34: MAX_RELATIVE_SPREAD
-RATE_CURVE_ID = "UST"
+RATE_CURVE_ID = "UST_PAR"  # par yields in percent, stored by the chain job (#141)
 TRADING_YEAR_DAYS = Decimal("365")
-MODEL_NOT_FITTED = "model needs a fitted surface vol (#108); none is stored"
+# A whole chain is priced per request (IV solve, model value and Greeks for every row),
+# so the tree runs at 251 steps (about 16x faster than the 1001 default, with prices
+# within about 0.2% of it). The same tree prices the IV, model and Greeks of a row.
+CHAIN_TREE_STEPS = 251
+MODEL_NOT_FITTED = "model needs a stored fitted surface slice for this expiry"
 
 Side = Literal["both", "calls", "puts"]
 Model = Literal["crr", "bs"]
@@ -217,13 +223,87 @@ def _implied_vol(
     if model == "crr" and style == "American":
 
         def pricer(v: float) -> float:
-            return crr_price(spot, strike, t, rate, v, right, ExerciseStyle.AMERICAN, q)
+            return crr_price(
+                spot,
+                strike,
+                t,
+                rate,
+                v,
+                right,
+                ExerciseStyle.AMERICAN,
+                q,
+                CHAIN_TREE_STEPS,
+            )
     else:
 
         def pricer(v: float) -> float:
             return bsm_price(spot, strike, t, rate, v, right, q)
 
     return solve_implied_vol(float(price), pricer)
+
+
+def _crr_greeks(
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    vol: float,
+    right: OptionType,
+    q: float,
+) -> Greeks:
+    """Greeks of an American option by central differences of the CRR tree.
+
+    Bumps: 1% of spot (or three tree nodes, if wider) for delta and gamma, 1 vol
+    point for vega, one calendar day for theta (reported per year like the BSM Greeks;
+    the caller divides). Rho is not used by the chain panel and is left at zero.
+    """
+
+    def price(s: float = spot, v: float = vol, tt: float = t) -> float:
+        return crr_price(
+            s, strike, tt, rate, v, right, ExerciseStyle.AMERICAN, q, CHAIN_TREE_STEPS
+        )
+
+    # The tree price is piecewise linear in spot between nodes, so the bump must span
+    # several node spacings or gamma reads as zero.
+    h = max(spot * 0.01, 3 * spot * vol * math.sqrt(t / CHAIN_TREE_STEPS))
+    up, mid, down = price(spot + h), price(), price(spot - h)
+    dv = 0.01
+    dt_ = min(1 / 365, t / 2)
+    return Greeks(
+        delta=(up - down) / (2 * h),
+        gamma=(up - 2 * mid + down) / (h * h),
+        theta=(price(tt=t - dt_) - mid) / dt_,
+        vega=(price(v=vol + dv) - price(v=max(vol - dv, 1e-4)))
+        / (dv + min(dv, vol - 1e-4)),
+        rho=0.0,
+    )
+
+
+def _model_price(
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    vol: float,
+    q: float,
+    right: OptionType,
+    style: str,
+    model: str,
+) -> float:
+    """Price at ``vol`` with the same pricer the IV solve uses."""
+    if model == "crr" and style == "American":
+        return crr_price(
+            spot,
+            strike,
+            t,
+            rate,
+            vol,
+            right,
+            ExerciseStyle.AMERICAN,
+            q,
+            CHAIN_TREE_STEPS,
+        )
+    return bsm_price(spot, strike, t, rate, vol, right, q)
 
 
 def _chain_unavailable(reason: str, as_of: dt.datetime | None = None) -> dict:
@@ -338,20 +418,41 @@ def chain(
         else missing("no stored close for the underlying")
     )
     rate = _rate_for(session, days)
+    # The curve is stored in percent par yield; pricing uses the continuous rate.
+    r_cont = math.log1p(float(rate[0]) / 100) if rate else None
     rate_val = (
-        ok(rate[0], rate[2], rate[1])
-        if rate
+        ok(dec_str(r_cont), rate[2], rate[1])
+        if rate and r_cont is not None
         else missing(f"no stored {RATE_CURVE_ID} rate curve")
     )
     surf = latest_surface_input(session, u.id, expiry)
+    t_float = days / 365
+    # Carry (continuous dividend yield equivalent) from the parity forward, as the
+    # chain job derives it, so the IV here matches the stored surface.
+    q_cont = (
+        r_cont - math.log(float(surf.forward) / float(spot_row.close)) / t_float
+        if r_cont is not None and surf is not None and spot_row is not None
+        else None
+    )
+    fitted = session.scalar(
+        select(VolSurface)
+        .where(VolSurface.underlying_id == u.id)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    fit_slice = (
+        nearest_slice((fitted.params or {}).get("slices") or [], t_float)
+        if fitted is not None
+        else None
+    )
     fwd_val = (
         ok(surf.forward, surf.source, surf.retrieved_at.date())
         if surf
         else missing("no stored forward (#106)")
     )
     div_val = (
-        ok(surf.implied_dividend, surf.source, surf.retrieved_at.date())
-        if surf and surf.implied_dividend is not None
+        ok(dec_str(q_cont), surf.source, surf.retrieved_at.date())
+        if surf is not None and q_cont is not None
         else missing("no stored dividend yield (#105)")
     )
     inputs = [
@@ -387,9 +488,15 @@ def chain(
         },
         {
             "label": "Model",
-            "value": missing(MODEL_NOT_FITTED),
-            "source": None,
-            "as_of": None,
+            "value": ok(
+                f"{model.upper()} on stored {fitted.model} fit",
+                fitted.source,
+                fitted.as_of_ts.date(),
+            )
+            if fitted is not None and fit_slice is not None
+            else missing(MODEL_NOT_FITTED),
+            "source": fitted.source if fitted is not None else None,
+            "as_of": fitted.as_of_ts.date().isoformat() if fitted else None,
         },
     ]
 
@@ -416,18 +523,13 @@ def chain(
                 k: missing("needs an identified IV", src, as_of)
                 for k in ("delta", "gamma", "theta", "vega")
             }
-        elif (
-            spot_row is None
-            or rate is None
-            or surf is None
-            or surf.implied_dividend is None
-        ):
+        elif spot_row is None or r_cont is None or q_cont is None:
             missing_input = (
                 "spot"
                 if spot_row is None
                 else "rate curve"
-                if rate is None
-                else "dividend yield"
+                if r_cont is None
+                else "forward"
             )
             iv_val = missing(f"IV needs a stored {missing_input}", src, as_of)
             greeks = {
@@ -442,8 +544,8 @@ def chain(
                     float(spot_row.close),
                     float(c.strike),
                     float(t_years),
-                    float(rate[0]),
-                    float(surf.implied_dividend),
+                    r_cont,
+                    q_cont,
                     right,
                     c.style,
                     model,
@@ -457,29 +559,74 @@ def chain(
             else:
                 iv_val = ok(dec_str(iv), f"derived from {src} (IV solve)", last_ts)
                 if c.style == "American" and model == "crr":
-                    reason = "Greeks for American contracts are not computed"
+                    g = _crr_greeks(
+                        float(spot_row.close),
+                        float(c.strike),
+                        float(t_years),
+                        r_cont,
+                        iv,
+                        right,
+                        q_cont,
+                    )
+                    per = _greeks_per_unit(g)
                     greeks = {
-                        k: missing(reason, src, as_of)
-                        for k in ("delta", "gamma", "theta", "vega")
+                        k: ok(v, f"derived from {src} (CRR, bumped)", last_ts)
+                        for k, v in per.items()
                     }
                 else:
                     g = bsm_greeks(
                         float(spot_row.close),
                         float(c.strike),
                         float(t_years),
-                        float(rate[0]),
+                        r_cont,
                         iv,
                         right,
-                        float(surf.implied_dividend),
+                        q_cont,
                     )
                     per = _greeks_per_unit(g)
                     greeks = {
                         k: ok(v, f"derived from {src} (BSM)", last_ts)
                         for k, v in per.items()
                     }
-        # The model value needs a fitted surface (#108). None is stored: unavailable.
         model_val = missing(MODEL_NOT_FITTED, src, as_of)
         gap_val = missing("needs a model value", src, as_of)
+        if (
+            fit_slice is not None
+            and fitted is not None
+            and surf is not None
+            and spot_row is not None
+            and r_cont is not None
+            and q_cont is not None
+        ):
+            mv = slice_iv(
+                fit_slice,
+                math.log(float(c.strike) / float(surf.forward)),
+                t_float,
+            )
+            if mv is None:
+                model_val = missing(
+                    "strike outside the fitted slice's quoted range", src, as_of
+                )
+            else:
+                mp = _model_price(
+                    float(spot_row.close),
+                    float(c.strike),
+                    t_float,
+                    r_cont,
+                    mv,
+                    q_cont,
+                    OptionType.CALL if c.right == "C" else OptionType.PUT,
+                    c.style,
+                    model,
+                )
+                model_val = ok(
+                    dec_str(mp), f"derived from {fitted.source} (fitted slice)", last_ts
+                )
+                if mid is not None and not reject:
+                    gap = mid - Decimal(dec_str(mp))
+                    gap_val = ok(dec_str(gap), "derived: mid minus model", last_ts)
+                    (gaps_call if c.right == "C" else gaps_put).append(gap)
+                    priced += 1
         rows.append(
             {
                 "label": _label(c.strike, c.right),

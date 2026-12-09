@@ -104,6 +104,34 @@ def insert_new(
     return new
 
 
+def ingest_facts(
+    conn: psycopg.Connection,
+    source: Any,
+    ids: Sequence[int],
+    now: dt.datetime,
+) -> tuple[int, list[tuple[int | None, str, str | None]]]:
+    """Store every XBRL fact of each instrument's filer (``fin.reported_facts``).
+
+    Returns ``(instruments filled, flags)``. A filer SEC has no facts for, or a failed
+    fetch, becomes a flag; nothing is guessed. Each filer commits on its own.
+    """
+    from platform_data.provider import ProviderError
+    from platform_data.sec_store import store_companyfacts
+
+    flags: list[tuple[int | None, str, str | None]] = []
+    filled = 0
+    for iid, cik in cik_for(conn, list(ids)).items():
+        try:
+            cik_int, facts = source.raw_companyfacts(cik)
+            store_companyfacts(conn, cik_int, facts, now)
+            conn.commit()
+            filled += 1
+        except ProviderError as exc:
+            conn.rollback()
+            flags.append((iid, "facts_failed", f"companyfacts {cik}: {exc.message}"))
+    return filled, flags
+
+
 def run_filings(
     conn: psycopg.Connection,
     source: Any,
@@ -112,7 +140,10 @@ def run_filings(
     now: dt.datetime,
 ) -> dict[str, int]:
     run_id = params.get("run_id")
-    universe = prices.load_universe(conn, env)
+    only = params.get("only")
+    universe = (
+        prices.universe_of(conn, only) if only else prices.load_universe(conn, env)
+    )
     ciks = cik_for(conn, [iid for iid, _, _ in universe.instruments])
     counts = {
         "instruments": len(universe.instruments),
@@ -144,6 +175,10 @@ def run_filings(
         if new:
             counts["filings_new"] += len(new)
             flags.append((iid, "filing_new", f"{len(new)} new filing(s) for revalue"))
+            if hasattr(source, "raw_companyfacts"):
+                filled, fact_flags = ingest_facts(conn, source, [iid], now)
+                counts["facts_filled"] = counts.get("facts_filled", 0) + filled
+                flags.extend(fact_flags)
     counts["flags"] = record_flags(conn, run_id, flags)
     return counts
 
