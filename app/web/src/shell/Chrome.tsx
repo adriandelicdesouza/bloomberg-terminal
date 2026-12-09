@@ -20,15 +20,18 @@ interface LegacySummary {
 
 function summaryFromLegacy(v: Val<LegacySummary>): Val<PortfolioSummary> {
   if (v.status !== "ok" && v.status !== "stale") return v as Val<PortfolioSummary>;
-  const r = v.value;
+  const r = v.value as unknown as Record<string, unknown>;
+  // The platform API already sends the header's shape (nav, dayPnl, ...); only the legacy body needs mapping.
+  if ("nav" in r) return v as unknown as Val<PortfolioSummary>;
+  const legacy = r as unknown as LegacySummary;
   const s: PortfolioSummary = {
-    nav: r.nav_usd ?? "",
-    dayPnl: r.day_pnl_usd ?? "",
+    nav: legacy.nav_usd ?? "",
+    dayPnl: legacy.day_pnl_usd ?? "",
     dayPct: "",
-    totalPnl: r.total_pnl_usd ?? "",
-    cash: r.cash_usd ?? "",
-    positions: String(r.positions ?? 0),
-    asOf: r.as_of ?? "",
+    totalPnl: legacy.total_pnl_usd ?? "",
+    cash: legacy.cash_usd ?? "",
+    positions: String(legacy.positions ?? 0),
+    asOf: legacy.as_of ?? "",
     rates: [],
   };
   return { ...v, value: s } as Val<PortfolioSummary>;
