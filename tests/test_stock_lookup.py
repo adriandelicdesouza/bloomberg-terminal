@@ -127,16 +127,6 @@ def test_empty_history_is_404(client, monkeypatch):
     assert r.status_code == 404 and r.json()["detail"]["code"] == "no_history"
 
 
-def test_frontend_isolates_detail_and_history():
-    src = open(main.BASE_DIR / "frontend" / "index.html").read()
-    body = src[
-        src.index("async function lookupStock()") : src.index(
-            "function renderStockChart("
-        )
-    ]
-    assert "Promise.allSettled" in body and "Promise.all(" not in body
-
-
 # ── #23 lookup_cik and exchange suffixes ──────────────────────────────────────
 @pytest.fixture
 def cik_map(monkeypatch):

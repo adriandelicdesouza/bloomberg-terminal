@@ -1,16 +1,12 @@
 """Regression tests for paths the assessment found untested (#33). Expected values are
 worked by hand."""
 
-import json
 import math
-import shutil
-import subprocess
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from backend import main
 from backend import portfolio_api as pa
 from backend import portfolio_stats as pst
 from backend import signals_engine as se
@@ -195,44 +191,3 @@ def test_stats_endpoint_runs_on_history(hist_state):
     s = pa.stats()
     assert s["perf"]["total_return"] == pytest.approx(0.025) and s["rf"] == 0.0
     assert s["risk"]["note"] == "not enough holdings history"  # one holding
-
-
-# ── frontend helpers (run with node when it is installed) ─────────────────────
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
-def test_frontend_helpers(tmp_path):
-    src = open(main.BASE_DIR / "frontend" / "index.html").read()
-
-    def fn(name):
-        i = src.index(f"function {name}(")
-        depth, j = 0, src.index("{", i)
-        while True:
-            depth += {"{": 1, "}": -1}.get(src[j], 0)
-            j += 1
-            if depth == 0:
-                return src[i:j]
-
-    js = (
-        "\n".join(fn(n) for n in ("fmt", "chgStr", "esc", "safeHref", "currencySymbol"))
-        + """
-const location = { href: 'https://terminal.example/' };
-console.log(JSON.stringify({
-  chgNull: chgStr(null), chgUp: chgStr(1.5), esc: esc('<img src=x onerror="a">'),
-  hrefJs: safeHref('javascript:alert(1)'),
-  hrefOk: safeHref('https://news.example/a?b=1'),
-  cad: currencySymbol('CAD'), usd: currencySymbol('USD'),
-  none: currencySymbol(null)}));"""
-    )
-    f = tmp_path / "h.js"
-    f.write_text(js)
-    out = json.loads(
-        subprocess.run(
-            ["node", str(f)], capture_output=True, text=True, check=True
-        ).stdout
-    )
-    assert out["chgNull"] == "—" and out["chgUp"].startswith("+1.5")
-    assert (
-        "<" not in out["esc"]
-        and out["hrefJs"] == "#"
-        and out["hrefOk"].startswith("https://news.example/")
-    )
-    assert (out["cad"], out["usd"], out["none"]) == ("C$", "$", "$")

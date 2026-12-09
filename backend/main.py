@@ -941,11 +941,6 @@ def trigger_alert_check():
 
 
 # Serve frontend
-app.mount(
-    "/static",
-    StaticFiles(directory=str(BASE_DIR / "frontend" / "static")),
-    name="static",
-)
 # New web app build (app/web, `npm run build` -> app/web/dist). Served at "/".
 NEW_WEB_DIST = BASE_DIR / "app" / "web" / "dist"
 if (NEW_WEB_DIST / "assets").is_dir():
@@ -2328,14 +2323,9 @@ async def preflight_handler(full_path: str):
     return {"status": "ok"}
 
 
-# Homepage is the command-line shell (frontend/static/terminal.html). The previous
-# terminal UI stays at /classic
-# and is also the fallback for any other path, so existing deep links keep working.
+# Homepage is the new web app build (app/web/dist). Unknown paths fall back to it too.
 NEW_HOME_PAGE = BASE_DIR / "app" / "web" / "dist" / "index.html"
-# "/" serves the new web app build; the old shell stays at /shell.
 HOME_PAGE = NEW_HOME_PAGE
-SHELL_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
-CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
 
 
 def _page(path: Path):
@@ -2351,21 +2341,6 @@ def serve_home():
     return _page(HOME_PAGE)
 
 
-@app.get("/shell")
-def serve_shell():
-    return _page(SHELL_PAGE)
-
-
-@app.get("/new")
-def serve_new():
-    return _page(NEW_HOME_PAGE)
-
-
-@app.get("/classic")
-def serve_classic():
-    return _page(CLASSIC_PAGE)
-
-
 @app.get("/{full_path:path}")
 def serve_frontend(full_path: str):
     if full_path == "api" or full_path.startswith("api/"):
@@ -2373,7 +2348,7 @@ def serve_frontend(full_path: str):
             status_code=404,
             content={"error": "Not found", "path": f"/{full_path}", "status": 404},
         )
-    return _page(CLASSIC_PAGE)
+    return _page(HOME_PAGE)
 
 
 # Bind address (#25): 0.0.0.0:8080 so LAN and Tailscale clients reach the terminal

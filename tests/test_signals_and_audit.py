@@ -154,11 +154,6 @@ def test_latest_replaces_the_retired_backtest_note(tmp_path, monkeypatch):
     )
 
 
-def test_frontend_no_longer_rescores_in_javascript():
-    src = open(main.BASE_DIR / "frontend" / "static" / "signals.js").read()
-    assert "function score(" not in src and "S.thr) v =" not in src
-
-
 # ── documented difference: net debt (#17) ─────────────────────────────────────
 def test_classic_net_debt_subtracts_long_term_securities_engine_does_not(monkeypatch):
     from nd_geometry import filings
