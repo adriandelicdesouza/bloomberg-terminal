@@ -374,6 +374,7 @@ describe("DCF view", () => {
         { key: "wacc", label: "WACC", value: "0.085", unit: "pct" },
         { key: "g", label: "Terminal growth", value: "0.025", unit: "pct" },
       ],
+      paths: {},
       as_of: "x",
     },
     source: "SAMPLE DATA",

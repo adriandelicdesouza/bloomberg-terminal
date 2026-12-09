@@ -6,3 +6,18 @@ import { fractionToPercentText } from "../format";
 export function percentForChart(fraction: string): number {
   return Number(fractionToPercentText(fraction));
 }
+
+/** A date on a time axis as epoch milliseconds (chart geometry only). */
+export function epochMs(isoDate: string): number {
+  return Date.parse(isoDate);
+}
+
+/** Percent-unit text ("23.6") as a plain number, for chart geometry only. */
+export function pctNumber(percentText: string): number {
+  return Number(percentText);
+}
+
+/** The ISO date `years` after `isoDate`, same month and day (chart x positions for forecast years). */
+export function yearsAfter(isoDate: string, years: number): string {
+  return `${Number(isoDate.slice(0, 4)) + years}${isoDate.slice(4)}`;
+}

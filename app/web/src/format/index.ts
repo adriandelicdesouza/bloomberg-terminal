@@ -1,3 +1,3 @@
 export * from "./dates";
-export { compareDecimal } from "./decimal";
+export { addDecimal, compareDecimal } from "./decimal";
 export * from "./numbers";

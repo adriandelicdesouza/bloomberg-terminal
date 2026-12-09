@@ -105,3 +105,21 @@ export function compareDecimal(a: string, b: string): number {
   }
   return sx < 0 ? -mag : mag;
 }
+
+/** Exact sum of two decimal strings, as decimal text (no float). Used for keyboard nudges on forecast points. */
+export function addDecimal(a: string, b: string): string {
+  const x = parseDec(a);
+  const y = parseDec(b);
+  const scale = Math.max(x.frac.length, y.frac.length);
+  const scaled = (d: Dec): bigint => {
+    const v = BigInt(d.int + d.frac.padEnd(scale, "0"));
+    return d.neg ? -v : v;
+  };
+  const sum = scaled(x) + scaled(y);
+  const negative = sum < BigInt(0);
+  const digits = (negative ? -sum : sum).toString().padStart(scale + 1, "0");
+  const int = digits.slice(0, digits.length - scale).replace(/^0+(?=\d)/, "");
+  const frac = digits.slice(digits.length - scale);
+  const body = frac ? `${int}.${frac}` : int;
+  return negative && !/^[0.]*$/.test(body) ? `-${body}` : body;
+}
