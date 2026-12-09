@@ -19,6 +19,11 @@ const STYLES = ["solid", "dashed", "dotted", "dashed"] as const;
 const iv = (s: string) => ivPct(s);
 const ivSigned = (s: string) => ivPct(s, 1, true);
 
+/** "80%" -> "80" when the axis is moneyness; delta labels ("10P") stay categories. */
+export function moneynessX(label: string): string | null {
+  return /^\d+(\.\d+)?%$/.test(label) ? label.slice(0, -1) : null;
+}
+
 /** Smile lines for up to 4 terms (the chosen one plus 3 comparisons), x axis = the API's buckets in order.
  *  The chosen term's stored quotes are dots on top of its fitted line. */
 export function smileSeries(data: SmileResponse): LineSeries[] {
@@ -28,7 +33,7 @@ export function smileSeries(data: SmileResponse): LineSeries[] {
     style: STYLES[i] ?? "solid",
     points: t.points.flatMap((p): [string, string][] => {
       const y = usable(val(p.iv));
-      return y === null ? [] : [[p.x_label, y]];
+      return y === null ? [] : [[moneynessX(p.x_label) ?? p.x_label, y]];
     }),
   }));
   const first = data.terms[0];
@@ -39,7 +44,7 @@ export function smileSeries(data: SmileResponse): LineSeries[] {
       dots: true,
       points: first.quotes.flatMap((q): [string, string][] => {
         const y = usable(val(q.iv));
-        return y === null ? [] : [[`${q.x}%`, y]];
+        return y === null ? [] : [[String(q.x), y]];
       }),
     });
   }
@@ -66,11 +71,12 @@ export function SmilePanel({ state, data, expiryLabel }: { state: PanelState; da
   const s = responseState(data, state);
   const series = data ? smileSeries(data) : [];
   const has = series.some((x) => x.points.length > 0);
+  const numeric = !!data?.terms.some((t) => t.points.some((p) => moneynessX(p.x_label) !== null));
   return (
     <Panel title={`Smile · ${expiryLabel} ▾`} state={s} flex="3 1 560px" chart>
       {s.kind === "default" && data && (
         <>
-          <LineChart ariaLabel="Implied volatility smile" height={300} series={series} xType="category" yFormat={iv} state={has ? { kind: "default" } : { kind: "empty", message: "No smile stored for these terms" }} />
+          <LineChart ariaLabel="Implied volatility smile" height={300} series={series} xType={numeric ? "value" : "category"} yFormat={iv} state={has ? { kind: "default" } : { kind: "empty", message: "No smile stored for these terms" }} />
           {data.terms.filter((t) => t.reason).map((t) => (
             <p key={t.label} style={{ margin: "2px 8px" }}>{t.label}: {t.reason}</p>
           ))}

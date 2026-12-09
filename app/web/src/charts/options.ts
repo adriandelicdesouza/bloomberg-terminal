@@ -27,7 +27,8 @@ export interface LineSeries {
 
 export interface LineProps {
   series: LineSeries[];
-  xType: "time" | "category";
+  /** "value": numeric x (for example moneyness), each point at its own position. */
+  xType: "time" | "category" | "value";
   yFormat: Fmt;
   yName?: string;
   zoom?: boolean;
@@ -49,14 +50,14 @@ function tooltip(theme: Theme, yFormat: Fmt) {
   };
 }
 
-function lineSeries(s: LineSeries) {
+function lineSeries(s: LineSeries, xType: LineProps["xType"]) {
   return {
     type: "line",
     name: s.name,
     showSymbol: s.dots === true,
     symbolSize: s.dots ? 5 : 4,
     // [x, plotY, rawY]: the raw string feeds the readout.
-    data: s.points.map(([x, y]) => [x, num(y), y]),
+    data: s.points.map(([x, y]) => [xType === "value" ? num(x) : x, num(y), y]),
     encode: { x: 0, y: 1 },
     lineStyle: s.dots
       ? { width: 0, opacity: 0 }
@@ -72,6 +73,7 @@ export function lineOption(p: LineProps, theme: Theme) {
     xAxis: {
       type: p.xType,
       ...theme.timeAxis,
+      ...(p.xType === "value" ? { scale: true } : {}),
       axisPointer: { show: true },
       ...(p.xType === "time" && p.xMax ? { max: Date.parse(p.xMax) } : {}),
     },
@@ -79,7 +81,7 @@ export function lineOption(p: LineProps, theme: Theme) {
     tooltip: tooltip(theme, p.yFormat),
     legend: p.series.length > 1 ? { ...theme.legend, data: p.series.map((s) => s.name) } : undefined,
     dataZoom: p.zoom && p.xType === "time" ? [{ type: "inside", xAxisIndex: 0 }] : undefined,
-    series: p.series.map(lineSeries),
+    series: p.series.map((s) => lineSeries(s, p.xType)),
   };
 }
 
@@ -287,7 +289,7 @@ export function candleOption(p: CandleProps, theme: Theme) {
         data: p.bars.map(([, o, h, l, c]) => [num(o), num(c), num(l), num(h)]),
         itemStyle: { color: color.chart.s5, color0: color.chart.s4, borderColor: color.chart.s5, borderColor0: color.chart.s4 },
       },
-      ...(p.overlays ?? []).map((s) => ({ ...lineSeries(s), data: s.points.map(([, y]) => num(y)) })),
+      ...(p.overlays ?? []).map((s) => ({ ...lineSeries(s, "category"), data: s.points.map(([, y]) => num(y)) })),
     ],
   };
 }
