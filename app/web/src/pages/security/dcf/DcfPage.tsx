@@ -9,7 +9,7 @@ import { FormField, Panel, DataTable, type Column } from "../../../design";
 import { millions, money, pct, price } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
 import { cssVar } from "../../../theme/tokens";
-import { CHART_DRIVER_KEYS, DriversPanel, ScenarioPanel } from "./Scenarios";
+import { CHART_DRIVER_KEYS, ScenarioPanel } from "./Scenarios";
 import { StatementsPanel } from "./Statements";
 import { ONE_HOUR, mapVal, panelState, useSecData, useSecurityId } from "../common";
 import type { WhatIfDefaults, WhatIfInput, WhatIfResult } from "../types";
@@ -193,8 +193,7 @@ export default function DcfPage({ route }: PageProps) {
   const ready = id.kind === "found";
   return (
     <div style={{ display: "grid", gap: "8px", padding: "0 8px 8px" }}>
-      {ready && <DriversPanel instrumentId={id.id} paths={paths} onPathChange={setPoint} />}
-      {ready && <StatementsPanel instrumentId={id.id} />}
+      {ready && <StatementsPanel instrumentId={id.id} paths={paths} onPathChange={setPoint} />}
       <DcfForm
         defaults={defaults}
         values={formInputs(values)}
