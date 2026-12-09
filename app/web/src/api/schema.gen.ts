@@ -407,6 +407,14 @@ export interface Quote {
   venue: string | null;
   currency: string;
   source: string;
+  change?: string | null;
+  change_pct?: string | null;
+  open?: string | null;
+  high?: string | null;
+  low?: string | null;
+  volume?: string | null;
+  value_traded?: string | null;
+  bar_date?: string | null;
 }
 
 /** One quoted point behind a fitted slice: row index, strike as % of forward, IV. */
