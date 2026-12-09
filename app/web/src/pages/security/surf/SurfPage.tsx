@@ -8,15 +8,18 @@ import type { Val } from "../../../api/val";
 import type { PageProps } from "../../../codes/registry";
 import { display } from "../../../api/val";
 import { UnavailableState, type PanelState } from "../../../design";
-import { pct } from "../../../format";
+import { ivPct } from "../../../format";
 import { useQueryParam, useRowNumbers } from "../../../shell/context";
 import { usePageKey } from "../common";
 import { secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState } from "../shared/state";
-import type { IvHvResponse, RichCheapResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
+import type { DividendsResponse, ExpectedMoveResponse, ExpiriesResponse, IvHvResponse, PricesResponse, RichCheapResponse, RowsResponse, SkewResponse, SmileResponse, SurfaceGridResponse, SurfaceHeader, TermResponse } from "../shared/types";
 import { Calculator } from "./Calculator";
 import { IvHvPanel, NotBuilt, TermPanel, VolTablePanel } from "./panels";
+import { ExpectedMovePanel, SkewHistoryPanel, SkewNowPanel, SmilePanel, SmileTablePanel, TermLargePanel } from "./smile";
+import { SurfacePanel } from "./Surface";
+import { DividendSourcesPanel, DividendsPanel, EarlyExercisePanel, ForwardInputsPanel, ForwardsPanel, PricesPanel } from "./tables";
 import { RichCheapPanel, richCheapRowCommands } from "./RichCheap";
 
 const AXIS_LABEL: Record<string, string> = { mny: "Moneyness", delta: "Delta" };
@@ -81,7 +84,7 @@ export function ControlRow({ header, axis, exp, side, asof, onAxis, onExp, onSid
       <ToggleBtn label="Strikes" on={strikes} onToggle={() => onStrikes(!strikes)} />
       <ToggleBtn label="Match Scales" on={match} onToggle={() => onMatch(!match)} />
       <span>
-        <HeaderValue label="IV30" v={header && fromWire(header.iv30)} fmt={(s) => pct(s, "iv")} /> <HeaderValue label="IV rank" v={header && fromWire(header.iv_rank)} fmt={(s) => s} />{" "}
+        <HeaderValue label="IV30" v={header && fromWire(header.iv30)} fmt={(s) => ivPct(s)} /> <HeaderValue label="IV rank" v={header && fromWire(header.iv_rank)} fmt={(s) => s} />{" "}
         <HeaderValue label="IV pctl" v={header && fromWire(header.iv_pctl)} fmt={(s) => s} />
       </span>
       <span>Source {header?.source ?? "n/a"}</span>
@@ -111,26 +114,40 @@ export function SurfPage({ route }: PageProps) {
   const [asof, setAsof] = useQueryParam("asof", "");
   const [match, setMatch] = useQueryParam("match", "on");
   const [strikes, setStrikes] = useQueryParam("strikes", "off");
+  const base = sec ? `/api/surface/${enc(sec)}` : null;
+  const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
+  const grid = useApi<SurfaceGridResponse>(
+    ["surface", sec, { axis, exp, side, asof }],
+    base && (sub === "3.1" || sub === "3.2") ? `${base}?axis=${axis === "mny" ? "moneyness" : axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
+  );
+  const forwards = useApi<RowsResponse>(["surface", sec, "forwards", asof], base && sub === "3.6" ? `${base}/forwards${asof ? `?asof=${enc(asof)}` : ""}` : null);
+  const dividends = useApi<DividendsResponse>(["surface", sec, "dividends"], base && sub === "3.7" ? `${base}/dividends` : null);
+  // 3.8 follows the listed expiries (as OPT does); X steps to the next one.
+  const [expiryParam, setExpiry] = useQueryParam("expiry", "");
+  const expiries = useApi<ExpiriesResponse>(["options", sec, "expiries"], sec && sub === "3.8" ? `/api/options/${enc(sec)}/expiries` : null);
+  const expiryDates = useMemo(() => expiries.data?.expiries.map((e) => e.date) ?? [], [expiries.data]);
+  const expiry = expiryParam || expiryDates[0] || "";
+  const prices = useApi<PricesResponse>(["surface", sec, "prices", expiry, asof], base && sub === "3.8" && expiry ? `${base}/prices?expiry=${enc(expiry)}${asofQuery(asof)}` : null);
+  // 3.3: the chosen term plus up to 3 comparison terms (?terms=3M,1M,6M). The smile route is delta-only.
+  const [terms] = useQueryParam("terms", "3M,1M,6M");
+  const smile = useApi<SmileResponse>(["surface", sec, "smile", terms, asof], base && sub === "3.3" ? `${base}/smile?terms=${enc(terms)}${asofQuery(asof)}` : null);
+  const skew = useApi<SkewResponse>(["surface", sec, "skew", asof], base && sub === "3.5" ? `${base}/skew?lookback=1Y${asofQuery(asof)}` : null);
+  const moves = useApi<ExpectedMoveResponse>(["surface", sec, "expected-move"], base && sub === "3.4" ? `${base}/expected-move` : null);
+  const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm${asofQuery(asof)}` : null);
+  const ivhv = useApi<IvHvResponse>(["surface", sec, "ivhv"], base ? `${base}/ivhv?lookback=1Y` : null);
+  const rich = useApi<RichCheapResponse>(["surface", "richcheap", "holdings,watchlist"], "/api/surface/richcheap?universe=holdings,watchlist");
   // M and E toggle the axis and expiry mode through the same replaceState setters as the controls (SEC-SURF.md, Keys).
   const onKey = useCallback(
     (key: string) => {
       if (key === "M") setAxis(axis === "delta" ? "mny" : "delta");
       if (key === "E") setExp(exp === "listed" ? "tenors" : "listed");
+      if (key === "X" && expiryDates.length > 0) setExpiry(expiryDates[(Math.max(0, expiryDates.indexOf(expiry)) + 1) % expiryDates.length] ?? "");
     },
-    [axis, exp, setAxis, setExp],
+    [axis, exp, setAxis, setExp, expiryDates, expiry, setExpiry],
   );
   usePageKey(onKey);
-  const base = sec ? `/api/surface/${enc(sec)}` : null;
-  const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
-  const grid = useApi<SurfaceGridResponse>(
-    ["surface", sec, { axis, exp, side, asof }],
-    base && sub === "3.1" ? `${base}?axis=${axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
-  );
-  const term = useApi<TermResponse>(["surface", sec, "term"], base ? `${base}/term?x=atm${asofQuery(asof)}` : null);
-  const ivhv = useApi<IvHvResponse>(["surface", sec, "ivhv"], base ? `${base}/ivhv?lookback=1Y` : null);
-  const rich = useApi<RichCheapResponse>(["surface", "richcheap", "holdings,watchlist"], "/api/surface/richcheap?universe=holdings,watchlist");
   const header = grid.data?.header;
-  const mainState: PanelState = (sub === "3.1" && requestState(grid)) || { kind: "default" };
+  const mainState: PanelState = ((sub === "3.1" || sub === "3.2") && requestState(grid)) || { kind: "default" };
   const termState = requestState(term) ?? { kind: "default" as const };
   const ivhvState = requestState(ivhv) ?? { kind: "default" as const };
   const richState = requestState(rich) ?? { kind: "default" as const };
@@ -140,7 +157,22 @@ export function SurfPage({ route }: PageProps) {
   useRowNumbers(richCommands);
   // ?calc=<contract> from OPT prefills the calculator (SEC-SURF.md, Option Calculator).
   const [calc] = useQueryParam("calc", "");
-  const mainPanel = sub === "3.1" ? (
+  const reqState = (q: Parameters<typeof requestState>[0]): PanelState => requestState(q) ?? { kind: "default" };
+  const mainPanel = sub === "3.3" ? (
+    <SmilePanel state={reqState(smile)} data={smile.data} expiryLabel={terms.split(",")[0] ?? ""} />
+  ) : sub === "3.4" ? (
+    <TermLargePanel state={termState} data={term.data} />
+  ) : sub === "3.5" ? (
+    <SkewHistoryPanel state={reqState(skew)} data={skew.data} />
+  ) : sub === "3.6" ? (
+    <ForwardsPanel state={reqState(forwards)} data={forwards.data} />
+  ) : sub === "3.7" ? (
+    <DividendsPanel state={reqState(dividends)} data={dividends.data} />
+  ) : sub === "3.8" ? (
+    <PricesPanel state={expiry ? reqState(prices) : reqState(expiries)} data={prices.data} expiry={expiry} />
+  ) : sub === "3.2" ? (
+    <SurfacePanel state={mainState} grid={grid.data} axis={AXIS_LABEL[axis] ?? "Moneyness"} expMode={exp === "listed" ? "Listed Exp" : "Tenors"} />
+  ) : sub === "3.1" ? (
     <VolTablePanel state={mainState} grid={grid.data} axis={AXIS_LABEL[axis] ?? "Moneyness"} expMode={exp === "listed" ? "Listed Exp" : "Tenors"} />
   ) : (
     <NotBuilt sub={sub} />
@@ -167,8 +199,27 @@ export function SurfPage({ route }: PageProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "0 8px" }}>
         <div style={{ display: "flex", flex: "3 1 560px", flexDirection: "column" }}>{mainPanel}</div>
         <div style={{ display: "flex", flex: "2 1 380px", flexDirection: "column", gap: "8px" }}>
-          <TermPanel state={termState} term={term.data} />
-          <IvHvPanel state={ivhvState} data={ivhv.data} />
+          {sub === "3.3" ? (
+            <SmileTablePanel state={reqState(smile)} data={smile.data} />
+          ) : sub === "3.4" ? (
+            <>
+              <IvHvPanel state={ivhvState} data={ivhv.data} />
+              <ExpectedMovePanel state={reqState(moves)} data={moves.data} />
+            </>
+          ) : sub === "3.5" ? (
+            <SkewNowPanel state={reqState(skew)} data={skew.data} />
+          ) : sub === "3.6" ? (
+            <ForwardInputsPanel state={reqState(forwards)} data={forwards.data} />
+          ) : sub === "3.7" ? (
+            <DividendSourcesPanel state={reqState(dividends)} data={dividends.data} />
+          ) : sub === "3.8" ? (
+            <EarlyExercisePanel />
+          ) : (
+            <>
+              <TermPanel state={termState} term={term.data} />
+              <IvHvPanel state={ivhvState} data={ivhv.data} />
+            </>
+          )}
         </div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "8px" }}>

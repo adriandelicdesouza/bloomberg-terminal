@@ -108,7 +108,7 @@ def test_grid_unavailable_without_grid_keeps_header(client, session_factory):
     assert body["header"]["iv30"]["status"] == "ok"
 
 
-def test_grid_unknown_security_and_moneyness_are_unavailable(client, session_factory):
+def test_grid_unknown_security_and_moneyness_without_surface(client, session_factory):
     assert (
         client.get("/api/surface/NOSUCHSRF").json()["reason"]
         == "unknown security NOSUCHSRF"
@@ -116,7 +116,72 @@ def test_grid_unknown_security_and_moneyness_are_unavailable(client, session_fac
     _seed_grid(session_factory, "SRFAXIS")
     body = client.get("/api/surface/SRFAXIS?axis=moneyness").json()
     assert body["status"] == "unavailable"
-    assert "#109" in body["reason"]
+    assert body["reason"] == "No chain snapshot stored yet"
+
+
+def test_moneyness_grid_evaluates_stored_svi(client, session_factory):
+    with session_factory() as s:
+        stock = add_stock(s, "SRFMNY")
+        surf = add_surface(
+            s,
+            stock,
+            dt.datetime.combine(_yesterday(), dt.time(16, 30), tzinfo=dt.UTC),
+        )
+        # Flat total variance 0.04 at T = 0.25 (b = 0): IV = sqrt(0.04 / 0.25) = 0.4.
+        surf.params = {
+            "model": "svi",
+            "slices": [
+                {
+                    "expiry_years": 0.25,
+                    "params": {"a": 0.04, "b": 0.0, "rho": 0.0, "m": 0.0, "sigma": 0.1},
+                    "log_moneyness": [-0.1, 0.0, 0.1],
+                    "total_variance": [0.04, 0.04, 0.04],
+                },
+                {"expiry_years": 0.5, "params": None},
+            ],
+        }
+        s.commit()
+    body = client.get("/api/surface/SRFMNY?axis=moneyness").json()
+    assert body["status"] == "ok"
+    assert body["cols"][3] == "100%"
+    assert len(body["rows"]) == 1
+    cell = body["cells"][0][3]
+    assert cell["status"] == "ok"
+    assert Decimal(cell["value"]) == Decimal("0.4")
+    assert Decimal(body["atm"][0]) == Decimal("0.4")
+    assert [q["x"] for q in body["quotes"]] == ["90.48", "100.00", "110.52"]
+    assert {q["row"] for q in body["quotes"]} == {0}
+    # 80%, 90% and 120% of the forward lie outside the quoted 90.5 to 110.5 range.
+    assert body["extrapolated"][0] == [True, True, False, False, False, False, True]
+
+
+def test_moneyness_grid_reads_raw_interp_points(client, session_factory):
+    with session_factory() as s:
+        stock = add_stock(s, "SRFRAW")
+        surf = add_surface(
+            s,
+            stock,
+            dt.datetime.combine(_yesterday(), dt.time(16, 30), tzinfo=dt.UTC),
+        )
+        surf.model = "raw_interp"
+        surf.params = {
+            "model": "raw_interp",
+            "slices": [
+                {
+                    "expiry_years": 0.25,
+                    "params": None,
+                    "log_moneyness": [-0.1, 0.0, 0.1],
+                    "total_variance": [0.05, 0.04, 0.05],
+                }
+            ],
+        }
+        s.commit()
+    body = client.get("/api/surface/SRFRAW?axis=moneyness").json()
+    assert body["status"] == "ok"
+    atm = body["cells"][0][3]
+    assert Decimal(atm["value"]) == Decimal("0.4")
+    # 80% of the forward is outside the quoted range: unavailable, not extrapolated.
+    assert body["cells"][0][0]["status"] == "unavailable"
 
 
 def test_past_as_of_is_cacheable(client, session_factory):
@@ -480,6 +545,7 @@ def test_richcheap_ok_for_watchlist_with_pending_rule(client, session_factory):
             iv30=Decimal("0.23"),
             hv20=Decimal("0.20"),
             rr25=Decimal("0.02"),
+            iv90=Decimal("0.25"),
             term_ratio=Decimal("1.08"),
         )
         add_close(s, stock, _yesterday(), "150")
@@ -491,8 +557,82 @@ def test_richcheap_ok_for_watchlist_with_pending_rule(client, session_factory):
     assert row["iv30"]["value"] == "0.23000000"
     assert row["iv_hv"]["value"] == "1.1500"
     assert row["ivr"]["status"] == "warming_up"
-    assert row["rich_cheap"]["status"] == "unavailable"
-    assert "open decision" in row["rich_cheap"]["reason"]
+    # 30-90 and 25D skew are in vol points: (IV90 - IV30) x 100 and rr25 x 100.
+    assert row["skew_25d"]["value"] == "2.00"
+    assert row["term_30_90"]["value"] == "2.00"
+    # IV rank is warming up, so the IV30/HV20 fallback decides: 1.15 is Fair.
+    assert row["rich_cheap"]["status"] == "ok"
+    assert row["rich_cheap"]["value"] == "Fair"
+
+
+@pytest.mark.parametrize(
+    ("iv30", "hv20", "label"),
+    [("0.30", "0.20", "Rich"), ("0.18", "0.20", "Cheap"), ("0.20", "0.20", "Fair")],
+)
+def test_richcheap_fallback_thresholds(client, session_factory, iv30, hv20, label):
+    sym = f"SRFRC{label[0]}{iv30[-2:]}"
+    with session_factory() as s:
+        stock = add_stock(s, sym)
+        add_metrics(s, stock, _yesterday(), iv30=Decimal(iv30), hv20=Decimal(hv20))
+        add_close(s, stock, _yesterday(), "100")
+        s.add(WatchlistItem(instrument_id=stock.id, added_at=dt.datetime.now(dt.UTC)))
+        s.commit()
+    body = client.get("/api/surface/richcheap?universe=watchlist").json()
+    row = next(r for r in body["rows"] if r["symbol"] == sym)
+    assert row["rich_cheap"]["value"] == label
+
+
+def test_rich_cheap_prefers_iv_rank_when_stored():
+    from app.api.routers.surface import _rich_cheap
+
+    day = dt.date(2026, 12, 8)
+    rank = {"status": "ok", "value": "82"}
+    cheap_hv = {"status": "ok", "value": "0.80"}
+    assert _rich_cheap(rank, cheap_hv, "t", day)["value"] == "Rich"
+    low = {"status": "ok", "value": "12"}
+    assert (
+        _rich_cheap(low, {"status": "ok", "value": "1.5"}, "t", day)["value"] == "Cheap"
+    )
+    mid = {"status": "ok", "value": "50"}
+    assert _rich_cheap(mid, cheap_hv, "t", day)["value"] == "Fair"
+    warming = {"status": "warming_up"}
+    gone = {"status": "unavailable"}
+    assert _rich_cheap(warming, gone, "t", day)["status"] == "unavailable"
+
+
+def test_richcheap_expected_move_uses_expiry_nearest_30_days(client, session_factory):
+    now = dt.datetime.now(dt.UTC)
+    day = _yesterday()
+    with session_factory() as s:
+        stock = add_stock(s, "SRFEM")
+        add_metrics(
+            s,
+            stock,
+            day,
+            iv30=Decimal("0.23"),
+            hv20=Decimal("0.20"),
+            expected_move=[
+                {
+                    "expiry": (day + dt.timedelta(days=7)).isoformat(),
+                    "move_pct": "0.03",
+                },
+                {
+                    "expiry": (day + dt.timedelta(days=31)).isoformat(),
+                    "move_pct": "0.07",
+                },
+                {
+                    "expiry": (day + dt.timedelta(days=90)).isoformat(),
+                    "move_pct": "0.12",
+                },
+            ],
+        )
+        add_close(s, stock, day, "150")
+        s.add(WatchlistItem(instrument_id=stock.id, added_at=now))
+        s.commit()
+    body = client.get("/api/surface/richcheap?universe=watchlist").json()
+    row = next(r for r in body["rows"] if r["symbol"] == "SRFEM")
+    assert row["exp_move_1m"]["status"] == "ok"
+    assert row["exp_move_1m"]["value"] == "0.07"
 
 
 def test_richcheap_empty_holdings_is_unavailable(client):

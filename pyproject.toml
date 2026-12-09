@@ -38,6 +38,7 @@ root_packages = [
     "platform_data",
     "platform_geo",
     "dcf_core",
+    "statements",
 ]
 
 [[tool.importlinter.contracts]]
@@ -66,6 +67,7 @@ source_modules = [
     "platform_data",
     "platform_geo",
     "dcf_core",
+    "statements",
 ]
 forbidden_modules = ["app"]
 
@@ -86,6 +88,23 @@ source_modules = [
     "platform_geo",
 ]
 forbidden_modules = ["dcf_core"]
+
+# The three-statement package is stdlib-only and depends on no other platform package
+# (docs/spec/13-three-statement-model.md). It may be called by the engine's inputs later.
+[[tool.importlinter.contracts]]
+name = "Statements import no other platform package"
+type = "forbidden"
+source_modules = ["statements"]
+forbidden_modules = [
+    "erp_engine",
+    "nd_geometry",
+    "options_platform",
+    "forex",
+    "portfolio",
+    "platform_data",
+    "platform_geo",
+    "dcf_core",
+]
 
 # Reference valuation independence (ERP D26, Blueprint 13.1.1). The `reference` package lives in
 # packages/engine/tests; the import-linter job in ci.yml puts it on PYTHONPATH.
