@@ -31,6 +31,8 @@ export interface LineProps {
   yFormat: Fmt;
   yName?: string;
   zoom?: boolean;
+  /** Time axes only: extend the x axis to this ISO date (for example the forecast horizon). */
+  xMax?: string;
 }
 
 function tooltip(theme: Theme, yFormat: Fmt) {
@@ -67,7 +69,12 @@ export function lineOption(p: LineProps, theme: Theme) {
   return {
     animation: false,
     grid: { left: 48, right: 16, top: 16, bottom: p.series.length > 1 ? 40 : 24 },
-    xAxis: { type: p.xType, ...theme.timeAxis, axisPointer: { show: true } },
+    xAxis: {
+      type: p.xType,
+      ...theme.timeAxis,
+      axisPointer: { show: true },
+      ...(p.xType === "time" && p.xMax ? { max: Date.parse(p.xMax) } : {}),
+    },
     yAxis: { type: "value", scale: true, name: p.yName, ...theme.valueAxis, axisLabel: { ...theme.valueAxis.axisLabel } },
     tooltip: tooltip(theme, p.yFormat),
     legend: p.series.length > 1 ? { ...theme.legend, data: p.series.map((s) => s.name) } : undefined,
