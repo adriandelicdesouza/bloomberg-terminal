@@ -1,7 +1,7 @@
 // Chart wrappers (components.md, "Chart wrappers"). Each takes API series as-is.
 import { useMemo } from "react";
 
-import { Chart, type ChartState, type DataTableSpec } from "./Chart";
+import { Chart, type ChartApi, type ChartState, type DataTableSpec } from "./Chart";
 import {
   candleOption,
   curveOption,
@@ -27,6 +27,7 @@ interface Common {
   height?: number;
   state?: ChartState;
   showData?: boolean;
+  onReady?: (api: ChartApi) => void;
 }
 
 const theme = buildTheme();

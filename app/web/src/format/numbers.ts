@@ -128,3 +128,18 @@ export function millions(s: string): string {
   const body = groupInt(r.int);
   return r.neg ? `(${body})` : body;
 }
+
+/** Decimal text from a Dec, exactly. */
+function decText(d: { neg: boolean; int: string; frac: string }, dp: number): string {
+  return render(`${d.neg ? "-" : ""}${d.int}${d.frac ? `.${d.frac}` : ""}`, { dp });
+}
+
+/** A decimal fraction ("0.236") as percent-unit text ("23.6000"), exact. Used by the DCF drag handles. */
+export function fractionToPercentText(fraction: string): string {
+  return decText(shiftRight(parseDec(fraction), 2), 4);
+}
+
+/** Percent-unit text ("23.6") back to a decimal fraction ("0.2360"), exact. */
+export function percentTextToFraction(text: string): string {
+  return decText(shiftLeft(parseDec(text), 2), 4);
+}

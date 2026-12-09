@@ -2,14 +2,17 @@
 // A scenario is saved by the API from a what-if run. Opening one loads its latest inputs into the form.
 // Line items are the filing history from /api/val/{id}/inputs/{key}/history, charted per year.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch, ApiError, getJson } from "../../../api/client";
 import type { Val } from "../../../api/val";
 import { LineChart } from "../../../charts";
 import { DataTable, Panel, type Column } from "../../../design";
 import { price } from "../../../format";
+import { percentTextToFraction } from "../../../format";
+import { percentForChart } from "../../../charts/geometry";
 import { cssVar } from "../../../theme/tokens";
+import type { ChartApi } from "../../../charts/Chart";
 
 export interface ScenarioRow {
   id: number;
@@ -188,18 +191,27 @@ function useDriverHistory(instrumentId: number) {
 const percentText = (s: string) => `${s}%`;
 const COLOURS = ["chart.s1", "chart.s2", "chart.s3", "chart.s4"] as const;
 
-/** Each what-if driver against its own filing history (percent per year). Missing years are left out. */
-export function LineItemsPanel({ instrumentId, current }: { instrumentId: number; current: Record<string, string> }) {
+/** Drivers against their filing history. Each chart has a forecast level: drag it to set the
+ *  what-if input for that driver. One level per driver, because the engine takes one value per driver. */
+export function DriversPanel({ instrumentId, values, onChange }: { instrumentId: number; values: Record<string, string>; onChange: (key: string, value: string) => void }) {
   const q = useDriverHistory(instrumentId);
-  // The route returns a Val: the drivers are in `value`, or the Val carries the reason it is unavailable.
   const body = q.data && (q.data.status === "ok" || q.data.status === "stale") ? q.data.value : undefined;
   const unavailableReason = q.data && body === undefined ? (q.data as { reason?: string }).reason ?? "not available" : undefined;
   return (
-    <Panel title="Drivers against filing history ▾" state={q.isError ? { kind: "error", status: "network", retryInS: 60 } : q.data ? (body ? { kind: "default" } : { kind: "unavailable", reason: unavailableReason ?? "not available", source: "SEC companyfacts" }) : { kind: "loading" }}>
+    <Panel
+      title="Assumptions: drivers against filing history ▾"
+      state={q.isError ? { kind: "error", status: "network", retryInS: 60 } : q.data ? (body ? { kind: "default" } : { kind: "unavailable", reason: unavailableReason ?? "not available", source: "SEC companyfacts" }) : { kind: "loading" }}
+    >
       {body && (
-        <div style={{ display: "grid", gap: "8px", padding: "4px 8px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "8px", padding: "4px 8px" }}>
           {body.drivers.map((d, i) => (
-            <DriverChart key={d.key} driver={d} colour={COLOURS[i % COLOURS.length] ?? "chart.s1"} current={current[d.key]} />
+            <DriverChart
+              key={d.key}
+              driver={d}
+              colour={COLOURS[i % COLOURS.length] ?? "chart.s1"}
+              forecast={values[d.key]}
+              onForecast={(v) => onChange(d.key, v)}
+            />
           ))}
         </div>
       )}
@@ -207,18 +219,61 @@ export function LineItemsPanel({ instrumentId, current }: { instrumentId: number
   );
 }
 
-function DriverChart({ driver, colour, current }: { driver: DriverSeries; colour: (typeof COLOURS)[number]; current?: string }) {
+function DriverChart({ driver, colour, forecast, onForecast }: { driver: DriverSeries; colour: (typeof COLOURS)[number]; forecast?: string; onForecast: (fraction: string) => void }) {
+  const [api, setApi] = useState<ChartApi | null>(null);
+  const onReady = useCallback((a: ChartApi) => setApi(a), []);
+  const wrap = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
   const points = driver.points.filter((p): p is { year: string; value: string } => p.value !== null).map((p) => [p.year, p.value] as [string, string]);
   if (points.length === 0) {
     return <p style={{ margin: 0, color: cssVar("text.muted") }}>{driver.label}: no filing history stored</p>;
   }
+  const level = forecast !== undefined && isDecimal(forecast) ? percentForChart(forecast) : undefined;
+  const pixel = api && level !== undefined ? api.toPixel(level) : null;
+  const onMove = (e: React.PointerEvent) => {
+    if (!dragging.current || !api || !wrap.current) return;
+    const y = api.fromPixel(e.clientY - wrap.current.getBoundingClientRect().top);
+    if (y === null) return;
+    onForecast(percentTextToFraction(y.toFixed(4)));
+  };
   return (
     <div>
       <p style={{ margin: "0 0 2px", color: cssVar("text.label") }}>
         {driver.label}
-        {current !== undefined && <span style={{ color: cssVar("text.value") }}> · what-if input {current}</span>}
+        {forecast !== undefined && <span style={{ color: cssVar("text.value") }}> · forecast input {forecast}</span>}
       </p>
-      <LineChart ariaLabel={`${driver.label} history`} series={[{ name: driver.label, points, colourToken: colour }]} xType="time" yFormat={percentText} height={120} />
+      <div ref={wrap} style={{ position: "relative" }}>
+        <LineChart
+          ariaLabel={`${driver.label} history`}
+          series={[{ name: driver.label, points, colourToken: colour }]}
+          xType="time"
+          yFormat={percentText}
+          height={140}
+          onReady={onReady}
+        />
+        {pixel !== null && (
+          <div
+            role="slider"
+            aria-label={`${driver.label} forecast level`}
+            aria-valuenow={level}
+            tabIndex={0}
+            onPointerDown={(e) => {
+              dragging.current = true;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={onMove}
+            onPointerUp={() => (dragging.current = false)}
+            onPointerCancel={() => (dragging.current = false)}
+            style={{ position: "absolute", left: 0, right: 0, top: pixel - 6, height: 12, cursor: "ns-resize", touchAction: "none" }}
+          >
+            <div style={{ position: "absolute", left: 0, right: 0, top: 5, height: 2, background: cssVar("text.message") }} />
+          </div>
+        )}
+      </div>
     </div>
   );
+}
+
+function isDecimal(text: string): boolean {
+  return /^-?\d+(\.\d+)?$/.test(text.trim());
 }
