@@ -556,10 +556,16 @@ export interface SmileResponse {
   terms: SmileTerm[];
 }
 
+export interface SmileQuote {
+  x: string;
+  iv: SmilePoint["iv"];
+}
+
 export interface SmileTerm {
   label: string;
   reason?: string | null;
   points: SmilePoint[];
+  quotes?: SmileQuote[];
 }
 
 export interface StaleVal {
