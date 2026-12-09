@@ -118,10 +118,11 @@ def project(
                 tax_rate=y.tax_rate,
                 sbc=revenue * y.sbc_pct,
                 sbc_add_back=op.sbc_treatment is SbcTreatment.ADD_BACK,
+                interest_rate=op.cost_of_debt,
             )
         )
     # The three-statement roll validates every year and yields the FCFF inputs.
-    statements = roll(Opening.from_nwc(op.nwc_0), flows)
+    statements = roll(Opening.from_nwc(op.nwc_0, op.debt_0), flows)
     out: list[ForecastYear] = []
     for k, (f, st) in enumerate(zip(flows, statements, strict=True), start=1):
         fy = ForecastYear(

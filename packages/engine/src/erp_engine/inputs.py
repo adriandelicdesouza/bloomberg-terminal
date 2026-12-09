@@ -108,6 +108,34 @@ class Operating:
     years: tuple[YearDrivers, ...]
     sbc_treatment: SbcTreatment = SbcTreatment.EXPENSE
     future_dilution_modelled: bool = False
+    # Debt for the three-statement roll (spec 13). Debt is held flat and interest is
+    # charged on the opening balance. Interest changes net income and cash, never FCFF.
+    debt_0: Decimal = Decimal(0)
+    cost_of_debt: Decimal = Decimal(0)
+
+
+YEAR_DRIVER_FIELDS: frozenset[str] = frozenset(
+    {"growth", "ebit_margin", "tax_rate", "da_pct", "capex_pct", "nwc_pct", "sbc_pct"}
+)
+
+
+def with_year_overrides(op: Operating, overrides: dict[int, dict[str, Decimal]]) -> Operating:
+    """Return a copy of ``op`` with per-year driver overrides applied.
+
+    ``overrides`` maps a 1-based forecast year to ``{field: value}``, where field is one of
+    YEAR_DRIVER_FIELDS. Unknown years or fields raise ValueError. The input is not mutated.
+    """
+    from dataclasses import replace
+
+    years = list(op.years)
+    for year, fields in overrides.items():
+        if not 1 <= year <= len(years):
+            raise ValueError(f"override year {year} is outside 1..{len(years)}")
+        unknown = set(fields) - YEAR_DRIVER_FIELDS
+        if unknown:
+            raise ValueError(f"unknown driver fields: {sorted(unknown)}")
+        years[year - 1] = replace(years[year - 1], **{k: Decimal(v) for k, v in fields.items()})
+    return replace(op, years=tuple(years))
 
 
 @dataclass(frozen=True)

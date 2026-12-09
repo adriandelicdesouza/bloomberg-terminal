@@ -83,3 +83,81 @@ def test_broken_opening_raises():
     )
     with pytest.raises(StatementIntegrityError):
         roll(bad, [flows("1100", "220", "55", "77", "110")])
+
+
+def test_debt_interest_changes_cash_not_fcff():
+    no_debt = roll(Opening.from_nwc(D("100")), [flows("1100", "220", "55", "77", "110")])[0]
+    o = Opening.from_nwc(D("100"), debt_0=D("500"))
+    years = [
+        YearFlows(
+            revenue=D("1100"),
+            ebit=D("220"),
+            da=D("55"),
+            capex=D("77"),
+            operating_current_assets=D("110"),
+            operating_current_liabilities=D(0),
+            tax_rate=D("0.25"),
+            sbc=D(0),
+            sbc_add_back=False,
+            interest_rate=D("0.06"),
+        )
+    ]
+    with_debt = roll(o, years)[0]
+    assert with_debt.interest == D("30")
+    assert all(c.ok for c in with_debt.checks)
+    assert with_debt.unlevered_fcff == no_debt.unlevered_fcff  # FCFF is unlevered
+    assert with_debt.cash < no_debt.cash  # interest reduces cash, after tax
+
+
+def test_with_year_overrides_changes_only_named_years():
+    from decimal import Decimal as Dec
+
+    from erp_engine.inputs import Operating, YearDrivers, with_year_overrides
+
+    base = Operating(
+        revenue_0=Dec(1000),
+        nwc_0=Dec(100),
+        years=tuple(
+            YearDrivers(
+                growth=Dec("0.05"),
+                ebit_margin=Dec("0.20"),
+                tax_rate=Dec("0.25"),
+                da_pct=Dec("0.04"),
+                capex_pct=Dec("0.05"),
+                nwc_pct=Dec("0.10"),
+            )
+            for _ in range(3)
+        ),
+    )
+    out = with_year_overrides(base, {2: {"ebit_margin": "0.30"}})
+    assert out.years[0] == base.years[0]
+    assert out.years[1].ebit_margin == Dec("0.30")
+    assert out.years[2] == base.years[2]
+    assert base.years[1].ebit_margin == Dec("0.20")  # input not mutated
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{4: {"growth": "0.1"}}, {1: {"nope": "0.1"}}],
+)
+def test_with_year_overrides_rejects_bad_keys(bad):
+    from decimal import Decimal as Dec
+
+    from erp_engine.inputs import Operating, YearDrivers, with_year_overrides
+
+    base = Operating(
+        revenue_0=Dec(1000),
+        nwc_0=Dec(100),
+        years=(
+            YearDrivers(
+                growth=Dec("0.05"),
+                ebit_margin=Dec("0.20"),
+                tax_rate=Dec("0.25"),
+                da_pct=Dec("0.04"),
+                capex_pct=Dec("0.05"),
+                nwc_pct=Dec("0.10"),
+            ),
+        ),
+    )
+    with pytest.raises(ValueError):
+        with_year_overrides(base, bad)

@@ -42,17 +42,17 @@ class Opening:
     equity: Decimal
 
     @classmethod
-    def from_nwc(cls, nwc_0: Decimal) -> Opening:
-        """Opening balance sheet from the NWC input alone; equity is the plug."""
+    def from_nwc(cls, nwc_0: Decimal, debt_0: Decimal = ZERO) -> Opening:
+        """Opening balance sheet from the NWC and debt inputs; equity is the plug."""
         return cls(
             cash=ZERO,
             operating_current_assets=nwc_0,
             ppe_net=ZERO,
             other_noncurrent_assets=ZERO,
             operating_current_liabilities=ZERO,
-            debt=ZERO,
+            debt=debt_0,
             other_liabilities=ZERO,
-            equity=nwc_0,
+            equity=nwc_0 - debt_0,  # plug: assets (NWC) minus debt
         )
 
 
@@ -69,6 +69,7 @@ class YearFlows:
     tax_rate: Decimal
     sbc: Decimal
     sbc_add_back: bool
+    interest_rate: Decimal = ZERO  # on opening debt; debt is held flat
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,9 @@ class YearStatements:
     ebit: Decimal
     da: Decimal
     capex: Decimal
-    tax: Decimal
+    interest: Decimal
+    unlevered_tax: Decimal  # tax on EBIT, used for FCFF
+    tax: Decimal  # tax on EBT, used for net income
     net_income: Decimal
     cfo: Decimal
     cfi: Decimal
@@ -100,7 +103,7 @@ class YearStatements:
     @property
     def unlevered_fcff(self) -> Decimal:
         """NOPAT + D&A − capex − ΔNWC (+ SBC when added back). Tax on EBIT floored at 0."""
-        nopat = self.ebit - self.tax
+        nopat = self.ebit - self.unlevered_tax
         return nopat + self.da - self.capex - self.delta_nwc + self.sbc_add_back_amount
 
     sbc_add_back_amount: Decimal = ZERO
@@ -115,8 +118,11 @@ def roll(opening: Opening, years: list[YearFlows]) -> tuple[YearStatements, ...]
     out: list[YearStatements] = []
     prev = opening
     for i, f in enumerate(years, start=1):
-        tax = f.tax_rate * max(f.ebit, ZERO)
-        net_income = f.ebit - tax
+        interest = prev.debt * f.interest_rate
+        ebt = f.ebit - interest
+        unlevered_tax = f.tax_rate * max(f.ebit, ZERO)
+        tax = f.tax_rate * max(ebt, ZERO)
+        net_income = ebt - tax
         sbc_non_cash = f.sbc if f.sbc_add_back else ZERO
 
         delta_oca = f.operating_current_assets - prev.operating_current_assets
@@ -147,6 +153,8 @@ def roll(opening: Opening, years: list[YearFlows]) -> tuple[YearStatements, ...]
                 ebit=f.ebit,
                 da=f.da,
                 capex=f.capex,
+                interest=interest,
+                unlevered_tax=unlevered_tax,
                 tax=tax,
                 net_income=net_income,
                 cfo=cfo,
