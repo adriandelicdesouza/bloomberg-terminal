@@ -247,12 +247,12 @@ def _statement_cells(
     per_line: dict[str, dict[dt.date, tuple[ReportedFact, Filing]]] = {}
     for key, _label, _stmt, tags, kind in STATEMENT_LINES:
         found: dict[dt.date, tuple[ReportedFact, Filing]] = {}
+        # Merge candidate tags period by period: a filer can switch tags over time
+        # (AAPL: "Revenues" early, a newer tag later). Earlier tags keep priority.
         for tag in tags:
             want = "instant" if kind == "instant" else want_kind
             for end, pair in _latest_by_period(session, cik, tag, want).items():
                 found.setdefault(end, pair)
-            if found:
-                break
         per_line[key] = found
         if kind == "duration":
             duration_periods.update(found.keys())

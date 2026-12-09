@@ -22,8 +22,9 @@ from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument
 from app.api.db.models_val import Scenario, ScenarioVersion
 from app.api.deps import SessionDep, not_found
-from app.api.routers.val import WhatIfBody, whatif
+from app.api.routers.val import MILLION, WhatIfBody, whatif
 from app.api.val import ok_val, unavailable_val
+from app.api.valuation.assumptions import FORECAST_YEARS
 from app.api.valuation.history import annual_history
 from app.api.valuation.stats import band
 
@@ -229,6 +230,10 @@ def _band(points: list[dict[str, Any]]) -> dict[str, Any]:
     return band([Decimal(p["value"]) for p in points if p["value"] is not None])
 
 
+def _years_after(day: dt.date, years: int) -> str:
+    return day.replace(year=day.year + years).isoformat()
+
+
 def _ratio(num: Decimal | None, den: Decimal | None) -> Decimal | None:
     if num is None or den is None or den == 0:
         return None
@@ -286,4 +291,55 @@ def driver_history(instrument_id: int, session: SessionDep) -> dict:
         },
         "SEC companyfacts",
         as_of,
+    )
+
+
+class ProjectionIn(BaseModel):
+    paths: dict[str, list[str]]
+
+
+@router.post("/{instrument_id}/projection")
+def projection(instrument_id: int, body: ProjectionIn, session: SessionDep) -> dict:
+    """Forecast statement lines implied by the yearly drivers, in USD millions.
+
+    Revenue grows from the last reported year by the growth path. EBIT, D&A
+    and capex are that revenue times their margin or percentage path. A missing
+    last revenue is unavailable rather than guessed.
+    """
+    inst = _require_instrument(session, instrument_id)
+    cik, problem = resolve_cik(session, inst)
+    if cik is None:
+        return unavailable_val(problem or "no CIK available")
+    years = sorted(annual_history(session, cik, max_years=11), key=lambda y: y.end)
+    last = years[-1] if years else None
+    last_revenue = last.get("revenue") if last else None
+    if last is None or last_revenue is None:
+        return unavailable_val("no reported revenue to project from")
+    paths = {key: [Decimal(v) for v in values] for key, values in body.paths.items()}
+    for key in ("growth", "ebit_margin", "da_pct", "capex_pct"):
+        if key not in paths or len(paths[key]) != FORECAST_YEARS:
+            return unavailable_val(f"{key} path needs {FORECAST_YEARS} yearly values")
+    lines: dict[str, list[dict[str, Any]]] = {
+        "revenue": [],
+        "ebit": [],
+        "da": [],
+        "capex": [],
+    }
+    revenue = last_revenue
+    as_of = dt.datetime.now(dt.UTC).isoformat()
+    for i in range(FORECAST_YEARS):
+        revenue = revenue * (1 + paths["growth"][i])
+        values = {
+            "revenue": revenue,
+            "ebit": revenue * paths["ebit_margin"][i],
+            "da": revenue * paths["da_pct"][i],
+            "capex": revenue * paths["capex_pct"][i],
+        }
+        year = _years_after(last.end, i + 1)
+        for key, v in values.items():
+            lines[key].append(
+                {"year": year, "value": str((v / MILLION).quantize(Decimal("0.1")))}
+            )
+    return ok_val(
+        {"lines": lines, "unit": "USD m", "as_of": as_of}, "erp_engine drivers", as_of
     )
