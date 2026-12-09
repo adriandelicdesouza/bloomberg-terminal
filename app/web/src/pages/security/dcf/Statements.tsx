@@ -32,6 +32,8 @@ interface StatementsBody {
 }
 
 const COLOURS = ["chart.s1", "chart.s2", "chart.s3", "chart.s4"] as const;
+/** Forecast years the DCF projects (matches the API's FORECAST_YEARS). */
+const FORECAST_YEARS = 5;
 
 /** Each driver is drawn under the statement line it belongs to. Its yearly forecast is set here. */
 const DRIVER_AFTER: Record<string, { driver: string; label: string }> = {
@@ -151,6 +153,7 @@ function StatementChart({
           xType="time"
           yFormat={(v) => money(v)}
           height={170}
+          xMax={horizon(points)}
           onReady={onReady}
         />
         {top !== null && bottom !== null && (
@@ -265,7 +268,7 @@ function DriverChart({
     <div>
       <p style={{ margin: "0 0 2px", color: cssVar("text.label") }}>{driver.label}</p>
       <div ref={wrap} style={{ position: "relative" }}>
-        <LineChart ariaLabel={`${driver.label} history and forecast`} series={series} xType="time" yFormat={percentText} height={210} onReady={onReady} />
+        <LineChart ariaLabel={`${driver.label} history and forecast`} series={series} xType="time" yFormat={percentText} height={210} onReady={onReady} xMax={horizon(history)} />
         {bandTop !== null && bandBottom !== null && (
           <div
             aria-hidden="true"
@@ -356,4 +359,10 @@ function isDecimal(text: string): boolean {
 /** Add two decimal fractions exactly (decimal text, no float). */
 function addFraction(a: string, b: string): string {
   return addDecimal(a, b);
+}
+
+/** The last forecast date: the last reported point, moved forward by the forecast years. */
+function horizon(points: [string, string][]): string | undefined {
+  const last = points[points.length - 1]?.[0];
+  return last === undefined ? undefined : yearsAfter(last, FORECAST_YEARS);
 }
