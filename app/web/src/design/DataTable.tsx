@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { Val } from "../api/val";
+import { toVal, type Val } from "../api/val";
 import { compareDecimal } from "../format";
 import { cssVar, z, type TextToken } from "../theme/tokens";
 import { useDispatch } from "./command";
@@ -62,8 +62,8 @@ function sortValue(v: Val<string>): string | null {
 export function sortRows<R>(rows: Indexed<R>[], column: Column<R>, dir: "asc" | "desc"): Indexed<R>[] {
   const mult = dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = sortValue(column.field(a.row));
-    const y = sortValue(column.field(b.row));
+    const x = sortValue(toVal(column.field(a.row)));
+    const y = sortValue(toVal(column.field(b.row)));
     if (x === null || y === null) return x === y ? a.n - b.n : x === null ? 1 : -1;
     const c = column.sortAs === "text" ? (x < y ? -1 : x > y ? 1 : 0) : compareDecimal(x, y);
     return c === 0 ? a.n - b.n : c * mult;
@@ -90,7 +90,7 @@ function CommandButton({ command, children }: { command: string; children: React
 }
 
 function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: boolean; n?: number }) {
-  const v = column.field(row);
+  const v = toVal(column.field(row));
   const align = column.align ?? (first ? "left" : "right");
   let content: ReactNode;
   if (!("value" in v) || v.value === null) {

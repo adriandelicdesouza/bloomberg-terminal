@@ -73,3 +73,14 @@ export function fromWire<T = string>(w: WireVal<T>): Val<T> {
   if (w.status === "warming_up") return { status: "warming_up", reason: w.reason ?? "warming up", source: w.source ?? undefined, as_of: w.as_of ?? undefined };
   return { status: "unavailable", reason: w.reason ?? (w.status === "ok" || w.status === "stale" ? "no value" : "unavailable"), source: w.source ?? undefined, as_of: w.as_of ?? undefined };
 }
+
+/**
+ * Accept a bare value where a Val is expected. The legacy API returns plain numbers
+ * and strings for some fields; wrap them as an ok value with no source (the source is
+ * unknown, so nothing is invented). null/undefined become unavailable.
+ */
+export function toVal<T = string>(v: Val<T> | T | null | undefined): Val<T> {
+  if (v === null || v === undefined) return { status: "unavailable", reason: "no value" };
+  if (typeof v === "object" && "status" in (v as object)) return v as Val<T>;
+  return { status: "ok", value: v as T, source: "", as_of: "" };
+}

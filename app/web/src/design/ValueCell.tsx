@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import type { Val } from "../api/val";
+import { toVal, type Val } from "../api/val";
 import { cssVar } from "../theme/tokens";
 import { StaleBadge, VisuallyHidden } from "./states";
 
@@ -19,7 +19,8 @@ export function signOf(s: string): -1 | 0 | 1 {
 }
 
 /** One formatted value with sign/arrow, colour and status (components.md, ValueCell). */
-export function ValueCell({ value, format, arrow = false, colour = "none" }: ValueCellProps) {
+export function ValueCell({ value: raw, format, arrow = false, colour = "none" }: ValueCellProps) {
+  const value = toVal(raw);
   const id = useId();
   if (!("value" in value) || value.value === null) {
     const text = value.status === "unavailable" ? "n/a" : "warming up";
