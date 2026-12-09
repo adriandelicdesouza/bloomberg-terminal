@@ -36,6 +36,9 @@ interface ScenarioDetail {
   versions: ScenarioVersion[];
 }
 
+/** Drivers the charts define, year by year. They are not separate form inputs. */
+export const CHART_DRIVER_KEYS = ["growth", "ebit_margin", "da_pct", "capex_pct"] as const;
+
 const base = (id: number) => `/api/val/${id}/scenarios`;
 
 /** Stored inputs are one flat map; a yearly path value is keyed "growth[2]". Split it back. */
