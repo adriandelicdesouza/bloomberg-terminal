@@ -40,7 +40,7 @@ export function HoldingsTab() {
   const rowMap = useMemo(() => {
     const m: Record<number, Command> = {};
     (holdings.data?.rows ?? []).slice(0, HOLDINGS_ROWS).forEach((r, i) => {
-      const c = resolve(r.link, { route: null }, registry);
+      const c = r.link ? resolve(r.link, { route: null }, registry) : null;
       if (c) m[HOLDINGS_FIRST + i] = c;
     });
     (warnings.data?.rows ?? []).slice(0, 9).forEach((w, i) => {
