@@ -74,6 +74,8 @@ SUBMISSION_COLS: Final = (
 )
 # Filings made on or after this date report VALUE in whole dollars (thousands before).
 DOLLAR_VALUES_FROM: Final = date(2023, 1, 3)
+# SEC EDGAR terms checked (see the module docstring; same check as sec.py).
+TERMS_CHECKED: Final = date(2026, 12, 6)
 COVERPAGE_COLS: Final = ("ACCESSION_NUMBER", "FILINGMANAGER_NAME")
 
 
