@@ -47,6 +47,10 @@ NO_CHAIN_SOURCE = "No approved option-chain source (#74)"
 SPREAD_LIMIT = Decimal("0.25")  # D34: MAX_RELATIVE_SPREAD
 RATE_CURVE_ID = "UST_PAR"  # par yields in percent, stored by the chain job (#141)
 TRADING_YEAR_DAYS = Decimal("365")
+# A whole chain is priced per request (IV solve, model value and Greeks for every row),
+# so the tree runs at 251 steps (about 16x faster than the 1001 default, with prices
+# within about 0.2% of it). The same tree prices the IV, model and Greeks of a row.
+CHAIN_TREE_STEPS = 251
 MODEL_NOT_FITTED = "model needs a stored fitted surface slice for this expiry"
 
 Side = Literal["both", "calls", "puts"]
@@ -219,7 +223,17 @@ def _implied_vol(
     if model == "crr" and style == "American":
 
         def pricer(v: float) -> float:
-            return crr_price(spot, strike, t, rate, v, right, ExerciseStyle.AMERICAN, q)
+            return crr_price(
+                spot,
+                strike,
+                t,
+                rate,
+                v,
+                right,
+                ExerciseStyle.AMERICAN,
+                q,
+                CHAIN_TREE_STEPS,
+            )
     else:
 
         def pricer(v: float) -> float:
@@ -239,15 +253,19 @@ def _crr_greeks(
 ) -> Greeks:
     """Greeks of an American option by central differences of the CRR tree.
 
-    Bumps: 1% of spot for delta and gamma, 1 vol point for vega, one calendar day for
-    theta (reported per year like the BSM Greeks; the caller divides). Rho is not used
-    by the chain panel and is left at zero.
+    Bumps: 1% of spot (or three tree nodes, if wider) for delta and gamma, 1 vol
+    point for vega, one calendar day for theta (reported per year like the BSM Greeks;
+    the caller divides). Rho is not used by the chain panel and is left at zero.
     """
 
     def price(s: float = spot, v: float = vol, tt: float = t) -> float:
-        return crr_price(s, strike, tt, rate, v, right, ExerciseStyle.AMERICAN, q)
+        return crr_price(
+            s, strike, tt, rate, v, right, ExerciseStyle.AMERICAN, q, CHAIN_TREE_STEPS
+        )
 
-    h = spot * 0.01
+    # The tree price is piecewise linear in spot between nodes, so the bump must span
+    # several node spacings or gamma reads as zero.
+    h = max(spot * 0.01, 3 * spot * vol * math.sqrt(t / CHAIN_TREE_STEPS))
     up, mid, down = price(spot + h), price(), price(spot - h)
     dv = 0.01
     dt_ = min(1 / 365, t / 2)
@@ -274,7 +292,17 @@ def _model_price(
 ) -> float:
     """Price at ``vol`` with the same pricer the IV solve uses."""
     if model == "crr" and style == "American":
-        return crr_price(spot, strike, t, rate, vol, right, ExerciseStyle.AMERICAN, q)
+        return crr_price(
+            spot,
+            strike,
+            t,
+            rate,
+            vol,
+            right,
+            ExerciseStyle.AMERICAN,
+            q,
+            CHAIN_TREE_STEPS,
+        )
     return bsm_price(spot, strike, t, rate, vol, right, q)
 
 
