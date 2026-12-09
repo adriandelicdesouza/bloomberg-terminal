@@ -6,8 +6,8 @@
 - ``/api/fx/status``: coverage of the monthly 15m Parquet store.
 - ``/api/fx/candles``: resampled bars with EMA and SMA computed server side.
 
-The research data and ledger live in ``legacy/forex-research`` (not in
-``packages/forex``, which is still a stub). Paths can be overridden with
+The ledger lives in ``packages/forex/ledger``; the 15m Parquet store is read from
+``legacy/forex-research/data/m15``. Paths can be overridden with
 ``FX_LEDGER_PATH`` and ``FX_DATA_DIR``. A missing store is ``unavailable``.
 """
 
@@ -27,7 +27,7 @@ from app.api.routers.sec import miss, ok
 router = APIRouter(prefix="/api/fx", tags=["fx"])
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_LEDGER = REPO_ROOT / "legacy" / "forex-research" / "ledger" / "runs.jsonl"
+DEFAULT_LEDGER = REPO_ROOT / "packages" / "forex" / "ledger" / "runs.jsonl"
 DEFAULT_DATA = REPO_ROOT / "legacy" / "forex-research" / "data" / "m15"
 SOURCE = "forex research store (Dukascopy 1m -> 15m)"
 PAIR_STORED = "EURUSD"
