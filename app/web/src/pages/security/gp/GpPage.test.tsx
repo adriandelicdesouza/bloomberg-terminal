@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { GpView } from "./GpPage";
+import type { PriceBars } from "../types";
 
-const body = {
+const body: PriceBars = {
   bars: [
     ["2026-12-01", "10.00", "11.00", "9.50", "10.50", "1000"],
     ["2026-12-02", "", "", "", "10.75", ""],
