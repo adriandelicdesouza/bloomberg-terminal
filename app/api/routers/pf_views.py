@@ -20,7 +20,6 @@ from sqlalchemy import select
 from app.api.db.fx_daily import fx_to_usd
 from app.api.db.models_market import YieldCurve
 from app.api.db.models_pf import Account, NavDaily
-from app.api.db.models_ref import Instrument
 from app.api.db.pf_loader import LoaderError, load_events
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.routers import pf as pf_legacy
@@ -138,83 +137,6 @@ def summary(session: SessionDep, account: str = "MAIN") -> dict:
         rates=_key_rates(session),
     )
     return ok_val(value.model_dump(), "nav_daily", nav.as_of_date.isoformat())
-
-
-class StatsRow(BaseModel):
-    id: str
-    display_name: str
-    weight: Val[str]
-    risk_share: Val[str]
-
-
-class StatsResponse(BaseModel):
-    status: Literal["ok", "unavailable"] = "ok"
-    reason: str | None = None
-    rows: list[StatsRow]
-    as_of: str
-
-
-@router.get("/stats", response_model=StatsResponse)
-def stats(session: SessionDep, account: str = "MAIN") -> dict:
-    """Weights of each position by absolute market value. Risk share needs a
-    covariance model that is not stored yet, so it is unavailable."""
-    acct = _account(session, account)
-    ov = _overview(session, acct)
-    if ov.get("status") != "ok":
-        return {
-            "status": "unavailable",
-            "reason": ov.get("reason"),
-            "rows": [],
-            "as_of": "",
-        }
-    positions = ov["positions"]
-    ids = [int(p["instrument_id"]) for p in positions]
-    names = (
-        dict(
-            session.execute(
-                select(Instrument.id, Instrument.display_symbol).where(
-                    Instrument.id.in_(ids)
-                )
-            ).all()
-        )
-        if ids
-        else {}
-    )
-    mvs = [
-        Decimal(p["market_value_usd"])
-        if isinstance(p.get("market_value_usd"), str)
-        else None
-        for p in positions
-    ]
-    gross = sum((abs(m) for m in mvs if m is not None), Decimal(0))
-    risk_reason = "no covariance model stored for risk share (not built yet)"
-    rows = []
-    for p, mv in zip(positions, mvs, strict=True):
-        iid = int(p["instrument_id"])
-        if mv is None:
-            weight: dict[str, Any] = unavailable_val(
-                "no mark stored for this instrument"
-            )
-        elif gross == 0:
-            weight = unavailable_val("no non-zero market value to weight")
-        else:
-            weight = ok_val(
-                money((abs(mv) / gross * 100).quantize(PCT)), "pf overview", None
-            )
-        rows.append(
-            {
-                "id": str(iid),
-                "display_name": names.get(iid, str(iid)),
-                "weight": weight,
-                "risk_share": unavailable_val(risk_reason),
-            }
-        )
-    as_of = _latest_nav(session, acct.id)
-    return {
-        "status": "ok",
-        "rows": rows,
-        "as_of": as_of.as_of_date.isoformat() if as_of else "",
-    }
 
 
 class HistoryRow(BaseModel):
