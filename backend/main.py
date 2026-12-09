@@ -946,6 +946,14 @@ app.mount(
     StaticFiles(directory=str(BASE_DIR / "frontend" / "static")),
     name="static",
 )
+# New web app build (app/web, `npm run build` -> app/web/dist). Served at "/".
+NEW_WEB_DIST = BASE_DIR / "app" / "web" / "dist"
+if (NEW_WEB_DIST / "assets").is_dir():
+    app.mount(
+        "/assets",
+        StaticFiles(directory=str(NEW_WEB_DIST / "assets")),
+        name="web-assets",
+    )
 
 # ── WebSocket live prices ─────────────────────────────────────────────────────
 connected_clients: list[WebSocket] = []
@@ -2323,7 +2331,9 @@ async def preflight_handler(full_path: str):
 # Homepage is the command-line shell (frontend/static/terminal.html). The previous
 # terminal UI stays at /classic
 # and is also the fallback for any other path, so existing deep links keep working.
-HOME_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
+NEW_HOME_PAGE = BASE_DIR / "app" / "web" / "dist" / "index.html"
+HOME_PAGE = NEW_HOME_PAGE
+SHELL_PAGE = BASE_DIR / "frontend" / "static" / "terminal.html"
 CLASSIC_PAGE = BASE_DIR / "frontend" / "index.html"
 
 
@@ -2340,6 +2350,11 @@ def serve_home():
     return _page(HOME_PAGE)
 
 
+@app.get("/shell")
+def serve_shell():
+    return _page(SHELL_PAGE)
+
+
 @app.get("/classic")
 def serve_classic():
     return _page(CLASSIC_PAGE)
@@ -2352,7 +2367,7 @@ def serve_frontend(full_path: str):
             status_code=404,
             content={"error": "Not found", "path": f"/{full_path}", "status": 404},
         )
-    return _page(CLASSIC_PAGE)
+    return _page(HOME_PAGE)
 
 
 # Bind address (#25): 0.0.0.0:8080 so LAN and Tailscale clients reach the terminal
