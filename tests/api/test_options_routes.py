@@ -59,6 +59,7 @@ def _seed_chain(
     expiry: dt.date,
     strikes=(95, 100, 105),
     bad_quote=False,
+    style="European",
 ):
     """A stored chain on an SVI slice with rate, spot and dividend inputs."""
     now = dt.datetime.now(dt.UTC)
@@ -78,7 +79,7 @@ def _seed_chain(
             price = bsm_price(
                 SPOT, strike, t, RATE, vol, OptionType.CALL, DIVIDEND_YIELD
             )
-            c = add_contract(s, stock, str(strike), "C", expiry)
+            c = add_contract(s, stock, str(strike), "C", expiry, style=style)
             mid = Decimal(f"{price:.8f}")
             add_snapshot(
                 s, stock, c, now, f"{mid - Decimal('0.01')}", f"{mid + Decimal('0.01')}"
@@ -175,6 +176,21 @@ def test_chain_ok_recovers_svi_implied_vols(client, session_factory, expiry):
         DIVIDEND_YIELD, abs=1e-6
     )
     assert inputs["Model"]["status"] == "ok"
+
+
+def test_chain_american_crr_greeks_are_computed(client, session_factory, expiry):
+    _seed_chain(session_factory, "CHAINAM", expiry, style="American")
+    body = client.get(
+        f"/api/options/CHAINAM/chain?expiry={expiry.isoformat()}&side=calls&model=crr"
+    ).json()
+    row = next(r for r in body["rows"] if r["label"] == "100C")
+    for k in ("delta", "gamma", "theta", "vega"):
+        assert row[k]["status"] == "ok", row[k]
+    assert 0.3 < float(row["delta"]["value"]) < 0.7
+    assert float(row["gamma"]["value"]) > 0
+    assert float(row["theta"]["value"]) < 0
+    assert float(row["vega"]["value"]) > 0
+    assert "CRR" in row["delta"]["source"]
 
 
 def test_chain_rejected_quote_keeps_row_with_reason(client, session_factory, expiry):

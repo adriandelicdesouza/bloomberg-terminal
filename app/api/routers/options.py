@@ -20,7 +20,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import crr_price
-from options_platform.pricing.bsm import bsm_greeks, bsm_price
+from options_platform.pricing.bsm import Greeks, bsm_greeks, bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
 from options_platform.surface.deamericanise import escrowed_spot
 from pydantic import BaseModel, Field, model_validator
@@ -226,6 +226,39 @@ def _implied_vol(
             return bsm_price(spot, strike, t, rate, v, right, q)
 
     return solve_implied_vol(float(price), pricer)
+
+
+def _crr_greeks(
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    vol: float,
+    right: OptionType,
+    q: float,
+) -> Greeks:
+    """Greeks of an American option by central differences of the CRR tree.
+
+    Bumps: 1% of spot for delta and gamma, 1 vol point for vega, one calendar day for
+    theta (reported per year like the BSM Greeks; the caller divides). Rho is not used
+    by the chain panel and is left at zero.
+    """
+
+    def price(s: float = spot, v: float = vol, tt: float = t) -> float:
+        return crr_price(s, strike, tt, rate, v, right, ExerciseStyle.AMERICAN, q)
+
+    h = spot * 0.01
+    up, mid, down = price(spot + h), price(), price(spot - h)
+    dv = 0.01
+    dt_ = min(1 / 365, t / 2)
+    return Greeks(
+        delta=(up - down) / (2 * h),
+        gamma=(up - 2 * mid + down) / (h * h),
+        theta=(price(tt=t - dt_) - mid) / dt_,
+        vega=(price(v=vol + dv) - price(v=max(vol - dv, 1e-4)))
+        / (dv + min(dv, vol - 1e-4)),
+        rho=0.0,
+    )
 
 
 def _model_price(
@@ -498,10 +531,19 @@ def chain(
             else:
                 iv_val = ok(dec_str(iv), f"derived from {src} (IV solve)", last_ts)
                 if c.style == "American" and model == "crr":
-                    reason = "Greeks for American contracts are not computed"
+                    g = _crr_greeks(
+                        float(spot_row.close),
+                        float(c.strike),
+                        float(t_years),
+                        r_cont,
+                        iv,
+                        right,
+                        q_cont,
+                    )
+                    per = _greeks_per_unit(g)
                     greeks = {
-                        k: missing(reason, src, as_of)
-                        for k in ("delta", "gamma", "theta", "vega")
+                        k: ok(v, f"derived from {src} (CRR, bumped)", last_ts)
+                        for k, v in per.items()
                     }
                 else:
                     g = bsm_greeks(
