@@ -548,8 +548,9 @@ def test_filings_load_writes_one_hq_sec_row_per_instrument(db):
         "SELECT id FROM ref.instruments WHERE display_symbol='SPY'"
     ).fetchone()[0]
     db.execute(
-        "INSERT INTO ref.instrument_identifiers (instrument_id, scheme, value, valid_from,"
-        " source, retrieved_at) VALUES (%s, 'cik', '320193', '2020-01-01', 'test', now())",
+        "INSERT INTO ref.instrument_identifiers"
+        " (instrument_id, scheme, value, valid_from, source, retrieved_at)"
+        " VALUES (%s, 'cik', '320193', '2020-01-01', 'test', now())",
         (spy,),
     )
     db.commit()
