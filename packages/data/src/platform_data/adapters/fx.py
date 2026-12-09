@@ -30,13 +30,20 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from platform_data.adapters.fred import TERMS_CHECKED as FRED_TERMS_CHECKED
 from platform_data.adapters.fred import FredProvider
+from platform_data.adapters.yf import TERMS_CHECKED as YF_TERMS_CHECKED
 from platform_data.interfaces import PriceSource
 from platform_data.provider import ErrorKind, Observation, ProviderError
 from platform_data.result import Err, Ok, Result
 
 PROVIDER_ID = "fx"
 QUOTE = "USD"
+
+
+# Terms: FRED H.10 (primary, checked with the FRED adapter) and yfinance for the
+# fallback (checked with the yf adapter). The older of the two dates is recorded here.
+TERMS_CHECKED = min(FRED_TERMS_CHECKED, YF_TERMS_CHECKED)
 
 
 @dataclass(frozen=True, slots=True)
