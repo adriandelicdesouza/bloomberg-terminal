@@ -1,0 +1,113 @@
+"""Job: sector and industry for held instruments (``classify_holdings``).
+
+Universe: every active instrument with a trade in ``pf.trades``, with its Yahoo symbol
+(the ``yahoo`` identifier, else the display symbol), as the prices job resolves them.
+Each is looked up once per run through the yfinance adapter (unofficial, delayed, D32).
+
+Writes are upserts on ``ref.instrument_classifications``: one row per instrument with
+``source`` and ``retrieved_at``. A blank value from Yahoo is stored as NULL, never
+guessed. ``not_found`` leaves the existing row alone and is counted as a gap. A provider
+outage (unavailable or rate limited) raises ``TransientError`` so the run is retried.
+
+Sources are injected (``make_job``); the registered job uses the yfinance adapter.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+import psycopg
+from platform_data.adapters.yf import Classification
+from platform_data.provider import ErrorKind, ProviderError
+from platform_data.result import Err
+
+from app.worker.config import conninfo
+from app.worker.jobs import Job, TransientError, register, slot_key
+
+NAME = "classify_holdings"
+RETRYABLE = {ErrorKind.UNAVAILABLE, ErrorKind.RATE_LIMITED}
+
+
+def default_source() -> Any:
+    from platform_data.adapters.yf import YFinanceSource
+
+    return YFinanceSource()
+
+
+def load_universe(conn: psycopg.Connection) -> list[tuple[int, str]]:
+    """``(instrument_id, yahoo symbol)`` for each active instrument with a trade."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT i.id, COALESCE(y.value, i.display_symbol)
+            FROM ref.instruments i
+            LEFT JOIN ref.instrument_identifiers y
+              ON y.instrument_id = i.id AND y.scheme = 'yahoo' AND y.valid_to IS NULL
+            WHERE i.is_active
+              AND i.id IN (SELECT DISTINCT instrument_id FROM pf.trades)
+            ORDER BY i.display_symbol
+            """
+        )
+        return [(int(r[0]), str(r[1])) for r in cur.fetchall()]
+
+
+def upsert_classifications(
+    conn: psycopg.Connection, rows: Sequence[tuple[int, Classification]]
+) -> int:
+    data = [(iid, c.sector, c.industry, c.source, c.retrieved_at) for iid, c in rows]
+    if not data:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO ref.instrument_classifications
+                (instrument_id, sector, industry, source, retrieved_at)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (instrument_id) DO UPDATE
+            SET sector = EXCLUDED.sector, industry = EXCLUDED.industry,
+                source = EXCLUDED.source, retrieved_at = EXCLUDED.retrieved_at
+            """,
+            data,
+        )
+    return len(data)
+
+
+def run_classify(
+    conn: psycopg.Connection, source: Any, params: Mapping[str, Any]
+) -> dict[str, int]:
+    """The job body. ``conn`` is the job's own connection; the caller commits."""
+    universe = load_universe(conn)
+    rows: list[tuple[int, Classification]] = []
+    counts = {"classified": 0, "not_found": 0}
+    for iid, symbol in universe:
+        result = source.classification(symbol)
+        if isinstance(result, Err):
+            error: ProviderError = result.error
+            if error.kind is ErrorKind.NOT_FOUND:
+                counts["not_found"] += 1
+                continue
+            if error.kind in RETRYABLE:
+                raise TransientError(str(error))
+            raise error
+        rows.append((iid, result.value))
+    counts["classified"] = upsert_classifications(conn, rows)
+    return counts
+
+
+def make_job(
+    source_factory: Callable[[], Any] = default_source,
+) -> Callable[[Mapping[str, Any]], dict[str, int]]:
+    def fn(params: Mapping[str, Any]) -> dict[str, int]:
+        source = source_factory()
+        with psycopg.connect(conninfo()) as conn:
+            counts = run_classify(conn, source, params)
+            conn.commit()
+        return counts
+
+    return fn
+
+
+JOB = register(Job(NAME, make_job(), slot_key(NAME, "day")))
+
+__all__ = ["JOB", "NAME", "run_classify", "upsert_classifications", "make_job"]

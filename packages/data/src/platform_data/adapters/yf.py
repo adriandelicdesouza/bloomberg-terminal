@@ -37,6 +37,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Protocol
@@ -128,6 +129,24 @@ class YFinanceBackend:
         return self._yf.Ticker(symbol).dividends
 
 
+@dataclass(frozen=True)
+class Classification:
+    """Sector and industry as Yahoo reports them (None when blank). Never guessed."""
+
+    symbol: str
+    sector: str | None
+    industry: str | None
+    source: str
+    retrieved_at: datetime
+
+
+def _optional_text(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    return text or None
+
+
 class YFinanceSource:
     """yfinance prices, quotes and option chains. Implements ``PriceSource`` and
     ``ChainSource``."""
@@ -185,6 +204,26 @@ class YFinanceSource:
         return self._run(self._dividends, instrument, start, end)
 
     # --------------------------------------------------------- internals
+
+    def classification(self, symbol: str) -> Result[Classification, ProviderError]:
+        """Sector and industry for ``symbol``; blank when Yahoo has none."""
+        return self._run(self._classification, symbol)
+
+    def _classification(self, symbol: str) -> Classification:
+        if not symbol:
+            raise ProviderError(PROVIDER_ID, ErrorKind.BAD_DATA, "empty symbol")
+        info = self._call(self._backend.info, symbol)
+        if not info:
+            raise ProviderError(
+                PROVIDER_ID, ErrorKind.NOT_FOUND, f"no profile for {symbol}"
+            )
+        return Classification(
+            symbol=symbol,
+            sector=_optional_text(info.get("sector")),
+            industry=_optional_text(info.get("industry")),
+            source=PROVIDER_ID,
+            retrieved_at=self._clock(),
+        )
 
     def _run(self, fn: Callable[..., Any], *args: Any) -> Result[Any, ProviderError]:
         try:

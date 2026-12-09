@@ -1,5 +1,7 @@
 // PORT tab 1: Holdings, Allocation and Holding Warnings (docs/spec/frontend/pages/PORT.md).
 // Response shapes are Proposed in PORT.md (issue #112 owns /api/pf/*). Every value is a Val from the API.
+import { useState } from "react";
+
 import { toVal, type Val } from "../../api/val";
 import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Column, type MenuItem, type PanelState } from "../../design";
 import { money, pct, pctChg, price, qty } from "../../format";
@@ -11,6 +13,8 @@ export interface Holding {
   display_name: string;
   instrument_id: string;
   asset_class: string;
+  coverage: string;
+  subgroup: string;
   qty: string;
   currency: string;
   last: Val<string>;
@@ -30,11 +34,21 @@ export interface HoldingsResponse {
   as_of: string;
 }
 
+export interface AllocMember {
+  display_name: string;
+  instrument_id: string;
+  link: string;
+  mv_usd: Val<string>;
+  pct: Val<string>;
+}
+
 export interface AllocRow {
   bucket: string;
   current_pct: Val<string>;
   target_pct: Val<string> | null;
   diff_pct: Val<string> | null;
+  /** The holdings in this bucket, largest first, for drilldown. */
+  members?: AllocMember[];
 }
 
 export interface AllocationResponse {
@@ -61,18 +75,19 @@ export const WARN_FIRST = 51;
 
 const orDash = (v: Val<string> | null): string => (v && v.status === "ok" ? price(v.value) : "—");
 
-// Only "group" is served by the legacy allocation endpoint; class and currency need data the ledger does not have.
-export const ALLOC_BY = ["group"] as const;
+// group = coverage (asset class); coverage and subgroup (sector, from yfinance) are served by /api/pf/allocation.
+export const ALLOC_BY = ["group", "coverage", "subgroup"] as const;
 export type AllocBy = (typeof ALLOC_BY)[number];
 
 export function allocTitle(by: string): string {
-  const label = by === "currency" ? "Currency" : by === "group" ? "Group" : "Class";
+  const label = by === "currency" ? "Currency" : by === "coverage" ? "Coverage" : by === "subgroup" ? "Subgroup" : by === "group" ? "Group" : "Class";
   return `Allocation by ${label} (%)`;
 }
 
 const holdingColumns: Column<Holding>[] = [
   { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => r.link },
   { key: "class", label: "Class", field: (r) => asVal(r.asset_class), format: (s) => s, sortable: true, sortAs: "text" },
+  { key: "subgroup", label: "Subgroup", field: (r) => asVal(r.subgroup), format: (s) => s, sortable: true, sortAs: "text" },
   { key: "qty", label: "Qty", field: (r) => asVal(r.qty), format: qty, sortable: true },
   { key: "ccy", label: "Ccy", field: (r) => asVal(r.currency), format: (s) => s, sortable: true, sortAs: "text" },
   { key: "last", label: "Last", field: (r) => r.last, format: price },
@@ -147,15 +162,43 @@ export function HoldingsPanel({
 }
 
 export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelState; data?: AllocationResponse; by: string; menu?: MenuItem[] }) {
+  const [picked, setPicked] = useState<string | null>(null);
   const columns: Column<AllocRow>[] = [
     { key: "bucket", label: "Class", field: (r) => asVal(r.bucket), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
     { key: "current", label: "Curr", field: (r) => r.current_pct, format: (s) => pct(s) },
     { key: "target", label: "Target", field: (r) => r.target_pct ?? missingVal("no target set"), format: (s) => pct(s) },
     { key: "diff", label: "Diff", field: (r) => r.diff_pct ?? missingVal("no target set"), format: (s) => pctChg(s), colour: "sign" },
   ];
+  const memberColumns: Column<AllocMember>[] = [
+    { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", command: (r) => r.link },
+    { key: "mv", label: "Mkt Val USD", field: (r) => r.mv_usd, format: (s) => money(s) },
+    { key: "pct", label: "Share", field: (r) => r.pct, format: (s) => pct(s) },
+  ];
+  const rows = data?.rows ?? [];
+  // Drilldown: the selected bucket (default the largest) and its holdings.
+  const chosen = rows.find((r) => r.bucket === picked) ?? rows[0];
   return (
     <Panel title={`${allocTitle(by)} ▾`} state={state} menu={menu}>
-      {data && (data.rows.length === 0 ? <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No allocation yet</p> : <DataTable caption={allocTitle(by)} columns={columns} rows={data.rows} rowNumberStart={ALLOC_FIRST} emptyMessage="No allocation yet" />)}
+      {data && (rows.length === 0 ? <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No allocation yet</p> : <DataTable caption={allocTitle(by)} columns={columns} rows={rows} rowNumberStart={ALLOC_FIRST} emptyMessage="No allocation yet" />)}
+      {data && chosen && (
+        <div style={{ margin: "6px 8px 2px", display: "grid", gap: "4px" }}>
+          <label style={{ fontSize: "12px", color: cssVar("text.label") }}>
+            Holdings in{" "}
+            <select aria-label="Drilldown bucket" value={chosen.bucket} onChange={(e) => setPicked(e.target.value)} style={{ font: "inherit" }}>
+              {rows.map((r) => (
+                <option key={r.bucket} value={r.bucket}>
+                  {r.bucket}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(chosen.members ?? []).length === 0 ? (
+            <p style={{ color: cssVar("text.muted"), margin: 0 }}>No holdings</p>
+          ) : (
+            <DataTable caption={`Holdings in ${chosen.bucket}`} columns={memberColumns} rows={chosen.members ?? []} emptyMessage="No holdings" />
+          )}
+        </div>
+      )}
     </Panel>
   );
 }
