@@ -4,12 +4,6 @@ The CIK lookup (#SEC ticker list) stores a ticker-to-CIK mapping. Every stored
 value keeps its source and retrieval time (CLAUDE.md: never fabricate sources).
 The 0001 baseline already has these columns; this step only adds them where missing.
 
-The baseline (0001) already creates ``instrument_identifiers`` with the
-provenance columns (``source``, ``retrieved_at``) through ``_provenance()``.
-So on a database built from the baseline those columns exist, and adding them
-again fails with DuplicateColumn. This revision adds them only when missing,
-which makes it a no-op on the baseline and still fixes any older table.
-
 Revision ID: 0012
 Revises: 0011
 Create Date: 2026-12-08
