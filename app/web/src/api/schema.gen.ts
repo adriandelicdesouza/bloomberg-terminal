@@ -429,13 +429,6 @@ export interface QuotePoint {
   iv: string;
 }
 
-/** One quoted point behind a fitted slice: row index, strike as % of forward, IV. */
-export interface QuotePoint {
-  row: number;
-  x: string;
-  iv: string;
-}
-
 export interface Ratios {
   status: string;
   reason?: string | null;
