@@ -443,3 +443,19 @@ def test_dividends_reject_empty_instrument_and_inverted_range() -> None:
     source = _source(_ok_backend())
     assert isinstance(source.dividends("", START, END), Err)
     assert isinstance(source.dividends("AAPL", END, START), Err)
+
+
+def test_daily_ohlcv_keeps_open_high_low_volume() -> None:
+    backend = _ok_backend()
+    bars = unwrap(_source(backend).daily_ohlcv("AAPL", START, END))
+    assert len(bars) == 20
+    last = bars[-1]
+    assert last["as_of"] == date(2026, 12, 4)
+    for key in ("open", "high", "low", "volume"):
+        assert last[key] is not None, key
+
+
+def test_daily_ohlcv_unknown_symbol_is_not_found() -> None:
+    backend = _ok_backend(history=_frame(_load("history_empty.json")))
+    error = unwrap_err(_source(backend).daily_ohlcv("NOPE", START, END))
+    assert error.kind is ErrorKind.NOT_FOUND
