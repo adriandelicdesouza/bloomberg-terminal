@@ -27,6 +27,16 @@ FLOW_TAGS: dict[str, list[str]] = {
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
     ],
     "tax": ["IncomeTaxExpenseBenefit"],
+    "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfSales"],
+    "gross_profit": ["GrossProfit"],
+    "rd": ["ResearchAndDevelopmentExpense"],
+    "sga": ["SellingGeneralAndAdministrativeExpense"],
+    "net_income": ["NetIncomeLoss", "ProfitLoss"],
+    "cfo": ["NetCashProvidedByUsedInOperatingActivities"],
+    "cfi": ["NetCashProvidedByUsedInInvestingActivities"],
+    "cff": ["NetCashProvidedByUsedInFinancingActivities"],
+    "buybacks": ["PaymentsForRepurchaseOfCommonStock"],
+    "dividends": ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"],
     "da": [
         "DepreciationDepletionAndAmortization",
         "DepreciationAmortizationAndAccretionNet",
@@ -54,6 +64,9 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "debt_total_lt": ["LongTermDebt"],
     "debt_current": ["LongTermDebtCurrent", "DebtCurrent"],
     "commercial_paper": ["CommercialPaper"],
+    "total_assets": ["Assets"],
+    "total_liabilities": ["Liabilities"],
+    "equity": ["StockholdersEquity"],
 }
 MAX_YEARS = 5
 INSTANT_TOLERANCE_DAYS = 10
