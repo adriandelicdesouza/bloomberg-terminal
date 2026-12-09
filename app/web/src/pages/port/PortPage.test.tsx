@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ok, SAMPLE, stale, unavailable, warming } from "../../fixtures/sample";
 import { HoldingsPanel, AllocationPanel, WarningsPanel, type HoldingsResponse, type Holding, type WarningsResponse, type AllocationResponse } from "./PortViews";
 import { ChecksPanel, HistoryPanel } from "./PortExtras";
-import { BenchmarkPanel, CorrelationPanel, StatisticsPanel, type StatisticsResponse } from "./PortStats";
+import { BenchmarkPanel, CorrelationPanel, StatisticsPanel, heatBackground, type StatisticsResponse } from "./PortStats";
 import type { ChecksResponse, HistoryResponse } from "../../api/schema.gen";
 import { failureState, queryState } from "../shared/data";
 import { ApiError } from "../../api/client";
@@ -188,3 +188,13 @@ describe("PORT tabs 2-4 (issue 226)", () => {
     expect(failureState(new TypeError("fetch failed"))).toEqual({ kind: "error", status: "network", retryInS: 60 });
   });
 });
+
+describe("correlation colour", () => {
+  it("tints positive values up and negative values down, strength by size", () => {
+    expect(heatBackground("0.9")).toContain("var(--text-up)");
+    expect(heatBackground("-0.9")).toContain("var(--text-down)");
+    expect(heatBackground("0.1")).toContain("15%");
+    expect(heatBackground("0")).toBeUndefined();
+  });
+});
+

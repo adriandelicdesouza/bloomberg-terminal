@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getJson } from "../../api/client";
 import type { Val } from "../../api/val";
-import { type Column, DataTable, Panel, ValueCell, type PanelState } from "../../design";
+import { Panel, ValueCell, type PanelState } from "../../design";
+import { compareDecimal } from "../../format";
 import { useQueryParam } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 import { queryState } from "../shared/data";
@@ -122,31 +123,83 @@ export function BenchmarkPanel({ state, data }: { state: PanelState; data?: Stat
   );
 }
 
-interface CorrelationRow {
-  name: string;
-  cells: Val<string>[];
+/** Tint for a correlation: green for positive, red for negative. Strength steps with |value|
+ *  (compared as decimal strings, never converted to numbers). The diagonal is not tinted. */
+export function heatBackground(value: string): string | undefined {
+  const sign = compareDecimal(value, "0");
+  if (sign === 0) return undefined;
+  const magnitude = compareDecimal(value, "0") > 0 ? value : value.replace(/^-/, "");
+  const steps: [string, number][] = [["0.25", 0.15], ["0.5", 0.3], ["0.75", 0.45]];
+  let strength = 0.6;
+  for (const [limit, s] of steps) {
+    if (compareDecimal(magnitude, limit) <= 0) {
+      strength = s;
+      break;
+    }
+  }
+  const token = sign > 0 ? "text.up" : "text.down";
+  return `color-mix(in srgb, ${cssVar(token)} ${Math.round(strength * 100)}%, transparent)`;
 }
 
-export function CorrelationPanel({ state, data }: { state: PanelState; data?: StatisticsResponse }) {
+export function CorrelationPanel({
+  state,
+  data,
+  heat = false,
+  onToggleHeat,
+}: {
+  state: PanelState;
+  data?: StatisticsResponse;
+  heat?: boolean;
+  onToggleHeat?: () => void;
+}) {
   const c = data?.correlation;
-  const rows: CorrelationRow[] = c ? c.symbols.map((s, i) => ({ name: s.name, cells: c.matrix[i] ?? [] })) : [];
-  const columns: Column<CorrelationRow>[] = c
-    ? [
-        { key: "name", label: "Holding", field: (r) => ({ status: "ok", value: r.name, source: "", as_of: "" }), format: plainText, align: "left" },
-        ...c.symbols.map((s, j) => ({
-          key: `c${s.id}`,
-          label: s.name,
-          field: (r: CorrelationRow) => r.cells[j] ?? { status: "unavailable" as const, reason: "no value" },
-          format: plainText,
-          align: "right" as const,
-        })),
-      ]
-    : [];
+  // Fixed layout: the matrix fits the panel width and never scrolls sideways.
   return (
     <Panel title="Correlation matrix (daily returns) ▾" state={state} flex="999 1 560px">
+      {onToggleHeat && (
+        <button
+          type="button"
+          aria-pressed={heat}
+          onClick={onToggleHeat}
+          style={{ margin: "2px 8px", background: "none", border: 0, font: "inherit", padding: 0, cursor: "pointer", color: cssVar(heat ? "text.label" : "text.secondary") }}
+        >
+          Colour matrix: {heat ? "on" : "off"}
+        </button>
+      )}
       {data && c && c.symbols.length === 0 && <Muted text={c.reason ?? "No holdings with stored prices"} />}
       {data && c && c.symbols.length > 0 && (
-        <DataTable caption="Correlation matrix of daily returns" columns={columns} rows={rows} emptyMessage="No holdings" />
+        <div style={{ maxWidth: "100%", overflow: "hidden" }}>
+          <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: "11px" }}>
+            <caption className="sr-only">Correlation matrix of daily returns</caption>
+            <thead>
+              <tr>
+                <th style={{ width: "10%", textAlign: "left", fontWeight: 400, color: cssVar("text.label") }}>Holding</th>
+                {c.symbols.map((s) => (
+                  <th key={s.id} title={s.name} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "1px 2px", fontWeight: 400, color: cssVar("text.label") }}>
+                    {s.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {c.symbols.map((row, i) => (
+                <tr key={row.id}>
+                  <td title={row.name} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "1px 4px" }}>
+                    {row.name}
+                  </td>
+                  {(c.matrix[i] ?? []).map((cell, j) => {
+                    const bg = heat && i !== j && cell.status === "ok" ? heatBackground(cell.value) : undefined;
+                    return (
+                      <td key={j} style={{ padding: "1px 2px", textAlign: "right", background: bg, overflow: "hidden" }}>
+                        <ValueCell value={cell} format={plainText} />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   );
@@ -154,6 +207,8 @@ export function CorrelationPanel({ state, data }: { state: PanelState; data?: St
 
 export function StatsTab() {
   const [rf] = useQueryParam("rf", "0");
+  const [heatRaw, setHeat] = useQueryParam("heat", "0");
+  const heat = heatRaw === "1";
   const stats = useQuery({
     queryKey: ["pf", "statistics", rf],
     queryFn: () => getJson<StatisticsResponse>(`/api/pf/statistics?rf=${encodeURIComponent(rf)}`),
@@ -161,12 +216,12 @@ export function StatsTab() {
   });
   const state = queryState(stats);
   return (
-    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px" }}>
+    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px", maxWidth: "100%", boxSizing: "border-box", overflowX: "hidden" }}>
       <StatisticsPanel state={state} data={stats.data} />
       <div style={{ flex: "1 1 260px", display: "flex", flexDirection: "column", gap: "8px" }}>
         <BenchmarkPanel state={state} data={stats.data} />
       </div>
-      <CorrelationPanel state={state} data={stats.data} />
+      <CorrelationPanel state={state} data={stats.data} heat={heat} onToggleHeat={() => setHeat(heat ? "0" : "1")} />
     </div>
   );
 }
