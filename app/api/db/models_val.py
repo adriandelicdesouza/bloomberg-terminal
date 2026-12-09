@@ -21,6 +21,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -140,7 +141,7 @@ class Scenario(Base):
 
     __tablename__ = "scenarios"
     __table_args__ = (
-        Index("ix_val_scenarios_instrument", "instrument_id"),
+        UniqueConstraint("instrument_id", "name", name="uq_val_scenarios_name"),
         {"schema": VAL},
     )
 
@@ -158,6 +159,7 @@ class ScenarioVersion(Base):
     __tablename__ = "scenario_versions"
     __table_args__ = (
         CheckConstraint("version >= 1", name="version_positive"),
+        UniqueConstraint("scenario_id", "version", name="uq_val_scenario_versions"),
         {"schema": VAL},
     )
 

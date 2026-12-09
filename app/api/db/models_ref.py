@@ -115,7 +115,7 @@ class InstrumentIdentifier(_Provenance, Base):
     value: Mapped[str] = mapped_column(Text)
     valid_from: Mapped[dt.date] = mapped_column(Date)
     valid_to: Mapped[dt.date | None] = mapped_column(Date)
-    source: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
     retrieved_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -220,3 +220,20 @@ class InstrumentLocation(_Provenance, Base):
     state_or_country: Mapped[str | None] = mapped_column(Text)
     state_or_country_description: Mapped[str | None] = mapped_column(Text)
     zip_code: Mapped[str | None] = mapped_column(Text)
+
+
+class InstrumentClassification(_Provenance, Base):
+    """Sector and industry, one row per instrument (migration 0013, D32).
+
+    Written by the classify_holdings job; a refresh overwrites the row and retrieved_at
+    says when. Instruments with no row are unclassified.
+    """
+
+    __tablename__ = "instrument_classifications"
+    __table_args__ = {"schema": SCHEMA}
+
+    instrument_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey(f"{SCHEMA}.instruments.id"), primary_key=True
+    )
+    sector: Mapped[str | None] = mapped_column(Text)
+    industry: Mapped[str | None] = mapped_column(Text)

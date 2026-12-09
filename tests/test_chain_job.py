@@ -169,6 +169,9 @@ def db(monkeypatch):
         "INSERT INTO ref.currencies (code, name, minor_units, source, retrieved_at)"
         " VALUES ('USD','US Dollar',2,'test',now()) ON CONFLICT (code) DO NOTHING"
     )
+    # The migrations seed SPY and QQQ as ETFs. Deactivate them so the universe is the
+    # one SPY equity these tests create.
+    conn.execute("UPDATE ref.instruments SET is_active = false WHERE kind = 'etf'")
     conn.execute(
         "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
         " source, retrieved_at) VALUES ('equity','SPY','SPDR S&P "
@@ -177,7 +180,7 @@ def db(monkeypatch):
     conn.execute(
         "INSERT INTO market.prices_daily (instrument_id, trade_date, close, source,"
         " retrieved_at, currency) SELECT id, %s, 100, 'test', now(), 'USD'"
-        " FROM ref.instruments WHERE display_symbol='SPY'",
+        " FROM ref.instruments WHERE display_symbol='SPY' AND kind = 'equity'",
         (DAY,),
     )
     conn.execute(

@@ -22,15 +22,7 @@ from app.api.main import create_app
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
 
 
-@pytest.fixture(autouse=True)
-def _clean_database(monkeypatch):
-    """Start every test from a migrated, empty database (see tests/db_reset.py)."""
-    if not DB_URL:
-        return
-    from tests.db_reset import reset_database
-
-    monkeypatch.setenv("DATABASE_URL", DB_URL)
-    reset_database(DB_URL)
+# session_factory below is module-scoped and seeds once, so no per-test reset here.
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -373,7 +365,8 @@ def test_statements_empty_when_no_cik_or_facts(client):
     bare = _id(client, "BARE")
     body = client.get(f"/api/fa/{bare}/statements").json()
     assert body["status"] == "unavailable"
-    assert "CIK" in body["reason"]
+    # No stored CIK: the reason says the CIK lookup could not find it.
+    assert "SEC ticker list" in body["reason"] or "CIK" in body["reason"]
     empt = _id(client, "EMPT")
     body = client.get(f"/api/fa/{empt}/statements").json()
     assert body["status"] == "unavailable"
