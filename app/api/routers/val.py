@@ -19,6 +19,7 @@ from app.api.db.models_ref import Instrument
 from app.api.db.models_val import ValuationRun
 from app.api.deps import SessionDep, iso, not_found
 from app.api.val import Val, ok_val, unavailable_val
+from app.api.vals import request_hydrate
 from app.api.valuation import runner
 from app.api.valuation.assumptions import Unavailable, capm_wacc
 from app.api.valuation.market import closes
@@ -110,6 +111,9 @@ def _pts_change(cur: D, prior: D | None) -> str | None:
 def latest(instrument_id: int, session: SessionDep) -> dict:
     b = _bundle(session, instrument_id)
     if not isinstance(b, Bundle):
+        # Missing data for a loaded security: queue a fetch. Unknown ids get none.
+        if session.get(Instrument, instrument_id) is not None:
+            request_hydrate(session, instrument_id, "fair value unavailable")
         return b
     a, res, prior = b.assumptions, b.result, b.prior
     as_of = iso(b.run.run_ts)
