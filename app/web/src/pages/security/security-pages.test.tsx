@@ -377,7 +377,7 @@ describe("DCF view", () => {
     const result: Val<import("./types").WhatIfResult> = {
       status: "ok",
       value: {
-        wacc: ok("0.0853"),
+        wacc: ok("8.53"),
         fair_value: ok("240.65"),
         enterprise_value: ok("2950000"),
         rows: [{ year: "2027", fcf: ok("100000"), pv: ok("92000") }],
