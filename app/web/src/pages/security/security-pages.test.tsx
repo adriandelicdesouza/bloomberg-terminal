@@ -10,7 +10,7 @@ import { DcfView, dcfBody, inputError } from "./dcf/DcfPage";
 import { GpView, HISTORY_ROWS, RANGES } from "./gp/GpPage";
 import { FaView, amountFormat, faRowCommands, ratioRows } from "./fa/FaPage";
 import type { FaLine } from "./types";
-import { holderRows, INSIDER_CODE_WORD, OwnView, QUARTER_PATTERN, insiderRows } from "./own/OwnPage";
+import { holderRows, INSIDER_CODE_WORD, OwnView, QUARTER_PATTERN, insiderRows, ownPanelState } from "./own/OwnPage";
 import { filingIndexHref, websiteLink } from "./des/DesPage";
 import { Calculator } from "./surf/Calculator";
 import { calcBody, EMPTY_INPUTS, prefillFromCalc } from "./surf/Calculator";
@@ -254,6 +254,20 @@ describe("OWN view", () => {
     expect(out).toContain("S sale");
     expect(out).toContain("FINRA short interest pending terms decision (#86)");
     expect(out).toContain("13F filings lag quarter end by up to 45 days");
+  });
+
+  it("non-US filer flag replaces the panel body with the non_us_filer state on every panel", () => {
+    const flagged: Val<Holders> = { status: "ok", value: { status: "ok", quarter: "2026Q3", rows: [], as_of: "x" }, source: "s", as_of: "x", flags: ["non_us_filer"] };
+    expect(ownPanelState(flagged)).toEqual({ kind: "unavailable", reason: "No SEC 13F or Form 4 filings for a non-US filer", variant: "non_us_filer" });
+    expect(ownPanelState({ status: "ok", value: "1", source: "s", as_of: "x" })).toEqual({ kind: "default" });
+    const out = html(<OwnView holders={flagged} />);
+    expect(out).toContain("non-US filer");
+    expect(out).not.toContain("No 13F holders found");
+  });
+
+  it("filed and insider dates use the YYYY-MM-DD table format", () => {
+    const holders: Val<Holders> = { status: "ok", value: { status: "ok", quarter: "2026Q3", rows: [{ filer_name: ok("Fund A"), shares: ok("100"), pct_outstanding: ok("0.1"), value_usd: ok("1000"), chg_shares: ok("0"), chg_pct: ok("0"), filed_at: ok("2026-11-14T12:00:00Z"), filing_url: "" } as unknown as HolderRow], as_of: "x" }, source: "s", as_of: "x" };
+    expect(html(<OwnView holders={holders} />)).toContain("2026-11-14");
   });
 
   it("states: loading and empty holder list", () => {
