@@ -44,6 +44,10 @@ services:
     mem_limit: 256m
     environment:
       PGHOST: db
+      # GIS service (packages/geo). Set in infra/env/<env>.env; the URL is not a secret.
+      GEO_BASE_URL: ${GEO_BASE_URL:-}
+      GEO_AUTH_MODE: ${GEO_AUTH_MODE:-none}
+      GEO_TIMEOUT_S: ${GEO_TIMEOUT_S:-10}
       PGPORT: "5432"
       PGDATABASE: ${POSTGRES_DB:-platform}
       PGUSER: ${POSTGRES_USER:-platform}
@@ -117,6 +121,10 @@ services:
         required: false
     environment:
       PGHOST: db
+      # GIS service (packages/geo). Set in infra/env/<env>.env; the URL is not a secret.
+      GEO_BASE_URL: ${GEO_BASE_URL:-}
+      GEO_AUTH_MODE: ${GEO_AUTH_MODE:-none}
+      GEO_TIMEOUT_S: ${GEO_TIMEOUT_S:-10}
       PGPORT: "5432"
       PGDATABASE: ${POSTGRES_DB:-platform}
       PGUSER: ${POSTGRES_USER:-platform}
