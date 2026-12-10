@@ -63,3 +63,28 @@ Reproducible study: `scripts/research/band_coverage_study.py`. Raw output:
     python scripts/research/band_coverage_study.py --cache-dir <dir with the sec *.bin cache> --workers 4
 
 No geometry source was changed. The study runs offline and writes only under `docs/research/band-coverage/`.
+
+## Recalibration of the revenue bands (issue #360)
+
+Owner decision #277, option 1. Only the revenue growth and growth-fade ranges change, through
+`company_from_facts(revenue_width=...)`. The fade half-widths scale with the same factor, relative to
+`range_width`. EBIT and the cash-flow ranges stay at 3.0. Script:
+`scripts/research/revenue_band_study.py`. Raw output: `docs/research/band-coverage/revenue-width.json`.
+
+- **Development sweep (revenue, pooled horizons):** 35.1 / 43.1 / 50.0 / 56.0 / 61.3 / 64.9% at revenue
+  widths 1.0 / 1.5 / 2.0 / 3.0 / 4.0 / 6.0. No width reaches 80%. The flagged choice is 6.0.
+- **Held-out at 6.0:** revenue coverage **61.4%** (CI 49.5-73.6%). The acceptance test
+  (80% inside that CI) **is not met**. Baseline at 3.0 reproduces the #67 numbers: 60 / 49 / 41% by horizon.
+- **Revenue by horizon at 6.0:** 64 / 63 / 56%. Mean PIT 0.37 / 0.41 / 0.46. Share above P90 falls to
+  9 / 10 / 19%, from 12 / 15 / 35% at 3.0. PIT is the share of draws below the realised value, so a
+  mean below 0.5 means realised growth falls below the belief median more often (beliefs too high at h1).
+- **EBIT and cash-flow proxy (held-out, 6.0 vs baseline):** EBIT 73.5% vs 73.0%, cash-flow proxy
+  74.7% vs 73.3%. Both move slightly because revenue passes through `project()`. The acceptance
+  criterion "unchanged" holds only approximately.
+- **Caveat:** the baseline h1 mean PIT is 0.40 here, against 0.53 in the #67 table above. Only the
+  coverage figures were checked against that table. The PIT definition needs a check before the table
+  is cited again.
+
+Conclusion: width alone cannot bring revenue to 80%. Widening also over-covers profit metrics, as
+finding 4 showed. The remaining lever is the centring of the growth belief, which needs a decision
+on the revenue centre (issue #360 stays open for it).
