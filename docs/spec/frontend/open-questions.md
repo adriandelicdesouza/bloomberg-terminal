@@ -28,7 +28,7 @@ When Adrian answers, record the answer in [01-decisions.md](../01-decisions.md) 
 - Affects: [tokens.md](tokens.md#layout), the e2e min-width spec.
 
 <a id="fq5"></a>
-**FQ5. Frontend test and dev dependencies (extends [O15](../01-decisions.md#o15)).** **Blocking.**
+**FQ5. Frontend test and dev dependencies (extends [O15](../01-decisions.md#o15)).** **Decided: approved as recommended (owner, 2026-12-10).** The packages below are dev-only and ship nothing in the production bundle. Unblocks #211, #212 and #213.
 - **Recommended:** approve these dev-only packages. None of them ships in the production bundle.
   - `@playwright/test`: end-to-end tests and visual regression.
   - `@axe-core/playwright`: accessibility checks.
