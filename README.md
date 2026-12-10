@@ -147,7 +147,7 @@ cd backend && python main.py
 ### Run the platform (Docker)
 
 The platform API, worker and Postgres run through Compose. The API is published on loopback only, at
-`127.0.0.1:${API_HOST_PORT}` (default 8197). Setup, secrets and overlays are in [infra/README.md](infra/README.md).
+`127.0.0.1:${API_HOST_PORT}` (default 8197 when unset; the homeserver's prod env sets it, see infra/README.md). Setup, secrets and overlays are in [infra/README.md](infra/README.md).
 
 ### Local CI
 

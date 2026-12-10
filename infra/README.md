@@ -90,7 +90,7 @@ docker compose --env-file infra/env/prod.env \
   up --build db migrate
 ```
 
-The `api` and `worker` services are defined in `compose.yaml`. The API is published on `127.0.0.1:${API_HOST_PORT}` (default 8197) (container 8080) so it does not clash with the
+The `api` and `worker` services are defined in `compose.yaml`. The API is published on `127.0.0.1:${API_HOST_PORT}` (container 8080; default 8197 when the variable is unset). The prod env file on the homeserver sets its own value (8198), so check `API_HOST_PORT` there before you use the port so it does not clash with the
 legacy terminal on host 8080. It is bound to loopback only, so it is not reachable from the LAN or the internet.
 Moving the public route to the API is a separate cutover that needs Adrian's explicit approval.
 
