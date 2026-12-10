@@ -197,6 +197,7 @@ def backtest_company(
     seed: int = 0,
     range_width: float = 1.0,
     revenue_width: float | None = None,
+    revenue_shift: float = 0.0,
     correlated: bool = False,
     years_history: int = 8,
     base_years: int = 3,
@@ -230,6 +231,7 @@ def backtest_company(
                 as_of=as_of,
                 range_width=range_width,
                 revenue_width=revenue_width,
+                revenue_shift=revenue_shift,
                 years_history=years_history,
                 base_years=base_years,
             )

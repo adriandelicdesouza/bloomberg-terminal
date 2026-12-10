@@ -88,3 +88,23 @@ Owner decision #277, option 1. Only the revenue growth and growth-fade ranges ch
 Conclusion: width alone cannot bring revenue to 80%. Widening also over-covers profit metrics, as
 finding 4 showed. The remaining lever is the centring of the growth belief, which needs a decision
 on the revenue centre (issue #360 stays open for it).
+
+## Revenue growth centring and width (issue #360, follow-up)
+
+`scripts/research/revenue_centre_study.py` adds `revenue_shift` (a constant moved onto the growth
+low/base/high range) to the width sweep. Other drivers stay at 3.0. Raw output:
+`docs/research/band-coverage/revenue-centre.json`.
+
+- **Pass 1, shifts -0.02 to +0.02:** the best development pair was width 6.0, shift -0.02, at 72.0%.
+  It is still below 80%, and the optimum sat at the edge of the grid.
+- **Pass 2, grid extended to -0.04 and -0.03 after pass 1:** this is a second development search, so it
+  is labelled exploratory. The best pair is width 6.0, shift -0.04, at 74.0% on development. Still
+  below 80%, and again at the edge.
+- **Held-out at 6.0 / -0.04:** revenue coverage **66.1%** (CI 56.6-75.3%). The acceptance test (80%
+  inside the CI) **is not met**. Baseline: 50.4%. Revenue by horizon: 72 / 65 / 61%. Mean PIT
+  0.48 / 0.52 / 0.56, so the centring is now close to neutral at h1 and h2.
+- **EBIT and cash-flow proxy:** EBIT 73.0% (unchanged from baseline). Cash-flow proxy 73.7% vs 73.3%.
+
+Conclusion: a centre shift helps revenue coverage, but it does not reach the 80% target within the
+edge of the tested grid. Further shifts are only a dev-tuned search, so the owner needs to decide
+whether to adopt one or close #360 as a documented gap.
