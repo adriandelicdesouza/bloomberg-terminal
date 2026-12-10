@@ -20,7 +20,7 @@ RAW = DATA_DIR / "raw"
 BASE = "https://datafeed.dukascopy.com/datafeed/EURUSD"
 SCALE = 100000.0
 FINAL_AFTER_DAYS = 3  # days older than this are immutable and cached forever
-THROTTLE = 1.0
+THROTTLE = 5.0  # seconds after each download; the provider throttles (#142)
 DTYPE = np.dtype(
     [("t", ">u4"), ("o", ">u4"), ("c", ">u4"), ("l", ">u4"), ("h", ">u4"), ("v", ">f4")]
 )
