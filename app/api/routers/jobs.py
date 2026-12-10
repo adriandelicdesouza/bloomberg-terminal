@@ -7,6 +7,7 @@ worker heartbeat is not stored, so worker status is unavailable, not guessed.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 
 from fastapi import APIRouter, Query
@@ -26,7 +27,10 @@ FLAG_NAMES = (
     "BOND_CREDIT_SPREAD_ENABLED",
 )
 _ON = {"1", "true", "yes", "on"}
-WORKER_REASON = "worker heartbeat not stored; status unavailable"
+# The worker runs the "heartbeat" job every 15 minutes; each run is a JobRun row.
+# A heartbeat older than this many minutes means the worker is stale.
+HEARTBEAT_STALE_MIN = 30
+WORKER_NO_HEARTBEAT = "no heartbeat recorded; worker status unavailable"
 
 
 class WorkerOut(BaseModel):
@@ -103,6 +107,34 @@ def _result_text(run: JobRun | None) -> str:
     return f"{word}: {run.error}" if run.error else word
 
 
+def _worker_status(session: SessionDep) -> dict:
+    """Worker status from the latest heartbeat run (#137); no run is unavailable."""
+    beat = session.scalar(
+        select(JobRun)
+        .where(JobRun.definition == "heartbeat")
+        .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+        .limit(1)
+    )
+    if beat is None:
+        return {"status": None, "since": None, "reason": WORKER_NO_HEARTBEAT}
+    since = iso(beat.started_at)
+    if beat.status != "succeeded":
+        return {
+            "status": "failing",
+            "since": since,
+            "reason": f"last heartbeat {beat.status}",
+        }
+    age = dt.datetime.now(dt.UTC) - beat.started_at
+    if age > dt.timedelta(minutes=HEARTBEAT_STALE_MIN):
+        mins = int(age.total_seconds() // 60)
+        return {
+            "status": "stale",
+            "since": since,
+            "reason": f"last heartbeat {mins} min ago",
+        }
+    return {"status": "ok", "since": since, "reason": None}
+
+
 @router.get("", response_model=JobsBody)
 def jobs(session: SessionDep) -> dict:
     defs = session.scalars(select(JobDefinition).order_by(JobDefinition.name)).all()
@@ -125,10 +157,7 @@ def jobs(session: SessionDep) -> dict:
                 "next_run_at": None,
             }
         )
-    return {
-        "worker": {"status": None, "since": None, "reason": WORKER_REASON},
-        "rows": rows,
-    }
+    return {"worker": _worker_status(session), "rows": rows}
 
 
 @router.get("/providers", response_model=ProvidersBody)
