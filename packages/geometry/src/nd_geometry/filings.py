@@ -415,6 +415,7 @@ def company_from_facts(
     overrides: Mapping[str, tuple[float, float, float]] | None = None,
     range_width: float = 1.0,
     revenue_width: float | None = None,
+    revenue_shift: float = 0.0,
     years_history: int = 8,
     base_years: int = 3,
     market_shares: float | None = None,
@@ -494,6 +495,17 @@ def company_from_facts(
         clip=(-0.05, 0.5),
         center="median",
     )
+    if revenue_shift:
+        # Centring experiment (issue #360): move the whole growth range by a constant.
+        g0 = drivers["revenue_growth"]
+        drivers["revenue_growth"] = DriverSpec(
+            g0.name,
+            g0.low + revenue_shift,
+            g0.base + revenue_shift,
+            g0.high + revenue_shift,
+            g0.source,
+            g0.note + f"; centred shifted {revenue_shift:+.3f}",
+        )
     g1 = drivers["revenue_growth"]
     fade_lo, fade_base, fade_hi = min(0.0, g1.base), min(0.03, g1.base), max(0.06, g1.base)
     # Scaled relative to range_width so that revenue_width == range_width reproduces the original.
