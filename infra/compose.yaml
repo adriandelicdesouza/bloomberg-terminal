@@ -136,7 +136,7 @@ services:
       # SEC contact for the FA page; comes from the git-ignored env file, never from this file.
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
       # FX read-only views (app/api/routers/forex.py) read the 15m Parquet store from here.
-      FX_DATA_DIR: /srv/forex-data
+      FX_DATA_DIR: /srv/forex-data/m15
     volumes:
       - ${FOREX_DATA_HOST_DIR:?set FOREX_DATA_HOST_DIR in the env file (see infra/README.md)}:/srv/forex-data:ro
     secrets:
