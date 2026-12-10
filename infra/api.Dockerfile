@@ -23,7 +23,7 @@ RUN grep -v '^-e' /srv/requirements.txt > /srv/requirements.lock.txt \
     && pip install "sqlalchemy==2.0.36" "psycopg[binary]==3.2.3"
 
 COPY packages /srv/packages
-RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometry \
+RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometry /srv/packages/forex \
         /srv/packages/dcf-oracle /srv/packages/data /srv/packages/portfolio /srv/packages/geo
 
 COPY app/api /srv/app/api
