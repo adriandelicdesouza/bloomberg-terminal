@@ -10,14 +10,18 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 import threading
 import time
 from typing import Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from platform_data.adapters.news import GdeltNewsSource, RssNewsSource
 from platform_data.result import Err
 from platform_data.retry import RetryPolicy
+from sqlalchemy import text
+
+from app.api.deps import get_session
 
 router = APIRouter(prefix="/api/news", tags=["news"])
 
@@ -41,6 +45,33 @@ def _sources():
     # answers 429 when busy). The failure is reported with its reason, and cached.
     once = RetryPolicy(attempts=1)
     return [GdeltNewsSource(client, retry=once), RssNewsSource(client, retry=once)]
+
+
+def _known_symbols(request: Request) -> set[str]:
+    """Active equity and ETF symbols; empty when the database is down (no tags)."""
+    gen = get_session(request)
+    try:
+        session = next(gen)
+        rows = session.execute(
+            text(
+                "SELECT display_symbol FROM ref.instruments "
+                "WHERE is_active AND kind IN ('equity', 'etf')"
+            )
+        ).all()
+    except Exception:
+        return set()
+    finally:
+        gen.close()
+    return {r[0].upper() for r in rows}
+
+
+def tag_tickers(title: str, symbols: set[str]) -> list[str]:
+    """Symbols that appear in the headline as whole words."""
+    found = []
+    for sym in sorted(symbols):
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(sym)}(?![A-Za-z0-9])", title):
+            found.append(sym)
+    return found
 
 
 def _queries(q: str | None, instrument: str | None) -> list[str]:
@@ -85,6 +116,7 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
 
 @router.get("")
 def news(
+    request: Request,
     q: str | None = Query(default=None, max_length=120),
     instrument: str | None = Query(default=None, max_length=20),
     source: Literal["gdelt", "rss"] | None = None,
@@ -102,7 +134,10 @@ def news(
         else:
             data = _collect(queries, start, source)
             _cache[key] = (now, data)
-    rows = data["rows"][:limit]
+    symbols = _known_symbols(request)
+    rows = [
+        {**r, "tickers": tag_tickers(r["title"], symbols)} for r in data["rows"][:limit]
+    ]
     statuses = data["sources_status"]
     if statuses and all(not s["ok"] for s in statuses.values()):
         reason = "; ".join(f"{k}: {v['reason']}" for k, v in statuses.items())
