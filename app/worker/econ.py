@@ -111,6 +111,7 @@ def refresh(
         "missing": 0,
         "series_unavailable": 0,
         "series_failed": 0,
+        "series_not_served": 0,
         "vintage_from_retrieval": 0,
     }
     transient: ProviderError | None = None
@@ -121,6 +122,11 @@ def refresh(
             err: ProviderError = result.error
             if err.kind is ErrorKind.TERMS:
                 raise err
+            if err.kind is ErrorKind.NOT_FOUND:
+                # Rows another job registered (bare DGS10, damodaran) that the
+                # facade does not serve. Counted and skipped, not a failure.
+                counts["series_not_served"] += 1
+                continue
             if err.kind in (ErrorKind.UNAVAILABLE, ErrorKind.RATE_LIMITED):
                 counts["series_unavailable"] += 1
                 transient = transient or err

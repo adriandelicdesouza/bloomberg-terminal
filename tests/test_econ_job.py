@@ -147,3 +147,16 @@ def test_terms_error_stops_the_run(conn):
     results[series[0]] = Err(ProviderError("fred", ErrorKind.TERMS, "disabled"))
     with pytest.raises(ProviderError):
         econ.refresh(conn, FakeEcon(results), {"slot": SLOT})
+
+
+def test_series_the_facade_does_not_serve_are_counted_not_failed(conn):
+    series = [
+        r[0] for r in conn.execute("SELECT id FROM econ.series ORDER BY id").fetchall()
+    ]
+    results = {s: Ok([]) for s in series}
+    results[series[0]] = Err(
+        ProviderError("econ", ErrorKind.NOT_FOUND, "series not registered")
+    )
+    counts = econ.refresh(conn, FakeEcon(results), {"slot": SLOT})
+    assert counts["series_not_served"] == 1
+    assert counts["series_failed"] == 0
