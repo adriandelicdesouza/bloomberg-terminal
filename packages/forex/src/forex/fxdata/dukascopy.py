@@ -46,13 +46,24 @@ def _mark_empty(p: Path, empty: Path, final: bool) -> str:
     return "empty"
 
 
+# After a 429 or 503 the provider is asking us to slow down: no further requests for this long.
+COOLDOWN_S = 600.0
+_cooldown_until = 0.0
+
+
 def fetch_day(d: dt.date, force: bool = False, log=print) -> str:
-    """Download one UTC day. Returns cached | ok | empty | failed."""
+    """Download one UTC day. Returns cached | ok | empty | failed | deferred.
+
+    deferred: the provider is throttling (429/503), so the day is left for a later run.
+    """
+    global _cooldown_until
     p = raw_path(d)
     empty = p.with_suffix(".empty")
     final = is_final(d)
     if not force and final and (p.exists() or empty.exists()):
         return "cached"
+    if time.monotonic() < _cooldown_until:
+        return "deferred"
     delay = 5.0
     for _ in range(
         5 if final else 2
@@ -77,6 +88,10 @@ def fetch_day(d: dt.date, force: bool = False, log=print) -> str:
             if e.code == 404:
                 time.sleep(THROTTLE)
                 return _mark_empty(p, empty, final)
+            if e.code in (429, 503):
+                _cooldown_until = time.monotonic() + COOLDOWN_S
+                log(f"{d} HTTP {e.code}; backing off {COOLDOWN_S:.0f}s, deferred")
+                return "deferred"
             log(f"{d} HTTP {e.code}; retry in {delay:.0f}s")
         except (urllib.error.URLError, TimeoutError, OSError, lzma.LZMAError) as e:
             log(f"{d} {type(e).__name__}: {e}; retry in {delay:.0f}s")
