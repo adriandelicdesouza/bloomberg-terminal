@@ -75,3 +75,7 @@ cron = "*/15 * * * *"
 [jobs.orders_tp_sl]
 cron = "15 18 * * 1-5"
 
+
+# Holding warnings (#149): expiry, concentration, stale marks, after the close.
+[jobs.holdings_check]
+cron = "30 18 * * 1-5"
