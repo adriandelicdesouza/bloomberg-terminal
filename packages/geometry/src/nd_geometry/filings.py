@@ -74,6 +74,11 @@ DEBT_PARTS = ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "ShortTermBorrowi
 
 # Ranges span the latest five fiscal years: older growth and margins are poor bounds for the future.
 RANGE_YEARS = 5
+# Adopted revenue belief band (issue #360, owner approved). Calibrated on the development half
+# with the other drivers at PROTOCOL_RANGE_WIDTH; see docs/research/band-coverage.md.
+PROTOCOL_RANGE_WIDTH = 3.0
+ADOPTED_REVENUE_WIDTH = 6.0
+ADOPTED_REVENUE_SHIFT = -0.04
 NWC_BASE = (
     0.10  # working-capital drag already in the model; the cash-conversion gap is measured net of it
 )
@@ -415,7 +420,7 @@ def company_from_facts(
     overrides: Mapping[str, tuple[float, float, float]] | None = None,
     range_width: float = 1.0,
     revenue_width: float | None = None,
-    revenue_shift: float = 0.0,
+    revenue_shift: float | None = None,
     years_history: int = 8,
     base_years: int = 3,
     market_shares: float | None = None,
@@ -483,9 +488,10 @@ def company_from_facts(
             drivers[name] = DriverSpec(name, *default, "default", "not enough filed history")
             notes.append(f"{name}: default range, filings gave {len(series)} usable year(s)")
 
-    # revenue_width (issue #360) scales the revenue growth and fade half-widths only; it defaults
-    # to range_width, so the other drivers and existing callers are unchanged.
-    rw = range_width if revenue_width is None else revenue_width
+    # Revenue growth and fade use the adopted calibration (issue #360) unless overridden. Other
+    # drivers keep range_width.
+    rw = ADOPTED_REVENUE_WIDTH if revenue_width is None else revenue_width
+    shift = ADOPTED_REVENUE_SHIFT if revenue_shift is None else revenue_shift
     add(
         "revenue_growth",
         growth,
@@ -495,21 +501,21 @@ def company_from_facts(
         clip=(-0.05, 0.5),
         center="median",
     )
-    if revenue_shift:
-        # Centring experiment (issue #360): move the whole growth range by a constant.
+    if shift:
+        # Centring (issue #360): move the whole growth range by a constant.
         g0 = drivers["revenue_growth"]
         drivers["revenue_growth"] = DriverSpec(
             g0.name,
-            g0.low + revenue_shift,
-            g0.base + revenue_shift,
-            g0.high + revenue_shift,
+            g0.low + shift,
+            g0.base + shift,
+            g0.high + shift,
             g0.source,
-            g0.note + f"; centred shifted {revenue_shift:+.3f}",
+            g0.note + f"; centred shifted {shift:+.3f}",
         )
     g1 = drivers["revenue_growth"]
     fade_lo, fade_base, fade_hi = min(0.0, g1.base), min(0.03, g1.base), max(0.06, g1.base)
-    # Scaled relative to range_width so that revenue_width == range_width reproduces the original.
-    fade_factor = rw / range_width
+    # Scaled relative to the protocol width the calibration was run at (not the caller's range).
+    fade_factor = rw / PROTOCOL_RANGE_WIDTH
     fade_lo = fade_base - (fade_base - fade_lo) * fade_factor
     fade_hi = fade_base + (fade_hi - fade_base) * fade_factor
     drivers["growth_fade_to"] = DriverSpec(
