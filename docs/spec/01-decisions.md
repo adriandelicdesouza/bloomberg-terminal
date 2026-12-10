@@ -398,7 +398,7 @@ Adrian answered FQ1 to FQ7 on 2026-12-07 with the recommended option on each. FQ
 
 **D50. FQ9 old-UI features, at the recommended options** (FQ9 in [frontend/open-questions.md](frontend/open-questions.md); approved by Adrian 2026-12-07, "deliver the fqs and os for me"). (a) `MKT` is a global code for the market overview (indices, movers, sector table), issue #225. (b) PORT has function tabs `1) Holdings`, `2) Stats`, `3) History`, `4) Checks`, and the group pie is a table, issue #226. (c) `<TICKER> DCF` is a security code, not a numbered tab. It shows the engine inputs as an editable form, and results come from the API calculator (an open POST). Nothing is stored, issue #227. Forex paper trading, replay and backtest stay dropped under D11 and O8.
 
-**D51. scikit-learn is approved for the forex walk-forward research** (extends [O15](#o15); Adrian's choice on the #96 decision card, 2026-12-07). `forex.research.meters` uses `sklearn.linear_model.LogisticRegression`, and walk-forward depends on it. The forex package is `packages/forex` (#96). It is research-only and never books P&L (D11).
+**D51. scikit-learn is approved for the forex walk-forward research** (extends [O15](#o15); Adrian's choice on the #96 decision card, 2026-12-07). `forex.research.meters` uses `sklearn.linear_model.LogisticRegression`, and walk-forward depends on it. The forex package is `packages/forex` (#96). It is research-only and never books P&L (D11). Pinned to scikit-learn 1.9.1, the version in the frozen forex-research venv (#362).
 
 ### Decided from open items (2026-12-08)
 
