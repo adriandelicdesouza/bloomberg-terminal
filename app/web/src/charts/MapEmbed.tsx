@@ -59,6 +59,29 @@ export function supportsWebGL(): boolean {
   }
 }
 
+/**
+ * The server returns relative tile URLs (/api/geo/tiles/...). MapLibre fetches tiles in a worker,
+ * which cannot resolve a relative URL, so each one is made absolute against the page origin.
+ * Placeholders such as {z}/{x}/{y} are kept as they are.
+ */
+export function absoluteStyle(style: unknown, origin: string): unknown {
+  const fix = (u: string) => (u.startsWith("/") ? `${origin}${u}` : u);
+  const src = style as { sources?: Record<string, { tiles?: string[]; url?: string }>; glyphs?: string; sprite?: string };
+  if (!src || typeof src !== "object") return style;
+  const sources = Object.fromEntries(
+    Object.entries(src.sources ?? {}).map(([id, s]) => [
+      id,
+      { ...s, ...(s.tiles ? { tiles: s.tiles.map(fix) } : {}), ...(s.url ? { url: fix(s.url) } : {}) },
+    ]),
+  );
+  return {
+    ...src,
+    sources,
+    ...(src.glyphs ? { glyphs: fix(src.glyphs) } : {}),
+    ...(src.sprite ? { sprite: fix(src.sprite) } : {}),
+  };
+}
+
 export const MapEmbed = forwardRef<MapEmbedHandle, MapEmbedProps>(function MapEmbed({ style, camera, visible, onSelect }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -83,7 +106,7 @@ export const MapEmbed = forwardRef<MapEmbedHandle, MapEmbedProps>(function MapEm
         if (cancelled || !box.current) return;
         const created = new maplibregl.Map({
           container: box.current,
-          style: style as StyleSpecification,
+          style: absoluteStyle(style, window.location.origin) as StyleSpecification,
           center: [home.current.lon, home.current.lat],
           zoom: home.current.zoom,
           attributionControl: { compact: true },
