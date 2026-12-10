@@ -21,3 +21,13 @@ export function pctNumber(percentText: string): number {
 export function yearsAfter(isoDate: string, years: number): string {
   return `${Number(isoDate.slice(0, 4)) + years}${isoDate.slice(4)}`;
 }
+
+/**
+ * A decimal string as a JS number, for drawing positions only (bar lengths, scale ends). Never for a value
+ * shown as a result or sent back to the API: those stay strings.
+ */
+export function plotNumber(decimal: string | undefined): number | undefined {
+  if (decimal === undefined) return undefined;
+  const n = Number(decimal.trim());
+  return Number.isFinite(n) ? n : undefined;
+}
