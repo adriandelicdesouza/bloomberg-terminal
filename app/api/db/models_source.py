@@ -269,6 +269,7 @@ class NewsHeadline(Base):
     __tablename__ = "news_headlines"
     __table_args__ = (
         UniqueConstraint("link", name="uq_news_headlines_link"),
+        Index("ix_news_headlines_published", text("published DESC")),
         {"schema": "source"},
     )
 
