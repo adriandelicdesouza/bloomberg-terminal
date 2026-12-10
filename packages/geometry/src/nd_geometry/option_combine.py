@@ -455,12 +455,11 @@ def dividend_statement(dividend: float | None) -> tuple[float, str]:
     return float(dividend), f"dividend yield q = {float(dividend):.2%}, as supplied with --dividend"
 
 
-def fetch_chain(ticker: str, expiry: date | None, options_src: str):
-    """Use the options project's market-data adapter (Yahoo via yfinance, disk cached)."""
-    import sys
+def fetch_chain(ticker: str, expiry: date | None):
+    """Use the platform's options market-data adapter (Yahoo via yfinance, disk cached).
 
-    if options_src not in sys.path:
-        sys.path.insert(0, options_src)
+    The adapter lives in packages/options (installed with the platform), not in a sibling repo.
+    """
     from options_platform.data.market_data import YFinanceAdapter
 
     return YFinanceAdapter().fetch(ticker, expiry)
@@ -480,11 +479,6 @@ def main(argv=None) -> int:
     p.add_argument("ticker")
     p.add_argument(
         "--expiry", help="YYYY-MM-DD; default: the nearest listed expiry (may be very short)"
-    )
-    p.add_argument(
-        "--options-src",
-        default=str(Path.home() / "options-pricing-model" / "src"),
-        help="src folder of the options project",
     )
     p.add_argument("--facts-file", help="XBRL company facts JSON (default: download from SEC)")
     p.add_argument("--build", help="segment revenue build JSON")
@@ -517,7 +511,7 @@ def main(argv=None) -> int:
 
     q, q_line = dividend_statement(args.dividend)
     expiry = date.fromisoformat(args.expiry) if args.expiry else None
-    snap = fetch_chain(args.ticker, expiry, args.options_src)
+    snap = fetch_chain(args.ticker, expiry)
     if snap.expiry is None or snap.spot is None:
         raise SystemExit("no option expiry or spot in the snapshot")
     t = (snap.expiry - date.today()).days / 365.0
