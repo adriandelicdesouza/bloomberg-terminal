@@ -65,3 +65,8 @@ daily = false
 # Skips when FX is closed; 'days' (default 2) is the window, and 30 gives a backfill.
 [jobs.forex_live_pull]
 cron = "6,21,36,51 * * * *"
+
+# Threshold alerts (#147): every 15 minutes, on the latest stored close. Ships with
+# outbound notifications off, so a fired event is recorded and never sent.
+[jobs.alerts_check]
+cron = "*/15 * * * *"
