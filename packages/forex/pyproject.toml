@@ -7,8 +7,8 @@ name = "platform-forex"
 version = "0.1.0"
 description = "FX data ingestion and walk-forward research (research-only, no P&L)."
 requires-python = ">=3.12"
-# numpy, pandas, pyarrow are O15; scikit-learn is approved for the walk-forward meters (D51).
-dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn"]
+# numpy, pandas, pyarrow are O15; scikit-learn (D51) is pinned to the frozen 1.9.1.
+dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn==1.9.1"]
 
 [project.optional-dependencies]
 test = ["pytest"]
