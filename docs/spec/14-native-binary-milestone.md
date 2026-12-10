@@ -68,6 +68,14 @@ Each option is a real choice for Adrian. "Your side" means what he would have to
 - **Your side:** only worth it if a profile shows a real bottleneck. The spike should measure that before anyone picks this.
 - **Alternative with the same speed gain and no second engine:** compile the existing Python with Cython or Nuitka and keep the same tests. This is listed as a sub-option of Option 2 or 3.
 
+### Option 5: Thin native client that fetches from the API (Adrian's 2026-12-10 preference)
+
+- **What it is:** a small native binary (desktop window or terminal-style client) with no engine, no database and no scheduler. It fetches every number from the platform API over HTTP, the same `/api/*` contract the React app uses. The API keeps running on the homeserver (Compose, unchanged) or on any reachable host.
+- **Pros:** the smallest binary and the least packaging risk, because no scientific Python is frozen. Every number still comes from Python and the one engine ([D8](01-decisions.md#d8)), so the Decimal and NUMERIC rules hold. Nothing new is exposed: the client reaches the existing `terminal.delicsouza.com` route or Tailscale with the write token or LAN trust already in place.
+- **Cons:** the homeserver dependency stays. The binary works only when the API is reachable, so it needs an offline or error state that shows "API unavailable" and never fake data. It needs the API contract to be stable enough to generate typed clients (the M3 generated API types cover this).
+- **Your side:** this matches "a binary that fetches the API". It is the cheapest native option. It does not meet the 2026-12-06 goal of "no homeserver dependency", so you would choose it knowing that.
+- **Possible hybrid:** later, the same client can point at a local headless build (Option 3) without code changes, because only the base URL changes.
+
 ## Decisions for Adrian
 
 These are not yet decided. Each carries the `needs-decision` label when it becomes an issue.
