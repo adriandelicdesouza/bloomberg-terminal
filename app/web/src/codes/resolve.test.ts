@@ -108,7 +108,7 @@ describe("grammar productions and resolution order", () => {
     ["SHOP.TO", onPort, "lookup SHOP.TO VAL"],
     ["^GSPC", onPort, "lookup ^GSPC VAL"],
     ["EURUSD=X GP", onPort, "lookup EURUSD=X GP"],
-    ["AAPL NEWS", onPort, "info: NEWS is planned for a later milestone (M5)"],
+    ["AAPL NEWS", onPort, "lookup AAPL NEWS"],
     ["AAPL FOO", onPort, "error: Unknown code FOO (type HELP)"],
     // collisions
     ["FX", onPort, "nav /FX"],

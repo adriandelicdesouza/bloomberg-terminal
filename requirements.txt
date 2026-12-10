@@ -21,3 +21,4 @@ soupsieve>=4.0.0
 -e ./packages/geo
 -e ./packages/portfolio
 croniter==7.0.0
+-e ./packages/forex
