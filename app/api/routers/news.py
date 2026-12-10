@@ -26,6 +26,9 @@ from app.api.deps import get_session
 router = APIRouter(prefix="/api/news", tags=["news"])
 
 CACHE_S = 300.0
+# After a 429, a source is not called again for this long (its limit is per window).
+RATE_LIMIT_COOLDOWN_S = 900.0
+_cooldown: dict[str, tuple[float, str]] = {}
 DEFAULT_QUERIES = "stock market,federal reserve"
 FEED = {"gdelt": "GDELT", "rss": "RSS"}
 SINCE = {
@@ -40,7 +43,7 @@ _lock = threading.Lock()
 def _sources():
     import httpx
 
-    client = httpx.Client(timeout=10.0)
+    client = httpx.Client(timeout=4.0)  # a page load must answer quickly
     # One attempt per source: a page load must not wait out the adapters' backoff (GDELT
     # answers 429 when busy). The failure is reported with its reason, and cached.
     once = RetryPolicy(attempts=1)
@@ -90,11 +93,23 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
         if only and source.id != only:
             continue
         label = FEED.get(source.id, source.id)
+        cooling = _cooldown.get(source.id)
+        if cooling and time.monotonic() < cooling[0]:
+            status[label] = {"ok": False, "reason": cooling[1]}
+            continue
         for query in queries:
             result = source.headlines(query, since)
             if isinstance(result, Err):
-                status[label] = {"ok": False, "reason": result.error.message}
-                continue
+                reason = result.error.message
+                if "429" in reason:
+                    msg = "rate limited by the provider; trying again in 15 minutes"
+                    _cooldown[source.id] = (
+                        time.monotonic() + RATE_LIMIT_COOLDOWN_S,
+                        msg,
+                    )
+                    reason = msg
+                status[label] = {"ok": False, "reason": reason}
+                break
             status.setdefault(label, {"ok": True, "reason": None})
             for h in result.value:
                 if source.id == "rss" and query.lower() not in h.title.lower():
