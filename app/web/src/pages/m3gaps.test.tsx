@@ -186,7 +186,7 @@ describe("GEO gaps (issue 133)", () => {
     const route: RouteCtx = { kind: "global", code: "GEO", query: "at=51.5,-0.12&z=10" };
     const cache: [unknown[], unknown][] = [
       [["geo", "style"], { kind: "ok", data: { version: 8, sources: {}, layers: [] } }],
-      [["geo", "layers"], { kind: "ok", data: { rows: layers } }],
+      [["geo", "layers"], { kind: "ok", data: { levels: [], layers: [{ id: "ports", label: "Ports", category: "Infrastructure" }] } }],
     ];
     const out = withShell(route, <GeoPage route={route} />, cache);
     expect(out).toContain("Map needs WebGL");
