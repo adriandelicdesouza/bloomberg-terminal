@@ -45,7 +45,9 @@ def run(tickers, sec_cache: Path, price_cache: Path, draws: int) -> dict:
     for ticker in tickers:
         try:
             cik, symbol, _ = resolve_company(ticker, _offline, sec_cache)
-            raw = json.loads(cached_get(SEC_FACTS_URL.format(cik=cik), _offline, sec_cache))
+            raw = json.loads(
+                cached_get(SEC_FACTS_URL.format(cik=cik), _offline, sec_cache)
+            )
             prices = fetch_prices(symbol, range_="20y", cache_dir=price_cache)
         except Exception as error:  # one name failing must not sink the study
             notes[ticker] = f"{type(error).__name__}: {error}"
@@ -74,18 +76,27 @@ def summarise(rows) -> dict:
         "market_above_p90": above_p90 / len(rows) if rows else None,
         "market_below_p10": below_p10 / len(rows) if rows else None,
         "median_p50_over_market": median(ratios) if ratios else None,
-        "share_p50_below_market": sum(x < 1 for x in ratios) / len(ratios) if ratios else None,
+        "share_p50_below_market": sum(x < 1 for x in ratios) / len(ratios)
+        if ratios
+        else None,
         "rank_correlation_pit_vs_next_year_return": {"rho": corr, "n": n_corr},
         "by_ticker": {
-            t: {"n": v["n"], "median_p50_over_market": median(v["ratios"])} for t, v in sorted(by_ticker.items())
+            t: {"n": v["n"], "median_p50_over_market": median(v["ratios"])}
+            for t, v in sorted(by_ticker.items())
         },
     }
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--cache-dir", type=Path, required=True, help="SEC companyfacts cache")
-    p.add_argument("--price-cache", type=Path, required=True, help="price cache (outside the repo)")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument(
+        "--cache-dir", type=Path, required=True, help="SEC companyfacts cache"
+    )
+    p.add_argument(
+        "--price-cache", type=Path, required=True, help="price cache (outside the repo)"
+    )
     p.add_argument("--tickers", nargs="*", default=list(DEFAULT_TICKERS))
     p.add_argument("--draws", type=int, default=2000)
     p.add_argument("--out", type=Path, default=OUT)
@@ -126,7 +137,13 @@ def main() -> None:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(out, indent=2, default=str))
-    print(json.dumps({k: out[k] for k in ("summary", "notes", "runtime_seconds")}, indent=2, default=str))
+    print(
+        json.dumps(
+            {k: out[k] for k in ("summary", "notes", "runtime_seconds")},
+            indent=2,
+            default=str,
+        )
+    )
 
 
 if __name__ == "__main__":
