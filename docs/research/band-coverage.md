@@ -108,3 +108,12 @@ low/base/high range) to the width sweep. Other drivers stay at 3.0. Raw output:
 Conclusion: a centre shift helps revenue coverage, but it does not reach the 80% target within the
 edge of the tested grid. Further shifts are only a dev-tuned search, so the owner needs to decide
 whether to adopt one or close #360 as a documented gap.
+
+## Adopted (issue #360, owner approved 2026-12-10)
+
+Owner accepted the documented gap and adopted the calibrated revenue band as the default:
+`ADOPTED_REVENUE_WIDTH = 6.0` and `ADOPTED_REVENUE_SHIFT = -0.04` in `nd_geometry/filings.py`.
+The revenue growth and fade ranges use these unless a caller overrides them. Fade scales against
+`PROTOCOL_RANGE_WIDTH = 3.0`, the width the calibration was run at. Other drivers keep `range_width`.
+The 80% revenue target is still not met (held-out 66.1%). Improved revenue modelling is planned
+as a new milestone.
