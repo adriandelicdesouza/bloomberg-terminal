@@ -17,6 +17,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Query
 from platform_data.adapters.news import GdeltNewsSource, RssNewsSource
 from platform_data.result import Err
+from platform_data.retry import RetryPolicy
 
 router = APIRouter(prefix="/api/news", tags=["news"])
 
@@ -35,8 +36,11 @@ _lock = threading.Lock()
 def _sources():
     import httpx
 
-    client = httpx.Client(timeout=20.0)
-    return [GdeltNewsSource(client), RssNewsSource(client)]
+    client = httpx.Client(timeout=10.0)
+    # One attempt per source: a page load must not wait out the adapters' backoff (GDELT
+    # answers 429 when busy). The failure is reported with its reason, and cached.
+    once = RetryPolicy(attempts=1)
+    return [GdeltNewsSource(client, retry=once), RssNewsSource(client, retry=once)]
 
 
 def _queries(q: str | None, instrument: str | None) -> list[str]:
