@@ -76,6 +76,27 @@ Each option is a real choice for Adrian. "Your side" means what he would have to
 - **Your side:** this matches "a binary that fetches the API". It is the cheapest native option. It does not meet the 2026-12-06 goal of "no homeserver dependency", so you would choose it knowing that.
 - **Possible hybrid:** later, the same client can point at a local headless build (Option 3) without code changes, because only the base URL changes.
 
+## Adrian's answers (2026-12-10)
+
+| # | Question | Answer | Spec effect |
+|---|---|---|---|
+| 1 | Where data lives | Homeserver (Option 5, no local DB or cache) | Binary is a pure API client. No local storage of financial data |
+| 2 | Platforms | Windows arm64 first, then Windows x64 | Phase 2 target is Windows arm64. Check that the chosen toolkit ships arm64 |
+| 3 | Network path | Public access, not Tailscale | **Needs approval.** A public route to the API is a Cloudflare change. The rules say no route change without a fresh yes. Auth needs the write token, or Cloudflare Access with JWT verification ([O16](01-decisions.md#o16)) before it is used from outside the LAN |
+| 4 | First screens | (a) every page of the terminal | Largest scope. See the open conflict below |
+| 5 | Writes from the binary | (c) everything the web app does | Trade entry and approvals go through the same write path and token |
+| 6 | Window type | Native app, not a webview | **Conflicts with reusing the React app.** See the open conflict below |
+| 7 | Installer | Unsigned installer is fine | No certificate purchase. Phase 4 uses an unsigned installer with a SmartScreen warning |
+| 8 | Offline | (b) keep last values with timestamps, with a warning | Show last-known values, each with its as-of time and a visible "stale, API unavailable" banner. Never fill blanks with data |
+
+### Open conflicts Adrian has to settle
+
+- **Native UI vs. the existing React app (answers 4 and 6).** "Every page" plus "native, not webview" means rebuilding roughly the M3 page set in a native toolkit (for example WinUI, Qt or wxWidgets). That is a second frontend. The React app already covers these pages. Options:
+  - (a) Native shell that rebuilds all pages natively. Largest cost, two frontends to keep in step.
+  - (b) Native shell that starts with a short list of pages (portfolio, one security, watchlist, command line) and grows page by page.
+  - (c) Keep the React app and wrap it in a native window. This conflicts with answer 6, so it needs your say-so.
+- **Public access (answer 3).** This needs a new Cloudflare route or a Cloudflare Access setup. Per the project rules that is not approved yet. Tell me whether you approve the route for this milestone, or whether it goes in a later phase.
+
 ## Decisions for Adrian
 
 These are not yet decided. Each carries the `needs-decision` label when it becomes an issue.
