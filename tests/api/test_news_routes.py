@@ -52,8 +52,10 @@ def client():
 @pytest.fixture(autouse=True)
 def _fresh_cache(monkeypatch):
     news._cache.clear()
+    news._cooldown.clear()
     yield
     news._cache.clear()
+    news._cooldown.clear()
 
 
 def _use(monkeypatch, sources):
@@ -101,7 +103,7 @@ def test_a_failing_source_is_reported_with_its_reason(client, monkeypatch) -> No
     body = client.get("/api/news").json()
     assert body["status"] == "ok"
     assert body["sources_status"]["GDELT"]["ok"] is False
-    assert "429" in body["sources_status"]["GDELT"]["reason"]
+    assert "rate limited" in body["sources_status"]["GDELT"]["reason"]
     assert body["sources_status"]["RSS"]["ok"] is True
 
 
