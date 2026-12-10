@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+from zoneinfo import ZoneInfo
 
+from croniter import croniter
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -135,9 +137,22 @@ def _worker_status(session: SessionDep) -> dict:
     return {"status": "ok", "since": since, "reason": None}
 
 
+SCHEDULE_TZ = ZoneInfo("America/Toronto")  # the worker schedule's zone (schedule.toml)
+
+
+def _next_run(cron: str, now: dt.datetime) -> str | None:
+    """Next slot after ``now`` in the schedule zone; None for a bad cron."""
+    try:
+        nxt = croniter(cron, now.astimezone(SCHEDULE_TZ)).get_next(dt.datetime)
+    except (ValueError, KeyError):
+        return None
+    return nxt.isoformat()
+
+
 @router.get("", response_model=JobsBody)
 def jobs(session: SessionDep) -> dict:
     defs = session.scalars(select(JobDefinition).order_by(JobDefinition.name)).all()
+    now = dt.datetime.now(dt.UTC)
     rows = []
     for d in defs:
         last = session.scalar(
@@ -154,7 +169,7 @@ def jobs(session: SessionDep) -> dict:
                 "enabled": d.enabled,
                 "last_run_at": iso(last.started_at) if last else None,
                 "last_result": _result_text(last),
-                "next_run_at": None,
+                "next_run_at": _next_run(d.schedule, now),
             }
         )
     return {"worker": _worker_status(session), "rows": rows}
