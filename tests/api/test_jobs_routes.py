@@ -109,3 +109,18 @@ def test_rows_show_last_run_and_result(client, session_factory) -> None:
     assert rows["prices_fx_daily"]["last_result"] == "OK"
     assert rows["filings_check"]["last_result"] == "FAILED: SEC down"
     assert rows["prices_fx_daily"]["schedule"] == "30 17 * * 1-5"
+
+
+def test_next_run_is_the_next_slot_in_the_schedule_zone(
+    client, session_factory
+) -> None:
+    _clear(session_factory)
+    with session_factory() as s:
+        _definition(s, name="heartbeat", schedule="*/15 * * * *")
+        _definition(s, name="broken", schedule="not a cron")
+        s.commit()
+    rows = {r["name"]: r for r in client.get("/api/jobs").json()["rows"]}
+    nxt = dt.datetime.fromisoformat(rows["heartbeat"]["next_run_at"])
+    assert nxt > dt.datetime.now(dt.UTC)
+    assert nxt.minute % 15 == 0 and nxt.second == 0
+    assert rows["broken"]["next_run_at"] is None
