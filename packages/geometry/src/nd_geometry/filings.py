@@ -414,6 +414,7 @@ def company_from_facts(
     as_of: date | None = None,
     overrides: Mapping[str, tuple[float, float, float]] | None = None,
     range_width: float = 1.0,
+    revenue_width: float | None = None,
     years_history: int = 8,
     base_years: int = 3,
     market_shares: float | None = None,
@@ -460,12 +461,12 @@ def company_from_facts(
 
     drivers: dict[str, DriverSpec] = {}
 
-    def add(name, series, default, **range_args):
+    def add(name, series, default, widen=None, **range_args):
         recent = series[-RANGE_YEARS:]
         if len(recent) >= 2:
             low, base, high = make_range(
                 [v for _, v in recent],
-                widen=range_width,
+                widen=range_width if widen is None else widen,
                 recent=base_years,
                 **range_args,
             )
@@ -481,20 +482,29 @@ def company_from_facts(
             drivers[name] = DriverSpec(name, *default, "default", "not enough filed history")
             notes.append(f"{name}: default range, filings gave {len(series)} usable year(s)")
 
+    # revenue_width (issue #360) scales the revenue growth and fade half-widths only; it defaults
+    # to range_width, so the other drivers and existing callers are unchanged.
+    rw = range_width if revenue_width is None else revenue_width
     add(
         "revenue_growth",
         growth,
         (0.02, 0.06, 0.10),
+        widen=rw,
         min_width=0.04,
         clip=(-0.05, 0.5),
         center="median",
     )
     g1 = drivers["revenue_growth"]
+    fade_lo, fade_base, fade_hi = min(0.0, g1.base), min(0.03, g1.base), max(0.06, g1.base)
+    # Scaled relative to range_width so that revenue_width == range_width reproduces the original.
+    fade_factor = rw / range_width
+    fade_lo = fade_base - (fade_base - fade_lo) * fade_factor
+    fade_hi = fade_base + (fade_hi - fade_base) * fade_factor
     drivers["growth_fade_to"] = DriverSpec(
         "growth_fade_to",
-        min(0.0, g1.base),
-        min(0.03, g1.base),
-        max(0.06, g1.base),
+        fade_lo,
+        fade_base,
+        fade_hi,
         "default",
         "assumption: growth fades linearly to this by the last forecast year",
     )
