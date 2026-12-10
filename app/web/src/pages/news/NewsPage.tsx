@@ -4,7 +4,7 @@
 import { useState } from "react";
 
 import type { PageProps } from "../../codes/registry";
-import { DataTable, Panel, type Column, type MenuItem } from "../../design";
+import { Banner, DataTable, Panel, type Column, type MenuItem } from "../../design";
 import { loadedState, useLoaded } from "../shared/apiData";
 
 export interface NewsRow {
@@ -18,9 +18,20 @@ export interface NewsRow {
 
 export interface NewsBody {
   rows: NewsRow[];
-  sources_status: Record<string, { last_retrieved_at: string | null }>;
+  sources_status: Record<string, { ok: boolean; reason: string | null }>;
   as_of: string | null;
 }
+
+/** Each feed that failed, as the banner text the spec names: "GDELT unavailable: <reason>". */
+export function feedBanners(status: NewsBody["sources_status"] | undefined): string[] {
+  return Object.entries(status ?? {})
+    .filter(([, v]) => !v.ok)
+    .map(([feed, v]) => `${feed} unavailable: ${v.reason ?? "no reason given"}`);
+}
+
+/** MORE appends 50 rows at a time, up to the API's 200-row limit. */
+export const PAGE_STEP = 50;
+export const MAX_ROWS_SHOWN = 200;
 
 export type SourceFilter = "all" | "gdelt" | "rss";
 export type SinceFilter = "24h" | "7d" | "30d";
@@ -32,13 +43,18 @@ export function scopeOf(route: PageProps["route"]): { q?: string; instrument?: s
   return q ? { q, label: q } : { label: "ALL" };
 }
 
-export function newsUrl(scope: { q?: string; instrument?: string }, source: SourceFilter, since: SinceFilter): string {
+export function newsUrl(
+  scope: { q?: string; instrument?: string },
+  source: SourceFilter,
+  since: SinceFilter,
+  limit: number = PAGE_STEP,
+): string {
   const p = new URLSearchParams();
   if (scope.q) p.set("q", scope.q);
   if (scope.instrument) p.set("instrument", scope.instrument);
   if (source !== "all") p.set("source", source);
   p.set("since", since);
-  p.set("limit", "50");
+  p.set("limit", String(limit));
   return `/api/news?${p.toString()}`;
 }
 
@@ -83,16 +99,22 @@ export default function NewsPage({ route }: PageProps) {
   const scope = scopeOf(route);
   const [source, setSource] = useState<SourceFilter>("all");
   const [since, setSince] = useState<SinceFilter>("7d");
-  const news = useLoaded<NewsBody>(["news", scope.q ?? "", scope.instrument ?? "", source, since], newsUrl(scope, source, since), 5 * 60_000);
+  const [shown, setShown] = useState(PAGE_STEP);
+  const news = useLoaded<NewsBody>(["news", scope.q ?? "", scope.instrument ?? "", source, since, shown], newsUrl(scope, source, since, shown), 5 * 60_000);
 
   const menu: MenuItem[] = [
     { label: `Source: ${source}`, onSelect: () => setSource((s) => (s === "all" ? "gdelt" : s === "gdelt" ? "rss" : "all")) },
     { label: `Since: ${since}`, onSelect: () => setSince((s) => (s === "24h" ? "7d" : s === "7d" ? "30d" : "24h")) },
   ];
   const rows = news.data?.kind === "ok" ? news.data.data.rows : [];
+  const banners = news.data?.kind === "ok" ? feedBanners(news.data.data.sources_status) : [];
+  const canMore = rows.length >= shown && shown < MAX_ROWS_SHOWN;
   const state = loadedState(news);
   return (
     <section aria-label="News">
+      {banners.map((b) => (
+        <Banner key={b} text={b} kind="problem" />
+      ))}
       <Panel title={`Headlines · ${scope.label} ▾`} menu={menu} state={state}>
         <DataTable
           columns={columns}
@@ -101,6 +123,11 @@ export default function NewsPage({ route }: PageProps) {
           rowNumberStart={11}
           emptyMessage={scope.q ? `No headlines for "${scope.q}"` : "No headlines"}
         />
+        {canMore && (
+          <button type="button" onClick={() => setShown((n) => Math.min(n + PAGE_STEP, MAX_ROWS_SHOWN))}>
+            MORE
+          </button>
+        )}
       </Panel>
     </section>
   );
