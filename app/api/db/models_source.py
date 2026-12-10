@@ -261,3 +261,23 @@ class Dataset(_Provenance, Base):
     fact_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey(f"{SOURCE}.reported_facts.id")
     )
+
+
+class NewsHeadline(Base):
+    """A stored headline with provider, source and retrieval time (#151). No body."""
+
+    __tablename__ = "news_headlines"
+    __table_args__ = (
+        UniqueConstraint("link", name="uq_news_headlines_link"),
+        Index("ix_news_headlines_published", text("published DESC")),
+        {"schema": "source"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    provider: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+    query: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    link: Mapped[str] = mapped_column(Text)
+    published: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    retrieved_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))

@@ -74,3 +74,7 @@ cron = "*/15 * * * *"
 # TP and SL warnings on active orders (#148), after the close and the daily prices.
 [jobs.orders_tp_sl]
 cron = "15 18 * * 1-5"
+
+# NEWS headlines (#151): GDELT and RSS for NEWS_QUERIES, hourly.
+[jobs.news_refresh]
+cron = "20 * * * *"
