@@ -70,3 +70,7 @@ cron = "6,21,36,51 * * * *"
 # outbound notifications off, so a fired event is recorded and never sent.
 [jobs.alerts_check]
 cron = "*/15 * * * *"
+
+# TP and SL warnings on active orders (#148), after the close and the daily prices.
+[jobs.orders_tp_sl]
+cron = "15 18 * * 1-5"
