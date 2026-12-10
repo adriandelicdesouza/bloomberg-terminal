@@ -1,7 +1,15 @@
 # Platform API (FastAPI, uvicorn on 8080, O14). Build context is the repository root.
+# Stage 1 builds the React app; the API serves its dist folder (#135, app/api/spa.py).
+FROM node:24-slim AS web
+WORKDIR /web
+COPY app/web/package.json app/web/package-lock.json ./
+RUN npm ci
+COPY app/web ./
+RUN npm run build
+
 # The API imports the platform packages, so they are installed from the copied tree
 # (not as editable installs, which need the source tree at run time).
-FROM python:3.12-slim
+FROM python:3.12-slim AS api
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -21,6 +29,8 @@ RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometr
 COPY app/api /srv/app/api
 # alerts router imports app.notify (rules and outbound switch); it is self-contained.
 COPY app/notify /srv/app/notify
+# The React build, served at / with SPA fallback (#135).
+COPY --from=web /web/dist /srv/app/web/dist
 
 RUN useradd --system --uid 10003 api
 USER api
