@@ -79,6 +79,7 @@ def test_source_reads_only_form4_filings_and_flags_missing_price():
         f"form4:0000320193:{ACC}:2:G",
     ]
     assert obs[0].value == Decimal("1000") and obs[0].source == "sec_edgar"
+    assert obs[0].retrieved_at is not None and obs[0].retrieved_at.tzinfo is not None
     assert "missing" in obs[1].flags and not obs[0].flags
 
 
