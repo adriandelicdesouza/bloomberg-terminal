@@ -1,107 +1,136 @@
-"""GET /api/news (#151): unavailable until something is stored, then spec-shaped rows.
+"""GET /api/news (#151): live headlines from the adapters, cached, nothing stored.
 
-Needs PF_TEST_DATABASE_URL. The module fixture resets the schema.
+The news sources are fakes, so no request is made. No database is needed.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import text
+from platform_data.provider import ErrorKind, ProviderError
+from platform_data.result import Err, Ok
 
-from app.api.db.models_source import NewsHeadline
-from tests.api.conftest import DB_URL
+from app.api.routers import news
 
-pytestmark = pytest.mark.skipif(not DB_URL, reason="needs PF_TEST_DATABASE_URL")
 NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
 
-def _clear(session_factory) -> None:
-    with session_factory() as s:
-        s.execute(text("DELETE FROM source.news_headlines"))
-        s.commit()
+class FakeSource:
+    def __init__(self, id_: str, items=None, error: str | None = None):
+        self.id = id_
+        self.items = items or {}
+        self.error = error
+
+    def headlines(self, query, since):
+        if self.error:
+            return Err(ProviderError(self.id, ErrorKind.UNAVAILABLE, self.error))
+        return Ok(self.items.get(query, []))
 
 
-def _add(session_factory, title, query, provider, source, link, published=NOW) -> None:
-    with session_factory() as s:
-        s.add(
-            NewsHeadline(
-                provider=provider,
-                source=source,
-                query=query,
-                title=title,
-                link=link,
-                published=published,
-                retrieved_at=NOW,
-            )
-        )
-        s.commit()
+def _h(title, link, source="Wire", when=NOW):
+    return SimpleNamespace(
+        provider="x",
+        source=source,
+        title=title,
+        link=link,
+        published=when,
+        retrieved_at=NOW,
+    )
 
 
-def test_unavailable_with_reason_when_nothing_is_stored(
-    client, session_factory
-) -> None:
-    _clear(session_factory)
-    body = client.get("/api/news").json()
-    assert body["status"] == "unavailable"
-    assert "news_refresh" in body["reason"]
-    assert body["rows"] == []
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from app.api.main import create_app
+
+    return TestClient(create_app(session_factory=None), client=("192.168.2.40", 50000))
 
 
-def test_rows_carry_spec_fields_and_feed_label(client, session_factory) -> None:
-    _clear(session_factory)
-    _add(
-        session_factory,
-        "Rates rise",
-        "federal reserve",
-        "gdelt",
-        "Example Wire",
-        "https://x.test/1",
+@pytest.fixture(autouse=True)
+def _fresh_cache(monkeypatch):
+    news._cache.clear()
+    yield
+    news._cache.clear()
+
+
+def _use(monkeypatch, sources):
+    monkeypatch.setattr(news, "_sources", lambda: sources)
+
+
+def test_live_rows_carry_feed_source_and_link(client, monkeypatch) -> None:
+    _use(
+        monkeypatch,
+        [FakeSource("gdelt", {"ACME": [_h("Acme beats", "https://x.test/a")]})],
+    )
+    body = client.get("/api/news", params={"instrument": "acme"}).json()
+    assert body["status"] == "ok"
+    row = body["rows"][0]
+    assert row["title"] == "Acme beats" and row["feed"] == "GDELT"
+    assert row["source_name"] == "Wire" and row["link"] == "https://x.test/a"
+    assert row["tickers"] == []
+
+
+def test_rss_keeps_only_items_matching_the_query(client, monkeypatch) -> None:
+    rss = FakeSource(
+        "rss",
+        {
+            "fed": [
+                _h("Fed holds rates", "https://x.test/1"),
+                _h("Oil up", "https://x.test/2"),
+            ]
+        },
+    )
+    _use(monkeypatch, [rss])
+    rows = client.get("/api/news", params={"q": "fed"}).json()["rows"]
+    assert [r["title"] for r in rows] == ["Fed holds rates"]
+
+
+def test_a_failing_source_is_reported_with_its_reason(client, monkeypatch) -> None:
+    _use(
+        monkeypatch,
+        [
+            FakeSource("gdelt", error="HTTP 429"),
+            FakeSource("rss", {"stock market": [_h("Stock market up", "https://x.test/u")]}),
+        ],
     )
     body = client.get("/api/news").json()
     assert body["status"] == "ok"
-    row = body["rows"][0]
-    assert row["title"] == "Rates rise"
-    assert row["source_name"] == "Example Wire" and row["feed"] == "GDELT"
-    assert row["link"] == "https://x.test/1" and row["published_at"] is not None
-    assert row["tickers"] == []
-    assert "GDELT" in body["sources_status"] and body["as_of"] is not None
+    assert body["sources_status"]["GDELT"]["ok"] is False
+    assert "429" in body["sources_status"]["GDELT"]["reason"]
+    assert body["sources_status"]["RSS"]["ok"] is True
 
 
-def test_text_instrument_and_feed_filters(client, session_factory) -> None:
-    _clear(session_factory)
-    _add(session_factory, "Acme beats", "ACME", "gdelt", "Wire One", "https://x.test/a")
-    _add(
-        session_factory,
-        "Markets calm",
-        "stock market",
-        "rss",
-        "Wire Two",
-        "https://x.test/b",
+def test_every_source_failing_is_unavailable(client, monkeypatch) -> None:
+    _use(
+        monkeypatch,
+        [FakeSource("gdelt", error="HTTP 503"), FakeSource("rss", error="timeout")],
     )
-    by_q = client.get("/api/news", params={"q": "markets"}).json()
-    assert [r["title"] for r in by_q["rows"]] == ["Markets calm"]
-    by_ticker = client.get("/api/news", params={"instrument": "acme"}).json()
-    assert [r["title"] for r in by_ticker["rows"]] == ["Acme beats"]
-    by_feed = client.get("/api/news", params={"source": "rss"}).json()
-    assert [r["feed"] for r in by_feed["rows"]] == ["RSS"]
+    body = client.get("/api/news").json()
+    assert body["status"] == "unavailable" and "503" in body["reason"]
+    assert body["rows"] == []
 
 
-def test_since_drops_older_rows_and_no_match_is_empty(client, session_factory) -> None:
-    _clear(session_factory)
-    old = NOW - dt.timedelta(days=10)
-    _add(
-        session_factory,
-        "Old",
-        "stock market",
-        "rss",
-        "Wire",
-        "https://x.test/old",
-        published=old,
+def test_answers_are_cached_for_five_minutes(client, monkeypatch) -> None:
+    calls = []
+
+    class Counting(FakeSource):
+        def headlines(self, query, since):
+            calls.append(query)
+            return Ok([])
+
+    _use(monkeypatch, [Counting("gdelt")])
+    client.get("/api/news", params={"q": "oil"})
+    client.get("/api/news", params={"q": "oil"})
+    assert calls == ["oil"]
+
+
+def test_nothing_is_written_to_the_database(client, monkeypatch) -> None:
+    _use(
+        monkeypatch,
+        [FakeSource("rss", {"stock market": [_h("Stock market up", "https://x.test/u")]})],
     )
-    _add(session_factory, "New", "stock market", "rss", "Wire", "https://x.test/new")
-    recent = client.get("/api/news", params={"since": "24h"}).json()
-    assert [r["title"] for r in recent["rows"]] == ["New"]
-    nothing = client.get("/api/news", params={"q": "zzz-none"}).json()
-    assert nothing["status"] == "ok" and nothing["rows"] == []
+    assert client.get("/api/news").json()["rows"]
+    assert not hasattr(news, "NewsHeadline")
