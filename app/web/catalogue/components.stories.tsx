@@ -79,3 +79,28 @@ export const BannerInfo = () => <Banner text="Notifications paused (development)
 export const BannerProblem = () => <Banner text="GIS unavailable" kind="problem" />;
 export const ToastInfo = () => <Toast text="Trade 1042 booked (SAMPLE DATA)" />;
 export const ToastError = () => <Toast text="Trade rejected: qty must be > 0" kind="error" />;
+
+// Added with #211 follow-up: remaining design-level states (components.md).
+import { NumberedRow, StaleBadge } from "../src/design";
+
+export const NumberedRowDefault = () => (
+  <table>
+    <tbody>
+      <NumberedRow n={3} label="Holdings (SAMPLE DATA)" href="/?cmd=PORT" />
+    </tbody>
+  </table>
+);
+export const NumberedRowNoLink = () => (
+  <table>
+    <tbody>
+      <NumberedRow n={12} label="No link (SAMPLE DATA)" />
+    </tbody>
+  </table>
+);
+export const StaleBadgeDefault = () => <StaleBadge reason="last close 2026-12-05 (SAMPLE DATA)" />;
+export const UnavailableNotFree = () => (
+  <UnavailableState reason="Options flow is not available free" source="SAMPLE DATA" variant="not_free" />
+);
+export const UnavailableNonUsFiler = () => (
+  <UnavailableState reason="Non-US filer: no 10-K or 10-Q" source="SAMPLE DATA" variant="non_us_filer" />
+);
