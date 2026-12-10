@@ -1,15 +1,18 @@
-"""Revenue growth centring and width study (issue #360, follow-up to revenue_band_study).
+"""Revenue growth centring and width study (issue #360, follow-up).
 
-The width-only study could not reach 80% revenue coverage on the development half, and its
-PIT pattern (too high at h1, too low at h3) points at the growth centre as well. This study
-sweeps a constant shift of the revenue growth range together with its width:
+The width-only study could not reach 80% revenue coverage on the development
+half, and its PIT pattern (too high at h1, too low at h3) points at the growth
+centre as well. This study sweeps a constant shift of the revenue growth range
+together with its width:
 
 1. Development half only. Other drivers stay at range_width 3.0.
-2. Grid: revenue_shift in SHIFTS (applied to growth low/base/high) x revenue_width in WIDTHS.
-3. Selection: among pairs whose pooled development revenue coverage at 80% reaches the target,
-   choose the smallest width, then the smallest |shift|. If none reaches it, choose the pair
-   with the highest coverage and flag it.
-4. Held-out evaluation of the chosen pair, once, with per-metric company-clustered bootstrap.
+2. Grid: revenue_shift in SHIFTS (applied to growth low/base/high) x
+   revenue_width in WIDTHS.
+3. Selection: among pairs whose pooled development revenue coverage at 80%
+   reaches the target, choose the smallest width, then the smallest |shift|.
+   If none reaches it, choose the pair with the highest coverage and flag it.
+4. Held-out evaluation of the chosen pair, once, with per-metric
+   company-clustered bootstrap.
 
     python scripts/research/revenue_centre_study.py --cache-dir DIR [--workers 4]
 """
@@ -32,15 +35,9 @@ from band_coverage_study import BASKET, _offline_fetch, _prepare_cache  # noqa: 
 from revenue_band_study import METRICS, RANGE_WIDTH, REVENUE_GRID, _summary  # noqa: E402
 
 OUT = ROOT / "docs" / "research" / "band-coverage" / "revenue-centre.json"
-SHIFTS = (
-    -0.04,
-    -0.03,
-    -0.02,
-    -0.01,
-    0.0,
-    0.01,
-    0.02,
-)  # grid extended after pass 1: optimum sat at the -0.02 edge
+# Grid extended after pass 1: the pass-1 optimum sat at the -0.02 edge.
+# Grid extended after pass 1: the pass-1 optimum sat at the -0.02 edge.
+SHIFTS = (-0.04, -0.03, -0.02, -0.01, 0.0, 0.01, 0.02)
 WIDTHS = REVENUE_GRID
 
 
@@ -62,7 +59,10 @@ def _run(args: tuple) -> tuple[tuple[float, float], object]:
 
 
 def choose_pair(sweep: list[tuple[float, float, float]], target: float):
-    """sweep holds (width, shift, dev revenue coverage). Returns (width, shift, cov, met)."""
+    """Pick (width, shift) from (width, shift, dev coverage) triples.
+
+    Returns (width, shift, coverage, target_met).
+    """
     ok = [s for s in sweep if s[2] >= target]
     if ok:
         w, sh, cov = min(ok, key=lambda s: (s[0], abs(s[1])))
