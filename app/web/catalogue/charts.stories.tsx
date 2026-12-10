@@ -1,6 +1,7 @@
 // Chart wrappers (components.md, Chart wrappers). Every series is a SAMPLE DATA fixture.
 import { CandleChart, LineChart, Sparkline, VolumeChart } from "../src/charts/wrappers";
 import { Banner } from "../src/design";
+import { MapEmbed } from "../src/charts/MapEmbed";
 
 const line = [
   { name: "SAMPLE A", points: [["2026-12-01", "100.00"], ["2026-12-02", "101.20"], ["2026-12-03", "99.80"]] as [string, string][] },
@@ -38,5 +39,11 @@ export const VolumeDefault = () => (
 export const SparklineDefault = () => (
   <Sparkline ariaLabel="Sample sparkline (SAMPLE DATA)" points={[["2026-12-01", "1"], ["2026-12-02", "2"], ["2026-12-03", "1.5"]]} />
 );
-// The map is a WebGL embed of the external GIS service (packages/geo). Its state, not the map, is shown here.
+// A blank style: the map renders with no tiles, so the catalogue needs no tile server or GIS service.
+const blankStyle = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#101418" } }] };
+export const MapDefault = () => (
+  <div style={{ height: 240 }}>
+    <MapEmbed style={blankStyle} camera={{ lat: 20, lon: 0, zoom: 1.5 }} />
+  </div>
+);
 export const MapGisUnavailable = () => <Banner text="GIS unavailable" kind="problem" />;
