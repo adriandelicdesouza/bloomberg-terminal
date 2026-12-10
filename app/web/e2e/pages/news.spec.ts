@@ -37,3 +37,21 @@ test("a query with no headlines says so", async ({ page }) => {
   await openNews(page, "NEWS zzz-none");
   await expect(page.getByText('No headlines for "zzz-none"')).toBeVisible();
 });
+
+test("a failed feed shows its own banner", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/news**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "ok",
+        rows: [],
+        sources_status: { GDELT: { ok: false, reason: "HTTP 429" }, RSS: { ok: true, reason: null } },
+        as_of: null,
+      }),
+    }),
+  );
+  await openNews(page, "NEWS");
+  await expect(page.getByText("GDELT unavailable: HTTP 429")).toBeVisible();
+});

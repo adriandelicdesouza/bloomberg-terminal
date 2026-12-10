@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clip, newsUrl, scopeOf, shortTime } from "./NewsPage";
+import { clip, feedBanners, newsUrl, scopeOf, shortTime } from "./NewsPage";
 
 describe("NEWS helpers", () => {
   it("reads the scope from the route: a query, a ticker, or ALL", () => {
@@ -22,5 +22,18 @@ describe("NEWS helpers", () => {
   it("cuts a headline at 100 characters", () => {
     expect(clip("short")).toBe("short");
     expect(clip("x".repeat(150)).length).toBe(100);
+  });
+
+  it("names each failed feed in the banner text", () => {
+    const status = {
+      GDELT: { ok: false, reason: "HTTP 429" },
+      RSS: { ok: true, reason: null },
+    };
+    expect(feedBanners(status)).toEqual(["GDELT unavailable: HTTP 429"]);
+    expect(feedBanners(undefined)).toEqual([]);
+  });
+
+  it("asks for a larger page on MORE, never past the API limit", () => {
+    expect(newsUrl({}, "all", "7d", 100)).toBe("/api/news?since=7d&limit=100");
   });
 });
