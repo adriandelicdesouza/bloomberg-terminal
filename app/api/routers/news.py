@@ -97,7 +97,9 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
         if cooling and time.monotonic() < cooling[0]:
             status[label] = {"ok": False, "reason": cooling[1]}
             continue
-        for query in queries:
+        # The RSS feed is fixed and ignores the query: fetch it once, filter below.
+        calls = [queries[0]] if source.id == "rss" else queries
+        for query in calls:
             result = source.headlines(query, since)
             if isinstance(result, Err):
                 reason = result.error.message
@@ -112,8 +114,10 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
                 break
             status.setdefault(label, {"ok": True, "reason": None})
             for h in result.value:
-                if source.id == "rss" and query.lower() not in h.title.lower():
-                    continue  # the RSS feed is fixed: keep only what matches the query
+                if source.id == "rss" and not any(
+                    q.lower() in h.title.lower() for q in queries
+                ):
+                    continue  # keep only the items that match one of the queries
                 rows.setdefault(
                     h.link,
                     {
