@@ -82,10 +82,14 @@ services:
       FRED_API_KEY: ${FRED_API_KEY:-}
       PRICE_BENCHMARKS: ${PRICE_BENCHMARKS:-SPY,QQQ}
       PRICES_LOOKBACK_DAYS: ${PRICES_LOOKBACK_DAYS:-7}
+      # FX 15-minute pull (#142). The Parquet store is the host's forex data directory,
+      # mounted below; the same directory the legacy fx timers write during parity.
+      FOREX_DATA_DIR: /srv/forex-data
     secrets:
       - postgres_password
     volumes:
       - pgbackups:/backups
+      - ${FOREX_DATA_HOST_DIR:?set FOREX_DATA_HOST_DIR in the env file (see infra/README.md)}:/srv/forex-data
     healthcheck:
       test: ["CMD", "python", "-m", "app.worker", "--check"]
       interval: 30s

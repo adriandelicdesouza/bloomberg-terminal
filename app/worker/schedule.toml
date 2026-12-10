@@ -60,3 +60,8 @@ daily = true
 cron = "*/2 * * * *"
 description = "Fill prices, filings and options for tickers with no stored data"
 daily = false
+
+# FX 15-minute pull (#142), ported from fx-live-pull.timer: :06 :21 :36 :51 each hour.
+# Skips when FX is closed; 'days' (default 2) is the window, and 30 gives a backfill.
+[jobs.forex_live_pull]
+cron = "6,21,36,51 * * * *"
