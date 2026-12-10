@@ -569,6 +569,24 @@ def test_nav_history_unavailable_when_empty(client):
 
 
 @needs_db
+def test_nav_history_items_carry_source_and_written_at(client, session_factory):
+    _clear_views(session_factory)
+    _add_nav(
+        session_factory,
+        nav="1000.0000",
+        day="10.0000",
+        total="50.0000",
+        on=dt.date(2026, 12, 4),
+    )
+    body = client.get("/api/pf/nav-history?account=MAIN").json()
+    assert body["status"] == "ok"
+    item = body["items"][0]
+    assert item["source"] == "computed: ledger and stored marks"
+    assert item["as_of_date"] == "2026-12-04"
+    assert item["written_at"] is not None
+
+
+@needs_db
 def test_trade_reversal_appends_opposite_and_refuses_twice(client):
     iid = _instrument(client, "REV")
     made = client.post(

@@ -229,6 +229,9 @@ def nav_history(session: SessionDep, account: str = "MAIN", limit: int = 365) ->
                 "day_pnl_usd": money(r.day_pnl_usd),
                 "total_pnl_usd": money(r.total_pnl_usd),
                 "cash_by_currency": r.cash_by_currency or {},
+                # Computed from the ledger and stored marks (#498).
+                "source": "computed: ledger and stored marks",
+                "written_at": r.written_at.isoformat() if r.written_at else None,
             }
             for r in rows
         ],
