@@ -27,6 +27,21 @@ export interface LayerRow {
   default_visible: boolean;
 }
 
+/** One record of GET /api/geo/layers as the GIS service returns it (passed through; no legend or default visibility). */
+export interface RawLayer {
+  id: string;
+  label: string;
+  [field: string]: unknown;
+}
+
+/**
+ * Adapts the GIS layer records to LayerRow. The service sends no legend and no default
+ * visibility, so every layer has an empty legend and starts hidden. Nothing is invented.
+ */
+export function toLayerRows(raw: RawLayer[] | undefined): LayerRow[] {
+  return (raw ?? []).map((l) => ({ id: l.id, label: l.label, legend: [], default_visible: false }));
+}
+
 export interface LocationRow {
   id: string;
   name: string;
@@ -153,7 +168,7 @@ export function FeaturePanel({ state, attributes }: { state: ReturnType<typeof l
 
 export function GeoPage({ route }: Partial<PageProps> = {}) {
   const style = useLoaded<unknown>(["geo", "style"], "/api/geo/style", MINUTE);
-  const layers = useLoaded<{ rows: LayerRow[] }>(["geo", "layers"], "/api/geo/layers", MINUTE);
+  const layers = useLoaded<{ levels: unknown; layers: RawLayer[] }>(["geo", "layers"], "/api/geo/layers", MINUTE);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   const [visibility, setVisibility] = useState<Record<string, boolean>>({});
   const map = useRef<MapEmbedHandle>(null);
@@ -166,7 +181,7 @@ export function GeoPage({ route }: Partial<PageProps> = {}) {
   const camera = parseCamera(query);
 
   const gisDown = style.data?.kind === "unavailable" ? gisReason(style.data.reason) : null;
-  const layerRows = layers.data?.kind === "ok" ? layers.data.data.rows : [];
+  const layerRows = layers.data?.kind === "ok" ? toLayerRows(layers.data.data.layers) : [];
   const layerState = gisDown ? { kind: "empty" as const, message: "No layers while GIS is unavailable" } : loadedState(layers);
 
   // Page keys (single characters, codes.ts): + and - zoom, 0 resets the view, L focuses the layer list.
