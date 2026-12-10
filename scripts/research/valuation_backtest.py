@@ -1,15 +1,16 @@
-"""Valuation backtest: where the market price sat against the model's value, at each past year-end.
+"""Valuation backtest: market price against the model's value, at each year-end.
 
 Research only. Nothing here is stored in the platform database.
 
 - Filings: the offline SEC companyfacts cache (no network for filings).
-- Prices: Yahoo daily chart via nd_geometry.prices.fetch_prices, cached under --price-cache. The owner
-  approved yfinance-family price data for this research (2026-12-10); its terms are the owner's call.
-- Model: nd_geometry.backtest.price_check, the same belief DCF the geometry package uses.
-  Caveat: this is the geometry DCF, not the production erp_engine valuation. Read the result as a
-  test of the belief model's structure, not of the production base case.
+- Prices: Yahoo daily chart via nd_geometry.prices.fetch_prices, cached under
+  --price-cache. The owner approved this research use (2026-12-10); its terms
+  are the owner's call.
+- Model: nd_geometry.backtest.price_check, the belief DCF the geometry package
+  uses. Caveat: this is not the production erp_engine valuation. Read the result
+  as a test of the belief model's structure, not of the production base case.
 
-    python scripts/research/valuation_backtest.py --cache-dir DIR --price-cache DIR [--tickers ...]
+    python scripts/research/valuation_backtest.py --cache-dir DIR --price-cache DIR
 """
 
 from __future__ import annotations
