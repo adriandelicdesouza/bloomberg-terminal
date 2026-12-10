@@ -93,7 +93,9 @@ def test_a_failing_source_is_reported_with_its_reason(client, monkeypatch) -> No
         monkeypatch,
         [
             FakeSource("gdelt", error="HTTP 429"),
-            FakeSource("rss", {"stock market": [_h("Stock market up", "https://x.test/u")]}),
+            FakeSource(
+                "rss", {"stock market": [_h("Stock market up", "https://x.test/u")]}
+            ),
         ],
     )
     body = client.get("/api/news").json()
@@ -130,7 +132,33 @@ def test_answers_are_cached_for_five_minutes(client, monkeypatch) -> None:
 def test_nothing_is_written_to_the_database(client, monkeypatch) -> None:
     _use(
         monkeypatch,
-        [FakeSource("rss", {"stock market": [_h("Stock market up", "https://x.test/u")]})],
+        [
+            FakeSource(
+                "rss", {"stock market": [_h("Stock market up", "https://x.test/u")]}
+            )
+        ],
     )
     assert client.get("/api/news").json()["rows"]
     assert not hasattr(news, "NewsHeadline")
+
+
+def test_headlines_are_tagged_with_the_symbols_they_name(client, monkeypatch) -> None:
+    _use(
+        monkeypatch,
+        [
+            FakeSource(
+                "rss",
+                {
+                    "stock market": [
+                        _h("Stock market: ACME beats; NVDA slips", "https://x.test/t"),
+                        _h("Stock market: ACMEX fund", "https://x.test/u"),
+                    ]
+                },
+            )
+        ],
+    )
+    monkeypatch.setattr(news, "_known_symbols", lambda request: {"ACME", "NVDA"})
+    rows = client.get("/api/news", params={"q": "stock market"}).json()["rows"]
+    tags = {r["title"]: r["tickers"] for r in rows}
+    assert tags["Stock market: ACME beats; NVDA slips"] == ["ACME", "NVDA"]
+    assert tags["Stock market: ACMEX fund"] == []
