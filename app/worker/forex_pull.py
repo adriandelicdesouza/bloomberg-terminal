@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import hashlib
 from collections.abc import Mapping
 from typing import Any
 
 from forex.fxdata import cli as fxcli
+from forex.fxdata import dukascopy as dk
 from forex.fxdata import store
 from forex.paths import DATA_DIR
 
@@ -25,6 +27,13 @@ from app.worker.jobs import Job, TransientError, register, slot_key
 NAME = "forex_live_pull"
 DEFAULT_DAYS = 2
 MAX_DAYS = 60  # covers a 30-day backfill; larger windows are not a schedule
+
+
+def _digest(path) -> str | None:
+    """Content hash of a raw day file, or None when it is absent."""
+    if not path.exists():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _days(params: Mapping[str, Any]) -> int:
@@ -48,10 +57,15 @@ def _job(params: Mapping[str, Any]) -> Mapping[str, int]:
     try:
         end = dt.datetime.now(dt.UTC).date()
         days = [end - dt.timedelta(days=i) for i in range(n - 1, -1, -1)]
+        before = {d: _digest(dk.raw_path(d)) for d in days}
         counts, failed = fxcli.fetch_range(days, force=bool(params.get("force", False)))
-        months = sorted({(d.year, d.month) for d in days})
+        # Rebuild only months whose raw day files changed. A re-download that matches
+        # what is stored (the usual case for the last two days) costs no rebuild.
+        changed = {
+            (d.year, d.month) for d in days if _digest(dk.raw_path(d)) != before[d]
+        }
         built = 0
-        for y, m in months:
+        for y, m in sorted(changed):
             if store.build_month(y, m, log=fxcli.log) is not None:
                 built += 1
     finally:

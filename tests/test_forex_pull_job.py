@@ -86,3 +86,26 @@ def test_job_is_registered_under_its_name() -> None:
     from app.worker.jobs import REGISTRY
 
     assert "forex_live_pull" in REGISTRY
+
+
+def test_only_months_with_changed_raw_files_are_rebuilt(
+    fake, monkeypatch, tmp_path
+) -> None:
+    from forex.fxdata import dukascopy as dk
+
+    monkeypatch.setattr(dk, "RAW", tmp_path / "raw")
+    today = dt.datetime.now(dt.UTC).date()
+    yesterday = today - dt.timedelta(days=1)
+    for d in (today, yesterday):
+        p = dk.raw_path(d)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"old")
+
+    def fetch_range(days, force=False, workers=1):
+        # Today's file changes; yesterday's re-download matches what is stored.
+        dk.raw_path(today).write_bytes(b"new")
+        return {"ok": 1, "cached": 1}, []
+
+    monkeypatch.setattr(fxcli, "fetch_range", fetch_range)
+    forex_pull._job({})
+    assert fake["build"] == [(today.year, today.month)]
