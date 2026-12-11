@@ -157,6 +157,12 @@ def derive(
 ) -> Assumptions:
     """Build the assumptions or raise :class:`Unavailable` with the reason."""
     if len(years) < CAGR_YEARS + 1:
+        if not years:
+            raise Unavailable(
+                "the filings report no revenue and operating income in the lines the "
+                "valuation reads (revenue, operating income, or pretax income plus "
+                "interest); the statements tab shows what was filed"
+            )
         raise Unavailable(
             f"needs {CAGR_YEARS + 1} annual periods with revenue and operating income; "
             f"{len(years)} stored"
@@ -175,7 +181,11 @@ def derive(
     if revenue_0 is None or revenue_0 <= 0:
         raise Unavailable("latest annual revenue is not positive")
     if cash is None:
-        raise Unavailable("no cash balance reported for the latest year")
+        raise Unavailable(
+            "no cash balance in the lines the valuation reads (cash and cash "
+            "equivalents, cash and due from banks, cash and short-term investments); "
+            "it is not assumed to be zero"
+        )
     notes: list[Note] = []
     flags: list[str] = []
     as_of = latest.end.isoformat()

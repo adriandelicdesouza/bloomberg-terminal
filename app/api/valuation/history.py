@@ -18,11 +18,18 @@ FLOW_TAGS: dict[str, list[str]] = {
     "revenue": [
         "Revenues",
         "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
         "SalesRevenueNet",
+        "SalesRevenueGoodsNet",
+        "RevenuesNetOfInterestExpense",  # banks
+        "InterestAndDividendIncomeOperating",  # banks
+        "RealEstateRevenueNet",  # REITs
+        "OperatingRevenue",
     ],
-    "ebit": ["OperatingIncomeLoss"],
+    "ebit": ["OperatingIncomeLoss", "OperatingIncomeLossFromContinuingOperations"],
     "interest_expense": ["InterestExpense", "InterestExpenseNonoperating"],
     "pretax": [
+        "IncomeLossBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
     ],
@@ -56,7 +63,13 @@ FLOW_TAGS: dict[str, list[str]] = {
 }
 INSTANT_TAGS: dict[str, list[str]] = {
     # Banks report cash and due-from-banks instead of cash and equivalents.
-    "cash": ["CashAndCashEquivalentsAtCarryingValue", "CashAndDueFromBanks"],
+    "cash": [
+        "CashAndCashEquivalentsAtCarryingValue",
+        "CashAndDueFromBanks",
+        "CashCashEquivalentsAndShortTermInvestments",
+        "Cash",
+        "CashAndCashEquivalentsAtCarryingValueIncludingDiscontinuedOperations",
+    ],
     "sti": ["MarketableSecuritiesCurrent", "ShortTermInvestments"],
     "current_assets": ["AssetsCurrent"],
     "current_liabilities": ["LiabilitiesCurrent"],
