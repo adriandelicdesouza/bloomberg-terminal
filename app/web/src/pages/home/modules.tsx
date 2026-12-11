@@ -78,8 +78,8 @@ export const HOME_MODULES: HomeModule[] = [
       return (
         <div>
           {items.map((item, i) => {
-            const row = item as { ticker?: string; symbol?: string; security?: string };
-            return <Line key={i} label={row.ticker ?? row.symbol ?? row.security ?? `Item ${i + 1}`} value="" />;
+            const row = item as { name?: string | null; display_symbol?: string | null };
+            return <Line key={i} label={row.name || "Name not stored"} value={row.display_symbol ?? ""} />;
           })}
         </div>
       );

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ok, SAMPLE, stale, unavailable, warming } from "../../fixtures/sample";
-import { AddPanel, parseArg, WatchlistPanel, type WatchRow } from "./WlPage";
+import { AddPanel, parseArg, toWatchRow, WatchlistPanel, type WatchRow } from "./WlPage";
 
 const row = (over: Partial<WatchRow> = {}): WatchRow => ({
   id: "1",
@@ -40,6 +40,24 @@ describe("WL table", () => {
 
   it("shows the empty line", () => {
     expect(renderToStaticMarkup(<WatchlistPanel state={{ kind: "default" }} rows={[]} />)).toContain("Watchlist is empty · type WL ADD &lt;TICKER&gt;");
+  });
+});
+
+describe("WL security name", () => {
+  it("a row with a name renders the name with the ticker beside it, not an Item label", () => {
+    const html = renderToStaticMarkup(<WatchlistPanel state={{ kind: "default" }} rows={[row({ display_name: "NVIDIA Corp", ticker: "NVDA" })]} />);
+    expect(html).toContain("NVIDIA Corp NVDA");
+    expect(html).not.toContain("Item");
+    expect(html).not.toContain("#");
+  });
+
+  it("a null name shows Name not stored, never an index or an id", () => {
+    const watch = toWatchRow({ instrument_id: 42, display_symbol: "NVDA", name: null, note: null, tags: [], added_at: "2026-11-02", last: null, day_pct: null, as_of: null, source: null, closes: [] });
+    const html = renderToStaticMarkup(<WatchlistPanel state={{ kind: "default" }} rows={[watch]} />);
+    expect(html).toContain("Name not stored");
+    expect(html).not.toContain("Item");
+    expect(html).not.toContain("#42");
+    expect(html).not.toContain("Instrument 42");
   });
 });
 
