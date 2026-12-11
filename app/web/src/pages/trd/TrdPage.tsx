@@ -101,6 +101,16 @@ export function toTradeRow(t: TradeItem): TradeRow {
 
 type InstrumentMatch = ResolveMatch;
 
+interface ContractValue {
+  underlying: string | null;
+  right: string;
+  strike: string;
+  expiry: string;
+  style: string;
+  multiplier: number;
+}
+type ContractResponse = { status: "ok"; value: ContractValue } | { status: "unavailable"; reason: string };
+
 export interface TradeForm {
   side: "BUY" | "SELL";
   instrument: string;
@@ -516,6 +526,28 @@ export function TrdPage() {
       setMarketHint("market price unavailable");
     }
   };
+  /** Fill the option fields from the stored contract, so they match what booking checks. */
+  const fillContract = async (id: number) => {
+    try {
+      const c = await queryClient.fetchQuery({
+        queryKey: ["option-contract", id],
+        queryFn: () => getJson<ContractResponse>(`/api/instruments/${id}/contract`),
+        staleTime: 300_000,
+      });
+      if (c.status === "ok") {
+        setForm((f) => ({
+          ...f,
+          underlying: c.value.underlying ?? "",
+          right: c.value.right === "PUT" ? "PUT" : "CALL",
+          strike: c.value.strike,
+          expiry: c.value.expiry,
+          style: c.value.style === "European" ? "European" : "American",
+        }));
+      }
+    } catch {
+      // No contract to fill: the option fields stay as typed, and booking still checks them.
+    }
+  };
   const pick = (s: PickedSecurity) => {
     pickSeq.current += 1;
     set("instrument", s.ticker);
@@ -524,6 +556,7 @@ export function TrdPage() {
     setResolved([s.name, s.currency].filter((part) => part).join(" · "));
     setPickerOpen(false);
     void fillMarket(s.id);
+    if (s.kind === "option") void fillContract(s.id);
   };
   const [show, setShow] = useQueryParam("show", "all");
   const [page, setPage] = useState(0);
@@ -631,6 +664,7 @@ export function TrdPage() {
         setResolvedId(m.id);
         setResolvedKind(m.kind);
         void fillMarket(m.id);
+        if (m.kind === "option") void fillContract(m.id);
         setResolved([m.name, m.exchange, m.currency].filter((part) => part).join(" · "));
       } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");

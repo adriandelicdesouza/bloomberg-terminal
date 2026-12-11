@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.api.cik import SEC_SOURCE, resolve_cik, stored_cik
 from app.api.db.models_market import PriceDaily, QuoteSnapshot
-from app.api.db.models_ref import Exchange, Instrument
+from app.api.db.models_ref import Exchange, Instrument, OptionContract
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.val import Val, ok_val, unavailable_val
 from app.worker import ondemand
@@ -353,6 +353,32 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
         "source": inst.source,
         "as_of": item["retrieved_at"],
         "reason": None,
+    }
+
+
+@router.get("/{instrument_id}/contract")
+def option_contract(instrument_id: int, session: SessionDep) -> dict:
+    """The stored contract for an option, in the trade form's terms. The booker
+    fills its option fields from it. Not an option: unavailable."""
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    if inst.kind != "option":
+        return {"status": "unavailable", "reason": "not an option"}
+    c = session.get(OptionContract, instrument_id)
+    if c is None:
+        return {"status": "unavailable", "reason": "no contract stored for this option"}
+    und = session.get(Instrument, c.underlying_instrument_id)
+    return {
+        "status": "ok",
+        "value": {
+            "underlying": und.display_symbol if und else None,
+            "right": "CALL" if c.right == "C" else "PUT",
+            "strike": str(c.strike),
+            "expiry": c.expiry.isoformat(),
+            "style": c.style,
+            "multiplier": c.multiplier,
+        },
     }
 
 
