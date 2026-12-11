@@ -37,6 +37,14 @@ async function openAlrt(page: Page) {
   await type(page, "ALRT");
 }
 
+/** Open ALRT and wait until the page and its mocked rows are on screen, so typed commands find them. */
+async function openAlrtReady(page: Page) {
+  await openAlrt(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Alerts");
+  await expect(page.locator('tr[data-row="11"]')).toBeVisible();
+  await expect(page.locator('tr[data-row="61"]')).toBeVisible();
+}
+
 test("typing ALRT opens the alerts page", async ({ page }) => {
   await mockApi(page);
   await openAlrt(page);
@@ -53,7 +61,7 @@ test("ALRT shows the API reason and no sample values when the API is unavailable
 
 test("ACK numbers match the table rows, not the unacknowledged list", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   // Row 11 is acknowledged, so the first ACK button belongs to row 12 (AAPL).
   await expect(page.locator('tr[data-row="12"]')).toContainText("AAPL");
   await expect(page.locator('button[data-cmd="ACK 12"]')).toHaveText("ACK 12");
@@ -62,7 +70,7 @@ test("ACK numbers match the table rows, not the unacknowledged list", async ({ p
 
 test("typed ACK NN acknowledges the row shown with that number", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   const posted = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/alerts/events/2/ack"));
   await type(page, "ACK 12");
   await posted;
@@ -70,7 +78,7 @@ test("typed ACK NN acknowledges the row shown with that number", async ({ page }
 
 test("the ACK button dispatches the same command as typing it", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   const posted = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/alerts/events/2/ack"));
   await page.locator('button[data-cmd="ACK 12"]').click();
   await posted;
@@ -78,7 +86,7 @@ test("the ACK button dispatches the same command as typing it", async ({ page })
 
 test("ACK on an acknowledged row says so and sends nothing", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   let posts = 0;
   page.on("request", (r) => {
     if (r.method() === "POST") posts += 1;
@@ -90,7 +98,7 @@ test("ACK on an acknowledged row says so and sends nothing", async ({ page }) =>
 
 test("DEL NN asks for Y, and Y deletes the rule", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   await type(page, "DEL 61");
   await expect(page.getByText("Type Y to delete rule 61")).toBeVisible();
   const deleted = page.waitForRequest((r) => r.method() === "DELETE" && r.url().endsWith("/api/alerts/rules/7"));
@@ -100,7 +108,7 @@ test("DEL NN asks for Y, and Y deletes the rule", async ({ page }) => {
 
 test("the DEL button asks for confirmation through its Y button", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   let deletes = 0;
   page.on("request", (r) => {
     if (r.method() === "DELETE") deletes += 1;
@@ -115,14 +123,14 @@ test("the DEL button asks for confirmation through its Y button", async ({ page 
 
 test("Y with nothing to confirm sends nothing", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   await type(page, "Y");
   await expect(page.getByText("Nothing to confirm")).toBeVisible();
 });
 
 test("1 and 3 focus the New Rule fields", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   await type(page, "1");
   await expect(page.getByRole("textbox", { name: "Security" })).toBeFocused();
   await type(page, "3");
@@ -139,7 +147,7 @@ test("<TICKER> ALRT prefills the New Rule security", async ({ page }) => {
 
 test("the Events menu offers the unacknowledged filter and Acknowledge all", async ({ page }) => {
   await mockAlerts(page);
-  await openAlrt(page);
+  await openAlrtReady(page);
   await page.getByRole("button", { name: "Events ▾" }).click();
   await expect(page.getByRole("menuitem", { name: "Acknowledge all" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Show: unacknowledged" })).toBeVisible();

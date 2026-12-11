@@ -106,6 +106,7 @@ test("typing a row number opens that article in a new tab", async ({ page }) => 
   await mockNews(page, 2);
   await openNews(page, "NEWS");
   await page.context().route("https://example.test/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>article</p>" }));
+  await expect(page.locator('tr[data-row="11"]')).toBeVisible();
   const popup = page.waitForEvent("popup");
   await type(page, "11");
   expect((await popup).url()).toBe("https://example.test/article-0");
@@ -114,6 +115,7 @@ test("typing a row number opens that article in a new tab", async ({ page }) => 
 test("S cycles the source filter and refetches", async ({ page }) => {
   await mockNews(page, 1);
   await openNews(page, "NEWS");
+  await expect(page.locator('tr[data-row="11"]')).toBeVisible();
   const filtered = page.waitForRequest((r) => r.url().includes("source=gdelt"));
   await type(page, "S");
   await filtered;
@@ -122,6 +124,7 @@ test("S cycles the source filter and refetches", async ({ page }) => {
 test("a ticker in the Tickers column dispatches that ticker", async ({ page }) => {
   await mockNews(page, 1);
   await openNews(page, "NEWS");
+  await expect(page.locator('button[data-cmd="AAPL"]')).toBeVisible();
   const lookup = page.waitForRequest((r) => r.url().includes("/api/instruments/resolve?q=AAPL"));
   await page.locator('button[data-cmd="AAPL"]').click();
   await lookup;
