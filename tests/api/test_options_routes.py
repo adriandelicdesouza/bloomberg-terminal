@@ -92,18 +92,26 @@ def _seed_chain(
 
 
 def test_expiries_ok_lists_future_expiries(client, session_factory):
+    # Only expiries in the newest chain snapshot are listed: the chain serves that one.
     expiry = _today() + dt.timedelta(days=30)
+    later = _today() + dt.timedelta(days=90)
+    now = dt.datetime.now(dt.UTC)
     with session_factory() as s:
         stock = add_stock(s, "EXPOK")
-        add_contract(s, stock, "100", "C", expiry)
-        add_contract(s, stock, "100", "P", expiry)
-        add_contract(s, stock, "120", "C", _today() + dt.timedelta(days=90))
+        c1 = add_contract(s, stock, "100", "C", expiry)
+        c2 = add_contract(s, stock, "100", "P", expiry)
+        c3 = add_contract(s, stock, "120", "C", later)
+        add_snapshot(s, stock, c1, now, "1.00", "1.20")
+        add_snapshot(s, stock, c2, now, "1.00", "1.20")
+        add_snapshot(s, stock, c3, now, "2.00", "2.20")
+        # Listed but not snapshotted: must not be offered, the chain cannot show it.
+        add_contract(s, stock, "110", "C", _today() + dt.timedelta(days=5))
         s.commit()
     body = client.get("/api/options/EXPOK/expiries").json()
     assert body["status"] == "ok"
     assert [e["date"] for e in body["expiries"]] == [
         expiry.isoformat(),
-        (_today() + dt.timedelta(days=90)).isoformat(),
+        later.isoformat(),
     ]
     assert body["expiries"][0]["days"] == 30
     assert body["expiries"][0]["listed"] is True
@@ -117,7 +125,8 @@ def test_expiries_empty_when_no_options_stored(client, session_factory):
     body = client.get("/api/options/EXPNONE/expiries").json()
     assert body["status"] == "unavailable"
     assert body["expiries"] == []
-    assert "No listed options stored for EXPNONE" in body["reason"]
+    # No snapshot at all: the same reason the chain endpoint gives.
+    assert "no chain snapshot stored" in body["reason"]
 
 
 def test_expiries_unknown_security_is_unavailable(client):
