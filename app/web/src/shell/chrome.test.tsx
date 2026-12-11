@@ -113,3 +113,32 @@ describe("SET page", () => {
     expect(html).not.toMatch(/value="[^"]+"/);
   });
 });
+
+describe("QuoteStrip change", () => {
+  it("shows the change to 2 decimals with a down arrow when the change is negative, even above the last close", () => {
+    const quote = {
+      status: "ok" as const,
+      source: "test",
+      as_of: "2026-12-10T23:32:00Z",
+      value: {
+        last: "164.99",
+        change: "-6.77999878",
+        at: "2026-12-10T23:32:00Z",
+        delay: "delayed" as const,
+        bid: null,
+        ask: null,
+        volume: "5472900",
+        open: "166.00",
+        high: "168.00",
+        low: "164.55",
+        valueTraded: "902973801.05",
+      },
+    };
+    const out = renderToStaticMarkup(<QuoteStrip ticker="TGT" exchange="" currency="USD" quote={quote as never} />);
+    expect(out).toContain("-6.78");
+    expect(out).not.toContain("-6.77999878");
+    expect(out).toContain("↓");
+    expect(out).not.toContain("↑");
+    expect(out).toContain("902,973,801.05");
+  });
+});
