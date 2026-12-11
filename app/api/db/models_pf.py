@@ -449,3 +449,28 @@ class NavDaily(Base):
     written_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class IntegrityLog(Base):
+    """Append-only log of trade changes (migration 0021).
+
+    A trigger refuses UPDATE and DELETE.
+    """
+
+    __tablename__ = "integrity_log"
+    __table_args__ = (
+        Index("ix_pf_integrity_log_entity", "entity", "entity_id"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    logged_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    actor: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    entity: Mapped[str] = mapped_column(Text)
+    entity_id: Mapped[int | None] = mapped_column(BigInteger)
+    before_value: Mapped[Any | None] = mapped_column(JSONB)
+    after_value: Mapped[Any | None] = mapped_column(JSONB)
+    reason: Mapped[str | None] = mapped_column(Text)
