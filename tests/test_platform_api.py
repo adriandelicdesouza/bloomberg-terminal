@@ -894,3 +894,37 @@ def test_market_overview_movers_from_stored_closes(client, session_factory):
     assert movers["MDN"]["chg_pct"]["value"] == "-10.00"
     assert [m["symbol"] for m in value["movers"]][0] == "MUP"
     _clear_views(session_factory)
+
+
+@needs_db
+def test_resolve_adds_a_listing_in_any_iso_currency(client, monkeypatch):
+    from platform_data.adapters import yahoo_quote
+
+    monkeypatch.setattr(
+        yahoo_quote,
+        "lookup_security",
+        lambda symbol: yahoo_quote.YahooSecurity(
+            symbol=symbol, name="Test Hong Kong Co", currency="HKD"
+        ),
+    )
+    hit = client.get("/api/instruments/resolve?q=HKTEST").json()
+    assert [m["ticker"] for m in hit["matches"]] == ["HKTEST"]
+    assert hit["matches"][0]["currency"] == "HKD"
+
+
+@needs_db
+def test_resolve_names_an_unsupported_currency_instead_of_not_found(
+    client, monkeypatch
+):
+    from platform_data.adapters import yahoo_quote
+
+    monkeypatch.setattr(
+        yahoo_quote,
+        "lookup_security",
+        lambda symbol: yahoo_quote.YahooSecurity(
+            symbol=symbol, name="Test Co", currency="XZZ"
+        ),
+    )
+    res = client.get("/api/instruments/resolve?q=XZTEST")
+    assert res.status_code == 422
+    assert "XZZ" in res.json()["detail"]
