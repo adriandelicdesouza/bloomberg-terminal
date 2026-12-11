@@ -45,7 +45,6 @@ dropdb -h <host> -U platform scratch_restore
 |---|---|---|---|
 | `prices_fx_daily` | `app/worker/prices.py` | last `PRICES_LOOKBACK_DAYS` (7) to the slot date; key `prices_fx_daily:<date>` | yfinance closes, FRED H.10 FX with yfinance fallback |
 | `filings_check` | `app/worker/filings.py` | SEC submissions diff for US filers; key `filings_check:<date>` | SEC EDGAR (needs `SEC_USER_AGENT`) |
-| `hydrate_new` | `app/worker/hydrate.py` | every 2 minutes; instruments with no stored close: 400 days of closes, CIK and filings, one chain snapshot and surface; a failed stage is flagged `hydrate_failed`, retry after a day | yfinance, SEC EDGAR |
 | `revalue_rescore` | `app/worker/revalue.py` | NAV per account per date into `pf.nav_daily`; key `revalue_rescore:<date>` | stored `market.prices_daily` and `market.fx_daily` |
 
 Backfill runs the same code over a window, for example:

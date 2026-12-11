@@ -40,6 +40,7 @@ from app.api.vals import (
     ok,
     resolve_underlying,
 )
+from app.worker import ondemand
 
 router = APIRouter(prefix="/api/options", tags=["options"])
 
@@ -333,6 +334,8 @@ def expiries(id: str, session: SessionDep) -> dict:
             "source": None,
             "as_of": None,
         }
+    # Load this company's option chain now if a search just created it.
+    loaded = ondemand.ensure("chain", u.id)
     today = dt.date.today()
     # Only expiries in the newest chain snapshot, the one the chain serves. An expiry
     # outside it opens as "no chain snapshot stored". The snapshot job skips
@@ -345,7 +348,7 @@ def expiries(id: str, session: SessionDep) -> dict:
     if last_ts is None:
         return {
             "status": "unavailable",
-            "reason": "no chain snapshot stored yet",
+            "reason": loaded.reason or "no chain snapshot stored yet",
             "expiries": [],
             "source": None,
             "as_of": None,
@@ -398,6 +401,7 @@ def chain(
     u = resolve_underlying(session, id)
     if u is None:
         return _chain_unavailable(f"unknown security {id}")
+    loaded = ondemand.ensure("chain", u.id)
     today = dt.date.today()
     days = (expiry - today).days
     if days <= 0:
@@ -408,7 +412,9 @@ def chain(
         )
     )
     if last_ts is None:
-        return _chain_unavailable(f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet")
+        return _chain_unavailable(
+            loaded.reason or f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet"
+        )
     stmt = (
         select(OptionChainSnapshot, OptionContract)
         .join(

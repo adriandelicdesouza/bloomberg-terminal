@@ -28,6 +28,7 @@ from app.api.db.models_ref import Instrument, InstrumentIdentifier
 from app.api.db.models_source import Filing, Holding13F, InsiderTx, ReportedFact
 from app.api.db.models_source import ShortInterest as ShortRow
 from app.api.deps import SessionDep, iso, money, not_found
+from app.worker import ondemand
 
 router = APIRouter(prefix="/api/fa", tags=["security"])
 
@@ -544,6 +545,8 @@ def statements(
         return _envelope("unavailable", problem, **empty, as_of=None, flags=[]) | {
             "lines": []
         }
+    # Load this company's SEC facts now if a search just created it.
+    loaded = ondemand.ensure("facts", instrument_id)
     cik, problem = _cik(session, instrument_id)
     if cik is None:
         return _envelope("unavailable", problem, **empty, as_of=None, flags=[])
@@ -553,7 +556,7 @@ def statements(
     if not periods:
         return _envelope(
             "unavailable",
-            "no SEC facts stored for this instrument",
+            loaded.reason or "no SEC facts stored for this instrument",
             **empty,
             as_of=None,
             flags=[],
