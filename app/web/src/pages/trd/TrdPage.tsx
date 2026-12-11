@@ -112,7 +112,17 @@ export interface TradeForm {
   currency: string;
   fx_usd: string;
   fees: string;
+  /** Option contract fields (shown when the security is an option). Names match the API's OptionIn. */
+  underlying: string;
+  right: "CALL" | "PUT";
+  strike: string;
+  expiry: string;
+  style: "American" | "European";
+  fee_per_contract: string;
 }
+
+/** Fee per contract when the form does not say otherwise (TRD.md, Options). */
+export const DEFAULT_FEE_PER_CONTRACT = "0.65";
 
 export type FieldErrors = Partial<Record<keyof TradeForm, string>>;
 
@@ -145,8 +155,30 @@ export interface TradePreview {
 }
 
 /** The booking body for POST /api/trades and POST /api/trades/preview (the same TradeIn). */
-export function bookingBody(form: TradeForm, instrumentId: number, fxValue: string) {
-  return {
+/** The TradeIn body sent to POST /api/trades and /api/trades/preview. */
+export interface BookingBody {
+  account: string;
+  instrument_id: number;
+  side: string;
+  quantity: string;
+  price: string;
+  fees?: string;
+  currency: string;
+  trade_date: string;
+  fx_usd: string | null;
+  option?: {
+    underlying: string;
+    right: string;
+    strike: string;
+    expiry: string;
+    style: string;
+    multiplier: number;
+    fee_per_contract: string;
+  };
+}
+
+export function bookingBody(form: TradeForm, instrumentId: number, fxValue: string, isOption = false): BookingBody {
+  const base: BookingBody = {
     account: form.account_id.trim() || DEFAULT_ACCOUNT,
     instrument_id: instrumentId,
     side: form.side === "BUY" ? "buy" : "sell",
@@ -156,6 +188,21 @@ export function bookingBody(form: TradeForm, instrumentId: number, fxValue: stri
     currency: form.currency.trim().toUpperCase(),
     trade_date: form.trade_date,
     fx_usd: fxValue.trim() === "" ? null : fxValue.trim(),
+  };
+  if (!isOption) return base;
+  // An option's fee is fee_per_contract x contracts, computed by the server, so no fees field is sent.
+  const rest = { ...base, fees: undefined };
+  return {
+    ...rest,
+    option: {
+      underlying: form.underlying.trim().toUpperCase(),
+      right: form.right === "CALL" ? "call" : "put",
+      strike: form.strike.trim(),
+      expiry: form.expiry,
+      style: form.style,
+      multiplier: 100,
+      fee_per_contract: form.fee_per_contract.trim() === "" ? DEFAULT_FEE_PER_CONTRACT : form.fee_per_contract.trim(),
+    },
   };
 }
 
@@ -171,7 +218,25 @@ export function previewText(p: TradePreview): string {
 }
 
 export function emptyForm(today: string): TradeForm {
-  return { side: "BUY", instrument: "", qty: "", price: "", tp: "", sl: "", account_id: "", trade_date: today, currency: "USD", fx_usd: "", fees: "0" };
+  return {
+    side: "BUY",
+    instrument: "",
+    qty: "",
+    price: "",
+    tp: "",
+    sl: "",
+    account_id: "",
+    trade_date: today,
+    currency: "USD",
+    fx_usd: "",
+    fees: "0",
+    underlying: "",
+    right: "CALL",
+    strike: "",
+    expiry: "",
+    style: "American",
+    fee_per_contract: DEFAULT_FEE_PER_CONTRACT,
+  };
 }
 
 /** Client checks only the required price (no back-dated fill). Everything else is validated by the server. */
@@ -188,6 +253,10 @@ const CODE_FIELD: Record<string, keyof TradeForm> = {
   unsupported_kind: "instrument",
   bad_amount: "qty",
   bad_dates: "trade_date",
+  not_an_option: "instrument",
+  unknown_contract: "underlying",
+  missing_contract: "underlying",
+  bad_contracts: "qty",
 };
 
 /** Map a 422 body to field errors: {detail: {fields}} or {detail: {code, detail}}. */
@@ -270,6 +339,8 @@ export interface TradeFormViewProps {
   onBook: () => void;
   onResolve: () => void;
   menu?: MenuItem[];
+  /** True when the resolved security is an option: shows the contract fields. */
+  isOption?: boolean;
 }
 
 /** The New Trade panel: fields 1-7 then the second line (docs/spec/frontend/pages/TRD.md). */
@@ -292,6 +363,16 @@ export function TradeFormView(p: TradeFormViewProps) {
             {p.booking ? "Booking…" : "7) Book"}
           </button>
         </div>
+        {p.isOption && (
+          <div aria-label="Option contract" style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end" }}>
+            <FormField n={0} label="Underlying" name="underlying" type="text" value={form.underlying} onChange={(v) => set("underlying", v)} error={errors.underlying} required />
+            <FormField n={0} label="Right" name="right" type="select" value={form.right} onChange={(v) => set("right", v as "CALL" | "PUT")} options={[{ value: "CALL", label: "Call" }, { value: "PUT", label: "Put" }]} error={errors.right} />
+            <FormField n={0} label="Strike" name="strike" type="decimal" value={form.strike} onChange={(v) => set("strike", v)} error={errors.strike} required />
+            <FormField n={0} label="Expiry" name="expiry" type="date" value={form.expiry} onChange={(v) => set("expiry", v)} error={errors.expiry} required />
+            <FormField n={0} label="Style" name="style" type="select" value={form.style} onChange={(v) => set("style", v as "American" | "European")} options={[{ value: "American", label: "American (equity)" }, { value: "European", label: "European (index)" }]} error={errors.style} />
+            <FormField n={0} label="Fee per contract" name="fee_per_contract" type="decimal" value={form.fee_per_contract} onChange={(v) => set("fee_per_contract", v)} error={errors.fee_per_contract} />
+          </div>
+        )}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end", color: cssVar("text.label") }}>
           <FormField n={0} label="Account" name="account_id" type="text" value={form.account_id} onChange={(v) => set("account_id", v)} error={errors.account_id} />
           <FormField n={0} label="Trade date" name="trade_date" type="date" value={form.trade_date} onChange={(v) => set("trade_date", v)} error={errors.trade_date} />
@@ -402,6 +483,7 @@ export function TrdPage() {
   const [message, setMessage] = useState("");
   const [resolved, setResolved] = useState("");
   const [resolvedId, setResolvedId] = useState<number | null>(null);
+  const [resolvedKind, setResolvedKind] = useState("");
   const [show, setShow] = useQueryParam("show", "all");
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -479,7 +561,7 @@ export function TrdPage() {
   const fxHint = fxRate.data === undefined ? "" : fxRate.data.status === "ok" ? `${fxRate.data.source} ${fxRate.data.as_of}` : `FX: ${fxRate.data.reason}`;
 
   // The preview is computed by POST /api/trades/preview (writes nothing), for the resolved instrument once qty and price are in.
-  const previewKey = resolvedId !== null && form.qty.trim() !== "" && form.price.trim() !== "" ? JSON.stringify(bookingBody(form, resolvedId, fxValue)) : "";
+  const previewKey = resolvedId !== null && form.qty.trim() !== "" && form.price.trim() !== "" ? JSON.stringify(bookingBody(form, resolvedId, fxValue, resolvedKind === "option")) : "";
   const debouncedKey = useDebounced(previewKey, 300);
   const preview = useQuery({
     queryKey: ["trades", "preview", debouncedKey],
@@ -500,9 +582,11 @@ export function TrdPage() {
     try {
       const body = await getJson<ResolveResponse>(`/api/instruments/resolve?q=${encodeURIComponent(q)}`);
       setResolvedId(null);
+      setResolvedKind("");
       if (body.matches.length === 1) {
         const m = body.matches[0] as InstrumentMatch;
         setResolvedId(m.id);
+        setResolvedKind(m.kind);
         setResolved([m.name, m.exchange, m.currency].filter((part) => part).join(" · "));
       } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");
@@ -529,13 +613,24 @@ export function TrdPage() {
         setMessage("Resolve the instrument first (one match)");
         return;
       }
-      const body = bookingBody(form, resolvedId, fxValue);
+      const body = bookingBody(form, resolvedId, fxValue, resolvedKind === "option");
       const res = await apiFetch("/api/trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (res.ok) {
         const out = (await res.json()) as { item: { id: number } };
         setMessage(`Trade ${out.item.id} booked`);
         setErrors({});
-        setForm((f) => ({ ...emptyForm(today), account_id: f.account_id, side: f.side }));
+        // The form stays open: the account, side and contract carry over to the next entry.
+        setForm((f) => ({
+          ...emptyForm(today),
+          account_id: f.account_id,
+          side: f.side,
+          underlying: f.underlying,
+          right: f.right,
+          strike: f.strike,
+          expiry: f.expiry,
+          style: f.style,
+          fee_per_contract: f.fee_per_contract,
+        }));
         await invalidateTrades();
       } else if (res.status === 401) {
         setMessage(READ_ONLY_MESSAGE);
@@ -621,6 +716,7 @@ export function TrdPage() {
         onBook={() => void book()}
         onResolve={() => void resolve()}
         menu={clearMenu}
+        isOption={resolvedKind === "option"}
       />
       <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />
       {selected && (

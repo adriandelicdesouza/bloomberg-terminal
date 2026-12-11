@@ -77,6 +77,7 @@ yfinance is limited to one request per second, so a run takes several minutes.
 |---|---|---|---|
 | `quote_history_record` | `app/worker/quote_history.py` | every 15 min, 09:00 to 16:45, weekdays | one `market.quote_history` row per security in `pf.trades`, source `yahoo:yfinance` |
 | `tp_sl_check` | `app/worker/tp_sl_check.py` | 3 min past each quarter hour, 09:03 to 16:48, weekdays | paper close of active long orders on a level hit (rules in `app/api/valuation/tp_sl.py`) |
+| `options_expiry` | `app/worker/options_expiry.py` | 18:40, weekdays (daily, once per day) | OTM options expire at zero (`option_events` `expire`); ITM American options flagged, auto exercise or assignment on the next business day if intrinsic is at least 0.01; European (index) options cash-settled into `pf.cash_ledger` kind `expiry`. Rules in `app/api/option_expiry.py`; one integrity-log row per settlement, actor `system:expiry` |
 
 A hit closes the paper position at the level price with a sell trade against the lot, sets
 the order to `tp_hit` or `sl_hit`, and writes one `pf.integrity_log` row. The quote time is

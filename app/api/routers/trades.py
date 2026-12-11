@@ -20,11 +20,28 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.db.fx_daily import stored_rate_on
 from app.api.db.models_pf import Account, Trade
-from app.api.db.models_ref import Instrument
+from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found
 from app.api.integrity import log_change
 
 router = APIRouter(prefix="/api/trades", tags=["trades"])
+
+
+class OptionIn(BaseModel):
+    """The contract fields the entry form sends for an option booking (TRD, options).
+
+    They must match the stored contract (``ref.option_contracts``) for the instrument.
+    ``fee_per_contract`` is charged per contract: the booked fee is that times the
+    contracts, and the server does the arithmetic.
+    """
+
+    underlying: str = Field(min_length=1, max_length=32)
+    right: Literal["call", "put"]
+    strike: DecimalStr
+    expiry: dt.date
+    style: Literal["American", "European"]
+    multiplier: int = 100
+    fee_per_contract: DecimalStr = "0.65"
 
 
 class TradeIn(BaseModel):
@@ -33,7 +50,9 @@ class TradeIn(BaseModel):
     side: Literal["buy", "sell", "sell_short", "buy_to_cover"]
     quantity: DecimalStr
     price: DecimalStr
-    fees: DecimalStr = "0"
+    # None means 0 for a security, and fee_per_contract x contracts for an option.
+    fees: DecimalStr | None = None
+    option: OptionIn | None = None
     currency: str = Field(default="USD", min_length=3, max_length=3)
     trade_date: dt.date
     settle_date: dt.date | None = None
@@ -99,6 +118,69 @@ SUPPORTED_KINDS = frozenset({"equity", "etf", "bond", "fx_pair", "cash", "option
 HYPOTHETICAL_ID = 2**62  # preview only: never stored, outside any real trade id
 
 
+def _check_contract(session, instrument: Instrument, body: TradeIn) -> Decimal | None:
+    """Validate an option booking against its stored contract. Returns the fee override.
+
+    A non-option instrument must not carry option fields. An option instrument must
+    have a stored contract, and any option fields sent must match it. Quantity is a
+    whole number of contracts.
+    """
+    if instrument.kind != "option":
+        if body.option is not None:
+            raise HTTPException(
+                422, {"code": "not_an_option", "detail": "option fields on a security"}
+            )
+        return None
+    contract = session.get(OptionContract, instrument.id)
+    if contract is None:
+        raise HTTPException(
+            422,
+            {
+                "code": "unknown_contract",
+                "detail": f"no option contract stored for instrument {instrument.id}",
+            },
+        )
+    quantity = dec(body.quantity)
+    if quantity != quantity.to_integral_value() or quantity <= 0:
+        raise HTTPException(
+            422,
+            {"code": "bad_contracts", "detail": "option quantity is whole contracts"},
+        )
+    if body.option is None:
+        raise HTTPException(
+            422, {"code": "missing_contract", "detail": "option fields are required"}
+        )
+    o = body.option
+    underlying = session.get(Instrument, contract.underlying_instrument_id)
+    mismatches = []
+    if (
+        underlying is None
+        or o.underlying.upper() != (underlying.display_symbol or "").upper()
+    ):
+        mismatches.append("underlying")
+    if {"C": "call", "P": "put"}[contract.right] != o.right:
+        mismatches.append("right")
+    if dec(o.strike) != dec(contract.strike):
+        mismatches.append("strike")
+    if o.expiry != contract.expiry:
+        mismatches.append("expiry")
+    if o.style != contract.style:
+        mismatches.append("style")
+    if o.multiplier != contract.multiplier:
+        mismatches.append("multiplier")
+    if mismatches:
+        raise HTTPException(
+            422,
+            {
+                "code": "contract_mismatch",
+                "detail": "does not match the stored contract: "
+                + ", ".join(mismatches),
+                "fields": {k: "does not match the contract" for k in mismatches},
+            },
+        )
+    return dec(o.fee_per_contract) * quantity
+
+
 def _prepare(session, body: TradeIn) -> tuple[Account, Instrument, dict]:
     """Validate a booking and resolve its FX. Writes nothing.
 
@@ -120,7 +202,12 @@ def _prepare(session, body: TradeIn) -> tuple[Account, Instrument, dict]:
                 "detail": f"the entry form cannot book kind {instrument.kind!r}",
             },
         )
-    quantity, price, fees = dec(body.quantity), dec(body.price), dec(body.fees)
+    quantity, price = dec(body.quantity), dec(body.price)
+    fee_override = _check_contract(session, instrument, body)
+    if fee_override is not None:
+        fees = fee_override
+    else:
+        fees = dec(body.fees) if body.fees is not None else Decimal(0)
     if quantity <= 0 or price < 0 or fees < 0:
         raise HTTPException(
             422, {"code": "bad_amount", "detail": "quantity > 0, price and fees >= 0"}

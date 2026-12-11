@@ -345,6 +345,17 @@ export interface OkVal {
   flags?: string[];
 }
 
+/** The contract fields the entry form sends for an option booking (TRD, options). */
+export interface OptionIn {
+  underlying: string;
+  right: "call" | "put";
+  strike: string;
+  expiry: string;
+  style: "American" | "European";
+  multiplier?: number;
+  fee_per_contract?: string;
+}
+
 export interface OverviewBody {
   indices: IndexRow[];
   movers: MoverRow[];
@@ -684,7 +695,8 @@ export interface TradeIn {
   side: "buy" | "sell" | "sell_short" | "buy_to_cover";
   quantity: string;
   price: string;
-  fees?: string;
+  fees?: string | null;
+  option?: OptionIn | null;
   currency?: string;
   trade_date: string;
   settle_date?: string | null;

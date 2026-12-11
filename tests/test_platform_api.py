@@ -389,6 +389,134 @@ def test_trade_unknown_instrument_is_404(client):
     assert r.status_code == 404
 
 
+def _option_contract(session_factory, tag: str, *, right="C", style="American") -> int:
+    """An option instrument with its stored contract; returns the option's id."""
+    from app.api.db.models_ref import Instrument, OptionContract
+
+    with session_factory() as s:
+        und = Instrument(
+            kind="equity",
+            display_symbol=f"UND{tag}",
+            name="underlying",
+            native_currency="USD",
+            source="test",
+        )
+        s.add(und)
+        s.flush()
+        opt = Instrument(
+            kind="option",
+            display_symbol=f"OPT{tag}",
+            name="option",
+            native_currency="USD",
+            source="test",
+        )
+        s.add(opt)
+        s.flush()
+        s.add(
+            OptionContract(
+                instrument_id=opt.id,
+                underlying_instrument_id=und.id,
+                right=right,
+                strike=Decimal("100"),
+                expiry=dt.date(2027, 1, 15),
+                style=style,
+                multiplier=100,
+                multiplier_basis="convention",
+                source="test",
+            )
+        )
+        s.commit()
+        return opt.id
+
+
+def _option_body(instrument_id: int, underlying: str, **overrides) -> dict:
+    body = {
+        "account": "MAIN",
+        "instrument_id": instrument_id,
+        "side": "buy",
+        "quantity": "2",
+        "price": "3.50",
+        "trade_date": "2026-12-01",
+        "option": {
+            "underlying": underlying,
+            "right": "call",
+            "strike": "100",
+            "expiry": "2027-01-15",
+            "style": "American",
+            "multiplier": 100,
+            "fee_per_contract": "0.65",
+        },
+    }
+    body.update(overrides)
+    return body
+
+
+@needs_db
+def test_option_booking_with_matching_contract_charges_fee_per_contract(
+    client, session_factory
+):
+    iid = _option_contract(session_factory, "OK1")
+    r = client.post("/api/trades", json=_option_body(iid, "UNDOK1"))
+    assert r.status_code == 201, r.text
+    item = r.json()["item"]
+    # Fee is the per-contract fee times contracts: 0.65 x 2.
+    assert Decimal(item["fees"]) == Decimal("1.30")
+    assert Decimal(item["price"]) == Decimal("3.5")
+
+
+@needs_db
+def test_option_fields_on_a_security_are_refused(client):
+    iid = _instrument(client, "NOTOPT")
+    r = client.post("/api/trades", json=_option_body(iid, "NOTOPT"))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "not_an_option"
+
+
+@needs_db
+def test_option_booking_refuses_option_without_stored_contract(client):
+    r = client.post(
+        "/api/instruments",
+        json={
+            "kind": "option",
+            "display_symbol": "ORPHAN1",
+            "name": "orphan",
+            "native_currency": "USD",
+            "source": "test",
+        },
+    )
+    assert r.status_code == 201, r.text
+    iid = r.json()["item"]["id"]
+    r = client.post("/api/trades", json=_option_body(iid, "ORPHAN1"))
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"]["code"] == "unknown_contract"
+
+
+@needs_db
+def test_option_booking_refuses_contract_fields_that_do_not_match(
+    client, session_factory
+):
+    iid = _option_contract(session_factory, "MIS1", style="European")
+    # The stored contract is European; the form sends American.
+    r = client.post("/api/trades", json=_option_body(iid, "UNDMIS1"))
+    assert r.status_code == 422, r.text
+    detail = r.json()["detail"]
+    assert detail["code"] == "contract_mismatch"
+    assert "style" in detail["fields"]
+    # The stored right is a call; a put is refused too.
+    body = _option_body(iid, "UNDMIS1")
+    body["option"]["right"] = "put"
+    body["option"]["style"] = "European"
+    r = client.post("/api/trades", json=body)
+    assert r.status_code == 422 and "right" in r.json()["detail"]["fields"]
+
+
+@needs_db
+def test_option_booking_refuses_fractional_contracts(client, session_factory):
+    iid = _option_contract(session_factory, "FRA1")
+    body = _option_body(iid, "UNDFRA1", quantity="1.5")
+    r = client.post("/api/trades", json=body)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "bad_contracts"
+
+
 @needs_db
 def test_mark_write_read_and_conflict(client):
     iid = _instrument(client, "MRK")
