@@ -325,6 +325,14 @@ export const CODES: CodeEntry[] = [
     page: lazy(() => import("../pages/eco/EcoPage").then((m) => ({ default: m.EcoPage }))),
   }),
   entry({
+    code: "HEAT",
+    scope: "global",
+    title: "Market Heatmap",
+    context: fixed("S&P 500"),
+    help: "S&P 500 heatmap by market cap and 1D change",
+    page: lazy(() => import("../pages/heat/HeatPage").then((m) => ({ default: m.HeatPage }))),
+  }),
+  entry({
     code: "VOLS",
     scope: "global",
     title: "Vol Screener",
