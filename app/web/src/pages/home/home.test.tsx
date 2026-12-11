@@ -34,4 +34,14 @@ describe("HOME modules", () => {
     expect(out).toContain("106,445.18");
     expect(out).toContain("6,445.18");
   });
+
+  it("watchlist shows the name with the ticker beside it, and never Item", () => {
+    const wl = HOME_MODULES.find((m) => m.key === "watchlist");
+    const body = { items: [{ name: "NVIDIA Corp", display_symbol: "NVDA" }, { name: null, display_symbol: null }] };
+    const out = renderToStaticMarkup(<>{wl?.render(body)}</>);
+    expect(out).toContain("NVIDIA Corp");
+    expect(out).toContain("NVDA");
+    expect(out).toContain("Name not stored");
+    expect(out).not.toContain("Item");
+  });
 });

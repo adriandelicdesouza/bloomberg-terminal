@@ -56,15 +56,15 @@ export interface WatchBody {
   }[];
 }
 
-function toWatchRow(item: WatchBody["items"][number]): WatchRow {
+export function toWatchRow(item: WatchBody["items"][number]): WatchRow {
   const none = (reason: string): Val<string> => ({ status: "unavailable", reason });
   const id = String(item.instrument_id);
   return {
     id,
     instrument_id: id,
-    // Securities are listed by name; the ticker is the second line. The id is never shown.
+    // Securities are shown by name with the ticker beside it. The instrument id is never shown.
     ticker: item.display_symbol ?? "",
-    display_name: item.name ?? item.display_symbol ?? "Name not stored",
+    display_name: item.name || "Name not stored",
     tags: item.tags,
     last: item.last !== null ? { status: "ok", value: item.last, source: item.source ?? "", as_of: item.as_of ?? "" } : none("no daily close stored"),
     day_pct: item.day_pct !== null ? { status: "ok", value: item.day_pct, source: item.source ?? "", as_of: item.as_of ?? "" } : none(item.last !== null ? "only one stored close" : "no daily close stored"),
@@ -81,7 +81,7 @@ const WL_FIRST = 11;
 const REFRESH_MS = 60_000;
 
 export const watchColumns: Column<WatchRow>[] = [
-  { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => r.ticker },
+  { key: "name", label: "Security", field: (r) => asVal(r.ticker ? `${r.display_name} ${r.ticker}` : r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => r.ticker },
   { key: "tags", label: "Tags", field: (r) => asVal(r.tags.join(", ")), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
   { key: "last", label: "Last", field: (r) => r.last, format: price },
   { key: "day", label: "Day", field: (r) => r.day_pct, format: pctChg, colour: "sign", sortable: true },
