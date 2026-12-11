@@ -1,4 +1,4 @@
-"""Protocol v2 revenue band study (issue #277). See docs/research/band-coverage-v2-protocol.md.
+"""Protocol v2 revenue band study (issue #277).
 
 Parameters are fixed by the protocol and are not searched:
   width 6.0 (ADOPTED_REVENUE_WIDTH), shift 0, centre mix w = 0.5 with prior 0.05.
@@ -53,7 +53,7 @@ def _run(args: tuple) -> tuple[str, object]:
 
 
 def development_tickers(work: Path, excluded: set[str]) -> list[str]:
-    """Cached SEC companies outside the excluded (v1 basket) set, in ascending ticker order."""
+    """Cached SEC companies outside the excluded (v1 basket) set, ascending ticker."""
     from nd_geometry.filings import SEC_FACTS_URL, SEC_TICKERS_URL, cached_get
 
     table = json.loads(cached_get(SEC_TICKERS_URL, _offline_fetch, work, 24 * 7))
