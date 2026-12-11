@@ -45,6 +45,7 @@ export interface DataTableProps<R> {
   sort?: Sort;
   onSort?: (sort: Sort) => void;
   shown?: number; // rows shown so far (MORE appends 500)
+  /** Header row stays visible while the page scrolls. On by default; off for option chains. */
   stickyHeader?: boolean;
   emptyMessage?: string;
 }
@@ -152,7 +153,7 @@ export function DataTable<R>({
   sort,
   onSort,
   shown = MAX_ROWS,
-  stickyHeader = false,
+  stickyHeader = true,
   emptyMessage = "No data",
 }: DataTableProps<R>) {
   const indexed = rows.map((row, i) => ({ row, n: (rowNumberStart ?? 1) + i }));
@@ -160,7 +161,10 @@ export function DataTable<R>({
   const ordered = active && sort ? sortRows(indexed, active, sort.dir) : indexed;
   const visible = ordered.slice(0, shown);
   return (
-    <div style={{ overflowX: "auto", position: "relative" }}>
+    // A sticky header sticks to the nearest scrolling ancestor. An overflow-x wrapper would
+    // become that ancestor (and clip the sticky row), so the wrapper only scrolls sideways
+    // when headers are not sticky.
+    <div style={{ overflowX: stickyHeader ? "visible" : "auto", position: "relative" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", lineHeight: 1.2 }}>
         <caption className="sr-only">{caption}</caption>
         <thead>
