@@ -99,6 +99,36 @@ class QuoteSnapshot(_Provenance, Base):
     currency: Mapped[str] = mapped_column(CHAR(3), ForeignKey("ref.currencies.code"))
 
 
+class QuoteHistory(Base):
+    """Append-only intraday quote history for TP/SL checks (migration 0022)."""
+
+    __tablename__ = "quote_history"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id", "quoted_at", "source", name="uq_market_quote_history"
+        ),
+        CheckConstraint("last > 0", name="ck_quote_history_last_positive"),
+        CheckConstraint(
+            "(bid IS NULL OR bid >= 0) AND (ask IS NULL OR ask >= 0)",
+            name="ck_quote_history_nonneg",
+        ),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = _pk()
+    instrument_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("ref.instruments.id")
+    )
+    quoted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    last: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    bid: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    ask: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    source: Mapped[str] = mapped_column(Text)
+    retrieved_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class FxDaily(_Provenance, Base):
     __tablename__ = "fx_daily"
     __table_args__ = (
