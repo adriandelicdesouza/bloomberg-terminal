@@ -116,7 +116,26 @@ def _strips(session, ids: list[int]) -> dict[int, dict]:
     by_id: dict[int, list[tuple[dt.date, Decimal]]] = {}
     for iid, d, c in rows:
         by_id.setdefault(iid, []).append((d, Decimal(c)))
-    return {iid: strip_from_closes(closes[:2]) for iid, closes in by_id.items()}
+    out = {iid: strip_from_closes(closes[:2]) for iid, closes in by_id.items()}
+    # Options (and anything without daily bars) take the latest stored quote instead.
+    # It has a time, not a trade date, and no previous quote, so there is no change.
+    missing = [i for i in ids if i not in out]
+    if missing:
+        quotes = session.execute(
+            text(
+                "SELECT DISTINCT ON (instrument_id) instrument_id, ts, last "
+                "FROM market.quotes_snapshot WHERE instrument_id = ANY(:ids) "
+                "AND last IS NOT NULL ORDER BY instrument_id, ts DESC"
+            ),
+            {"ids": missing},
+        ).all()
+        for iid, ts, last in quotes:
+            out[iid] = {
+                "last": str(Decimal(last)),
+                "last_date": ts.date().isoformat(),
+                "change_pct": None,
+            }
+    return out
 
 
 class ResolveMatch(BaseModel):
