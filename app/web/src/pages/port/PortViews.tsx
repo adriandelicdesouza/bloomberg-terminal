@@ -245,24 +245,26 @@ export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelSt
     setDrilled(name);
   };
   const drilledRow = drilled === null ? undefined : rows.find((r) => r.bucket === drilled);
+  // "All groups", "All coverage", "All subgroups": the plural noun for the current view.
+  const allLabel = `All ${by === "coverage" ? "coverage" : by === "subgroup" ? "subgroups" : "groups"}`;
   const pieItems: PieInput[] =
     drilledRow === undefined
       ? rows
       : (drilledRow.members ?? []).map((m) => ({ bucket: m.display_name, current_pct: m.pct, mv_usd: m.mv_usd }));
   return (
     <Panel title={`${allocTitle(by)} ▾`} state={state} menu={menu}>
-      {data && by === "group" && rows.length > 0 && (
+      {data && rows.length > 0 && (
         <div style={{ margin: "0 8px" }}>
           <div style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "12px", color: cssVar("text.label") }}>
-            <span>{drilledRow === undefined ? "All groups" : `Holdings in ${drilledRow.bucket}`}</span>
+            <span>{drilledRow === undefined ? allLabel : `Holdings in ${drilledRow.bucket}`}</span>
             {drilledRow !== undefined && (
               <button type="button" onClick={() => setDrilled(null)} style={{ font: "inherit" }}>
-                All groups
+                {allLabel}
               </button>
             )}
           </div>
           <AllocPie
-            label={drilledRow === undefined ? "Allocation by group" : `Holdings in ${drilledRow.bucket}`}
+            label={drilledRow === undefined ? allocTitle(by) : `Holdings in ${drilledRow.bucket}`}
             items={pieItems}
             onPick={drilledRow === undefined ? drillInto : undefined}
           />
