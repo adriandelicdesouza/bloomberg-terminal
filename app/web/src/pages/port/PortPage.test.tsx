@@ -92,6 +92,15 @@ describe("PORT Allocation and Warnings", () => {
     expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="class" />)).toContain("41) EQUITY");
   });
 
+  it("draws a pie with a legend for the group view and keeps the table", () => {
+    const html = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="group" />);
+    expect(html).toContain("pie chart");
+    expect(html).toContain("<path");
+    expect(html).toContain("value n/a");
+    expect(html).toContain("<table");
+    expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="coverage" />)).not.toContain("pie chart");
+  });
+
   it("drills an allocation bucket into its holdings", () => {
     const drill: AllocationResponse = {
       rows: [
