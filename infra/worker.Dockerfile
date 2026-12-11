@@ -31,6 +31,10 @@ WORKDIR /srv
 COPY app/worker /srv/app/worker
 COPY app/notify /srv/app/notify
 COPY app/api/db /srv/app/api/db
+# Options expiry (app/worker/options_expiry.py) runs the API-side rules; these two modules only
+# import app.api.db, so they are copied alone and app/api/deps is not needed.
+COPY app/api/option_expiry.py /srv/app/api/option_expiry.py
+COPY app/api/integrity.py /srv/app/api/integrity.py
 COPY app/api/__init__.py /srv/app/api/__init__.py
 
 RUN useradd --system --uid 10001 worker && mkdir -p /backups && chown worker /backups
