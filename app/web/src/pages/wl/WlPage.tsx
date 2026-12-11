@@ -41,7 +41,7 @@ export interface WatchResponse {
  */
 export interface WatchBody {
   status?: string;
-  items: { instrument_id: number; note: string | null; tags: string[]; added_at: string }[];
+  items: { instrument_id: number; display_symbol: string | null; name: string | null; note: string | null; tags: string[]; added_at: string }[];
 }
 
 function toWatchRow(item: WatchBody["items"][number]): WatchRow {
@@ -50,8 +50,9 @@ function toWatchRow(item: WatchBody["items"][number]): WatchRow {
   return {
     id,
     instrument_id: id,
-    ticker: `#${id}`,
-    display_name: `Instrument ${id}`,
+    // Securities are listed by name; the ticker is the second line. The id is never shown.
+    ticker: item.display_symbol ?? "",
+    display_name: item.name ?? item.display_symbol ?? "Name not stored",
     tags: item.tags,
     last: none("not in /api/wl"),
     day_pct: none("not in /api/wl"),

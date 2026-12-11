@@ -29,13 +29,23 @@ class TagsIn(BaseModel):
     tags: list[str] = Field(max_length=20)
 
 
-def _json(w: WatchlistItem) -> dict:
+def _json(w: WatchlistItem, symbol: str | None = None, name: str | None = None) -> dict:
     return {
         "instrument_id": w.instrument_id,
+        "display_symbol": symbol,
+        "name": name,
         "note": w.note,
         "tags": list(w.tags or []),
         "added_at": iso(w.added_at),
     }
+
+
+def _instrument_names(session, ids: list[int]) -> dict[int, tuple[str, str]]:
+    """Ticker and company name for each id, so lists show securities by name."""
+    if not ids:
+        return {}
+    rows = session.scalars(select(Instrument).where(Instrument.id.in_(ids))).all()
+    return {i.id: (i.display_symbol, i.name) for i in rows}
 
 
 def _clean_tags(tags: list[str]) -> list[str]:
@@ -54,7 +64,11 @@ def list_watchlist(session: SessionDep) -> dict:
             WatchlistItem.added_at, WatchlistItem.instrument_id
         )
     ).all()
-    return {"status": "ok", "items": [_json(w) for w in rows]}
+    names = _instrument_names(session, [w.instrument_id for w in rows])
+    return {
+        "status": "ok",
+        "items": [_json(w, *names.get(w.instrument_id, (None, None))) for w in rows],
+    }
 
 
 @router.post("", status_code=201)
