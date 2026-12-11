@@ -30,6 +30,8 @@ export interface PanelProps {
   state?: PanelState;
   chart?: boolean; // chart panels get a 1px border.panel outline
   flex?: string;
+  /** CSS offset for a sticky title (a frozen panel). Undefined keeps the title in flow. */
+  stickyTop?: string;
   children?: ReactNode;
 }
 
@@ -59,7 +61,7 @@ function Body({ state, children }: { state: PanelState; children?: ReactNode }) 
 }
 
 /** Amber-headed container for every block of content (components.md, Panel). */
-export function Panel({ title, menu = [], state = { kind: "default" }, chart = false, flex, children }: PanelProps) {
+export function Panel({ title, menu = [], state = { kind: "default" }, chart = false, flex, stickyTop, children }: PanelProps) {
   const headingId = useId();
   const menuId = useId();
   const dispatch = useDispatch();
@@ -81,12 +83,15 @@ export function Panel({ title, menu = [], state = { kind: "default" }, chart = f
       style={{ flex, outline: chart ? `1px solid ${cssVar("border.panel")}` : undefined, position: "relative" }}
     >
       <div
+        data-panel-header=""
         style={{
           display: "flex",
           background: cssVar("bg.panelHeader"),
           color: cssVar("text.onAmber"),
           fontWeight: 700,
           padding: "1px 6px",
+          // A frozen panel title stays on screen under the frozen top (see FrozenTop).
+          ...(stickyTop ? { position: "sticky", top: stickyTop, zIndex: z.sticky } : {}),
         }}
       >
         <h2 id={headingId} style={{ font: "inherit", margin: 0, flex: 1 }}>
