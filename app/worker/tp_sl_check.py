@@ -1,0 +1,27 @@
+"""Job: intraday TP/SL paper close against stored quote history (TRD, D52).
+
+Runs a few minutes after each ``quote_history_record`` run on market days. It reads only
+stored quotes, so a late or failed recording run means the check sees older quotes, not
+wrong ones. Each order is closed in its own transaction and the rules are in
+``app.api.valuation.tp_sl``. A rerun closes nothing twice.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from app.api.deps import database_url, make_session_factory
+from app.api.valuation.tp_sl import check_active_orders
+from app.worker.jobs import Job, register, slot_key
+
+NAME = "tp_sl_check"
+
+
+def _job(params: Mapping[str, Any]) -> Mapping[str, int]:
+    factory = make_session_factory(database_url())
+    with factory() as session:
+        return check_active_orders(session)
+
+
+register(Job(NAME, _job, slot_key(NAME, "minute")))
