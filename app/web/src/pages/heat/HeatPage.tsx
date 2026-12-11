@@ -2,7 +2,7 @@
 //   GET /api/market/indices/sp500/constituents   (sector, name, yahoo symbol)
 //   GET /api/market/quotes?symbols=...           (last, previous close, market cap, chg %)
 // Filtering, sizing and grouping happen here; no financial maths beyond the % change the API returns.
-// Only the 1-day change is available (previous close from the snapshot). Longer periods need history.
+// Period changes (1D, 1W, 1M) come from batched daily closes; the API computes them.
 import { useMemo, useState } from "react";
 
 import type { PageProps } from "../../codes/registry";
@@ -33,6 +33,7 @@ interface QuoteRow {
   last?: string | null;
   previous_close?: string | null;
   chg_pct?: string | null;
+  period?: string;
   market_cap?: string | null;
   currency?: string | null;
   source?: string;
@@ -46,6 +47,8 @@ interface QuotesBody {
 }
 
 type SizeMode = "cap" | "equal";
+type Period = "1D" | "1W" | "1M";
+const PERIOD_LABEL: Record<Period, string> = { "1D": "1 day", "1W": "1 week", "1M": "1 month" };
 const UNSET_SECTOR = "Unclassified";
 const BOX = 1000;
 
@@ -55,6 +58,7 @@ export function HeatPage(props: PageProps) {
   const [sector, setSector] = useState<string>("ALL");
   const [query, setQuery] = useState("");
   const [size, setSize] = useState<SizeMode>("cap");
+  const [period, setPeriod] = useState<Period>("1D");
   const [grouped, setGrouped] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -68,8 +72,8 @@ export function HeatPage(props: PageProps) {
   const symbols = constituents?.map((c) => c.yahoo_symbol).join(",") ?? "";
 
   const quotes = useLoaded<QuotesBody>(
-    ["heat", "sp500", "quotes", symbols],
-    constituents ? `/api/market/quotes?symbols=${encodeURIComponent(symbols)}` : null,
+    ["heat", "sp500", "quotes", symbols, period],
+    constituents ? `/api/market/quotes?symbols=${encodeURIComponent(symbols)}&period=${period}` : null,
     20_000,
     20_000,
   );
@@ -123,7 +127,15 @@ export function HeatPage(props: PageProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, height: "100%", fontFamily: "inherit" }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
-        <span style={{ color: cssVar("text.label") }}>HEAT S&amp;P 500 · 1D change</span>
+        <span style={{ color: cssVar("text.label") }}>HEAT S&amp;P 500 · {PERIOD_LABEL[period]} change</span>
+        <label>
+          Period{" "}
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+            <option value="1D">1D</option>
+            <option value="1W">1W</option>
+            <option value="1M">1M</option>
+          </select>
+        </label>
         <label>
           Sector{" "}
           <select value={sector} onChange={(e) => setSector(e.target.value)}>
@@ -201,7 +213,7 @@ export function HeatPage(props: PageProps) {
             {pickedQuote?.source ?? "source n/a"} (delayed, unofficial)
           </>
         ) : (
-          <span style={{ color: cssVar("text.muted") }}>Click a tile for details. Source: Wikipedia constituents; yfinance quotes (delayed).</span>
+          <span style={{ color: cssVar("text.muted") }}>Click a tile for details. Source: Wikipedia constituents; yfinance prices (delayed).</span>
         )}
       </div>
     </div>

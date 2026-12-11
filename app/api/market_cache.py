@@ -19,12 +19,16 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from platform_data.adapters import index_constituents as ic
+from platform_data.adapters import price_history as ph
 from platform_data.adapters import quote_snapshot as qs
 
 CONSTITUENT_TTL = dt.timedelta(hours=24)
 QUOTE_TTL = dt.timedelta(minutes=30)
+HISTORY_TTL = dt.timedelta(minutes=30)
+HISTORY_BATCH = 100
 
 
 @dataclass
@@ -41,6 +45,8 @@ class CacheState:
     constituents_error: str | None
     quotes: dict[str, qs.QuoteSnapshot] = field(default_factory=dict)
     pending: list[str] = field(default_factory=list)
+    history: dict[str, list[tuple[dt.date, Decimal]]] = field(default_factory=dict)
+    history_pending: list[str] = field(default_factory=list)
 
 
 class MarketCache:
@@ -48,11 +54,16 @@ class MarketCache:
         self,
         fetch_constituents=ic.fetch_constituents,
         fetch_fast_info=qs.fetch_fast_info,
+        fetch_history=ph.fetch_closes_batch,
         sleep=time.sleep,
         now=lambda: dt.datetime.now(dt.UTC),
     ) -> None:
         self._fetch_constituents = fetch_constituents
         self._fetch_fast_info = fetch_fast_info
+        self._fetch_history = fetch_history
+        self._history: dict[str, tuple[dt.datetime, list]] = {}
+        self._history_queued: set[str] = set()
+        self._history_busy = False
         self._sleep = sleep
         self._now = now
         self._lock = threading.Lock()
@@ -112,12 +123,41 @@ class MarketCache:
                         self._queued.add(sym)
                         self._queue.append(sym)
             self._ensure_worker()
+            history: dict[str, list] = {}
+            history_pending: list[str] = []
+            for sym in symbols:
+                entry = self._history.get(sym)
+                if entry is not None:
+                    history[sym] = entry[1]
+                if entry is None or now - entry[0] > HISTORY_TTL:
+                    history_pending.append(sym)
+            if history_pending and not self._history_busy:
+                self._history_busy = True
+                threading.Thread(
+                    target=self._load_history, args=(history_pending,), daemon=True
+                ).start()
             return CacheState(
                 constituents=None,
                 constituents_error=None,
                 quotes=found,
                 pending=pending,
+                history=history,
+                history_pending=history_pending,
             )
+
+    def _load_history(self, symbols: list[str]) -> None:
+        """Batched daily closes, HISTORY_BATCH symbols per yfinance call."""
+        try:
+            for i in range(0, len(symbols), HISTORY_BATCH):
+                chunk = symbols[i : i + HISTORY_BATCH]
+                got = self._fetch_history(chunk)
+                now = self._now()
+                with self._lock:
+                    for sym, closes in got.items():
+                        self._history[sym] = (now, closes)
+        finally:
+            with self._lock:
+                self._history_busy = False
 
     def _ensure_worker(self) -> None:
         if self._worker is None or not self._worker.is_alive():

@@ -31,7 +31,10 @@ def _fast(price: str, prev: str, cap: str):
 def test_quotes_queue_then_fill_on_the_worker() -> None:
     clock = Clock()
     cache = MarketCache(
-        fetch_fast_info=_fast("110", "100", "1000"), sleep=lambda s: None, now=clock
+        fetch_history=lambda s: {},
+        fetch_fast_info=_fast("110", "100", "1000"),
+        sleep=lambda s: None,
+        now=clock,
     )
     first = cache.quotes(["AAPL", "MSFT"])
     assert first.pending == ["AAPL", "MSFT"] and first.quotes == {}
@@ -50,7 +53,12 @@ def test_quotes_queue_then_fill_on_the_worker() -> None:
 
 def test_failed_quote_stays_unavailable_and_is_not_zero() -> None:
     clock = Clock()
-    cache = MarketCache(fetch_fast_info=lambda s: None, sleep=lambda s: None, now=clock)
+    cache = MarketCache(
+        fetch_history=lambda s: {},
+        fetch_fast_info=lambda s: None,
+        sleep=lambda s: None,
+        now=clock,
+    )
     cache.quotes(["NOPE"])
     import time
 
@@ -67,7 +75,12 @@ def test_constituents_load_once_and_report_errors() -> None:
         calls["n"] += 1
         raise ic.ConstituentsError("fetch failed: ConnectError")
 
-    cache = MarketCache(fetch_constituents=fetch, sleep=lambda s: None, now=clock)
+    cache = MarketCache(
+        fetch_history=lambda s: {},
+        fetch_constituents=fetch,
+        sleep=lambda s: None,
+        now=clock,
+    )
     cache.constituents()
     import time
 
@@ -76,3 +89,35 @@ def test_constituents_load_once_and_report_errors() -> None:
     assert state.constituents is None
     assert state.constituents_error and "fetch failed" in state.constituents_error
     assert calls["n"] >= 1
+
+
+def test_history_loads_in_one_batch_and_is_served() -> None:
+    import time
+    from decimal import Decimal
+
+    calls: list[list[str]] = []
+
+    def fetch_history(symbols):
+        calls.append(list(symbols))
+        return {
+            sym: [
+                (dt.date(2026, 12, 10), Decimal("100")),
+                (dt.date(2026, 12, 11), Decimal("110")),
+            ]
+            for sym in symbols
+        }
+
+    cache = MarketCache(
+        fetch_history=fetch_history,
+        fetch_fast_info=lambda s: None,
+        sleep=lambda s: None,
+        now=Clock(),
+    )
+    cache.quotes(["AAPL", "MSFT"])
+    for _ in range(100):
+        state = cache.quotes(["AAPL", "MSFT"])
+        if not state.history_pending:
+            break
+        time.sleep(0.01)
+    assert calls == [["AAPL", "MSFT"]]  # one batched call for both symbols
+    assert state.history["AAPL"][-1][1] == Decimal("110")

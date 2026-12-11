@@ -7,9 +7,8 @@ A snapshot still loading comes back ``warming_up`` with the count of symbols pen
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from fastapi import APIRouter, HTTPException, Query
+from platform_data.adapters import price_history as ph
 
 from app.api.deps import iso
 from app.api.market_cache import MarketCache
@@ -19,7 +18,6 @@ router = APIRouter(prefix="/api/market", tags=["market-data"])
 CACHE = MarketCache()
 INDEXES = {"sp500": "S&P 500"}
 MAX_SYMBOLS = 600
-_PCT = Decimal("0.01")
 
 
 @router.get("/indices/{name}/constituents")
@@ -54,7 +52,10 @@ def index_constituents(name: str) -> dict:
 @router.get("/quotes")
 def quotes(
     symbols: str = Query(..., description="comma-separated yahoo-style symbols"),
+    period: str = Query("1D", description="1D, 1W or 1M"),
 ) -> dict:
+    if period not in ph.PERIOD_BACK:
+        raise HTTPException(status_code=422, detail="period must be 1D, 1W or 1M")
     wanted = [s.strip().upper() for s in symbols.split(",") if s.strip()]
     if not wanted:
         raise HTTPException(status_code=422, detail="no symbols")
@@ -63,39 +64,33 @@ def quotes(
     state = CACHE.quotes(wanted)
     rows = []
     for sym in wanted:
+        closes = state.history.get(sym)
         snap = state.quotes.get(sym)
-        if snap is None:
+        chg = ph.period_change([c for _, c in closes], period) if closes else None
+        if closes is None:
             rows.append({"symbol": sym, "status": "warming_up"})
             continue
-        chg = None
-        if snap.last is not None and snap.previous_close:
-            chg = format(
-                ((snap.last / snap.previous_close - 1) * 100).quantize(_PCT), "f"
-            )
         rows.append(
             {
                 "symbol": sym,
                 "status": "ok",
-                "last": format(snap.last, "f") if snap.last is not None else None,
-                "previous_close": format(snap.previous_close, "f")
-                if snap.previous_close
-                else None,
-                "chg_pct": chg,
+                "period": period,
+                "last": format(closes[-1][1], "f"),
+                "as_of_price": closes[-1][0].isoformat(),
+                "chg_pct": format(chg, "f") if chg is not None else None,
                 "market_cap": format(snap.market_cap, "f")
-                if snap.market_cap is not None
+                if snap and snap.market_cap is not None
                 else None,
-                "currency": snap.currency,
-                "source": snap.source,
-                "as_of": iso(snap.fetched_at),
+                "currency": snap.currency if snap else None,
+                "source": ph.SOURCE,
             }
         )
-    # The envelope stays ok while rows load: each row says warming_up, so the page can p
+    # The envelope stays ok while rows load; each row says warming_up so the page polls.
+    pending = len(state.history_pending)
     return {
         "status": "ok",
-        "reason": f"{len(state.pending)} symbols still loading"
-        if state.pending
-        else None,
-        "value": {"rows": rows},
-        "source": "yfinance:fast_info (delayed, unofficial)",
+        "reason": f"{pending} symbols still loading" if pending else None,
+        "value": {"period": period, "rows": rows},
+        "source": "yfinance (delayed, unofficial)",
         "as_of": None,
     }
