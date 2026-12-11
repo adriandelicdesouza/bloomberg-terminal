@@ -452,7 +452,10 @@ class NavDaily(Base):
 
 
 class IntegrityLog(Base):
-    """Append-only log of trade changes (migration 0021); a trigger refuses UPDATE and DELETE."""
+    """Append-only log of trade changes (migration 0021).
+
+    A trigger refuses UPDATE and DELETE.
+    """
 
     __tablename__ = "integrity_log"
     __table_args__ = (
