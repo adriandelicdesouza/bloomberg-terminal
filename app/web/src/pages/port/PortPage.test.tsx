@@ -92,13 +92,18 @@ describe("PORT Allocation and Warnings", () => {
     expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="class" />)).toContain("41) EQUITY");
   });
 
-  it("draws a pie with a legend for the group view and keeps the table", () => {
-    const html = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="group" />);
-    expect(html).toContain("pie chart");
-    expect(html).toContain("<path");
-    expect(html).toContain("value n/a");
-    expect(html).toContain("<table");
-    expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="coverage" />)).not.toContain("pie chart");
+  it("draws a pie with a legend for every allocation view and keeps the table", () => {
+    for (const by of ["group", "coverage", "subgroup"]) {
+      const html = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by={by} />);
+      expect(html).toContain("pie chart");
+      expect(html).toContain("<path");
+      expect(html).toContain("value n/a");
+      expect(html).toContain("<table");
+    }
+    const group = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="group" />);
+    expect(group).toContain("All groups");
+    const sub = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="subgroup" />);
+    expect(sub).toContain("All subgroups");
   });
 
   it("drills an allocation bucket into its holdings", () => {
