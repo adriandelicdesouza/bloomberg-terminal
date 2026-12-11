@@ -156,8 +156,18 @@ export function QuoteStrip({ ticker, exchange, currency, quote }: QuoteStripProp
     <section aria-label="Quote" style={{ padding: "2px 8px" }}>
       <div>
         {head}{" "}
-        <ValueCell value={{ ...quote, value: q.last }} format={price} arrow colour="sign" />{" "}
-        {q.change ? <ValueCell value={{ ...quote, value: q.change }} format={(s) => (s.startsWith("-") ? s : `+${s}`)} colour="sign" /> : NA}{" "}
+        <span style={{ fontWeight: 700 }}>{price(q.last)}</span>{" "}
+        {q.change ? (
+          // The arrow and colour follow the change, not the price level.
+          <ValueCell
+            value={{ ...quote, value: q.change }}
+            format={(s) => (s.startsWith("-") ? `-${price(s.slice(1))}` : `+${price(s)}`)}
+            arrow
+            colour="sign"
+          />
+        ) : (
+          NA
+        )}{" "}
         <span style={{ fontWeight: 500 }}>
           {q.bid === null ? NA : `${price(q.bid)}${q.bidVenue ?? ""}`}/{q.ask === null ? NA : `${price(q.ask)}${q.askVenue ?? ""}`}
         </span>{" "}
