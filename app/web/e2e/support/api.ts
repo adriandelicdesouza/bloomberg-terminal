@@ -10,8 +10,8 @@ export async function mockApi(page: Page): Promise<void> {
   );
 }
 
-/** Live global pages with no arguments: the codes that can be opened without a ticker or a series. */
-export const LIVE_GLOBAL = CODES.filter((c) => c.status === "live" && c.scope === "global" && !c.args);
+/** Live global pages that open with no argument (an optional argument, as NEWS has, still opens bare). */
+export const LIVE_GLOBAL = CODES.filter((c) => c.status === "live" && c.scope === "global" && (!c.args || c.args.check([])));
 
 /** Live security pages (opened as /<TICKER>/<CODE>); checked by axe with the sample ticker. */
 export const LIVE_SECURITY = CODES.filter((c) => c.status === "live" && c.scope === "security");

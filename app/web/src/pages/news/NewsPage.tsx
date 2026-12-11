@@ -1,11 +1,15 @@
 // NEWS (#151, docs/spec/frontend/pages/NEWS.md): stored headlines from GET /api/news.
 // Text only: no article bodies. The API keeps every value; this page formats and filters
 // the rows it returns (the source and since filters are sent to the API, not applied here).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { PageProps } from "../../codes/registry";
-import { Banner, DataTable, Panel, type Column, type MenuItem } from "../../design";
+import { Banner, DataTable, Panel, useDispatch, type Column, type MenuItem } from "../../design";
+import { useRowNumbers } from "../../shell/context";
+import { LOCAL_KEY_EVENT } from "../../shell/events";
+import type { Command } from "../../codes/route";
 import { loadedState, useLoaded } from "../shared/apiData";
+import { rowIndex } from "../shared/rownum";
 
 export interface NewsRow {
   published_at: string | null;
@@ -29,9 +33,12 @@ export function feedBanners(status: NewsBody["sources_status"] | undefined): str
     .map(([feed, v]) => `${feed} unavailable: ${v.reason ?? "no reason given"}`);
 }
 
-/** MORE appends 50 rows at a time, up to the API's 200-row limit. */
-export const PAGE_STEP = 50;
-export const MAX_ROWS_SHOWN = 200;
+/** Rows 11-93 are the page: 83 headlines, numbered as the table shows them. */
+export const FIRST_ROW = 11;
+export const LAST_ROW = 93;
+export const MAX_ROWS_SHOWN = LAST_ROW - FIRST_ROW + 1;
+/** Refresh per NEWS.md: 5 min stale time and a 5 min refetch. */
+export const REFRESH_MS = 5 * 60_000;
 
 export type SourceFilter = "all" | "gdelt" | "rss";
 export type SinceFilter = "24h" | "7d" | "30d";
@@ -47,7 +54,7 @@ export function newsUrl(
   scope: { q?: string; instrument?: string },
   source: SourceFilter,
   since: SinceFilter,
-  limit: number = PAGE_STEP,
+  limit: number = MAX_ROWS_SHOWN,
 ): string {
   const p = new URLSearchParams();
   if (scope.q) p.set("q", scope.q);
@@ -80,36 +87,92 @@ export function clip(title: string): string {
   return title.length > 100 ? `${title.slice(0, 99)}…` : title;
 }
 
+/** Each ticker is a button that dispatches `<TICKER>`, the same as typing it. */
+function TickerList({ tickers }: { tickers: string[] }) {
+  const dispatch = useDispatch();
+  return (
+    <>
+      {tickers.map((t, i) => (
+        <span key={t}>
+          {i > 0 ? ", " : ""}
+          <button
+            type="button"
+            data-cmd={t}
+            onClick={() => dispatch(t)}
+            style={{ background: "none", border: 0, color: "inherit", font: "inherit", padding: 0, cursor: "pointer" }}
+          >
+            {t}
+          </button>
+        </span>
+      ))}
+    </>
+  );
+}
+
+const ok = (value: string) => ({ status: "ok" as const, value, source: "", as_of: "" });
+
 export const columns: Column<NewsRow>[] = [
-  { key: "time", label: "Time", field: (r) => ({ status: "ok", value: shortTime(r.published_at), source: "", as_of: "" }), format: (s) => s, align: "left" },
+  { key: "time", label: "Time", field: (r) => ok(shortTime(r.published_at)), format: (s) => s, align: "left", link: (r) => r.link, newTab: true },
   {
     key: "headline",
     label: "Headline",
-    field: (r) => ({ status: "ok", value: r.title, source: "", as_of: "" }),
+    field: (r) => ok(r.title),
     format: (s) => clip(s),
     align: "left",
     link: (r) => r.link,
+    newTab: true,
+    tooltip: (r) => r.title,
   },
-  { key: "source", label: "Source", field: (r) => ({ status: "ok", value: r.source_name, source: "", as_of: "" }), format: (s) => s, align: "right" },
-  { key: "feed", label: "Feed", field: (r) => ({ status: "ok", value: r.feed, source: "", as_of: "" }), format: (s) => s, align: "right" },
-  { key: "tickers", label: "Tickers", field: (r) => ({ status: "ok", value: r.tickers.join(", "), source: "", as_of: "" }), format: (s) => s, align: "right" },
+  { key: "source", label: "Source", field: (r) => ok(r.source_name), format: (s) => s, align: "right" },
+  { key: "feed", label: "Feed", field: (r) => ok(r.feed), format: (s) => s, align: "right", muted: true },
+  {
+    key: "tickers",
+    label: "Tickers",
+    field: (r) => ok(r.tickers.join(", ")),
+    format: (s) => s,
+    align: "right",
+    render: (r) => <TickerList tickers={r.tickers} />,
+  },
 ];
 
 export default function NewsPage({ route }: PageProps) {
   const scope = scopeOf(route);
   const [source, setSource] = useState<SourceFilter>("all");
   const [since, setSince] = useState<SinceFilter>("7d");
-  const [shown, setShown] = useState(PAGE_STEP);
-  const news = useLoaded<NewsBody>(["news", scope.q ?? "", scope.instrument ?? "", source, since, shown], newsUrl(scope, source, since, shown), 5 * 60_000);
+  const news = useLoaded<NewsBody>(
+    ["news", scope.q ?? "", scope.instrument ?? "", source, since],
+    newsUrl(scope, source, since),
+    REFRESH_MS,
+    REFRESH_MS,
+  );
 
   const menu: MenuItem[] = [
     { label: `Source: ${source}`, onSelect: () => setSource((s) => (s === "all" ? "gdelt" : s === "gdelt" ? "rss" : "all")) },
     { label: `Since: ${since}`, onSelect: () => setSince((s) => (s === "24h" ? "7d" : s === "7d" ? "30d" : "24h")) },
   ];
-  const rows = news.data?.kind === "ok" ? news.data.data.rows : [];
+  const rows = (news.data?.kind === "ok" ? news.data.data.rows : []).slice(0, MAX_ROWS_SHOWN);
   const banners = news.data?.kind === "ok" ? feedBanners(news.data.data.sources_status) : [];
-  const canMore = rows.length >= shown && shown < MAX_ROWS_SHOWN;
   const state = loadedState(news);
+
+  // Typing NN opens that row's article in a new tab; the S key cycles the source filter.
+  const rowMap: Record<number, Command> = {};
+  rows.forEach((r, i) => {
+    if (r.link) rowMap[FIRST_ROW + i] = { kind: "local", key: `open:${FIRST_ROW + i}` };
+  });
+  useRowNumbers(rowMap);
+  useEffect(() => {
+    const h = (e: Event) => {
+      const key = String((e as CustomEvent<string>).detail);
+      if (key === "S") setSource((s) => (s === "all" ? "gdelt" : s === "gdelt" ? "rss" : "all"));
+      if (key.startsWith("open:")) {
+        const r = rows[rowIndex(key.slice(5), FIRST_ROW, MAX_ROWS_SHOWN)];
+        if (r?.link) window.open(r.link, "_blank", "noopener,noreferrer");
+      }
+    };
+    window.addEventListener(LOCAL_KEY_EVENT, h);
+    return () => window.removeEventListener(LOCAL_KEY_EVENT, h);
+  }, [rows]);
+
   return (
     <section aria-label="News">
       {banners.map((b) => (
@@ -120,14 +183,9 @@ export default function NewsPage({ route }: PageProps) {
           columns={columns}
           rows={rows}
           caption={`Headlines for ${scope.label}`}
-          rowNumberStart={11}
+          rowNumberStart={FIRST_ROW}
           emptyMessage={scope.q ? `No headlines for "${scope.q}"` : "No headlines"}
         />
-        {canMore && (
-          <button type="button" onClick={() => setShown((n) => Math.min(n + PAGE_STEP, MAX_ROWS_SHOWN))}>
-            MORE
-          </button>
-        )}
       </Panel>
     </section>
   );

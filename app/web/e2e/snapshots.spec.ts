@@ -7,7 +7,7 @@ import { mockApi } from "./support/api";
 test.describe("visual snapshots", () => {
   test.skip(!process.env.CI, "baselines are generated in the CI container only");
 
-  for (const code of ["HELP", "PORT"]) {
+  for (const code of ["HELP", "PORT", "ALRT", "NEWS"]) {
     test(`${code} at 1440x900`, async ({ page }) => {
       await mockApi(page);
       await page.goto(`/${code}`);
