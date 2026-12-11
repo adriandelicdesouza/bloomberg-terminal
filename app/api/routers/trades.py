@@ -9,13 +9,16 @@ and its source. Quantity and money arrive as decimal strings.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from portfolio.ledger import build_ledger
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.db.fx_daily import stored_rate_on
 from app.api.db.models_pf import Account, Trade
 from app.api.db.models_ref import Instrument
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found
@@ -35,6 +38,7 @@ class TradeIn(BaseModel):
     trade_date: dt.date
     settle_date: dt.date | None = None
     fx_to_usd: DecimalStr | None = None
+    fx_usd: DecimalStr | None = None
     fx_source: str | None = None
     note: str | None = None
 
@@ -88,15 +92,34 @@ def list_trades(session: SessionDep, account: str = "MAIN", limit: int = 200) ->
     }
 
 
-@router.post("", status_code=201)
-def create_trade(body: TradeIn, session: SessionDep) -> dict:
+SUPPORTED_KINDS = frozenset({"equity", "etf", "bond", "fx_pair", "cash", "option"})
+"""Instrument kinds the entry form may book. Metals have no kind in ``ref.instruments``
+(its CHECK constraint lists the six kinds above), so they cannot be booked yet."""
+
+HYPOTHETICAL_ID = 2**62  # preview only: never stored, outside any real trade id
+
+
+def _prepare(session, body: TradeIn) -> tuple[Account, Instrument, dict]:
+    """Validate a booking and resolve its FX. Writes nothing.
+
+    Returns the account, the instrument and the Trade field values. Non-USD FX is
+    never guessed: it is either the caller's ``fx_usd`` (recorded as an override with
+    the trade date), or the stored FRED rate for exactly the trade date.
+    """
     acct = session.scalar(select(Account).where(Account.name == body.account))
     if acct is None:
         raise not_found(f"account {body.account}")
-    from app.api.db.models_ref import Instrument
-
-    if session.get(Instrument, body.instrument_id) is None:
+    instrument = session.get(Instrument, body.instrument_id)
+    if instrument is None:
         raise not_found(f"instrument {body.instrument_id}")
+    if instrument.kind not in SUPPORTED_KINDS:
+        raise HTTPException(
+            422,
+            {
+                "code": "unsupported_kind",
+                "detail": f"the entry form cannot book kind {instrument.kind!r}",
+            },
+        )
     quantity, price, fees = dec(body.quantity), dec(body.price), dec(body.fees)
     if quantity <= 0 or price < 0 or fees < 0:
         raise HTTPException(
@@ -107,33 +130,71 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
             422, {"code": "bad_dates", "detail": "settle_date before trade_date"}
         )
     currency = body.currency.upper()
-    fx = dec(body.fx_to_usd) if body.fx_to_usd is not None else None
+    given = [v for v in (body.fx_usd, body.fx_to_usd) if v is not None]
+    if len({dec(v) for v in given}) > 1:
+        raise HTTPException(
+            422, {"code": "bad_fx", "detail": "fx_usd and fx_to_usd disagree"}
+        )
+    fx = dec(given[0]) if given else None
+    fx_source: str | None = None
     if currency == "USD":
         if fx is not None and fx != 1:
             raise HTTPException(
                 422, {"code": "bad_fx", "detail": "USD trades carry FX 1"}
             )
         fx = None
-    elif fx is None or fx <= 0 or not body.fx_source:
-        raise HTTPException(
-            422,
-            {
-                "code": "fx_required",
-                "detail": f"{currency} trades need fx_to_usd and fx_source",
-            },
-        )
+    else:
+        stored = stored_rate_on(session, currency, body.trade_date)
+        if fx is None:
+            if stored is None:
+                raise HTTPException(
+                    422,
+                    {
+                        "code": "fx_required",
+                        "detail": (
+                            f"no stored {currency}/USD rate for {body.trade_date}:"
+                            " enter fx_usd"
+                        ),
+                    },
+                )
+            fx = stored.rate
+            fx_source = f"{stored.source} {stored.rate_date.isoformat()}"
+        elif fx <= 0:
+            raise HTTPException(
+                422, {"code": "fx_required", "detail": "fx_usd must be positive"}
+            )
+        elif body.fx_source:
+            fx_source = body.fx_source
+        elif stored is not None and stored.rate == fx:
+            fx_source = f"{stored.source} {stored.rate_date.isoformat()}"
+        else:
+            fx_source = f"manual override {body.trade_date.isoformat()}"
+    fields = {
+        "quantity": quantity,
+        "price": price,
+        "fees": fees,
+        "currency": currency,
+        "fx_to_usd": fx,
+        "fx_source": fx_source,
+    }
+    return acct, instrument, fields
+
+
+@router.post("", status_code=201)
+def create_trade(body: TradeIn, session: SessionDep) -> dict:
+    acct, instrument, f = _prepare(session, body)
     trade = Trade(
         account_id=acct.id,
-        instrument_id=body.instrument_id,
+        instrument_id=instrument.id,
         side=body.side,
-        quantity=quantity,
-        price=price,
-        currency=currency,
-        fees=fees,
+        quantity=f["quantity"],
+        price=f["price"],
+        currency=f["currency"],
+        fees=f["fees"],
         trade_date=body.trade_date,
         settle_date=body.settle_date,
-        fx_to_usd=fx,
-        fx_source=body.fx_source if currency != "USD" else None,
+        fx_to_usd=f["fx_to_usd"],
+        fx_source=f["fx_source"],
         note=body.note,
     )
     session.add(trade)
@@ -156,6 +217,93 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
         ) from exc
     session.refresh(trade)
     return {"status": "ok", "item": _trade_json(trade, acct.name)}
+
+
+def _money_map(values: dict[str, Decimal]) -> dict[str, str]:
+    return {k: money(v) for k, v in sorted(values.items())}
+
+
+@router.post("/preview")
+def preview_trade(body: TradeIn, session: SessionDep) -> dict:
+    """What the position and cash would be after booking ``body``. Writes nothing.
+
+    Runs the ledger over the stored events plus this trade as an extra event, so the
+    numbers match what the book would show. Cash is native per currency, from the
+    ledger's own cash flows (no FX is applied to cash in this preview).
+    """
+    from portfolio.ledger import LedgerError
+    from portfolio.ledger import Trade as LedgerTrade
+
+    from app.api.db.pf_loader import LoaderError, load_events
+
+    acct, instrument, f = _prepare(session, body)
+    try:
+        events = load_events(session, acct.id)
+        before = build_ledger(events)
+        hypothetical = LedgerTrade(
+            id=HYPOTHETICAL_ID,
+            account=acct.name,
+            instrument=str(instrument.id),
+            side=body.side,
+            quantity=f["quantity"],
+            price=f["price"],
+            trade_date=body.trade_date,
+            currency=f["currency"],
+            fx_to_usd=f["fx_to_usd"] or Decimal(1),
+            fees=f["fees"],
+        )
+        after = build_ledger([*events, hypothetical])
+    except (LoaderError, LedgerError) as exc:
+        raise HTTPException(422, {"code": "ledger", "detail": str(exc)}) from exc
+
+    key = str(instrument.id)
+
+    def position(result) -> dict:
+        p = next(
+            (
+                x
+                for x in result.positions
+                if x.account == acct.name and x.instrument == key
+            ),
+            None,
+        )
+        if p is None:
+            return {"quantity": "0", "direction": None, "cost_basis_usd": "0"}
+        return {
+            "quantity": money(p.quantity),
+            "direction": p.direction,
+            "cost_basis": money(p.cost_basis),
+            "cost_basis_usd": money(p.cost_basis_usd),
+            "avg_cost": money(p.avg_cost),
+            "avg_cost_usd": money(p.avg_cost_usd),
+        }
+
+    def cash(result) -> dict[str, Decimal]:
+        totals: dict[str, Decimal] = {}
+        for c in result.cash_flows:
+            if c.account == acct.name:
+                totals[c.currency] = totals.get(c.currency, Decimal(0)) + c.amount
+        return totals
+
+    cash_before, cash_after = cash(before), cash(after)
+    currencies = set(cash_before) | set(cash_after)
+    cash_delta = {
+        c: cash_after.get(c, Decimal(0)) - cash_before.get(c, Decimal(0))
+        for c in currencies
+    }
+    return {
+        "status": "ok",
+        "account": acct.name,
+        "instrument_id": instrument.id,
+        "position_before": position(before),
+        "position_after": position(after),
+        "cash_before": _money_map(cash_before),
+        "cash_after": _money_map(cash_after),
+        "cash_delta": _money_map(cash_delta),
+        "fx_to_usd": money(f["fx_to_usd"]),
+        "fx_source": f["fx_source"],
+        "fx_flags": [],
+    }
 
 
 def original_account_name(session, trade: Trade) -> str:

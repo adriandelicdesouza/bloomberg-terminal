@@ -152,3 +152,14 @@ def fx_to_usd(
             flags=flags,
         )
     )
+
+
+def stored_rate_on(session: Session, currency: str, day: dt.date) -> FxDaily | None:
+    """The stored ``currency``/USD row for exactly ``day``, or None. No fallback."""
+    return session.scalar(
+        select(FxDaily).where(
+            FxDaily.base == currency,
+            FxDaily.quote == USD,
+            FxDaily.rate_date == day,
+        )
+    )
