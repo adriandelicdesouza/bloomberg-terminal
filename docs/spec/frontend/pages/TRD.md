@@ -154,6 +154,13 @@ TP and SL exist inside the terminal and **modify the portfolio**. There is no br
 - Sort and filter by account, asset class, and status.
 - TP and SL appear as child rows under their trade.
 
-### Open questions
-- Which price source is used for TP and SL checks, and when (end of day only, or intraday when a quote is stored)?
-- Options: how is an expiry or exercise recorded in the portfolio? Needs its own spec section before the options build.
+### Decided (owner, 2026-12-11)
+- **TP and SL use intraday prices.** A level is checked against stored intraday quotes, not end-of-day closes. The hit time is the quote time.
+- **Quotes become tracked for every security in PORT.** A holding or open trade keeps a quote history. The quote feed is recorded with its source and time, like other stored data.
+
+### Open questions (options)
+1. **Expiry.** At expiry, does an option that is in the money close automatically at intrinsic value, or does the user book the close?
+2. **Exercise and assignment.** Should exercise create the underlying trade at the strike (for example, 100 calls exercised adds 100 shares at the strike, cash debited)? Or is it booked manually?
+3. **Cash settlement.** Are cash-settled index options in scope, or only physically settled equity options?
+4. **Premium and commissions.** Is the premium recorded per contract (x100), and are fees charged per contract?
+5. **Expired worthless.** Should an out-of-the-money option close at zero automatically, with a log row?
