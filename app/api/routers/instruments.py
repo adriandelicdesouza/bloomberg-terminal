@@ -182,9 +182,15 @@ def _add_from_yahoo(session, q: str) -> ResolveMatch | None:
     session.add(inst)
     try:
         session.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
+        # The usual cause: the listing's currency is not in ref.currencies. Say so,
+        # rather than report the company as not found.
         session.rollback()
-        return None
+        raise HTTPException(
+            422,
+            f"{found.symbol} is listed in {inst.native_currency}, which is not in the "
+            "platform currency table; it was not added",
+        ) from exc
     session.refresh(inst)
     return ResolveMatch(
         id=inst.id,

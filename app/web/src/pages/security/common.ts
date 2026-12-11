@@ -38,6 +38,11 @@ export async function resolveSecurity(sec: string): Promise<SecId> {
       }
       return { kind: "unavailable", reason: `No security found for ${sec}` };
     }
+    if (res.status === 422) {
+      // The API names the reason (for example, a listing in a currency it does not hold yet).
+      const body = (await res.clone().json().catch(() => null)) as { detail?: unknown } | null;
+      if (typeof body?.detail === "string") return { kind: "unavailable", reason: body.detail };
+    }
     if (!res.ok) return { kind: "unavailable", reason: `HTTP ${res.status}` };
     const matches = ((await res.json()) as ResolveBody).matches ?? [];
     if (matches.length === 0) return { kind: "unavailable", reason: `No security found for ${sec}` };
