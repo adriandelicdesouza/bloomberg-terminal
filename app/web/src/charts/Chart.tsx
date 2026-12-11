@@ -100,11 +100,19 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
   useEffect(() => {
     if (!drawn || !el.current) return undefined;
     let disposed = false;
+    let observer: ResizeObserver | undefined;
     void import("./echarts").then(({ echarts }) => {
       if (disposed || !el.current) return;
       const inst = echarts.init(el.current, buildTheme()) as unknown as Instance;
       chart.current = inst;
       inst.on("finished", () => listeners.current.forEach((l) => l()));
+      // echarts measures its container once, at init. A page that is still laid out (or a
+      // container that grows afterwards) left the chart blank until something else re-rendered
+      // it. Re-measure whenever the container changes size, including its first layout.
+      if (typeof ResizeObserver !== "undefined" && el.current) {
+        observer = new ResizeObserver(() => inst.resize());
+        observer.observe(el.current);
+      }
       setReady(true);
       onReady?.({
         reset: () => inst.dispatchAction({ type: "dataZoom", start: 0, end: 100 }),
@@ -143,6 +151,7 @@ export function Chart({ ariaLabel, height = 240, state = { kind: "default" }, op
     });
     return () => {
       disposed = true;
+      observer?.disconnect();
       chart.current?.dispose();
       chart.current = null;
       setReady(false);
