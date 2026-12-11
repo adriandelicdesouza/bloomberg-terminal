@@ -12,7 +12,7 @@ import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
 import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
 import { LOCAL_KEY_EVENT } from "../../shell/events";
-import type { ResolveMatch, ResolveResponse } from "../../api/schema.gen";
+import type { Quote as QuoteValue, ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
 import { type PickedSecurity, SecurityPicker } from "./SecurityPicker";
 
@@ -333,6 +333,8 @@ export interface TradeFormViewProps {
   readOnly: boolean;
   fxHint: string;
   resolved: string;
+  /** Market price hint for the Price field (source and time), set when a security is picked. */
+  marketHint?: string;
   message: string;
   /** The API's preview line (previewText), or undefined before there is one. */
   preview?: string;
@@ -363,7 +365,7 @@ export function TradeFormView(p: TradeFormViewProps) {
             </button>
           )}
           <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty} required />
-          <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required />
+          <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required hint={p.marketHint || undefined} />
           <FormField n={5} label="Take Profit" name="tp" type="decimal" value={form.tp} onChange={(v) => set("tp", v)} error={errors.tp} />
           <FormField n={6} label="Stop Loss" name="sl" type="decimal" value={form.sl} onChange={(v) => set("sl", v)} error={errors.sl} />
           {/* data-submit: typing 7 (or a click) runs Book; the shell focuses other numbered fields instead. */}
@@ -494,6 +496,26 @@ export function TrdPage() {
   const [resolvedKind, setResolvedKind] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickSeq = useRef(0);
+  const [marketHint, setMarketHint] = useState("");
+  /** Autofill Price from the stored market quote. Only fills an empty price, so a typed price wins. */
+  const fillMarket = async (id: number) => {
+    setMarketHint("market: looking up…");
+    try {
+      const q = await queryClient.fetchQuery({
+        queryKey: ["trade-quote", id],
+        queryFn: () => getJson<Val<QuoteValue>>(`/api/instruments/${id}/quote`),
+        staleTime: 60_000,
+      });
+      if (q.status === "ok" && q.value.last) {
+        setForm((f) => (f.price.trim() === "" ? { ...f, price: q.value.last ?? "" } : f));
+        setMarketHint(`market ${q.value.last} · ${q.source} ${q.as_of}`);
+      } else {
+        setMarketHint(`no market price: ${q.status === "ok" ? "no last price" : q.reason}`);
+      }
+    } catch {
+      setMarketHint("market price unavailable");
+    }
+  };
   const pick = (s: PickedSecurity) => {
     pickSeq.current += 1;
     set("instrument", s.ticker);
@@ -501,6 +523,7 @@ export function TrdPage() {
     setResolvedKind(s.kind);
     setResolved([s.name, s.currency].filter((part) => part).join(" · "));
     setPickerOpen(false);
+    void fillMarket(s.id);
   };
   const [show, setShow] = useQueryParam("show", "all");
   const [page, setPage] = useState(0);
@@ -607,6 +630,7 @@ export function TrdPage() {
         const m = body.matches[0] as InstrumentMatch;
         setResolvedId(m.id);
         setResolvedKind(m.kind);
+        void fillMarket(m.id);
         setResolved([m.name, m.exchange, m.currency].filter((part) => part).join(" · "));
       } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");
@@ -730,6 +754,7 @@ export function TrdPage() {
         readOnly={readOnly}
         fxHint={fxHint}
         resolved={resolved}
+        marketHint={marketHint}
         message={message}
         preview={previewCurrent && preview.data ? previewText(preview.data) : undefined}
         previewError={previewCurrent && preview.error instanceof Error ? preview.error.message : undefined}
