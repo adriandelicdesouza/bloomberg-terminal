@@ -132,8 +132,6 @@ def test_signals() -> None:
     assert runner.dcf_signal(D("40"), D("50"))[1] == "SHORT"
     assert runner.dcf_signal(D("52"), D("50"))[1] == "FLAT"
     assert runner.trend_signal([D(1)] * 10) is None
-    assert runner.verdict(["LONG", "LONG", "FLAT"]) == "LONG"
-    assert runner.verdict(["LONG", "SHORT", "FLAT"]) == "FLAT"
 
 
 def test_total_debt_sums_borrowings_only() -> None:

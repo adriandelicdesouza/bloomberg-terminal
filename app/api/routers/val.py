@@ -20,7 +20,7 @@ from app.api.db.models_ref import Instrument
 from app.api.db.models_val import ValuationRun
 from app.api.deps import SessionDep, iso, not_found
 from app.api.val import Val, ok_val, unavailable_val
-from app.api.valuation import runner
+from app.api.valuation import confluence, runner
 from app.api.valuation.assumptions import FORECAST_YEARS, Unavailable, capm_wacc
 from app.api.valuation.history import annual_history
 from app.api.valuation.input_series import (
@@ -369,39 +369,64 @@ def audit(instrument_id: int, session: SessionDep) -> dict:
 
 @router.get("/{instrument_id}/signals", response_model=Val[dict])
 def signals(instrument_id: int, session: SessionDep) -> dict:
+    """Confluence: scored signal families with agreement (valuation/confluence.py).
+
+    Each family's score comes from the engine value, the stored band, or stored closes.
+    A family with no data is shown as unavailable and left out of the verdict.
+    """
     b = _bundle(session, instrument_id)
     if not isinstance(b, Bundle):
         return b
     as_of = iso(b.run.run_ts)
     a = b.assumptions
+    px = closes(session, b.instrument.id, limit=260)
+    scored: list[confluence.Family] = []
     families: list[dict] = []
-    statuses: list[str] = []
-    if a.price:
-        gap, st = runner.dcf_signal(b.result.per_share.value, a.price)
-        statuses.append(st)
+
+    def add(key: str, label: str, value, score, rule: str) -> None:
+        status = confluence.status_of(score) if score is not None else "N/A"
+        scored.append(confluence.Family(key, score))
         families.append(
             {
-                "family": "dcf",
-                "label": "DCF gap vs price",
-                "value": ok_val(_pct(gap), SOURCE, as_of),
-                "status": st,
-                "detail": {"rule": "LONG at +15% or more, SHORT at -15% or less"},
+                "family": key,
+                "label": label,
+                "value": value,
+                "status": status,
+                "score": _q(score) if score is not None else None,
+                "detail": {"rule": rule},
             }
         )
+
+    if a.price:
+        gap = b.result.per_share.value / a.price - 1
+        add(
+            "valuation",
+            "DCF gap vs price",
+            ok_val(_pct(gap), SOURCE, as_of),
+            confluence.valuation_score(gap),
+            "score = fair value vs price, a 50% gap is a full score",
+        )
         if b.belief is not None:
-            st = runner.band_signal(b.belief, a.price)
-            statuses.append(st)
-            families.append(
-                {
-                    "family": "belief",
-                    "label": "Price vs scenario band",
-                    "value": ok_val(_q(a.price), "stored daily close", as_of),
-                    "status": st,
-                    "detail": {"rule": "LONG below p10, SHORT above p90"},
-                }
+            add(
+                "belief",
+                "Price vs scenario band",
+                ok_val(_q(a.price), "stored daily close", as_of),
+                confluence.belief_score(
+                    a.price, b.belief.p10, b.belief.p50, b.belief.p90
+                ),
+                "score = where the price sits in p10 to p90, median-centred",
             )
-    trend = runner.trend_signal(closes(session, b.instrument.id))
-    if trend is None:
+    if len(px) >= runner.TREND_DAYS:
+        avg = sum(px[-runner.TREND_DAYS :], D(0)) / runner.TREND_DAYS
+        dist = px[-1] / avg - 1
+        add(
+            "trend",
+            "Price vs 200-day average",
+            ok_val(_pct(dist), "stored daily closes", as_of),
+            confluence.trend_score(dist),
+            "score = distance from the 200-day average, a 10% move is a full score",
+        )
+    else:
         families.append(
             {
                 "family": "trend",
@@ -410,32 +435,43 @@ def signals(instrument_id: int, session: SessionDep) -> dict:
                 "status": "N/A",
             }
         )
+    if len(px) >= 252 and px[-252] != 0:
+        ret = px[-21] / px[-252] - 1
+        add(
+            "momentum",
+            "12-1 month momentum",
+            ok_val(_pct(ret), "stored daily closes", as_of),
+            confluence.momentum_score(ret),
+            "score = return from 12 months ago to 1 month ago; 25% is a full score",
+        )
     else:
-        dist, st = trend
-        statuses.append(st)
         families.append(
             {
-                "family": "trend",
-                "label": "Price vs 200-day average",
-                "value": ok_val(_pct(dist), "stored daily closes", as_of),
-                "status": st,
-                "detail": {"rule": "LONG above the average, SHORT below"},
+                "family": "momentum",
+                "label": "12-1 month momentum",
+                "value": unavailable_val("fewer than 252 stored daily closes"),
+                "status": "N/A",
             }
         )
-    verdict = runner.verdict(statuses)
+    v = confluence.combine(scored)
     body = {
         "families": families,
         "verdict": {
             "family": "verdict",
             "label": "Confluence verdict",
             "value": ok_val(
-                f"{statuses.count('LONG')} long, {statuses.count('SHORT')} short "
-                f"of {len(statuses)}",
+                f"{v.scored} of {v.total} families scored; agreement "
+                f"{_pct(v.agreement) if v.agreement is not None else 'n/a'}",
                 "signals",
                 as_of,
             ),
-            "status": verdict,
-            "detail": {"rule": "LONG or SHORT needs a net of 2 families"},
+            "status": v.verdict,
+            "detail": {
+                "rule": "LONG or SHORT needs a weighted score past 0.25 and at least "
+                "67% of scored families pointing the same way; fewer than 2 scored "
+                "families is INSUFFICIENT DATA",
+                "composite": _q(v.composite) if v.composite is not None else None,
+            },
         },
         "as_of": as_of,
     }
