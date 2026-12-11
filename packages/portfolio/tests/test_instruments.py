@@ -121,6 +121,17 @@ def catalog() -> InstrumentCatalog:
         ("TSX", "^GSPTSE"),
         ("AAPL", "AAPL"),
         ("^GSPC", "^GSPC"),
+        # Ported from the legacy backend/symbols.py cases (tests/test_symbols.py).
+        (" Spx ", "^GSPC"),
+        ("GSPC", "^GSPC"),
+        ("NDX", "^NDX"),
+        ("IXIC", "^IXIC"),
+        ("COMP", "^IXIC"),
+        ("DJI", "^DJI"),
+        ("DJIA", "^DJI"),
+        ("RUT", "^RUT"),
+        ("VIX", "^VIX"),
+        ("gsptse", "^GSPTSE"),
     ],
 )
 def test_normalize_symbol(typed, expected):
