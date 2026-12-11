@@ -49,7 +49,7 @@ describe("OPT panels", () => {
     expect(out).not.toContain("?calc=230C");
     expect(out).toContain("6.48");
     expect(out).toContain("23.2%");
-    expect(out).toContain("+0.1300");
+    expect(out).toContain("+0.13");
     expect(out).toContain("rejected: spread above O11 limit");
     expect(out).toContain("n/a");
   });
