@@ -185,7 +185,7 @@ def convert_marks(
     fx: Mapping[str, Decimal],
     end: dt.date,
 ) -> dict[str, Decimal]:
-    """Express each mark in its position's currency. fx is USD per unit of each currency.
+    """Express each mark in its position currency. fx is USD per unit of each currency.
 
     A mark whose listing currency matches the position is returned unchanged. A
     mismatch without an FX rate is refused, never left unconverted.
