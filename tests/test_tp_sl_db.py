@@ -145,3 +145,33 @@ def test_quotes_before_booking_do_not_trigger(conn):
     counts = _run(DB_URL)
     assert counts["tp_hit"] == 0
     assert _count(conn, "SELECT count(*) FROM pf.integrity_log") == 0
+
+
+def test_a_daily_close_past_the_level_alone_does_not_close(conn):
+    """Intraday quotes are the only source for TP/SL (TRD, Decided).
+
+    The retired daily check fired on a stored daily close. A daily close past the TP,
+    with no intraday quote recorded after booking, must not close the trade, book a
+    sell, write an integrity row or change the order status.
+    """
+    seeded = _seed_long_position(conn, tp="105", sl="95")
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO market.prices_daily (instrument_id, trade_date, close,"
+            " source, retrieved_at, currency)"
+            " VALUES (%s, '2026-12-10', '120.00', 'test', now(), 'USD')",
+            (seeded["instrument"],),
+        )
+    conn.commit()
+
+    counts = _run(DB_URL)
+    assert counts["tp_hit"] == 0
+    assert counts["no_hit"] == 1
+    with conn.cursor() as cur:
+        cur.execute("SELECT status FROM pf.orders WHERE id = %s", (seeded["order"],))
+        assert cur.fetchone()[0] == "active"
+    assert (
+        _count(conn, "SELECT count(*) FROM pf.trades WHERE close_lot_id IS NOT NULL")
+        == 0
+    )
+    assert _count(conn, "SELECT count(*) FROM pf.integrity_log") == 0

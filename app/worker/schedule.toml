@@ -64,11 +64,6 @@ cron = "6,21,36,51 * * * *"
 [jobs.alerts_check]
 cron = "*/15 * * * *"
 
-# TP and SL warnings on active orders (#148), after the close and the daily prices.
-[jobs.orders_tp_sl]
-cron = "15 18 * * 1-5"
-
-
 # Holding warnings (#149): expiry, concentration, stale marks, after the close.
 [jobs.holdings_check]
 cron = "30 18 * * 1-5"

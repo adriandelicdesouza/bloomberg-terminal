@@ -83,3 +83,12 @@ the order to `tp_hit` or `sl_hit`, and writes one `pf.integrity_log` row. The qu
 the hit time. Non-USD lots are skipped, not closed. Quote history is append-only and the
 Yahoo adapter gives a fetch time, which is stored as `quoted_at`. Run now:
 `python -m app.worker --run quote_history_record` then `--run tp_sl_check`.
+
+| Retired job | Module (removed) | Was scheduled | Retired |
+|---|---|---|---|
+| `orders_tp_sl` | `app/worker/orders_tp_sl.py` (deleted) | weekdays 18:15 Toronto, after the close | 2026-12-11 |
+
+`orders_tp_sl` checked active orders against stored daily closes and set the same statuses as
+`tp_sl_check`. It is retired because the owner decided TP and SL use intraday prices (TRD,
+Decided), so there is one source. Its code and tests were deleted. No stored data was dropped
+and no migration was written.
