@@ -7,11 +7,14 @@ same token, LAN and rejection rules as every non-GET ``/api`` route (app.api.aut
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.db.models_market import PriceDaily
 from app.api.db.models_pf import WatchlistItem
 from app.api.db.models_ref import Instrument
 from app.api.deps import SessionDep, iso, not_found
@@ -67,7 +70,48 @@ def list_watchlist(session: SessionDep) -> dict:
     names = _instrument_names(session, [w.instrument_id for w in rows])
     return {
         "status": "ok",
-        "items": [_json(w, *names.get(w.instrument_id, (None, None))) for w in rows],
+        "items": [
+            {
+                **_json(w, *names.get(w.instrument_id, (None, None))),
+                **_quote(session, w.instrument_id),
+            }
+            for w in rows
+        ],
+    }
+
+
+def _quote(session, instrument_id: int) -> dict:
+    """Last close, day change and the last 20 closes, from stored daily prices.
+
+    A security with no stored close says so; nothing is filled in.
+    """
+    bars = session.execute(
+        select(PriceDaily.trade_date, PriceDaily.close, PriceDaily.source)
+        .where(PriceDaily.instrument_id == instrument_id)
+        .order_by(PriceDaily.trade_date.desc())
+        .limit(21)
+    ).all()
+    if not bars:
+        return {
+            "last": None,
+            "day_pct": None,
+            "as_of": None,
+            "source": None,
+            "closes": [],
+        }
+    last = bars[0]
+    day_pct = None
+    if len(bars) > 1 and bars[1].close:
+        day_pct = format(
+            ((last.close / bars[1].close - 1) * 100).quantize(Decimal("0.01")), "f"
+        )
+    closes = [format(b.close, "f") for b in reversed(bars[:20])]
+    return {
+        "last": format(last.close, "f"),
+        "day_pct": day_pct,
+        "as_of": iso(last.trade_date),
+        "source": last.source,
+        "closes": closes,
     }
 
 
