@@ -41,7 +41,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.api.db.models_pf import Account, NavDaily
-from app.api.db.pf_loader import LoaderError, load_events
+from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
 from app.worker.config import conninfo
 from app.worker.jobs import Job, register, slot_key
 
@@ -195,7 +195,11 @@ def _value_account(
         events = [e for e in load_events(session, account_id) if e.trade_date <= end]
         ledger = build_ledger(events)
         ids = sorted({int(p.instrument) for p in ledger.positions})
-        marks = Marks(prices=_marks(session, ids, end, run_id))
+        terms = instrument_terms(session, {int(i) for i in ids})
+        marks = Marks(
+            prices=_marks(session, ids, end, run_id),
+            multipliers={str(i): mult for i, (_, mult) in terms.items()},
+        )
         ccys = {p.currency for p in ledger.positions}
         ccys |= {e.currency for e in events if getattr(e, "currency", None)}
         fx = _fx(session, ccys | {USD}, end, run_id)

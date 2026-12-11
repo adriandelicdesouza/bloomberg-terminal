@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -50,11 +50,24 @@ def _json(i: Instrument) -> dict:
 
 @router.get("")
 def list_instruments(
-    session: SessionDep, q: str | None = None, limit: int = 200
+    session: SessionDep,
+    q: str | None = None,
+    kind: str | None = None,
+    limit: int = 200,
 ) -> dict:
+    """Browse or search securities. ``q`` matches the ticker or the name (the picker
+    on the trade form), and ``kind`` keeps one asset class."""
     stmt = select(Instrument).order_by(Instrument.display_symbol, Instrument.id)
     if q:
-        stmt = stmt.where(Instrument.display_symbol.ilike(f"%{q}%"))
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Instrument.display_symbol.ilike(pattern),
+                Instrument.name.ilike(pattern),
+            )
+        )
+    if kind:
+        stmt = stmt.where(Instrument.kind == kind)
     rows = session.scalars(stmt.limit(min(max(limit, 1), 1000))).all()
     return {"status": "ok", "items": [_json(i) for i in rows]}
 

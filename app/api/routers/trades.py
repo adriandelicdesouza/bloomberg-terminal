@@ -321,12 +321,14 @@ def preview_trade(body: TradeIn, session: SessionDep) -> dict:
     from portfolio.ledger import LedgerError
     from portfolio.ledger import Trade as LedgerTrade
 
-    from app.api.db.pf_loader import LoaderError, load_events
+    from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
 
     acct, instrument, f = _prepare(session, body)
     try:
         events = load_events(session, acct.id)
         before = build_ledger(events)
+        # Same multiplier and cash kind as the loader: the preview matches the booking.
+        kind, mult = instrument_terms(session, {instrument.id})[instrument.id]
         hypothetical = LedgerTrade(
             id=HYPOTHETICAL_ID,
             account=acct.name,
@@ -338,6 +340,8 @@ def preview_trade(body: TradeIn, session: SessionDep) -> dict:
             currency=f["currency"],
             fx_to_usd=f["fx_to_usd"] or Decimal(1),
             fees=f["fees"],
+            multiplier=mult,
+            cash_kind="option_premium" if kind == "option" else "trade",
         )
         after = build_ledger([*events, hypothetical])
     except (LoaderError, LedgerError) as exc:

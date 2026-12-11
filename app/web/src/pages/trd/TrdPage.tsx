@@ -14,6 +14,7 @@ import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/conte
 import { LOCAL_KEY_EVENT } from "../../shell/events";
 import type { ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
+import { type PickedSecurity, SecurityPicker } from "./SecurityPicker";
 
 export interface TradeRow {
   id: string;
@@ -338,6 +339,8 @@ export interface TradeFormViewProps {
   previewError?: string;
   onBook: () => void;
   onResolve: () => void;
+  /** Opens the security picker (the magnifier beside Security). Omit to hide it. */
+  onOpenPicker?: () => void;
   menu?: MenuItem[];
   /** True when the resolved security is an option: shows the contract fields. */
   isOption?: boolean;
@@ -354,6 +357,11 @@ export function TradeFormView(p: TradeFormViewProps) {
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end" }}>
           <FormField n={1} label="Side" name="side" type="select" value={form.side} onChange={(v) => set("side", v as "BUY" | "SELL")} options={[{ value: "BUY", label: "BUY" }, { value: "SELL", label: "SELL" }]} error={errors.side} />
           <FormField n={2} label="Security" name="instrument" type="text" value={form.instrument} onChange={(v) => set("instrument", v)} onBlur={p.onResolve} error={errors.instrument} hint={p.resolved || undefined} />
+          {p.onOpenPicker && (
+            <button type="button" aria-label="Search securities" title="Search securities" onClick={p.onOpenPicker} style={{ alignSelf: "flex-end" }}>
+              🔍
+            </button>
+          )}
           <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty} required />
           <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required />
           <FormField n={5} label="Take Profit" name="tp" type="decimal" value={form.tp} onChange={(v) => set("tp", v)} error={errors.tp} />
@@ -484,6 +492,16 @@ export function TrdPage() {
   const [resolved, setResolved] = useState("");
   const [resolvedId, setResolvedId] = useState<number | null>(null);
   const [resolvedKind, setResolvedKind] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickSeq = useRef(0);
+  const pick = (s: PickedSecurity) => {
+    pickSeq.current += 1;
+    set("instrument", s.ticker);
+    setResolvedId(s.id);
+    setResolvedKind(s.kind);
+    setResolved([s.name, s.currency].filter((part) => part).join(" · "));
+    setPickerOpen(false);
+  };
   const [show, setShow] = useQueryParam("show", "all");
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -579,8 +597,10 @@ export function TrdPage() {
   const resolve = async () => {
     const q = form.instrument.trim();
     if (!q) return setResolved("");
+    const seq = pickSeq.current;
     try {
       const body = await getJson<ResolveResponse>(`/api/instruments/resolve?q=${encodeURIComponent(q)}`);
+      if (seq !== pickSeq.current) return; // a pick made while this lookup ran wins
       setResolvedId(null);
       setResolvedKind("");
       if (body.matches.length === 1) {
@@ -715,9 +735,11 @@ export function TrdPage() {
         previewError={previewCurrent && preview.error instanceof Error ? preview.error.message : undefined}
         onBook={() => void book()}
         onResolve={() => void resolve()}
+        onOpenPicker={() => setPickerOpen(true)}
         menu={clearMenu}
         isOption={resolvedKind === "option"}
       />
+      {pickerOpen && <SecurityPicker onPick={pick} onClose={() => setPickerOpen(false)} />}
       <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />
       {selected && (
         <TradeDetailPanel
