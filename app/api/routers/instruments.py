@@ -224,11 +224,28 @@ def _is_stale(snap: QuoteSnapshot) -> bool:
     return dt.datetime.now(dt.UTC) - ts > QUOTE_MAX_AGE
 
 
+def quote_symbol(session, inst: Instrument) -> str:
+    """The Yahoo symbol for ``inst``: its current ``yahoo`` identifier, as the
+    daily price job uses it, else the display symbol. A TSX line such as BBD.B
+    is stored as BBD-B.TO."""
+    from sqlalchemy import text
+
+    stored = session.execute(
+        text(
+            "SELECT value FROM ref.instrument_identifiers "
+            "WHERE instrument_id = :i AND scheme = 'yahoo' AND valid_to IS NULL "
+            "ORDER BY id LIMIT 1"
+        ),
+        {"i": inst.id},
+    ).scalar()
+    return stored or inst.display_symbol
+
+
 def _fill_quote(session, inst: Instrument) -> QuoteSnapshot | None:
     """Fetch a delayed Yahoo quote for ``inst`` and store it. Failure stores nothing."""
     from platform_data.adapters.yahoo_quote import SOURCE, fetch_quote
 
-    q = fetch_quote(inst.display_symbol)
+    q = fetch_quote(quote_symbol(session, inst))
     if q is None or q.last is None:
         return None
     currency = (q.currency or inst.native_currency or "USD")[:3]
