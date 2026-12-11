@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ok, unavailable } from "../fixtures/sample";
-import { pieLayout, wedgePath } from "./pie";
+import { bucketBarLayout, pieLayout, wedgePath } from "./pie";
 
 describe("allocation pie geometry", () => {
   it("splits the circle by the API percentages and names the skipped groups", () => {
@@ -21,5 +21,25 @@ describe("allocation pie geometry", () => {
 
   it("draws a single full group as a circle", () => {
     expect(wedgePath(50, 50, 40, 0, 2 * Math.PI)).toContain("A 40 40 0 1 1");
+  });
+});
+
+describe("bucketBarLayout", () => {
+  it("sizes each holding as its share of the bucket and skips holdings without a value", () => {
+    const members = [
+      { display_name: "AAA", pct: ok("30.0") },
+      { display_name: "BBB", pct: ok("10.0") },
+      { display_name: "CCC", pct: unavailable("no mark") },
+    ];
+    const layout = bucketBarLayout(members, ok("40.0"));
+    expect(layout.segments.map((s) => s.name)).toEqual(["AAA", "BBB"]);
+    expect(layout.segments[0]?.width).toBe("75.00%");
+    expect(layout.segments[1]?.width).toBe("25.00%");
+    expect(layout.skipped).toEqual(["CCC"]);
+  });
+
+  it("gives no width when the bucket has no ok percentage", () => {
+    const layout = bucketBarLayout([{ display_name: "AAA", pct: ok("30.0") }], unavailable("no mark"));
+    expect(layout.segments[0]?.width).toBe("0.00%");
   });
 });

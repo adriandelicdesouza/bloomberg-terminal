@@ -61,3 +61,43 @@ export function wedgePath(cx: number, cy: number, r: number, start: number, end:
   const large = sweep > Math.PI ? 1 : 0;
   return `M ${cx} ${cy} L ${p(start)} A ${r} ${r} 0 ${large} 1 ${p(end)} Z`;
 }
+
+export interface HoldingInput {
+  display_name: string;
+  pct: Val<string>;
+}
+
+export interface HoldingSegment {
+  name: string;
+  /** Share of the bucket's total, as text for a width style (e.g. "41.2%"). Never recomputed by the page. */
+  width: string;
+  pct: string;
+  colour: SliceColour;
+}
+
+export interface BucketBarLayout {
+  segments: HoldingSegment[];
+  skipped: string[];
+}
+
+/**
+ * One bucket's holdings as a stacked bar. Each holding's width is its share of the bucket's
+ * percentage (member pct / bucket pct), so the bar fills the bucket's width in the allocation.
+ * Holdings without an ok percentage are skipped and named.
+ */
+export function bucketBarLayout(members: HoldingInput[], bucketPct: Val<string>): BucketBarLayout {
+  const segments: HoldingSegment[] = [];
+  const skipped: string[] = [];
+  const total = bucketPct.status === "ok" ? Number(bucketPct.value) : NaN;
+  const usable = members.filter((m) => {
+    const ok = m.pct.status === "ok" && Number.isFinite(Number(m.pct.value)) && Number(m.pct.value) > 0;
+    if (!ok) skipped.push(m.display_name);
+    return ok;
+  });
+  usable.forEach((m, i) => {
+    const share = Number(m.pct.status === "ok" ? m.pct.value : 0);
+    const width = Number.isFinite(total) && total > 0 ? Math.min(100, (share / total) * 100) : 0;
+    segments.push({ name: m.display_name, width: `${width.toFixed(2)}%`, pct: m.pct.status === "ok" ? m.pct.value : "", colour: COLOURS[i % COLOURS.length] as SliceColour });
+  });
+  return { segments, skipped };
+}
