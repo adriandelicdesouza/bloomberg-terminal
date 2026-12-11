@@ -7,7 +7,7 @@ import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Col
 import { money, pct, pctChg, price, qty } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { asVal, missingVal } from "../shared/data";
-import { pieLayout, type PieInput, type PieSlice, wedgePath } from "../../charts/pie";
+import { bucketBarLayout, pieLayout, type PieInput, type PieSlice, wedgePath } from "../../charts/pie";
 
 export interface Holding {
   id: string;
@@ -165,6 +165,48 @@ export function HoldingsPanel({
 }
 
 /**
+ * Holdings inside each bucket as one stacked bar per group, subgroup or coverage bucket. Each
+ * segment is one holding, sized by its share of the bucket. The names and percentages are listed
+ * as text under each bar.
+ */
+function BucketHoldings({ rows }: { rows: AllocRow[] }) {
+  return (
+    <div style={{ display: "grid", gap: "8px", margin: "6px 8px" }} aria-label="Holdings by bucket">
+      {rows.map((r) => {
+        const layout = bucketBarLayout(r.members ?? [], r.current_pct);
+        return (
+          <div key={r.bucket} style={{ display: "grid", gap: "2px" }}>
+            <div style={{ fontSize: "12px", color: cssVar("text.label") }}>
+              {r.bucket} <span style={{ color: cssVar("text.value") }}>{r.current_pct.status === "ok" ? pct(r.current_pct.value) : "n/a"}</span>
+            </div>
+            {layout.segments.length === 0 ? (
+              <div style={{ fontSize: "12px", color: cssVar("text.muted") }}>No holdings with a value</div>
+            ) : (
+              <div role="img" aria-label={`Holdings in ${r.bucket}`} style={{ display: "flex", height: "14px", width: "100%", background: cssVar("bg.tableHeader"), overflow: "hidden" }}>
+                {layout.segments.map((s) => (
+                  <div key={s.name} title={`${s.name} ${pct(s.pct)}`} style={{ width: s.width, background: cssVar(s.colour), borderRight: `1px solid ${cssVar("bg.base")}`, flex: "0 0 auto" }} />
+                ))}
+              </div>
+            )}
+            {layout.segments.length > 0 && (
+              <div style={{ fontSize: "12px", color: cssVar("text.value"), display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
+                {layout.segments.map((s) => (
+                  <span key={s.name} style={{ whiteSpace: "nowrap" }}>
+                    <span aria-hidden="true" style={{ display: "inline-block", width: "8px", height: "8px", background: cssVar(s.colour), marginRight: "4px" }} />
+                    {s.name} {pct(s.pct)}
+                  </span>
+                ))}
+              </div>
+            )}
+            {layout.skipped.length > 0 && <div style={{ fontSize: "12px", color: cssVar("text.muted") }}>No value for: {layout.skipped.join(", ")}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * Pie of one allocation level with a legend (name, percentage, value). The table stays as the
  * text alternative. When `onPick` is given, a slice or legend row drills into that name.
  */
@@ -270,6 +312,7 @@ export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelSt
           />
         </div>
       )}
+      {data && rows.length > 0 && <BucketHoldings rows={rows} />}
       {data && (rows.length === 0 ? <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No allocation yet</p> : <DataTable caption={allocTitle(by)} columns={columns} rows={rows} rowNumberStart={ALLOC_FIRST} emptyMessage="No allocation yet" />)}
       {data && chosen && (
         <div style={{ margin: "6px 8px 2px", display: "grid", gap: "4px" }}>

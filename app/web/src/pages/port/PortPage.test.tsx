@@ -92,6 +92,30 @@ describe("PORT Allocation and Warnings", () => {
     expect(renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by="class" />)).toContain("41) EQUITY");
   });
 
+  it("shows each holding inside its bucket as a stacked bar for every view", () => {
+    const withHoldings: AllocationResponse = {
+      rows: [
+        {
+          bucket: "EQUITY",
+          current_pct: ok("58.0"),
+          target_pct: null,
+          diff_pct: null,
+          members: [
+            { display_name: "COST", instrument_id: "10", link: "COST", mv_usd: ok("1000.0"), pct: ok("40.0") },
+            { display_name: "BBD.B", instrument_id: "3", link: "BBD.B", mv_usd: ok("500.0"), pct: ok("18.0") },
+          ],
+        },
+      ],
+      as_of: "2026-12-05",
+    };
+    for (const by of ["group", "coverage", "subgroup"]) {
+      const html = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={withHoldings} by={by} />);
+      expect(html).toContain('aria-label="Holdings by bucket"');
+      expect(html).toContain('aria-label="Holdings in EQUITY"');
+      expect(html).toContain("COST");
+    }
+  });
+
   it("draws a pie with a legend for every allocation view and keeps the table", () => {
     for (const by of ["group", "coverage", "subgroup"]) {
       const html = renderToStaticMarkup(<AllocationPanel state={{ kind: "default" }} data={alloc} by={by} />);
