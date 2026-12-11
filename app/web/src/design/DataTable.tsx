@@ -20,6 +20,12 @@ export interface Column<R> {
   /** "decimal" sorts by compareDecimal; "text" by string order. */
   sortAs?: "decimal" | "text";
   colour?: "sign" | "flag" | "none";
+  /** Muted text (e.g. a feed name). */
+  muted?: boolean;
+  /** Hover text for the cell (e.g. the full headline behind a truncated one). */
+  tooltip?: (row: R) => string | undefined;
+  /** The link opens in a new tab (rel="noopener noreferrer"). */
+  newTab?: boolean;
   /** For colour "flag": word -> text token (e.g. Rich -> text.down). The word is always printed. */
   flagColours?: Record<string, TextToken>;
   /** Let long text wrap in this column. Off by default, so rows stay one line. */
@@ -73,6 +79,7 @@ export function sortRows<R>(rows: Indexed<R>[], column: Column<R>, dir: "asc" | 
 
 function cellTone<R>(column: Column<R>, v: Val<string>): TextToken {
   if (!("value" in v)) return "text.muted";
+  if (column.muted) return "text.muted";
   if (column.colour === "sign") {
     const s = signOf(v.value);
     return s > 0 ? "text.up" : s < 0 ? "text.down" : "text.value";
@@ -108,7 +115,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
     content = column.render ? column.render(row) : command ? (
       <CommandButton command={command}>{text}</CommandButton>
     ) : href ? (
-      <a href={href} style={{ color: "inherit" }}>
+      <a href={href} style={{ color: "inherit" }} {...(column.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
         {text}
       </a>
     ) : (
@@ -130,7 +137,7 @@ function Cell<R>({ column, row, first, n }: { column: Column<R>; row: R; first: 
   const prefix = n !== undefined ? `${rowNumber(n)} ` : "";
   // Tooltip on an ok or stale value: its source and as-of date (the spec's per-cell tooltips); a flag word wins.
   const sourceTip = "value" in v && v.source ? `${v.source}${v.as_of ? ` · as of ${v.as_of}` : ""}` : undefined;
-  const tip = flagTip ?? sourceTip;
+  const tip = flagTip ?? sourceTip ?? ("value" in v ? column.tooltip?.(row) : undefined);
   return first ? (
     <th scope="row" className="num" style={{ ...style, fontWeight: 400 }} title={tip}>
       {prefix}

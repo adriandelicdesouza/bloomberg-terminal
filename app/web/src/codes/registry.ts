@@ -50,6 +50,8 @@ export interface CodeEntry {
   milestone: "M3" | "M4" | "M5" | "M6";
   help: string;
   exportable?: boolean;
+  /** `<TICKER> <CODE>` opens this global page with the ticker as its route arg (ALRT prefills New Rule). */
+  tickerArg?: boolean;
   page?: LazyExoticComponent<ComponentType<PageProps>>; // set when the page issue lands
 }
 

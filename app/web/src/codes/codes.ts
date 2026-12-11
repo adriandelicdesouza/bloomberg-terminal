@@ -15,6 +15,14 @@ const ECO_TABS = ["Inflation", "Labour", "Growth", "Energy", "Canada", "Markets"
 const ECO_RANGES = ["1Y", "5Y", "10Y", "MAX"];
 const FX_RANGES = ["1W", "1M", "3M", "1Y"];
 
+/** `ACK NN` / `DEL NN` (or the bulk word): a local key the page acts on; anything else names the range. */
+function rowLocal(prefix: string, value: string, first: number, last: number, hint: string, all?: string): Command {
+  const v = value.toUpperCase();
+  if (all !== undefined && v === all) return { kind: "local", key: `${prefix}:all` };
+  const n = /^\d+$/.test(v) ? Number(v) : Number.NaN;
+  return n >= first && n <= last ? { kind: "local", key: `${prefix}:${n}` } : { kind: "error", message: hint };
+}
+
 /** The current global route with query keys set (null deletes one). Only a global page takes query commands. */
 function pageQuery(r: RouteCtx, patch: Record<string, string | null>): Command {
   if (r.kind !== "global") return { kind: "error", message: "This command needs a global page" };
@@ -374,6 +382,18 @@ export const CODES: CodeEntry[] = [
     context: fixed("System"),
     help: "Alerts: rules, events, ACK and new rules",
     exportable: true,
+    tickerArg: true,
+    hints: [
+      { key: "ACK NN", text: "acknowledge", command: "ACK" },
+      { key: "DEL NN", text: "delete rule", command: "DEL" },
+      { key: "1-4", text: "new rule", command: "1" },
+    ],
+    pageKeys: [
+      { key: "ACK", label: "acknowledge event (11-59) or ALL", run: hintOnly("ACK NN acknowledges an event (11-59), or ACK ALL"), arg: (v) => rowLocal("ack", v, 11, 59, "ACK NN acknowledges an event (11-59), or ACK ALL", "ALL") },
+      { key: "DEL", label: "delete rule (61-89)", run: hintOnly("DEL NN deletes a rule (61-89) after Y"), arg: (v) => rowLocal("del", v, 61, 89, "DEL NN deletes a rule (61-89) after Y") },
+      { key: "Y", label: "confirm delete", run: () => ({ kind: "local", key: "Y" }) as Command },
+      { key: "SHOW", label: "event filter", run: hintOnly("SHOW ALL or SHOW UNACK"), arg: (v, r) => pageWord(r, "show", ["ALL", "UNACK"], "SHOW ALL or SHOW UNACK", v) },
+    ],
     page: lazy(() => import("../pages/alrt/AlrtPage")),
   }),
   entry({
@@ -383,6 +403,14 @@ export const CODES: CodeEntry[] = [
     context: fixed("Markets"),
     help: "News; NEWS <query>, <TICKER> NEWS",
     exportable: true,
+    strip: "quote",
+    subtitle: (r) => `HEADLINES · GDELT + RSS · ${r.kind === "security" ? r.sec : r.kind === "global" && r.arg ? r.arg : "ALL"}`,
+    hints: [
+      { key: "NEWS <query>", text: "search", command: "NEWS" },
+      { key: "<TICKER> NEWS", text: "headlines", command: "NEWS" },
+      { key: "11-93", text: "open article", command: "11" },
+    ],
+    pageKeys: [{ key: "S", label: "source filter", run: () => ({ kind: "local", key: "S" }) as Command }],
     page: lazy(() => import("../pages/news/NewsPage")),
     args: { text: "<query>", check: () => true },
   }),

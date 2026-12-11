@@ -30,17 +30,17 @@ const noop = () => {};
 
 describe("ALRT events panel", () => {
   it("renders loading and unavailable as panel states with the reason", () => {
-    const loading = renderToStaticMarkup(<EventsPanel state={{ kind: "loading" }} rows={[]} onAck={noop} busy={false} />);
+    const loading = renderToStaticMarkup(<EventsPanel state={{ kind: "loading" }} rows={[]} busy={false} />);
     expect(loading).not.toContain("<table");
     const down = renderToStaticMarkup(
-      <EventsPanel state={{ kind: "unavailable", reason: "HTTP 503" }} rows={[]} onAck={noop} busy={false} />,
+      <EventsPanel state={{ kind: "unavailable", reason: "HTTP 503" }} rows={[]} busy={false} />,
     );
     expect(down).toContain("HTTP 503");
   });
 
   it("numbers rows from 11, shows paused delivery and ACK buttons for unacknowledged rows", () => {
     const html = renderToStaticMarkup(
-      <EventsPanel state={{ kind: "default" }} rows={[ev(), ev({ id: 2, acked_at: "2026-12-06T16:00:00Z" })]} onAck={noop} busy={false} />,
+      <EventsPanel state={{ kind: "default" }} rows={[ev(), ev({ id: 2, acked_at: "2026-12-06T16:00:00Z" })]} busy={false} />,
     );
     expect(html).toContain("11) ");
     expect(html).toContain("paused");
@@ -48,14 +48,23 @@ describe("ALRT events panel", () => {
     expect(html).not.toContain("ACK 12");
   });
 
+  it("ACK NN uses the row number the table shows, even when earlier rows are acknowledged", () => {
+    const html = renderToStaticMarkup(
+      <EventsPanel state={{ kind: "default" }} rows={[ev({ acked_at: "2026-12-06T16:00:00Z" }), ev({ id: 2 })]} busy={false} />,
+    );
+    expect(html).toContain('data-row="12"');
+    expect(html).toContain('data-cmd="ACK 12"');
+    expect(html).not.toContain('data-cmd="ACK 11"');
+  });
+
   it("shows the empty message when there are no events", () => {
-    const html = renderToStaticMarkup(<EventsPanel state={{ kind: "default" }} rows={[]} onAck={noop} busy={false} />);
+    const html = renderToStaticMarkup(<EventsPanel state={{ kind: "default" }} rows={[]} busy={false} />);
     expect(html).toContain("No alert events");
   });
 
   it("shows a missing field as unavailable, not a guess", () => {
     const html = renderToStaticMarkup(
-      <EventsPanel state={{ kind: "default" }} rows={[ev({ display_name: null })]} onAck={noop} busy={false} />,
+      <EventsPanel state={{ kind: "default" }} rows={[ev({ display_name: null })]} busy={false} />,
     );
     expect(html).toContain("n/a");
   });
@@ -63,20 +72,20 @@ describe("ALRT events panel", () => {
 
 describe("ALRT rules panel", () => {
   it("numbers rules from 61 and shows DEL buttons", () => {
-    const html = renderToStaticMarkup(<RulesPanel state={{ kind: "default" }} rows={[rule()]} onDelete={noop} busy={false} />);
+    const html = renderToStaticMarkup(<RulesPanel state={{ kind: "default" }} rows={[rule()]} pending={null} busy={false} />);
     expect(html).toContain("61) ");
     expect(html).toContain("price above");
     expect(html).toContain("DEL 61");
   });
 
   it("shows the empty message with the form hint", () => {
-    const html = renderToStaticMarkup(<RulesPanel state={{ kind: "default" }} rows={[]} onDelete={noop} busy={false} />);
+    const html = renderToStaticMarkup(<RulesPanel state={{ kind: "default" }} rows={[]} pending={null} busy={false} />);
     expect(html).toContain("No rules · fill New Rule below");
   });
 
   it("shows an error state with its reason", () => {
     const html = renderToStaticMarkup(
-      <RulesPanel state={{ kind: "unavailable", reason: "API unreachable" }} rows={[]} onDelete={noop} busy={false} />,
+      <RulesPanel state={{ kind: "unavailable", reason: "API unreachable" }} rows={[]} pending={null} busy={false} />,
     );
     expect(html).toContain("API unreachable");
   });

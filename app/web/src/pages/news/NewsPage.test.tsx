@@ -10,8 +10,8 @@ describe("NEWS helpers", () => {
   });
 
   it("sends the filters to the API and leaves the source out when it is all", () => {
-    expect(newsUrl({ instrument: "AAPL" }, "all", "7d")).toBe("/api/news?instrument=AAPL&since=7d&limit=50");
-    expect(newsUrl({ q: "fed" }, "rss", "24h")).toBe("/api/news?q=fed&source=rss&since=24h&limit=50");
+    expect(newsUrl({ instrument: "AAPL" }, "all", "7d")).toBe("/api/news?instrument=AAPL&since=7d&limit=83");
+    expect(newsUrl({ q: "fed" }, "rss", "24h")).toBe("/api/news?q=fed&source=rss&since=24h&limit=83");
   });
 
   it("formats times in the terminal zone and says n/a for a missing time", () => {

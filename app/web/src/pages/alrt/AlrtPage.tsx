@@ -3,13 +3,17 @@
 // POST /api/alerts/rules, DELETE /api/alerts/rules/{id}. The page does no calculation; it shows
 // what the API returns, and a failed route shows as unavailable with its reason.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { apiFetch, getJson, ApiError } from "../../api/client";
 import type { Val } from "../../api/val";
-import { DataTable, FormField, Panel, type Column, type PanelState } from "../../design";
+import type { PageProps } from "../../codes/registry";
+import { DataTable, FormField, Panel, useDispatch, type Column, type MenuItem, type PanelState } from "../../design";
+import { useFieldNumbers } from "../../shell/context";
+import { LOCAL_KEY_EVENT } from "../../shell/events";
 import { cssVar } from "../../theme/tokens";
 import { asVal, queryState } from "../shared/data";
+import { rowIndex } from "../shared/rownum";
 
 export interface EventRow {
   id: number;
@@ -37,8 +41,14 @@ interface EventsBody {
 }
 
 const EVENT_FIRST = 11;
+const EVENT_LAST = 59;
 const RULE_FIRST = 61;
-const REFRESH_MS = 30_000;
+const RULE_LAST = 89;
+/** The row ranges the spec numbers: Events 11-59, Rules 61-89. */
+export const EVENT_ROWS = EVENT_LAST - EVENT_FIRST + 1;
+export const RULE_ROWS = RULE_LAST - RULE_FIRST + 1;
+const STALE_MS = 30_000;
+const REFRESH_MS = 60_000;
 
 /** MM/DD HH:MM from an ISO timestamp. Display only; no arithmetic. */
 export function shortTime(iso: string | null): string {
@@ -68,33 +78,47 @@ export const ruleColumns: Column<RuleRow>[] = [
   { key: "created", label: "Created", field: (r) => text(r.created_at), format: (s) => shortTime(s), align: "left" },
 ];
 
-export function EventsPanel({ state, rows, onAck, busy }: { state: PanelState; rows: EventRow[]; onAck: (r: EventRow) => void; busy: boolean }) {
+const EVENT_MENU: MenuItem[] = [
+  { label: "Show: unacknowledged", command: "SHOW UNACK" },
+  { label: "Show: all", command: "SHOW ALL" },
+  { label: "Acknowledge all", command: "ACK ALL" },
+];
+
+/** A button that dispatches its command string: the same string typing it runs. */
+function CmdButton({ command, disabled, label }: { command: string; disabled?: boolean; label: string }) {
+  const dispatch = useDispatch();
   return (
-    <Panel title="Events ▾" state={state} flex="3 1 640px">
-      <DataTable columns={eventColumns} rows={rows} caption="Alert events" rowNumberStart={EVENT_FIRST} emptyMessage="No alert events" />
+    <button type="button" data-cmd={command} disabled={disabled} onClick={() => dispatch(command)}>
+      {label}
+    </button>
+  );
+}
+
+export function EventsPanel({ state, rows, busy }: { state: PanelState; rows: EventRow[]; busy: boolean }) {
+  // The numbers come from the same list the table shows, so "ACK NN" always names the row labelled NN.
+  const shown = rows.slice(0, EVENT_ROWS);
+  return (
+    <Panel title="Events ▾" state={state} flex="3 1 640px" menu={EVENT_MENU}>
+      <DataTable columns={eventColumns} rows={shown} caption="Alert events" rowNumberStart={EVENT_FIRST} emptyMessage="No alert events" />
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 8px" }}>
-        {rows
-          .filter((r) => !r.acked_at)
-          .map((r, i) => (
-            <button key={r.id} type="button" disabled={busy} onClick={() => onAck(r)} aria-label={`Acknowledge ${EVENT_FIRST + i}`}>
-              {`ACK ${EVENT_FIRST + i}`}
-            </button>
-          ))}
+        {shown.map((r, i) =>
+          r.acked_at ? null : <CmdButton key={r.id} command={`ACK ${EVENT_FIRST + i}`} disabled={busy} label={`ACK ${EVENT_FIRST + i}`} />,
+        )}
       </div>
     </Panel>
   );
 }
 
-export function RulesPanel({ state, rows, onDelete, busy }: { state: PanelState; rows: RuleRow[]; onDelete: (r: RuleRow) => void; busy: boolean }) {
+export function RulesPanel({ state, rows, pending, busy }: { state: PanelState; rows: RuleRow[]; pending: number | null; busy: boolean }) {
+  const shown = rows.slice(0, RULE_ROWS);
   return (
     <Panel title="Rules ▾" state={state} flex="2 1 380px">
-      <DataTable columns={ruleColumns} rows={rows} caption="Alert rules" rowNumberStart={RULE_FIRST} emptyMessage="No rules · fill New Rule below" />
+      <DataTable columns={ruleColumns} rows={shown} caption="Alert rules" rowNumberStart={RULE_FIRST} emptyMessage="No rules · fill New Rule below" />
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 8px" }}>
-        {rows.map((r, i) => (
-          <button key={r.id} type="button" disabled={busy} onClick={() => onDelete(r)} aria-label={`Delete rule ${RULE_FIRST + i}`}>
-            {`DEL ${RULE_FIRST + i}`}
-          </button>
+        {shown.map((_, i) => (
+          <CmdButton key={RULE_FIRST + i} command={`DEL ${RULE_FIRST + i}`} disabled={busy} label={`DEL ${RULE_FIRST + i}`} />
         ))}
+        {pending !== null && <CmdButton command="Y" disabled={busy} label={`Y confirm delete ${pending}`} />}
       </div>
     </Panel>
   );
@@ -124,14 +148,20 @@ export function NewRulePanel(p: {
         <FormField n={1} label="Security" name="instrument" type="text" value={p.instrument} onChange={p.onInstrument} />
         <label>
           2) Condition{" "}
-          <select aria-label="Condition" value={p.condition} onChange={(e) => p.onCondition(e.target.value)} style={{ background: cssVar("bg.input"), color: cssVar("text.value") }}>
+          <select
+            aria-label="Condition"
+            data-field={2}
+            value={p.condition}
+            onChange={(e) => p.onCondition(e.target.value)}
+            style={{ background: cssVar("bg.input"), color: cssVar("text.value") }}
+          >
             <option value="above">price above</option>
             <option value="below">price below</option>
             <option value="change_pct_above">% change above</option>
           </select>
         </label>
         <FormField n={3} label="Threshold" name="threshold" type="text" value={p.threshold} onChange={p.onThreshold} />
-        <button type="submit" disabled={p.busy} aria-disabled={p.busy || undefined}>
+        <button type="submit" data-field={4} data-submit="" disabled={p.busy} aria-disabled={p.busy || undefined}>
           {p.busy ? "Adding…" : "4) Add"}
         </button>
         <span role="status" style={{ color: cssVar("text.message") }}>
@@ -142,33 +172,45 @@ export function NewRulePanel(p: {
   );
 }
 
-export function AlrtPage() {
+export function AlrtPage({ route }: PageProps) {
   const queryClient = useQueryClient();
-  const [instrument, setInstrument] = useState("");
+  // Typed 1-4 focus the New Rule fields (4 submits the form).
+  useFieldNumbers([1, 2, 3, 4]);
+  const unackOnly = route.kind === "global" && new URLSearchParams(route.query).get("show") === "UNACK";
+  // `<TICKER> ALRT` arrives as the route arg and prefills the New Rule security.
+  const [instrument, setInstrument] = useState(route.kind === "global" && route.arg ? route.arg.toUpperCase() : "");
   const [condition, setCondition] = useState("above");
   const [threshold, setThreshold] = useState("");
   const [message, setMessage] = useState("");
+  const [pending, setPending] = useState<RuleRow | null>(null);
 
   const events = useQuery({
-    queryKey: ["alerts", "events"],
-    queryFn: () => getJson<EventsBody>("/api/alerts/events"),
-    staleTime: REFRESH_MS,
+    queryKey: ["alerts", "events", unackOnly],
+    queryFn: () => getJson<EventsBody>(`/api/alerts/events${unackOnly ? "?ack=false" : ""}`),
+    staleTime: STALE_MS,
     refetchInterval: REFRESH_MS,
   });
   const rules = useQuery({
     queryKey: ["alerts", "rules"],
     queryFn: () => getJson<{ rows: RuleRow[] }>("/api/alerts/rules"),
-    staleTime: REFRESH_MS,
+    staleTime: STALE_MS,
     refetchInterval: REFRESH_MS,
   });
+
+  const eventRows = (events.data?.rows ?? []).slice(0, EVENT_ROWS);
+  const ruleRows = (rules.data?.rows ?? []).slice(0, RULE_ROWS);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["alerts"] });
   const failMsg = (err: unknown) => (err instanceof ApiError ? err.message : "API unreachable");
 
   const ack = useMutation({
-    mutationFn: async (row: EventRow) => {
-      const res = await apiFetch(`/api/alerts/events/${row.id}/ack`, { method: "POST" });
-      if (!res.ok) throw new ApiError(res.status, null, `HTTP ${res.status}`);
+    mutationFn: async (rows: EventRow[]) => {
+      await Promise.all(
+        rows.map(async (row) => {
+          const res = await apiFetch(`/api/alerts/events/${row.id}/ack`, { method: "POST" });
+          if (!res.ok) throw new ApiError(res.status, null, `HTTP ${res.status}`);
+        }),
+      );
     },
     onError: (err) => setMessage(`Ack failed: ${failMsg(err)}`),
     onSettled: refresh,
@@ -196,10 +238,55 @@ export function AlrtPage() {
       const res = await apiFetch(`/api/alerts/rules/${row.id}`, { method: "DELETE" });
       if (!res.ok) throw new ApiError(res.status, null, `HTTP ${res.status}`);
     },
+    onSuccess: () => setMessage("Rule deleted"),
     onError: (err) => setMessage(`Delete failed: ${failMsg(err)}`),
-    onSettled: refresh,
+    onSettled: () => {
+      setPending(null);
+      refresh();
+    },
   });
 
+  // Typed commands and the buttons both arrive here as local keys (codes.ts: ACK, DEL, Y, SHOW).
+  const onLocal = (key: string) => {
+    if (key === "Y") {
+      if (pending === null) setMessage("Nothing to confirm: type DEL NN first");
+      else del.mutate(pending);
+      return;
+    }
+    const [kind, arg = ""] = key.split(":");
+    if (kind === "ack") {
+      if (arg === "all") {
+        const open = eventRows.filter((r) => !r.acked_at);
+        if (open.length === 0) setMessage("No unacknowledged events");
+        else ack.mutate(open);
+        return;
+      }
+      const n = arg;
+      const row = eventRows[rowIndex(arg, EVENT_FIRST, EVENT_ROWS)];
+      if (!row) setMessage(`No event row ${n}`);
+      else if (row.acked_at) setMessage(`Event ${n} is already acknowledged`);
+      else ack.mutate([row]);
+      return;
+    }
+    if (kind === "del") {
+      const n = arg;
+      const rule = ruleRows[rowIndex(arg, RULE_FIRST, RULE_ROWS)];
+      if (!rule) {
+        setMessage(`No rule row ${n}`);
+        return;
+      }
+      setPending(rule);
+      setMessage(`Type Y to delete rule ${n} (${rule.instrument} ${rule.condition_label} ${rule.threshold ?? ""}), or press its Y button`);
+    }
+  };
+  // Re-subscribed each render so the handler always sees the current rows and pending rule.
+  useEffect(() => {
+    const h = (e: Event) => onLocal(String((e as CustomEvent<string>).detail));
+    window.addEventListener(LOCAL_KEY_EVENT, h);
+    return () => window.removeEventListener(LOCAL_KEY_EVENT, h);
+  });
+
+  const pendingRow = pending === null ? -1 : ruleRows.findIndex((r) => r.id === pending.id);
   const outboundOn = events.data?.outbound_enabled === true;
   const subtitle = `RULES · EVENTS · OUTBOUND ${outboundOn ? "ON" : "PAUSED"}`;
 
@@ -210,17 +297,12 @@ export function AlrtPage() {
       </div>
       {!outboundOn && events.data && <div role="status">Notifications paused (development)</div>}
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-start" }}>
-        <EventsPanel
-          state={events.isPending && !events.data ? { kind: "loading" } : queryState(events)}
-          rows={events.data?.rows ?? []}
-          onAck={(r) => ack.mutate(r)}
-          busy={ack.isPending}
-        />
+        <EventsPanel state={events.isPending && !events.data ? { kind: "loading" } : queryState(events)} rows={eventRows} busy={ack.isPending} />
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: "2 1 380px" }}>
           <RulesPanel
             state={rules.isPending && !rules.data ? { kind: "loading" } : queryState(rules)}
-            rows={rules.data?.rows ?? []}
-            onDelete={(r) => del.mutate(r)}
+            rows={ruleRows}
+            pending={pendingRow >= 0 ? RULE_FIRST + pendingRow : null}
             busy={del.isPending}
           />
           <NewRulePanel

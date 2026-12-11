@@ -114,6 +114,11 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
     let func = "VAL";
     let sub: string | undefined;
     const fn = rest[i];
+    // `<TICKER> ALRT`: a global page that takes the ticker as its argument.
+    const prefill = fn !== undefined ? reg.lookup(fn) : undefined;
+    if (prefill?.tickerArg && prefill.scope === "global" && rest.length === 1) {
+      return nav({ kind: "global", code: prefill.code, arg: first, query: "" });
+    }
     let explicitFunc = false;
     if (fn !== undefined && !TAB_REF.test(fn)) {
       const e = reg.lookup(fn);
