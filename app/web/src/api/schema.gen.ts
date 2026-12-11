@@ -689,6 +689,7 @@ export interface TradeIn {
   trade_date: string;
   settle_date?: string | null;
   fx_to_usd?: string | null;
+  fx_usd?: string | null;
   fx_source?: string | null;
   note?: string | null;
 }
