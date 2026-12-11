@@ -1,0 +1,433 @@
+{
+  "issue": 277,
+  "protocol": "docs/research/band-coverage-v2-protocol.md",
+  "mode": "development",
+  "companies": [
+    "ANF",
+    "AVGO",
+    "BLK",
+    "BX",
+    "C",
+    "C-PN",
+    "C-PR",
+    "CEG",
+    "CTRE",
+    "CVS",
+    "CVX",
+    "ESS",
+    "F",
+    "F-PB",
+    "F-PC",
+    "F-PD",
+    "FSLR",
+    "GE",
+    "GM",
+    "GOOG",
+    "GOOGM",
+    "GOOGN",
+    "MAA",
+    "METAM",
+    "MMM",
+    "MRNA",
+    "NEE",
+    "NEE-PN",
+    "NEE-PS",
+    "NEE-PT",
+    "NEE-PU",
+    "NEE-PV",
+    "NEE-PW",
+    "O",
+    "PKX",
+    "RTX",
+    "RY",
+    "RYLBF",
+    "TJX",
+    "TTWO",
+    "V",
+    "WFC",
+    "WFC-PA",
+    "WFC-PC",
+    "WFC-PD",
+    "WFC-PL",
+    "WFC-PY",
+    "WFC-PZ",
+    "WFCNP"
+  ],
+  "cache_files": 75,
+  "cache_sha256": {
+    "020ba638843a7f34113838a2ba40839f9f112614.bin": "766e02bbe41b7a33689857d9a00694e046c4506fe8059085800b603f4bbc36f6",
+    "056e0b8d6a0a5c093aab205548a719edab07c53b.bin": "dfe14d2c7be2e57f672f7ced2bd08e41505b73c88c2720d2e3c12b55d6256e04",
+    "0746c070efa9c37f135ba4bfb41c29de7fa274b9.bin": "93eadfb0d56cefcd0296c75575d66af2fd80d73c3df5d02437cc757d22685f25",
+    "0e66b0bc5b1912f0892c93a18498e221536f9135.bin": "671dc1ef9787fb9303dc8fd810acc77131630663396768ff28c48722f7ea8297",
+    "0e7d087fe13698951a9a599c4381e9b14422a9a7.bin": "9adae69126d533aa62b2a577c6b91d25684621ebec585fb79850b1ee232823f2",
+    "137b19c324f7996ee0675a6035bb94d1fc583120.bin": "bd7e019c7861dc6435c40fd42f45394902666dbc1532f2d71437bbc6620d4888",
+    "1437e8f5236832244f139f83fe317bf73ed7f35d.bin": "f06c3b11399700b05057db8a105b3417c4503c2a4db88d2f67e115f7f20d5244",
+    "1442d94ce65f09c73ca27dbea361314286f5b8c3.bin": "5ee145fe97cd7818528b8f9acd8b3b557979eb2bd7bf14f4925c4afdf8ab3bbf",
+    "19b4e9beb5dfad3b12ec5f2ba801a25b96312daa.bin": "f87bc183f74b45ecf9a0933e0e0a1b6b97ead51a9d29367a7dae436574e1c1d0",
+    "1c9788b942a19a86e4b5150e8d1b5d4c51256241.bin": "87c3e84295dba99c9f8893e09ebd76248bc15aa9692b23512b856cd07b848106",
+    "219d3743d28f5afc2731fd5b9c3ffaca49ea68ba.bin": "1b8f7be3fed954f682ae56ebe9c56a245f4df3640b92181a2d44d6e086a4905b",
+    "25935b18cb41ef44fbe47880d8f2857b8bd5ab89.bin": "e2151290dfbb08cd7846cdaae3910d145e6181d2dba3320e0fa67461ae013589",
+    "2c358d2a29ee07985f4b2f0a97b6d4679766b8b4.bin": "23aceb562e9102dcc99261a88e0f5458573e9289c89f13afde03313aaefcd38e",
+    "3002815649376a6704ed54087826558bdb9da345.bin": "19ef503a5770f5660964b3c3aea6937579d9b359da344afe6a9adf59c63d26ff",
+    "33d14e83cf56b000f958b25cf95cebeb00a5ba88.bin": "88cc002b9a0ba5b2ccd5214fb7545a0543d3663a68b327f813fe09f01cf3a062",
+    "33f715f3ea6d35be66e091c52e3b6cc76d712394.bin": "fd31bc147b36495f6912e063188aea71434077236f4e995268620b47fda99e61",
+    "34c0d49718b5cc61ee9ed8112eadeaf1183fae4b.bin": "9e2b22fd817066813093a2d052dcbfeeac09a5d99df25711dfa8872142f3763e",
+    "37642c6ce551b25fd3e9975812316fe7f4ef1b01.bin": "090b2ba5d977e0d1544df177c58349b91a83cbf6125bb89d3b6645a3def926b1",
+    "3d2a3b0fb723f14da07d90639202dd89b8a1517a.bin": "987fc3e82e757d7c5c7a09f50884dde64393a308ae77fa47d751532b9631c526",
+    "3e2aa9127f2434826a0ed64afc975e4a97936c71.bin": "e7d6f15d1f58ed0d7e9fce0a71de527d26578670bdc0ab1718de19ec38abd8f5",
+    "40321726d0a6bf5ae8f67b4d3b0c9edc576bf7af.bin": "433252efcac82512f7ddea1f332d5ad9f8946a6cca98c85c2db11fc6c3caff94",
+    "4c77e6b4df0babd6be6ce824e28c35d1a5938728.bin": "a572be781d554ea39f47c7b478d31b137f91b87d769f044ce2cb922ac7d36189",
+    "56df6891c6affaa7a04727b2d10dcd0a838b05ab.bin": "399a5f19b56490e48c17a60bdc6e1305ab135572d635eba345e9ca79926a4e78",
+    "5be62450b28b369b36507fbab96d0140a155cca7.bin": "fe975ac0fd61bba4c891dab870a1918a39405de56d1e7c3496d6359067e918e1",
+    "5e87e18a4426d31506fe33f2ccea43783e70c38c.bin": "ef9a3c4f26c8a9c7725906397b8509ca3738fba27b69b047af43c6ae3fe1df50",
+    "60ae8cbe99274c8653a19259a736a976f35f661f.bin": "3bdb6644c12addf1e63c4dc861008d7804fbf3d3f5aa6eb9b97f72c0e89a7adf",
+    "6161bd25f5918c2199fa014241204612edbfc3f1.bin": "8d316c2e147fd3fcbd941671b2860d82c5e38f8e61c591ef5ea628dc2c381e8e",
+    "645cb8834d77476d9dad5b92cd7659d6596af22b.bin": "f737e2272b6fb76cda801a8a5d493621a917ad4f73e0752b4ab14ffda694a57b",
+    "65147c0bbed6c8984ada6b10aba7af9322f8ecd8.bin": "0aa535de219a99716dc9bdcf2d26a28598ef883137f770741042ded520bd546c",
+    "6b8202e968d78eaa20e4064286699eb9cff01871.bin": "24494083f9c3c39826a9fe6ce29da4dcd4777701e72c59b507e8e2dd15d15ed5",
+    "6e00de068b43940f5646d4c1d52b7bb1d7d68c87.bin": "426688e51562a0bf08a4ede782fbaa7ff97eed5c18477bcffab165b3d5743359",
+    "6e5117b2b2314ad05115b1cd20804d80c6f887a0.bin": "edf1b8ad4839075e045268419cf6a63b0f45588da6c4b7316df95ca6e8cd2282",
+    "729b871dfb09250b8007a3c308bf2998ebc0b0b3.bin": "7f4086de2cc891c6e160778a2dc470b195419424a498b45ab4172ed5df5ea802",
+    "74cd1c11e04e98c2cb87b57dfb8136c101ef1eb4.bin": "8ccc2309cf53a233faca785c0d208c0e62609d33ab6391718f2bb0a09ad05043",
+    "7716353e0f8e58511d21178604a48fbb961ca7c4.bin": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+    "7784d93d20250e0c5d75ba24bc03f496778a61ef.bin": "ccac78cdf5e98001ec3810f32851cfe4dc659f8600bf85e6b4adb9c5519f4a31",
+    "77e1e97413b36c7682743c5e591bd813b43e4b0e.bin": "0f5241dc1c35d1cfd6660d726ae59af16a034e29420c79e23ccc82c139db4e36",
+    "7b2ea6e83f22be3fe211893efa48caee04a694b5.bin": "756f5feda7884865c0132a0312055eb31b24330c742f36df76a913ba9239df5a",
+    "7c1aa73840376adcec3454654a755dbe125d6460.bin": "6b2033b4becf796bc07d69118781c386a30df3a4a6fa69e424ff76ef453a1409",
+    "7dea4042d09e5329ebf4bbfd01b5c6a7b8441599.bin": "43eaec6a9fa044700a81b6c2283acf92d0e29e710c1c33150429ef5e68e70336",
+    "808f891c4ea6818b823eefc3d2af2b8e03c6801f.bin": "7fc49d6a70776de918b12b7ddcf465c865bc4e82e1930e517d9b850e35b745f2",
+    "80c4082fc7ee5799b6912222b95845a60463651a.bin": "c83d79e95a10680016c4fb9feefd0cf2b394663ee147482f1a302f696b93d11e",
+    "881f854ffa9e476e3108bc52ea470f7b1e95da7d.bin": "a3faddc8f3e93ff56c5fdd2c6a1760f7aec2cfc770a6ba290a8e1f933f7fac2d",
+    "8cde5e12f109719351d014e9cdfb091eeb4959f8.bin": "489c0fc7d27571a06e8a5b3a79530442eadcd062ffb476714fb64a7a57b42945",
+    "8d3716a2c32fd9a75a76570b51be9fc1c500d49e.bin": "0cf3577e2d18d77f7b888cc5ffa8791dbe606c44d3a58216d3d3d2f7cf1577b9",
+    "8d5937dd937809e9b85b02bd4ccaf3f140fa69a7.bin": "b3c8f91f1aaab75dfb8d87a50cf4d0fdc01a7fdfbba56123875132e5b5b7fbd6",
+    "9104d82c9874f357fcf452bc9aea7046f1b7652c.bin": "6b59e0ed15932cceb6917a79be900062751c66b6c038168abd9d4bff64ae0210",
+    "93429b64175769140c224d8a4c5db78e58058dc7.bin": "95ed2ee4383e17c8c50ea84b475a90b8172dc9d1728a330787ec0b7fada60216",
+    "98471bf9575fe0502d87c7b22944484e25226e91.bin": "bf716d67ae0f8a16bdf46cefed6babf928227057d11340dc7f90d8ffcb226f77",
+    "99fc180d4df86b1295f82356c9f434745d58777b.bin": "f73af1ebb32926df3375f278ea18fd25d58120669b3fb552e9466fd1592095c5",
+    "9a4ad29adb2130ca8935df3597ec04778043ee8d.bin": "2b88f19c2217bc6483075fe64249cd16518e18e9d38bcacb78fa04014bfbfb71",
+    "a4a4df032952d302fa4dd506bcf4f2e6c05a0628.bin": "f537d8dcbac0a47dd9ea64f54151fb593805fd7b79cf2723d01bbfa543f75eff",
+    "a712cc087b1f4dad5abefe0cdf196d89f8b94c79.bin": "a8687375ee9f368b8d024f1541f8aafbb4f082c1f0b27dfea8abf79fa7e16a08",
+    "a998b2165f0f2c050921c5a3bdf95b6a0f0570f8.bin": "9fea77cf92b0bee080b36f322e0d0ce5979401f37089c44e462fd6aa778d9d1d",
+    "aafd51cdbe9850b26bc14da6194d3c058f39730a.bin": "c6ae61e012a2b4aadeaa49400847842dd637a4a4a03cbdf4dfff27dffd78f8d1",
+    "ac1509cdc2c7525ebb877e04e940917ddff9ccc0.bin": "99e84510f602363147dc6c83321aa76859e185d0807019d1efc9e0da60491954",
+    "ad89a42d822c6efde89f38288842489831854219.bin": "a5b933ce20e142a475fd0ecea890fd2ad1bcc3a1ae4484030081c29a512a992b",
+    "b0894ec767b5931dc0065b48f73df4218790e9c7.bin": "11237ab9d4806356604e536faf7dd721baf6205e46d946fb43c776a603ba9ea4",
+    "b9a393866901aa444c6dfd312c024a5361544bb7.bin": "14df0bd78a6d38161197bfeceda41c0f4b67a412c54c69db305b0d05247633cf",
+    "bd1f7129a1ca847410a58eb352f7278b4c7f6eb4.bin": "f386e2155c94359b4e3f3a688c4b1d008d8082be0f87279cea40c15d6a04d209",
+    "c109e62865a084d2ff790e8969ac865e3a93bbc9.bin": "e62161d8f058c3b37c42fd90f779e6bf9945a54c71e384e3e6a3ddab68fc6c49",
+    "c3df9b004e33eb1036df1a9dd3a6ad4e9277818f.bin": "d69b532dbdb6c4f68d8c043d60def7e30b67d1505921357bfae47785050d53d6",
+    "c4d2959c86e2b171e016eb5794a1fd68b833574f.bin": "49330f98609f70fcef4054edc90bc811398a58c4bf26dc0b218d607967a8dbe4",
+    "cd5e9910d6563eb617326e43dea9841a42fa0b36.bin": "72344ddd9d45b023b850fe334e4b735855315ca2bbfcddb93e5f0a2244081ffd",
+    "d28b474b212cfc7a2bd05e3d74cee5499c89ce9f.bin": "cb6c7709eb7a2acf1669f1c034e0a6853c8e27d843a8ba44e57f64b6a7614d06",
+    "d5563b77f54f8e5c016b4ed54f4ff473504fd4b1.bin": "057e68283656c64efa2a38b97bde0ace0367fc9586b099086317c21b4b318477",
+    "dcaa32535f85d1279978b4bb4ca659b2f69321e2.bin": "7912551d61433f5e7e863ac602ebf24ee1484699e10aa556534f0055fff2ea7d",
+    "dd6ac1997a25f5162d202b5ac1d6c7194c5b1225.bin": "ac85fe9b07ad93c9794908d5537c5ebe2f3551af882c3b84fba87bd1b0d76023",
+    "df68a185631942a0af8bbcc4afc9eaea053a307c.bin": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+    "e581e016e95ca111cf6895720b621d593826a3e8.bin": "cf89ef34355e6161d32b1c94a729ab6d8fb126e8b042f87c87820fb37ae2b3d3",
+    "ea30293f5f62cc06c60c5b0d460903186f4e0ad2.bin": "fb2de7bf0661968dd23de39101efdc2637b4259dc3e8b1754de4911c9c5012c0",
+    "ee8d6a51974d86514be9e98f3a038f4d58820390.bin": "b675ced201b27ede2b0d26ca6fd873befe96a1afa9679339a2d0b964187dcdff",
+    "f4aeaf93819eab68dea0d03de63ad811dced14b6.bin": "8357a935e7dcef314855bf97f16aa1f771ad115b8468b9771f76abecbe261f4e",
+    "f9aa274d35b3cfbf7bbbceb49873f6c03d12708b.bin": "4c2c43b8c49047c5fa68a413963e5464b3c5b115be52335a3b3f0cfea2b2c04f",
+    "fb93079940ad90ee29946dd163b751ad4173a231.bin": "cd0eb49c1e2ec26a189ea7d7b14fd93d1480548f2600ab2084b2afda47419409"
+  },
+  "fixed": {
+    "v2_width": 6.0,
+    "v2_mix": [
+      0.5,
+      0.05
+    ],
+    "v1_shift": -0.04
+  },
+  "results": {
+    "v2": {
+      "skipped": 26,
+      "revenue": {
+        "n": 561,
+        "coverage_80": 0.5704099821746881,
+        "ci95": [
+          0.4861822719782882,
+          0.6630241743882157
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 206,
+            "coverage_80": 0.5388349514563107,
+            "mean_pit": 0.3194498381877023,
+            "share_below_p10": 0.3640776699029126,
+            "share_above_p90": 0.0970873786407767
+          },
+          "2": {
+            "n": 187,
+            "coverage_80": 0.6096256684491979,
+            "mean_pit": 0.32725311942959,
+            "share_below_p10": 0.2994652406417112,
+            "share_above_p90": 0.09090909090909091
+          },
+          "3": {
+            "n": 168,
+            "coverage_80": 0.5654761904761905,
+            "mean_pit": 0.37196428571428575,
+            "share_below_p10": 0.35714285714285715,
+            "share_above_p90": 0.07738095238095238
+          }
+        }
+      },
+      "ebit": {
+        "n": 561,
+        "coverage_80": 0.7058823529411765,
+        "ci95": [
+          0.6493009868421052,
+          0.7689832444782939
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 206,
+            "coverage_80": 0.8058252427184466,
+            "mean_pit": 0.48787540453074435,
+            "share_below_p10": 0.13592233009708737,
+            "share_above_p90": 0.05825242718446602
+          },
+          "2": {
+            "n": 187,
+            "coverage_80": 0.6684491978609626,
+            "mean_pit": 0.4583351158645276,
+            "share_below_p10": 0.21390374331550802,
+            "share_above_p90": 0.11764705882352941
+          },
+          "3": {
+            "n": 168,
+            "coverage_80": 0.625,
+            "mean_pit": 0.4471805555555556,
+            "share_below_p10": 0.21428571428571427,
+            "share_above_p90": 0.16071428571428573
+          }
+        }
+      },
+      "cash_flow_proxy": {
+        "n": 248,
+        "coverage_80": 0.7540322580645161,
+        "ci95": [
+          0.625,
+          0.8492406015037594
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 91,
+            "coverage_80": 0.7802197802197802,
+            "mean_pit": 0.48541391941391937,
+            "share_below_p10": 0.13186813186813187,
+            "share_above_p90": 0.08791208791208792
+          },
+          "2": {
+            "n": 82,
+            "coverage_80": 0.7317073170731707,
+            "mean_pit": 0.4629552845528455,
+            "share_below_p10": 0.18292682926829268,
+            "share_above_p90": 0.08536585365853659
+          },
+          "3": {
+            "n": 75,
+            "coverage_80": 0.7466666666666667,
+            "mean_pit": 0.4605555555555556,
+            "share_below_p10": 0.16,
+            "share_above_p90": 0.09333333333333334
+          }
+        }
+      }
+    },
+    "v1_adopted": {
+      "skipped": 26,
+      "revenue": {
+        "n": 561,
+        "coverage_80": 0.7076648841354723,
+        "ci95": [
+          0.6349105632100556,
+          0.7771984551396316
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 206,
+            "coverage_80": 0.7233009708737864,
+            "mean_pit": 0.3934466019417476,
+            "share_below_p10": 0.18932038834951456,
+            "share_above_p90": 0.08737864077669903
+          },
+          "2": {
+            "n": 187,
+            "coverage_80": 0.7058823529411765,
+            "mean_pit": 0.39432442067736184,
+            "share_below_p10": 0.20855614973262032,
+            "share_above_p90": 0.0855614973262032
+          },
+          "3": {
+            "n": 168,
+            "coverage_80": 0.6904761904761905,
+            "mean_pit": 0.4383968253968254,
+            "share_below_p10": 0.2261904761904762,
+            "share_above_p90": 0.08333333333333333
+          }
+        }
+      },
+      "ebit": {
+        "n": 561,
+        "coverage_80": 0.6898395721925134,
+        "ci95": [
+          0.6358882783882783,
+          0.7472582972582973
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 206,
+            "coverage_80": 0.7669902912621359,
+            "mean_pit": 0.5039530744336569,
+            "share_below_p10": 0.13106796116504854,
+            "share_above_p90": 0.10194174757281553
+          },
+          "2": {
+            "n": 187,
+            "coverage_80": 0.6631016042780749,
+            "mean_pit": 0.4774242424242424,
+            "share_below_p10": 0.21390374331550802,
+            "share_above_p90": 0.12299465240641712
+          },
+          "3": {
+            "n": 168,
+            "coverage_80": 0.625,
+            "mean_pit": 0.45847420634920627,
+            "share_below_p10": 0.20833333333333334,
+            "share_above_p90": 0.16666666666666666
+          }
+        }
+      },
+      "cash_flow_proxy": {
+        "n": 248,
+        "coverage_80": 0.7459677419354839,
+        "ci95": [
+          0.6124141606961351,
+          0.8423493575542755
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 91,
+            "coverage_80": 0.7472527472527473,
+            "mean_pit": 0.5019084249084249,
+            "share_below_p10": 0.14285714285714285,
+            "share_above_p90": 0.10989010989010989
+          },
+          "2": {
+            "n": 82,
+            "coverage_80": 0.7439024390243902,
+            "mean_pit": 0.47535365853658534,
+            "share_below_p10": 0.17073170731707318,
+            "share_above_p90": 0.08536585365853659
+          },
+          "3": {
+            "n": 75,
+            "coverage_80": 0.7466666666666667,
+            "mean_pit": 0.4674711111111111,
+            "share_below_p10": 0.16,
+            "share_above_p90": 0.09333333333333334
+          }
+        }
+      }
+    },
+    "v1_baseline": {
+      "skipped": 26,
+      "revenue": {
+        "n": 561,
+        "coverage_80": 0.5383244206773619,
+        "ci95": [
+          0.47143786057797216,
+          0.6145937499999999
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 206,
+            "coverage_80": 0.5631067961165048,
+            "mean_pit": 0.3431197411003236,
+            "share_below_p10": 0.34951456310679613,
+            "share_above_p90": 0.08737864077669903
+          },
+          "2": {
+            "n": 187,
+            "coverage_80": 0.47593582887700536,
+            "mean_pit": 0.36508021390374334,
+            "share_below_p10": 0.37967914438502676,
+            "share_above_p90": 0.1443850267379679
+          },
+          "3": {
+            "n": 168,
+            "coverage_80": 0.5773809523809523,
+            "mean_pit": 0.4234642857142857,
+            "share_below_p10": 0.2976190476190476,
+            "share_above_p90": 0.125
+          }
+        }
+      },
+      "ebit": {
+        "n": 561,
+        "coverage_80": 0.6916221033868093,
+        "ci95": [
+          0.6375211255703904,
+          0.7495957711442786
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 206,
+            "coverage_80": 0.7718446601941747,
+            "mean_pit": 0.4964142394822007,
+            "share_below_p10": 0.13106796116504854,
+            "share_above_p90": 0.0970873786407767
+          },
+          "2": {
+            "n": 187,
+            "coverage_80": 0.6684491978609626,
+            "mean_pit": 0.4712495543672015,
+            "share_below_p10": 0.21390374331550802,
+            "share_above_p90": 0.11764705882352941
+          },
+          "3": {
+            "n": 168,
+            "coverage_80": 0.6190476190476191,
+            "mean_pit": 0.45297420634920643,
+            "share_below_p10": 0.20833333333333334,
+            "share_above_p90": 0.17261904761904762
+          }
+        }
+      },
+      "cash_flow_proxy": {
+        "n": 248,
+        "coverage_80": 0.7580645161290323,
+        "ci95": [
+          0.6256983240223464,
+          0.8518573307034846
+        ],
+        "by_horizon": {
+          "1": {
+            "n": 91,
+            "coverage_80": 0.7692307692307693,
+            "mean_pit": 0.49579853479853475,
+            "share_below_p10": 0.13186813186813187,
+            "share_above_p90": 0.0989010989010989
+          },
+          "2": {
+            "n": 82,
+            "coverage_80": 0.7560975609756098,
+            "mean_pit": 0.4691016260162602,
+            "share_below_p10": 0.17073170731707318,
+            "share_above_p90": 0.07317073170731707
+          },
+          "3": {
+            "n": 75,
+            "coverage_80": 0.7466666666666667,
+            "mean_pit": 0.46585777777777776,
+            "share_below_p10": 0.16,
+            "share_above_p90": 0.09333333333333334
+          }
+        }
+      }
+    }
+  },
+  "runtime_seconds": 25.6
+}

@@ -198,6 +198,7 @@ def backtest_company(
     range_width: float = 1.0,
     revenue_width: float | None = None,
     revenue_shift: float | None = None,
+    revenue_mix: tuple[float, float] | None = None,
     correlated: bool = False,
     years_history: int = 8,
     base_years: int = 3,
@@ -232,6 +233,7 @@ def backtest_company(
                 range_width=range_width,
                 revenue_width=revenue_width,
                 revenue_shift=revenue_shift,
+                revenue_mix=revenue_mix,
                 years_history=years_history,
                 base_years=base_years,
             )

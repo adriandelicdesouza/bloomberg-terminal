@@ -421,6 +421,7 @@ def company_from_facts(
     range_width: float = 1.0,
     revenue_width: float | None = None,
     revenue_shift: float | None = None,
+    revenue_mix: tuple[float, float] | None = None,
     years_history: int = 8,
     base_years: int = 3,
     market_shares: float | None = None,
@@ -511,6 +512,23 @@ def company_from_facts(
             g0.high + shift,
             g0.source,
             g0.note + f"; centred shifted {shift:+.3f}",
+        )
+    if revenue_mix is not None:
+        # Protocol v2 (#277): centre = w * trailing mean growth + (1 - w) * long-run prior.
+        # Moves the whole growth range; width is unchanged. Off unless requested.
+        w, prior = revenue_mix
+        if not (0.0 <= w <= 1.0):
+            raise ValueError("revenue_mix weight must be between 0 and 1")
+        trailing = sum(v for _, v in growth) / len(growth) if growth else prior
+        g0 = drivers["revenue_growth"]
+        delta = (w * trailing + (1 - w) * prior) - g0.base
+        drivers["revenue_growth"] = DriverSpec(
+            g0.name,
+            g0.low + delta,
+            g0.base + delta,
+            g0.high + delta,
+            g0.source,
+            g0.note + f"; centre mixed w={w:g} prior={prior:g} delta={delta:+.4f}",
         )
     g1 = drivers["revenue_growth"]
     fade_lo, fade_base, fade_hi = min(0.0, g1.base), min(0.03, g1.base), max(0.06, g1.base)
