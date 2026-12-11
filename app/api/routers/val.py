@@ -34,6 +34,7 @@ from app.api.valuation.input_series import (
 from app.api.valuation.market import closes
 from app.api.valuation.service import Bundle, get_bundle
 from app.api.valuation.stats import band
+from app.worker import ondemand
 
 router = APIRouter(prefix="/api/val", tags=["valuation"])
 
@@ -66,6 +67,10 @@ def _pct(x: D) -> str:
 
 def _bundle(session, instrument_id: int) -> Bundle | Val:
     inst = _instrument(session, instrument_id)
+    # A searched company has no SEC history until its facts load; load them now.
+    facts = ondemand.ensure("facts", instrument_id)
+    if not facts.ok:
+        return unavailable_val(facts.reason or "no SEC facts stored for this company")
     try:
         return get_bundle(session, inst, _now())
     except Unavailable as exc:
