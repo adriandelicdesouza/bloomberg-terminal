@@ -45,6 +45,8 @@ export interface TradeItem {
   account: string;
   instrument_id: number;
   ticker?: string | null;
+  display_symbol?: string | null;
+  name?: string | null;
   side: "buy" | "sell" | "sell_short" | "buy_to_cover";
   quantity: string;
   price: string;
@@ -71,13 +73,18 @@ const NOT_IN_ROUTE = (reason: string): Val<string> => ({ status: "unavailable", 
 export const PAGE_SIZE = 83;
 export const FIRST_ROW = 11;
 
+function symbolOf(t: TradeItem): string | undefined {
+  return t.display_symbol ?? t.ticker ?? undefined;
+}
+
 export function toTradeRow(t: TradeItem): TradeRow {
   return {
     id: String(t.id),
     trade_date: t.trade_date,
     side: t.side === "buy" || t.side === "buy_to_cover" ? "BUY" : "SELL",
-    display_name: t.ticker ?? `Instrument ${t.instrument_id}`,
-    ...(t.ticker ? { ticker: t.ticker } : {}),
+    // Securities are listed by name; the id is never shown.
+    display_name: t.name ?? t.display_symbol ?? t.ticker ?? "Name not stored",
+    ...(symbolOf(t) ? { ticker: symbolOf(t) as string } : {}),
     instrument_id: String(t.instrument_id),
     qty: t.quantity,
     price: t.price,

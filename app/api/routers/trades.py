@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.db.models_pf import Account, Trade
+from app.api.db.models_ref import Instrument
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found
 
 router = APIRouter(prefix="/api/trades", tags=["trades"])
@@ -36,11 +37,15 @@ class TradeIn(BaseModel):
     note: str | None = None
 
 
-def _trade_json(t: Trade, account_name: str) -> dict:
+def _trade_json(
+    t: Trade, account_name: str, symbol: str | None = None, name: str | None = None
+) -> dict:
     return {
         "id": t.id,
         "account": account_name,
         "instrument_id": t.instrument_id,
+        "display_symbol": symbol,
+        "name": name,
         "side": t.side,
         "quantity": money(t.quantity),
         "price": money(t.price),
@@ -65,7 +70,20 @@ def list_trades(session: SessionDep, account: str = "MAIN", limit: int = 200) ->
         .order_by(Trade.trade_date, Trade.id)
         .limit(min(max(limit, 1), 1000))
     ).all()
-    return {"status": "ok", "items": [_trade_json(t, acct.name) for t in rows]}
+    ids = list({t.instrument_id for t in rows})
+    found = (
+        session.scalars(select(Instrument).where(Instrument.id.in_(ids))).all()
+        if ids
+        else []
+    )
+    names = {i.id: (i.display_symbol, i.name) for i in found}
+    return {
+        "status": "ok",
+        "items": [
+            _trade_json(t, acct.name, *names.get(t.instrument_id, (None, None)))
+            for t in rows
+        ],
+    }
 
 
 @router.post("", status_code=201)

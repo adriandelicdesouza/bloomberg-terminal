@@ -7,11 +7,14 @@ same token, LAN and rejection rules as every non-GET ``/api`` route (app.api.aut
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.db.models_market import PriceDaily
 from app.api.db.models_pf import WatchlistItem
 from app.api.db.models_ref import Instrument
 from app.api.deps import SessionDep, iso, not_found
@@ -29,13 +32,23 @@ class TagsIn(BaseModel):
     tags: list[str] = Field(max_length=20)
 
 
-def _json(w: WatchlistItem) -> dict:
+def _json(w: WatchlistItem, symbol: str | None = None, name: str | None = None) -> dict:
     return {
         "instrument_id": w.instrument_id,
+        "display_symbol": symbol,
+        "name": name,
         "note": w.note,
         "tags": list(w.tags or []),
         "added_at": iso(w.added_at),
     }
+
+
+def _instrument_names(session, ids: list[int]) -> dict[int, tuple[str, str]]:
+    """Ticker and company name for each id, so lists show securities by name."""
+    if not ids:
+        return {}
+    rows = session.scalars(select(Instrument).where(Instrument.id.in_(ids))).all()
+    return {i.id: (i.display_symbol, i.name) for i in rows}
 
 
 def _clean_tags(tags: list[str]) -> list[str]:
@@ -54,7 +67,52 @@ def list_watchlist(session: SessionDep) -> dict:
             WatchlistItem.added_at, WatchlistItem.instrument_id
         )
     ).all()
-    return {"status": "ok", "items": [_json(w) for w in rows]}
+    names = _instrument_names(session, [w.instrument_id for w in rows])
+    return {
+        "status": "ok",
+        "items": [
+            {
+                **_json(w, *names.get(w.instrument_id, (None, None))),
+                **_quote(session, w.instrument_id),
+            }
+            for w in rows
+        ],
+    }
+
+
+def _quote(session, instrument_id: int) -> dict:
+    """Last close, day change and the last 20 closes, from stored daily prices.
+
+    A security with no stored close says so; nothing is filled in.
+    """
+    bars = session.execute(
+        select(PriceDaily.trade_date, PriceDaily.close, PriceDaily.source)
+        .where(PriceDaily.instrument_id == instrument_id)
+        .order_by(PriceDaily.trade_date.desc())
+        .limit(21)
+    ).all()
+    if not bars:
+        return {
+            "last": None,
+            "day_pct": None,
+            "as_of": None,
+            "source": None,
+            "closes": [],
+        }
+    last = bars[0]
+    day_pct = None
+    if len(bars) > 1 and bars[1].close:
+        day_pct = format(
+            ((last.close / bars[1].close - 1) * 100).quantize(Decimal("0.01")), "f"
+        )
+    closes = [format(b.close, "f") for b in reversed(bars[:20])]
+    return {
+        "last": format(last.close, "f"),
+        "day_pct": day_pct,
+        "as_of": iso(last.trade_date),
+        "source": last.source,
+        "closes": closes,
+    }
 
 
 @router.post("", status_code=201)
