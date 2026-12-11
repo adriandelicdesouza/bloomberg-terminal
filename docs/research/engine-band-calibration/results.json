@@ -1,0 +1,88 @@
+{
+  "target": 0.8,
+  "grid": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    6.0,
+    8.0,
+    10.0
+  ],
+  "base_draw_sd": {
+    "growth0": "0.03",
+    "ebit_margin": "0.02",
+    "wacc": "0.01",
+    "terminal_g": "0.005"
+  },
+  "development": [
+    "AAPL",
+    "AMGN",
+    "CAT",
+    "CRM"
+  ],
+  "held_out": [
+    "ADBE",
+    "AMZN",
+    "COST",
+    "CSCO"
+  ],
+  "sweep": [
+    {
+      "k": 1.0,
+      "dev_coverage_p10_p90": 0.32558139534883723,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 2.1838157740092945
+    },
+    {
+      "k": 2.0,
+      "dev_coverage_p10_p90": 0.6046511627906976,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 4.097134137556676
+    },
+    {
+      "k": 3.0,
+      "dev_coverage_p10_p90": 0.7209302325581395,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 6.4001317346697375
+    },
+    {
+      "k": 4.0,
+      "dev_coverage_p10_p90": 0.7441860465116279,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 9.394488835738695
+    },
+    {
+      "k": 6.0,
+      "dev_coverage_p10_p90": 0.7674418604651163,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 16.662596423006516
+    },
+    {
+      "k": 8.0,
+      "dev_coverage_p10_p90": 0.8372093023255814,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 35.92467866187024
+    },
+    {
+      "k": 10.0,
+      "dev_coverage_p10_p90": 0.9069767441860465,
+      "dev_n": 43,
+      "dev_median_p90_over_p10": 52.35633739956835
+    }
+  ],
+  "chosen_k": 8.0,
+  "target_met_on_development": true,
+  "held_out_coverage_p10_p90": 1.0,
+  "held_out_ci95": [
+    1.0,
+    1.0
+  ],
+  "held_out_n": 54,
+  "held_out_baseline_k1_coverage": 0.4074074074074074,
+  "held_out_baseline_n": 54,
+  "held_out_median_p90_over_p10": 18.122776362101757,
+  "held_out_baseline_median_p90_over_p10": 1.949142475851318,
+  "sec_cache_files": 31,
+  "runtime_seconds": 327.2
+}
