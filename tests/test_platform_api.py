@@ -964,3 +964,123 @@ def test_booking_writes_an_integrity_row_and_the_log_is_append_only(client):
         conn.rollback()
     finally:
         conn.close()
+
+
+def _log_rows(reason: str) -> list[tuple]:
+    import psycopg
+
+    conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
+    try:
+        return conn.execute(
+            "SELECT action, entity_id FROM pf.integrity_log WHERE reason = %s"
+            " ORDER BY id",
+            (reason,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+
+def _book(client, symbol, quantity, price, trade_date="2026-12-01") -> dict:
+    iid = _instrument(client, symbol)
+    r = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": quantity,
+            "price": price,
+            "trade_date": trade_date,
+        },
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["item"]
+
+
+@needs_db
+def test_edit_appends_reversal_and_corrected_trade_with_two_log_rows(client):
+    made = _book(client, "EDTX", "4", "10")
+    r = client.patch(
+        f"/api/trades/{made['id']}",
+        json={"quantity": "6", "price": "11.5", "fees": "1", "note": "fixed"},
+    )
+    assert r.status_code == 200, r.text
+    corrected = r.json()["item"]
+    assert corrected["id"] != made["id"]
+    assert corrected["side"] == "buy"
+    assert float(corrected["quantity"]) == 6
+    assert float(corrected["price"]) == 11.5
+    assert float(corrected["fees"]) == 1
+    assert corrected["trade_date"] == "2026-12-01"
+    assert corrected["note"] == "fixed"
+
+    items = client.get("/api/trades").json()["items"]
+    reversal = next(
+        t
+        for t in items
+        if t["side"] == "sell" and t["note"] == f"reversal of trade {made['id']}"
+    )
+    assert float(reversal["quantity"]) == 4 and float(reversal["price"]) == 10
+    assert _log_rows(f"edit of trade {made['id']}") == [
+        ("trade.reverse", reversal["id"]),
+        ("trade.edit", corrected["id"]),
+    ]
+
+
+@needs_db
+def test_reversing_an_edited_trade_works_and_edit_rules_hold(client):
+    made = _book(client, "EDRV", "2", "5")
+    corrected = client.patch(f"/api/trades/{made['id']}", json={"price": "6"}).json()[
+        "item"
+    ]
+    rev = client.post(
+        f"/api/trades/{corrected['id']}/reverse", json={"trade_date": "2026-12-03"}
+    )
+    assert rev.status_code == 201, rev.text
+    assert rev.json()["item"]["side"] == "sell"
+
+    r = client.patch(f"/api/trades/{made['id']}", json={"price": "7"})
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "already_reversed"
+    assert (
+        client.post(
+            f"/api/trades/{made['id']}/reverse", json={"trade_date": "2026-12-03"}
+        ).status_code
+        == 409
+    )
+    edit_reversal = next(
+        t
+        for t in client.get("/api/trades").json()["items"]
+        if t["side"] == "sell" and t["note"] == f"reversal of trade {made['id']}"
+    )
+    r = client.patch(f"/api/trades/{edit_reversal['id']}", json={"price": "1"})
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "is_reversal"
+    assert client.patch("/api/trades/999999", json={"price": "1"}).status_code == 404
+
+
+@needs_db
+def test_edit_rejects_bad_amounts_without_writing(client):
+    made = _book(client, "EDBAD", "1", "1")
+    r = client.patch(f"/api/trades/{made['id']}", json={"quantity": "0"})
+    assert r.status_code == 422
+    assert _log_rows(f"edit of trade {made['id']}") == []
+
+
+@needs_db
+def test_integrity_log_refuses_update_after_an_edit(client):
+    import psycopg
+
+    made = _book(client, "EDLOG", "1", "1")
+    r = client.patch(f"/api/trades/{made['id']}", json={"fees": "2"})
+    assert r.status_code == 200, r.text
+    conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
+    try:
+        with pytest.raises(psycopg.errors.RaiseException):
+            conn.execute(
+                "UPDATE pf.integrity_log SET reason = 'x' WHERE reason = %s",
+                (f"edit of trade {made['id']}",),
+            )
+        conn.rollback()
+    finally:
+        conn.close()

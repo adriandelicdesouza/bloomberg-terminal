@@ -1,8 +1,9 @@
 """Trade routes: list and record ledger trades (#112).
 
-Trades are append-only in Postgres. A POST inserts one trade; corrections go
-through ``corrects_id`` in a later change. Non-USD trades need an FX rate and
-its source. Quantity and money arrive as decimal strings.
+Trades are append-only in Postgres. A POST inserts one trade. A reversal (POST
+.../reverse) appends the opposite row with ``corrects_id``. An edit (PATCH) appends
+a reversal and a corrected trade in one transaction. Non-USD trades need an FX rate
+and its source. Quantity and money arrive as decimal strings.
 """
 
 from __future__ import annotations
@@ -174,6 +175,44 @@ class ReverseIn(BaseModel):
     note: str | None = None
 
 
+def _write_reversal(
+    session, original: Trade, trade_date: dt.date, note: str | None, reason: str | None
+) -> Trade:
+    """Append the opposite of ``original`` and log it. Does not commit."""
+    reversal = Trade(
+        account_id=original.account_id,
+        instrument_id=original.instrument_id,
+        side=REVERSE_SIDE[original.side],
+        quantity=original.quantity,
+        price=original.price,
+        currency=original.currency,
+        fees=original.fees,
+        trade_date=trade_date,
+        settle_date=None,
+        fx_to_usd=original.fx_to_usd,
+        fx_source=original.fx_source,
+        note=note or f"reversal of trade {original.id}",
+        corrects_id=original.id,
+    )
+    session.add(reversal)
+    session.flush()
+    log_change(
+        session,
+        actor="user",
+        action="trade.reverse",
+        entity="trade",
+        entity_id=reversal.id,
+        before=_trade_json(original, original_account_name(session, original)),
+        after=_trade_json(reversal, original_account_name(session, reversal)),
+        reason=reason or f"reversal of trade {original.id}",
+    )
+    return reversal
+
+
+def _reversed_by(session, trade_id: int) -> int | None:
+    return session.scalar(select(Trade.id).where(Trade.corrects_id == trade_id))
+
+
 @router.post("/{trade_id}/reverse", status_code=201)
 def reverse_trade(trade_id: int, body: ReverseIn, session: SessionDep) -> dict:
     """Correct a trade by appending its opposite (trades are append-only).
@@ -188,7 +227,7 @@ def reverse_trade(trade_id: int, body: ReverseIn, session: SessionDep) -> dict:
         raise HTTPException(
             422, {"code": "is_reversal", "detail": "reverse the original trade instead"}
         )
-    already = session.scalar(select(Trade.id).where(Trade.corrects_id == trade_id))
+    already = _reversed_by(session, trade_id)
     if already is not None:
         raise HTTPException(
             409, {"code": "already_reversed", "detail": f"reversed by trade {already}"}
@@ -197,33 +236,9 @@ def reverse_trade(trade_id: int, body: ReverseIn, session: SessionDep) -> dict:
         raise HTTPException(
             422, {"code": "bad_dates", "detail": "reversal before the original trade"}
         )
-    reversal = Trade(
-        account_id=original.account_id,
-        instrument_id=original.instrument_id,
-        side=REVERSE_SIDE[original.side],
-        quantity=original.quantity,
-        price=original.price,
-        currency=original.currency,
-        fees=original.fees,
-        trade_date=body.trade_date,
-        settle_date=None,
-        fx_to_usd=original.fx_to_usd,
-        fx_source=original.fx_source,
-        note=body.note or f"reversal of trade {trade_id}",
-        corrects_id=trade_id,
-    )
-    session.add(reversal)
     try:
-        session.flush()
-        log_change(
-            session,
-            actor="user",
-            action="trade.reverse",
-            entity="trade",
-            entity_id=reversal.id,
-            before=_trade_json(original, original_account_name(session, original)),
-            after=_trade_json(reversal, original_account_name(session, reversal)),
-            reason=f"reversal of trade {trade_id}",
+        reversal = _write_reversal(
+            session, original, body.trade_date, body.note, reason=None
         )
         session.commit()
     except IntegrityError as exc:
@@ -234,3 +249,99 @@ def reverse_trade(trade_id: int, body: ReverseIn, session: SessionDep) -> dict:
     session.refresh(reversal)
     acct = session.get(Account, original.account_id)
     return {"status": "ok", "item": _trade_json(reversal, acct.name)}
+
+
+class EditIn(BaseModel):
+    """Corrected fields. Omitted fields keep the original value.
+
+    ``settle_date`` and ``note`` may be sent as null to clear them.
+    """
+
+    quantity: DecimalStr | None = None
+    price: DecimalStr | None = None
+    fees: DecimalStr | None = None
+    trade_date: dt.date | None = None
+    settle_date: dt.date | None = None
+    note: str | None = None
+
+
+@router.patch("/{trade_id}")
+def edit_trade(trade_id: int, body: EditIn, session: SessionDep) -> dict:
+    """Edit a trade: append its reversal and a corrected trade in one transaction.
+
+    Both rows are logged with reason ``edit of trade N``. The corrected trade is a
+    fresh ledger row, so it can be edited or reversed later. Reversal rows and
+    trades that are already reversed cannot be edited (409).
+    """
+    original = session.get(Trade, trade_id)
+    if original is None:
+        raise not_found(f"trade {trade_id}")
+    if original.corrects_id is not None:
+        raise HTTPException(
+            409, {"code": "is_reversal", "detail": "reversal rows cannot be edited"}
+        )
+    already = _reversed_by(session, trade_id)
+    if already is not None:
+        raise HTTPException(
+            409,
+            {"code": "already_reversed", "detail": f"reversed by trade {already}"},
+        )
+    fields = body.model_fields_set
+    quantity = dec(body.quantity) if body.quantity is not None else original.quantity
+    price = dec(body.price) if body.price is not None else original.price
+    fees = dec(body.fees) if body.fees is not None else original.fees
+    trade_date = body.trade_date or original.trade_date
+    settle_date = body.settle_date if "settle_date" in fields else original.settle_date
+    note = body.note if "note" in fields else original.note
+    if quantity <= 0 or price < 0 or fees < 0:
+        raise HTTPException(
+            422, {"code": "bad_amount", "detail": "quantity > 0, price and fees >= 0"}
+        )
+    if settle_date and settle_date < trade_date:
+        raise HTTPException(
+            422, {"code": "bad_dates", "detail": "settle_date before trade_date"}
+        )
+    reason = f"edit of trade {trade_id}"
+    try:
+        _write_reversal(
+            session,
+            original,
+            trade_date=original.trade_date,
+            note=f"reversal of trade {trade_id}",
+            reason=reason,
+        )
+        corrected = Trade(
+            account_id=original.account_id,
+            instrument_id=original.instrument_id,
+            side=original.side,
+            quantity=quantity,
+            price=price,
+            currency=original.currency,
+            fees=fees,
+            trade_date=trade_date,
+            settle_date=settle_date,
+            fx_to_usd=original.fx_to_usd,
+            fx_source=original.fx_source,
+            note=note,
+        )
+        session.add(corrected)
+        session.flush()
+        acct_name = original_account_name(session, original)
+        log_change(
+            session,
+            actor="user",
+            action="trade.edit",
+            entity="trade",
+            entity_id=corrected.id,
+            before=_trade_json(original, acct_name),
+            after=_trade_json(corrected, acct_name),
+            reason=reason,
+        )
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            409, {"code": "constraint", "detail": str(exc.orig)[:300]}
+        ) from exc
+    session.refresh(corrected)
+    return {"status": "ok", "item": _trade_json(corrected, acct_name)}
