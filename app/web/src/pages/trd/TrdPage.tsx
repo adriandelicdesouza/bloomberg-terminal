@@ -123,6 +123,53 @@ export function torontoToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** The account the form books to until the user types another (the book's MAIN account). */
+export const DEFAULT_ACCOUNT = "MAIN";
+
+export interface PreviewPosition {
+  quantity: string;
+  direction: "long" | "short" | null;
+  cost_basis_usd?: string;
+  avg_cost_usd?: string;
+}
+/** POST /api/trades/preview: computed by the API from the ledger. The browser only formats it. */
+export interface TradePreview {
+  status: "ok";
+  account: string;
+  position_before: PreviewPosition;
+  position_after: PreviewPosition;
+  cash_before: Record<string, string>;
+  cash_after: Record<string, string>;
+  cash_delta: Record<string, string>;
+  fx_source: string | null;
+}
+
+/** The booking body for POST /api/trades and POST /api/trades/preview (the same TradeIn). */
+export function bookingBody(form: TradeForm, instrumentId: number, fxValue: string) {
+  return {
+    account: form.account_id.trim() || DEFAULT_ACCOUNT,
+    instrument_id: instrumentId,
+    side: form.side === "BUY" ? "buy" : "sell",
+    quantity: form.qty.trim(),
+    price: form.price.trim(),
+    fees: form.fees.trim() === "" ? "0" : form.fees.trim(),
+    currency: form.currency.trim().toUpperCase(),
+    trade_date: form.trade_date,
+    fx_usd: fxValue.trim() === "" ? null : fxValue.trim(),
+  };
+}
+
+/** One line for the preview: position before and after, cost basis and cash change. Formats only. */
+export function previewText(p: TradePreview): string {
+  const qty = (x: PreviewPosition) => money(x.quantity, 2);
+  const after = p.position_after;
+  const cost = after.cost_basis_usd !== undefined ? `cost basis USD ${money(after.cost_basis_usd, 2)}` : "no position";
+  const cash = Object.entries(p.cash_delta)
+    .map(([ccy, v]) => `cash ${ccy} ${money(v, 2)}`)
+    .join(" · ");
+  return `Position ${qty(p.position_before)} → ${qty(after)} · ${cost}${cash ? ` · ${cash}` : ""}`;
+}
+
 export function emptyForm(today: string): TradeForm {
   return { side: "BUY", instrument: "", qty: "", price: "", tp: "", sl: "", account_id: "", trade_date: today, currency: "USD", fx_usd: "", fees: "0" };
 }
@@ -134,12 +181,29 @@ export function clientErrors(f: TradeForm): FieldErrors {
   return e;
 }
 
-/** Map a 422 body {detail: {fields: {...}}} to field errors; anything else gives a message only. */
+/** The API's error codes (app/api/routers/trades.py) that name a form field. */
+const CODE_FIELD: Record<string, keyof TradeForm> = {
+  fx_required: "fx_usd",
+  bad_fx: "fx_usd",
+  unsupported_kind: "instrument",
+  bad_amount: "qty",
+  bad_dates: "trade_date",
+};
+
+/** Map a 422 body to field errors: {detail: {fields}} or {detail: {code, detail}}. */
 export function serverErrors(body: unknown): FieldErrors {
-  const fields = (body as { detail?: { fields?: Record<string, string> } } | null)?.detail?.fields ?? {};
+  const d = (body as { detail?: { fields?: Record<string, string>; code?: string; detail?: string } } | null)?.detail;
   const out: FieldErrors = {};
-  for (const [k, v] of Object.entries(fields)) out[k as keyof TradeForm] = v;
+  for (const [k, v] of Object.entries(d?.fields ?? {})) out[k as keyof TradeForm] = v;
+  const field = d?.code ? CODE_FIELD[d.code] : undefined;
+  if (field && d?.detail) out[field] = d.detail;
   return out;
+}
+
+/** The API's plain message for a rejected booking, or undefined. */
+export function errorDetail(body: unknown): string | undefined {
+  const d = (body as { detail?: { detail?: unknown } } | null)?.detail?.detail;
+  return typeof d === "string" ? d : undefined;
 }
 
 /** The Show filter: all rows, orders with an order id, or trades without one. */
@@ -200,6 +264,9 @@ export interface TradeFormViewProps {
   fxHint: string;
   resolved: string;
   message: string;
+  /** The API's preview line (previewText), or undefined before there is one. */
+  preview?: string;
+  previewError?: string;
   onBook: () => void;
   onResolve: () => void;
   menu?: MenuItem[];
@@ -232,6 +299,11 @@ export function TradeFormView(p: TradeFormViewProps) {
           <FormField n={0} label="FX to USD" name="fx_usd" type="decimal" value={form.fx_usd} onChange={(v) => set("fx_usd", v)} error={errors.fx_usd} hint={p.fxHint || undefined} />
           <FormField n={0} label="Fees" name="fees" type="decimal" value={form.fees} onChange={(v) => set("fees", v)} error={errors.fees} />
         </div>
+        {(p.preview || p.previewError) && (
+          <p aria-label="Portfolio preview" style={{ margin: 0, color: cssVar(p.previewError ? "text.muted" : "text.value") }}>
+            {p.preview ?? `Preview unavailable: ${p.previewError}`}
+          </p>
+        )}
         <p role="status" style={{ margin: 0, color: cssVar(p.message.startsWith("Trade") ? "text.value" : "text.message") }}>
           {p.message}
         </p>
@@ -300,6 +372,24 @@ export function TradeDetailPanel(p: {
       )}
     </Panel>
   );
+}
+
+/** Read-only call (no write token): POST the booking body to the preview route and return the API's numbers. */
+async function postPreview(bodyJson: string): Promise<TradePreview> {
+  const res = await fetch("/api/trades/preview", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: bodyJson });
+  const body = (await res.json().catch(() => null)) as TradePreview | { detail?: { detail?: string } } | null;
+  if (!res.ok) throw new Error(errorDetail(body) ?? `HTTP ${res.status}`);
+  return body as TradePreview;
+}
+
+/** The value after `ms` of no change: the preview waits for the user to pause typing. */
+export function useDebounced<T>(value: T, ms: number): T {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return shown;
 }
 
 export function TrdPage() {
@@ -388,6 +478,18 @@ export function TrdPage() {
   const fxValue = form.fx_usd !== "" ? form.fx_usd : fxRate.data?.status === "ok" ? fxRate.data.value : "";
   const fxHint = fxRate.data === undefined ? "" : fxRate.data.status === "ok" ? `${fxRate.data.source} ${fxRate.data.as_of}` : `FX: ${fxRate.data.reason}`;
 
+  // The preview is computed by POST /api/trades/preview (writes nothing), for the resolved instrument once qty and price are in.
+  const previewKey = resolvedId !== null && form.qty.trim() !== "" && form.price.trim() !== "" ? JSON.stringify(bookingBody(form, resolvedId, fxValue)) : "";
+  const debouncedKey = useDebounced(previewKey, 300);
+  const preview = useQuery({
+    queryKey: ["trades", "preview", debouncedKey],
+    queryFn: () => postPreview(debouncedKey),
+    enabled: debouncedKey !== "",
+    retry: false,
+  });
+  // Show only a preview for the form as it is now, never one left over from an earlier entry.
+  const previewCurrent = previewKey !== "" && debouncedKey === previewKey;
+
   useFieldNumbers([1, 2, 3, 4, 5, 6, 7]);
 
   const set = <K extends keyof TradeForm>(k: K, v: TradeForm[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -427,21 +529,11 @@ export function TrdPage() {
         setMessage("Resolve the instrument first (one match)");
         return;
       }
-      const body = {
-        account: form.account_id,
-        instrument_id: resolvedId,
-        side: form.side === "BUY" ? "buy" : "sell",
-        quantity: form.qty,
-        price: form.price,
-        fees: form.fees,
-        currency: form.currency,
-        trade_date: form.trade_date,
-        fx_to_usd: fxValue === "" ? null : fxValue,
-      };
+      const body = bookingBody(form, resolvedId, fxValue);
       const res = await apiFetch("/api/trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (res.ok) {
-        const out = (await res.json()) as { id: string };
-        setMessage(`Trade ${out.id} booked`);
+        const out = (await res.json()) as { item: { id: number } };
+        setMessage(`Trade ${out.item.id} booked`);
         setErrors({});
         setForm((f) => ({ ...emptyForm(today), account_id: f.account_id, side: f.side }));
         await invalidateTrades();
@@ -451,7 +543,8 @@ export function TrdPage() {
         const body = await res.json().catch(() => null);
         const fe = serverErrors(body);
         setErrors(fe);
-        setMessage(Object.keys(fe).length ? "Trade rejected: fix the fields marked" : `Trade rejected: HTTP ${res.status}`);
+        const detail = errorDetail(body);
+        setMessage(detail ? `Trade rejected: ${detail}` : Object.keys(fe).length ? "Trade rejected: fix the fields marked" : `Trade rejected: HTTP ${res.status}`);
         const first = (Object.keys(fe) as (keyof TradeForm)[]).find((k) => FIELD_NUMBER[k] !== undefined);
         if (first) document.querySelector<HTMLElement>(`[data-field="${FIELD_NUMBER[first]}"]`)?.focus();
       }
@@ -523,6 +616,8 @@ export function TrdPage() {
         fxHint={fxHint}
         resolved={resolved}
         message={message}
+        preview={previewCurrent && preview.data ? previewText(preview.data) : undefined}
+        previewError={previewCurrent && preview.error instanceof Error ? preview.error.message : undefined}
         onBook={() => void book()}
         onResolve={() => void resolve()}
         menu={clearMenu}

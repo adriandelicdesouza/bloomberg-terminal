@@ -3,7 +3,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ok, SAMPLE, unavailable } from "../../fixtures/sample";
-import { clientErrors, emptyForm, serverErrors, torontoToday, TradeFormView, TradesPanel, type TradeRow } from "./TrdPage";
+import {
+  bookingBody,
+  clientErrors,
+  DEFAULT_ACCOUNT,
+  emptyForm,
+  errorDetail,
+  previewText,
+  serverErrors,
+  torontoToday,
+  TradeFormView,
+  TradesPanel,
+  type TradePreview,
+  type TradeRow,
+} from "./TrdPage";
 
 const baseView = {
   form: emptyForm("2026-12-06"),
@@ -101,5 +114,58 @@ describe("TRD helpers", () => {
 
   it("gives today in America/Toronto as an ISO date", () => {
     expect(torontoToday(new Date("2026-12-07T03:30:00Z"))).toBe("2026-12-06");
+  });
+});
+
+describe("TRD booking body and preview", () => {
+  const filled = { ...emptyForm("2026-12-04"), qty: "10", price: "100", currency: "CAD", fees: "" };
+
+  it("sends the API's TradeIn names: account, instrument_id, lowercase side, quantity, fx_usd", () => {
+    const body = bookingBody({ ...filled, side: "SELL", fx_usd: "" }, 7, "0.73");
+    expect(body).toEqual({
+      account: DEFAULT_ACCOUNT,
+      instrument_id: 7,
+      side: "sell",
+      quantity: "10",
+      price: "100",
+      fees: "0",
+      currency: "CAD",
+      trade_date: "2026-12-04",
+      fx_usd: "0.73",
+    });
+  });
+
+  it("sends a null fx_usd when none is set, and keeps a typed account", () => {
+    const body = bookingBody({ ...filled, account_id: "RRSP" }, 7, "");
+    expect(body.fx_usd).toBeNull();
+    expect(body.account).toBe("RRSP");
+  });
+
+  it("formats the preview from the API numbers only", () => {
+    const p: TradePreview = {
+      status: "ok",
+      account: "MAIN",
+      position_before: { quantity: "0", direction: null },
+      position_after: { quantity: "10", direction: "long", cost_basis_usd: "1001.5", avg_cost_usd: "100.15" },
+      cash_before: {},
+      cash_after: { USD: "-1001.5" },
+      cash_delta: { USD: "-1001.5" },
+      fx_source: null,
+    };
+    expect(previewText(p)).toBe("Position 0.00 → 10.00 · cost basis USD 1,001.50 · cash USD -1,001.50");
+  });
+
+  it("shows the preview line and a preview error in the form", () => {
+    const html = renderToStaticMarkup(<TradeFormView {...baseView} preview="Position 0.00 → 10.00" />);
+    expect(html).toContain("Position 0.00 → 10.00");
+    const err = renderToStaticMarkup(<TradeFormView {...baseView} previewError="no stored CAD/USD rate" />);
+    expect(err).toContain("Preview unavailable: no stored CAD/USD rate");
+  });
+
+  it("maps the API's coded errors to the field they name, and reads the message", () => {
+    const body = { detail: { code: "fx_required", detail: "no stored CAD/USD rate for 2026-12-03: enter fx_usd" } };
+    expect(serverErrors(body)).toEqual({ fx_usd: "no stored CAD/USD rate for 2026-12-03: enter fx_usd" });
+    expect(errorDetail(body)).toBe("no stored CAD/USD rate for 2026-12-03: enter fx_usd");
+    expect(errorDetail({ detail: "nope" })).toBeUndefined();
   });
 });
