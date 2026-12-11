@@ -127,6 +127,16 @@ export interface DqRowOut {
   example_link: string | null;
 }
 
+/** Corrected fields. Omitted fields keep the original value. */
+export interface EditIn {
+  quantity?: string | null;
+  price?: string | null;
+  fees?: string | null;
+  trade_date?: string | null;
+  settle_date?: string | null;
+  note?: string | null;
+}
+
 export interface ExpectedMoveResponse {
   status: "ok" | "unavailable";
   reason?: string | null;
