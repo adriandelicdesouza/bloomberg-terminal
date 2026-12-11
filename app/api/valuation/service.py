@@ -84,6 +84,18 @@ def _inputs_json(a: Assumptions, beta_raw: D | None, accessions: list[str]) -> d
     }
 
 
+def require_usable_fair_value(per_share) -> None:
+    """A negative fair value per share is a model failure, not a price.
+
+    For example, cash flows that cannot support the debt. It is shown as unavailable.
+    """
+    if per_share < 0:
+        raise Unavailable(
+            "the engine returned a negative fair value per share, which is not "
+            "a usable estimate for these stored inputs"
+        )
+
+
 def get_bundle(session: Session, instrument: Instrument, now: dt.datetime) -> Bundle:
     """Raises :class:`Unavailable` with the reason when a run cannot be built."""
     if instrument.kind != "equity":
@@ -106,6 +118,7 @@ def get_bundle(session: Session, instrument: Instrument, now: dt.datetime) -> Bu
         result = runner.run(a, today)
     except EngineError as exc:
         raise Unavailable(f"engine refused the inputs: {exc}") from exc
+    require_usable_fair_value(result.per_share.value)
     accessions = sorted({i.accession for y in years for i in y.items.values()})
     run = existing[0] if existing else None
     if run is None or run.input_hash != result.input_hash:
