@@ -11,8 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.api.deps import database_url, make_session_factory
 from app.api.valuation.tp_sl import check_active_orders
+from app.worker.dburl import database_url, make_session_factory
 from app.worker.jobs import Job, register, slot_key
 
 NAME = "tp_sl_check"
