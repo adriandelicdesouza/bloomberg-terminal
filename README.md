@@ -62,7 +62,7 @@ The frontend provides a terminal-style interface for navigating financial inform
 
 ## Project Structure
 
-This tree shows the repository as it is now. Both the legacy terminal (`backend/`, `frontend/`) and the platform
+This tree shows the repository as it is now. The legacy terminal (`backend/` and `frontend/`) is retired, and the platform
 (`app/`, `packages/`, `infra/`) live here while the platform replaces the legacy code step by step. The target layout,
 and the rule that `backend/vendor/` is removed at the end of M1, are in [CLAUDE.md](CLAUDE.md#layout-target).
 
@@ -74,7 +74,6 @@ bloomberg-terminal/
 │   ├── web/                    # React/Vite frontend (npm: typecheck, lint, test, build, e2e)
 │   ├── notify/                 # notification rules and digest (outbound sending ships disabled)
 │   └── migrations/             # Alembic migrations for Postgres 17
-├── backend/                    # current legacy-terminal FastAPI app, replaced step by step (see CLAUDE.md)
 │   ├── main.py                 # FastAPI app: quotes, macro, news, alerts, classic DCF, static files
 │   ├── valuation_defaults.py   # shared valuation defaults and formulas (classic DCF and engine)
 │   ├── engine_api.py           # /api/engine: valuation engine jobs (belief DCF, polytope, options, audit)
@@ -139,9 +138,7 @@ pip install -r requirements.txt
 The legacy terminal listens on port 8080 (`TERMINAL_HOST` defaults to `0.0.0.0`, `TERMINAL_PORT` to `8080`):
 
 ```bash
-./start.sh            # creates .venv, installs requirements.txt, then runs backend/main.py
 # or, once the venv is active:
-cd backend && python main.py
 ```
 
 ### Run the platform (Docker)
