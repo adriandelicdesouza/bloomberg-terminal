@@ -5,9 +5,8 @@ import { groupInt, isZero, parseDec, render, roundDec, shiftLeft, shiftRight } f
 
 /** Equity, ETF and bond prices: 2 dp, or 4 dp when the absolute value is below 1. */
 export function price(s: string): string {
-  const d = parseDec(s);
-  const dp = d.int === "0" && !isZero(roundDec(d, 4)) ? 4 : 2;
-  return render(s, { dp, group: true });
+  // Every currency figure shows 2 decimals.
+  return render(s, { dp: 2, group: true });
 }
 
 /** FX rates: 4 dp; JPY pairs 2 dp. */
@@ -15,8 +14,8 @@ export function fxRate(s: string, pair = ""): string {
   return render(s, { dp: /JPY/i.test(pair) ? 2 : 4 });
 }
 
-/** Market values, P&L and cash: 0 dp in tables; pass dp 2 for TRD and tooltips. */
-export function money(s: string, dp: 0 | 2 = 0): string {
+/** Market values, P&L and cash: 2 dp everywhere. */
+export function money(s: string, dp: 2 = 2): string {
   return render(s, { dp, group: true });
 }
 
@@ -36,12 +35,12 @@ export function moneyAbbr(s: string): string {
       if (r.int.length > 3 && places < 12) {
         // Rounding carried into the next unit (999.9996K -> 1.000M).
         const up = UNITS.find(([p]) => p === places + 3) ?? [places, unit];
-        return `${render(sign(d) + shiftText(d, up[0]), { dp: 3 })}${up[1]}`;
+        return `${render(sign(d) + shiftText(d, up[0]), { dp: 2 })}${up[1]}`;
       }
-      return `${render(sign(d) + shiftText(d, places), { dp: 3 })}${unit}`;
+      return `${render(sign(d) + shiftText(d, places), { dp: 2 })}${unit}`;
     }
   }
-  return render(s, { dp: 0, group: true });
+  return render(s, { dp: 2, group: true });
 }
 
 function sign(d: { neg: boolean }): string {
@@ -124,8 +123,8 @@ export function count(s: string): string {
 
 /** FA statement cells already in millions: 0 dp, separators, negatives in parentheses. */
 export function millions(s: string): string {
-  const r = roundDec(parseDec(s), 0);
-  const body = groupInt(r.int);
+  const r = roundDec(parseDec(s), 2);
+  const body = groupInt(r.int) + (r.frac ? `.${r.frac}` : "");
   return r.neg ? `(${body})` : body;
 }
 

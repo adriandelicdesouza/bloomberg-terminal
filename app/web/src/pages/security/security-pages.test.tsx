@@ -186,7 +186,7 @@ describe("FA view", () => {
 
   it("per-share lines use price format and amounts use millions", () => {
     expect(amountFormat(statements.value.lines[1] as FaLine)("6.11")).toBe("6.11");
-    expect(amountFormat(statements.value.lines[0] as FaLine)("391035000000")).toBe("391,035");
+    expect(amountFormat(statements.value.lines[0] as FaLine)("391035000000")).toBe("391,035.00");
   });
 
   it("filters statements and shows the unavailable reason when the filing is missing", () => {
