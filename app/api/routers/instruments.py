@@ -20,6 +20,7 @@ from app.api.db.models_market import PriceDaily, QuoteSnapshot
 from app.api.db.models_ref import Exchange, Instrument
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.val import Val, ok_val, unavailable_val
+from app.worker import ondemand
 
 router = APIRouter(prefix="/api/instruments", tags=["instruments"])
 
@@ -412,6 +413,8 @@ def instrument_prices(
     inst = session.get(Instrument, instrument_id)
     if inst is None:
         raise not_found(f"instrument {instrument_id}")
+    # Load this company's prices now if a search just created it (no background job).
+    loaded = ondemand.ensure("prices", instrument_id)
     stmt = select(PriceDaily).where(PriceDaily.instrument_id == instrument_id)
     days = _PRICE_RANGE_DAYS[range]
     if days is not None:
@@ -421,7 +424,9 @@ def instrument_prices(
         stmt.order_by(PriceDaily.trade_date.desc()).limit(max_points)
     ).all()
     if not rows:
-        return unavailable_val(f"no daily prices stored for {inst.display_symbol}")
+        return unavailable_val(
+            loaded.reason or f"no daily prices stored for {inst.display_symbol}"
+        )
     rows.reverse()
 
     def text(v):  # noqa: ANN001

@@ -29,6 +29,11 @@ RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometr
 COPY app/api /srv/app/api
 # alerts router imports app.notify (rules and outbound switch); it is self-contained.
 COPY app/notify /srv/app/notify
+# On-demand loaders (app/worker/ondemand.py): a search loads its company in the API process.
+# They use the worker's stage code and its requirements (procrastinate, croniter).
+COPY app/worker/requirements.txt /srv/worker-requirements.txt
+RUN pip install -r /srv/worker-requirements.txt
+COPY app/worker /srv/app/worker
 # The React build, served at / with SPA fallback (#135).
 COPY --from=web /web/dist /srv/app/web/dist
 

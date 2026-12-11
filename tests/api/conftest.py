@@ -233,3 +233,17 @@ def add_metrics(s, underlying: Instrument, day: dt.date, **fields) -> None:
     defaults = {"source": "test-metrics"}
     defaults.update(fields)
     s.add(VolMetricsDaily(underlying_id=underlying.id, metrics_date=day, **defaults))
+
+
+@pytest.fixture(autouse=True)
+def _no_network_loads(monkeypatch):
+    """API tests never reach the price, SEC or chain sources.
+
+    A section the test does not seed reports its normal "nothing stored" reason.
+    """
+    from app.worker import ondemand
+
+    def _stub(section, instrument_id):
+        return ondemand.Loaded(section, True)
+
+    monkeypatch.setattr(ondemand, "ensure", _stub)
