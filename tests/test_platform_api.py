@@ -928,3 +928,39 @@ def test_resolve_names_an_unsupported_currency_instead_of_not_found(
     res = client.get("/api/instruments/resolve?q=XZTEST")
     assert res.status_code == 422
     assert "XZZ" in res.json()["detail"]
+
+
+@needs_db
+def test_booking_writes_an_integrity_row_and_the_log_is_append_only(client):
+    import psycopg
+
+    iid = _instrument(client, "LOGX")
+    r = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "3",
+            "price": "10",
+            "trade_date": "2026-12-03",
+        },
+    )
+    assert r.status_code == 201, r.text
+    trade_id = r.json()["item"]["id"]
+    conn = psycopg.connect(DB_URL.replace("postgresql+psycopg://", "postgresql://"))
+    try:
+        row = conn.execute(
+            "SELECT action, entity_id FROM pf.integrity_log"
+            " WHERE entity = 'trade' AND entity_id = %s",
+            (trade_id,),
+        ).fetchone()
+        assert row == ("trade.book", trade_id)
+        with pytest.raises(psycopg.errors.RaiseException):
+            conn.execute(
+                "UPDATE pf.integrity_log SET reason = 'x' WHERE entity_id = %s",
+                (trade_id,),
+            )
+        conn.rollback()
+    finally:
+        conn.close()

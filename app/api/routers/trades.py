@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.db.models_pf import Account, Trade
 from app.api.db.models_ref import Instrument
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found
+from app.api.integrity import log_change
 
 router = APIRouter(prefix="/api/trades", tags=["trades"])
 
@@ -136,6 +137,16 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
     )
     session.add(trade)
     try:
+        session.flush()
+        log_change(
+            session,
+            actor="user",
+            action="trade.book",
+            entity="trade",
+            entity_id=trade.id,
+            before=None,
+            after=_trade_json(trade, acct.name),
+        )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -144,6 +155,10 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
         ) from exc
     session.refresh(trade)
     return {"status": "ok", "item": _trade_json(trade, acct.name)}
+
+
+def original_account_name(session, trade: Trade) -> str:
+    return session.get(Account, trade.account_id).name
 
 
 REVERSE_SIDE = {
@@ -199,6 +214,17 @@ def reverse_trade(trade_id: int, body: ReverseIn, session: SessionDep) -> dict:
     )
     session.add(reversal)
     try:
+        session.flush()
+        log_change(
+            session,
+            actor="user",
+            action="trade.reverse",
+            entity="trade",
+            entity_id=reversal.id,
+            before=_trade_json(original, original_account_name(session, original)),
+            after=_trade_json(reversal, original_account_name(session, reversal)),
+            reason=f"reversal of trade {trade_id}",
+        )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
