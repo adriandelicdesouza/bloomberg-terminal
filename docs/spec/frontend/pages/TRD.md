@@ -130,8 +130,8 @@ Status: **draft for review.** Two items change binding rules. They are marked **
 ### Scope
 - Entry form, trades table, and a position view (cost basis, realised and unrealised P&L per lot).
 - Trades are editable. Every change is kept in an **integrity log** that is internal and not shown on the page.
-- Trade types: buy and sell. No short sales and no buy-to-cover. Options are in scope.
-- Asset classes: equities, ETFs, bonds, FX pairs, cash, metals, and options.
+- Trade types: buy and sell. No short sales and no buy-to-cover.
+- Asset classes: equities, ETFs, bonds, FX pairs, cash, metals, and options (all in scope now).
 - Multiple accounts. The form picks the account and shows which one it chose.
 - The form stays open after each booking, for several entries in a row.
 - A preview shows the portfolio effect before booking: position size, cost basis, and cash.
@@ -141,14 +141,8 @@ Status: **draft for review.** Two items change binding rules. They are marked **
 - Price is required. The server never fills a back-dated price.
 - Asset-class fields appear by class. Options show contract, strike, expiry, right, and premium. Bonds show the bond terms that the instrument already stores. Metals and cash need only quantity and currency.
 
-### TP and SL (DECISION NEEDED)
-Owner's answer: TP and SL exist inside the terminal and **modify the portfolio**. There is no broker linkage. They are paper levels.
-
-This conflicts with the current rule (decisions line 268): TP and SL are warnings, "not execution". Choosing this changes that rule. The options are:
-- **A.** Paper execution: a level hit closes the paper position at the level, the close is logged, and the portfolio changes. No broker, no outbound order.
-- **B.** Warning plus confirm: a hit shows a prompt. The portfolio changes only when you confirm.
-
-The owner's answer reads as A. Record it as a new decision, and write the rule into CLAUDE.md, before building it.
+### TP and SL (approved, D52)
+TP and SL exist inside the terminal and **modify the portfolio**. There is no broker linkage. A hit closes the paper position at the level and writes an integrity-log row.
 
 ### Integrity log
 - Each booking, edit, reversal and TP/SL close writes a row: who or what, the time, the before and after values, and the reason.
@@ -162,4 +156,4 @@ The owner's answer reads as A. Record it as a new decision, and write the rule i
 
 ### Open questions
 - Which price source is used for TP and SL checks, and when (end of day only, or intraday when a quote is stored)?
-- Options: how is an expiry or exercise recorded in the portfolio? That needs its own spec before it is built.
+- Options: how is an expiry or exercise recorded in the portfolio? Needs its own spec section before the options build.
