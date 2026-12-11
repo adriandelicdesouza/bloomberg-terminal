@@ -85,3 +85,10 @@ daily = false
 [jobs.tp_sl_check]
 cron = "3,18,33,48 9-16 * * 1-5"
 daily = false
+
+# Option expiry, exercise and cash settlement (TRD, options). Once per weekday after the
+# close and after prices_fx_daily, so the expiry-date closes are stored. Idempotent per day.
+[jobs.options_expiry]
+cron = "40 18 * * 1-5"
+description = "Option expiry: OTM expire, ITM flag, auto exercise, index cash settlement"
+daily = false
