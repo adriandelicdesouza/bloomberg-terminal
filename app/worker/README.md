@@ -70,3 +70,16 @@ missing. Run it now: `python -m app.worker --run chain_snapshot [--slot ...]`. A
 listed options, no recent close or no curve is a flagged gap, not a failure. Limits (no dividend
 schedule, no per-contract de-Americanisation) are written as data-quality flags on every run.
 yfinance is limited to one request per second, so a run takes several minutes.
+
+## Intraday quotes and TP/SL paper close (TRD, D52)
+
+| Job | Module | Schedule (Toronto) | Writes |
+|---|---|---|---|
+| `quote_history_record` | `app/worker/quote_history.py` | every 15 min, 09:00 to 16:45, weekdays | one `market.quote_history` row per security in `pf.trades`, source `yahoo:yfinance` |
+| `tp_sl_check` | `app/worker/tp_sl_check.py` | 3 min past each quarter hour, 09:03 to 16:48, weekdays | paper close of active long orders on a level hit (rules in `app/api/valuation/tp_sl.py`) |
+
+A hit closes the paper position at the level price with a sell trade against the lot, sets
+the order to `tp_hit` or `sl_hit`, and writes one `pf.integrity_log` row. The quote time is
+the hit time. Non-USD lots are skipped, not closed. Quote history is append-only and the
+Yahoo adapter gives a fetch time, which is stored as `quoted_at`. Run now:
+`python -m app.worker --run quote_history_record` then `--run tp_sl_check`.

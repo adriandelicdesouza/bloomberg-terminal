@@ -72,3 +72,16 @@ cron = "15 18 * * 1-5"
 # Holding warnings (#149): expiry, concentration, stale marks, after the close.
 [jobs.holdings_check]
 cron = "30 18 * * 1-5"
+
+# Intraday quote history for every security in PORT (TRD, D52). Every 15 minutes on
+# market days, 09:00 to 16:45 Toronto (the US session in Eastern time). Delayed Yahoo quotes.
+# Not caught up after downtime: an intraday slot is not worth replaying.
+[jobs.quote_history_record]
+cron = "*/15 9-16 * * 1-5"
+daily = false
+
+# TP/SL paper close against the stored quotes (TRD, D52). Three minutes after each
+# recording run, so the check sees the newest quotes. Closes only, with no notification.
+[jobs.tp_sl_check]
+cron = "3,18,33,48 9-16 * * 1-5"
+daily = false
