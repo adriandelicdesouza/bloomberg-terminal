@@ -21,6 +21,10 @@ interface InstrumentItem {
   display_symbol: string;
   name: string;
   native_currency: string;
+  /** Latest stored close, its date, and the change on the previous close. Null when absent. */
+  last: string | null;
+  last_date: string | null;
+  change_pct: string | null;
 }
 
 interface InstrumentList {
@@ -38,6 +42,33 @@ export const PICKER_KINDS: { value: string; label: string }[] = [
   { value: "fx_pair", label: "FX pair" },
   { value: "cash", label: "Cash" },
 ];
+
+/** Sign-aware colour for a change; no colour when the change is unavailable. */
+export function changeColor(change: string | null): string {
+  if (change === null) return cssVar("text.muted");
+  return change.startsWith("-") ? cssVar("text.down") : cssVar("text.up");
+}
+
+/** A change as shown: sign, two decimals and a percent sign. Unavailable stays n/a. */
+export function formatChange(change: string | null): string {
+  if (change === null) return "n/a";
+  return `${change.startsWith("-") ? "" : "+"}${change}%`;
+}
+
+/** The highlighted security's quote: last close, change and date. Shows what is stored, nothing more. */
+function QuoteStrip({ item }: { item: InstrumentItem | undefined }) {
+  if (!item) return null;
+  const last = item.last ?? "n/a";
+  return (
+    <div aria-label="Quote" style={{ display: "flex", gap: "12px", flexWrap: "wrap", padding: "6px 8px", border: `1px solid ${cssVar("border.divider")}`, color: cssVar("text.value") }}>
+      <span>{item.display_symbol}</span>
+      <span>{item.native_currency}</span>
+      <span>last {last}</span>
+      <span style={{ color: changeColor(item.change_pct) }}>{formatChange(item.change_pct)}</span>
+      <span style={{ color: cssVar("text.muted") }}>{item.last_date ? `close ${item.last_date}` : "no stored close"}</span>
+    </div>
+  );
+}
 
 export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
@@ -131,6 +162,7 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
             ))}
           </select>
         </div>
+        <QuoteStrip item={items[active]} />
         <div style={{ color: cssVar("text.muted"), fontSize: "0.9em" }}>
           {list.isError ? "Lookup unavailable" : list.isLoading ? "Loading…" : `${items.length} shown · arrows to move, Enter to pick, Esc to close`}
         </div>
@@ -148,7 +180,7 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
               }}
               style={{
                 display: "grid",
-                gridTemplateColumns: "110px 1fr 70px 60px",
+                gridTemplateColumns: "110px 1fr 70px 60px 90px 80px",
                 gap: "8px",
                 padding: "3px 8px",
                 cursor: "pointer",
@@ -160,6 +192,8 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</span>
               <span style={{ color: cssVar("text.muted") }}>{item.kind}</span>
               <span style={{ color: cssVar("text.muted") }}>{item.native_currency}</span>
+              <span style={{ textAlign: "right" }}>{item.last ?? "n/a"}</span>
+              <span style={{ textAlign: "right", color: changeColor(item.change_pct) }}>{formatChange(item.change_pct)}</span>
             </div>
           ))}
           {!list.isLoading && !list.isError && items.length === 0 && (

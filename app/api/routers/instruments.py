@@ -7,11 +7,12 @@ one. Nothing is guessed: unknown fields stay null.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -69,7 +70,53 @@ def list_instruments(
     if kind:
         stmt = stmt.where(Instrument.kind == kind)
     rows = session.scalars(stmt.limit(min(max(limit, 1), 1000))).all()
-    return {"status": "ok", "items": [_json(i) for i in rows]}
+    strips = _strips(session, [i.id for i in rows])
+    items = []
+    for i in rows:
+        item = _json(i)
+        item.update(
+            strips.get(i.id, {"last": None, "last_date": None, "change_pct": None})
+        )
+        items.append(item)
+    return {"status": "ok", "items": items}
+
+
+def strip_from_closes(closes: list[tuple[dt.date, Decimal]]) -> dict:
+    """Latest close, its date, and the change on the previous stored close.
+
+    ``closes`` is newest first. Null when absent. One bar gives a last price
+    and no change: nothing is invented.
+    """
+    if not closes:
+        return {"last": None, "last_date": None, "change_pct": None}
+    last_date, last = closes[0]
+    change_pct = None
+    if len(closes) > 1 and closes[1][1]:
+        prev = closes[1][1]
+        change_pct = str(((last - prev) / prev * 100).quantize(Decimal("0.01")))
+    return {
+        "last": str(last),
+        "last_date": last_date.isoformat(),
+        "change_pct": change_pct,
+    }
+
+
+def _strips(session, ids: list[int]) -> dict[int, dict]:
+    """Quote strip per instrument from the last ten days of stored daily closes."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        text(
+            "SELECT instrument_id, trade_date, close FROM market.prices_daily "
+            "WHERE instrument_id = ANY(:ids) AND trade_date >= CURRENT_DATE - 10 "
+            "AND close IS NOT NULL ORDER BY instrument_id, trade_date DESC"
+        ),
+        {"ids": ids},
+    ).all()
+    by_id: dict[int, list[tuple[dt.date, Decimal]]] = {}
+    for iid, d, c in rows:
+        by_id.setdefault(iid, []).append((d, Decimal(c)))
+    return {iid: strip_from_closes(closes[:2]) for iid, closes in by_id.items()}
 
 
 class ResolveMatch(BaseModel):
