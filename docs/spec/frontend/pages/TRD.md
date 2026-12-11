@@ -80,9 +80,12 @@ POST /api/trades                 body TradeIn  -> TradeOut | 422 {detail: {field
 POST /api/trades/{id}/reverse    -> TradeOut
 GET  /api/trades?limit=&before=&kind=all|orders|trades -> {rows: TradeRow[], next: string|null}
 PUT  /api/orders/{id}            body {tp, sl} -> OrderOut
-GET  /api/fx/rate?ccy=CAD&date=2026-12-04 -> Val<string>
+POST /api/trades/preview         body TradeIn  -> position and cash before/after (writes nothing)
+GET  /api/fx/rate?ccy=CAD&date=2026-12-04 -> Val<string> (stored rate for that exact date; unavailable with fx_missing when none, no fallback)
 GET  /api/instruments/resolve?q=MSFT -> {matches: Instrument[]}
 ```
+
+Implementation notes (phase 1-3 of the entry form): booking accepts `fx_usd`. Without it the stored rate for the trade date fills `fx_to_usd`, and `fx_source` records the source and date. An override records `manual override <date>`. Booking refuses instrument kinds the form does not support (422 `unsupported_kind`). Metals have no kind in `ref.instruments` yet, so they cannot be booked.
 
 These are proposed for [#112](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/112) (trades, instruments and FX rate). [#102](https://github.com/adriandelicdesouza/bloomberg-terminal/issues/102) supplies the orders and TP/SL. Both must accept `Idempotency-Key`.
 
