@@ -120,3 +120,51 @@ MANUAL ENTRY · TP / SL WARNINGS PAUSED
 │12) 2026-12-02  BUY   SHOP               150   104.30  CAD     0.7140  11,170.53  filled                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## Modernization (proposed, owner answers 2026-12-11)
+
+Status: **draft for review.** Two items change binding rules. They are marked **DECISION NEEDED** and do not take effect until recorded in [01-decisions.md](../../01-decisions.md).
+
+### Scope
+- Entry form, trades table, and a position view (cost basis, realised and unrealised P&L per lot).
+- Trades are editable. Every change is kept in an **integrity log** that is internal and not shown on the page.
+- Trade types: buy and sell. No short sales and no buy-to-cover.
+- Asset classes: equities, ETFs, bonds, FX pairs, cash, metals, and options (all in scope now).
+- Multiple accounts. The form picks the account and shows which one it chose.
+- The form stays open after each booking, for several entries in a row.
+- A preview shows the portfolio effect before booking: position size, cost basis, and cash.
+
+### Entry form
+- The FX rate autofills from the FRED source for the trade date and can be overwritten. The hint shows the source and date.
+- Price is required. The server never fills a back-dated price.
+- Asset-class fields appear by class. Options show contract, strike, expiry, right, and premium. Bonds show the bond terms that the instrument already stores. Metals and cash need only quantity and currency.
+
+### TP and SL (approved, D52)
+TP and SL exist inside the terminal and **modify the portfolio**. There is no broker linkage. A hit closes the paper position at the level and writes an integrity-log row.
+
+### Integrity log
+- Each booking, edit, reversal and TP/SL close writes a row: who or what, the time, the before and after values, and the reason.
+- Rows are append-only. A correction is a new row.
+- Shown on the trade detail popover as a count and the last change only.
+
+### Table
+- Columns as today, plus the asset class and account.
+- Sort and filter by account, asset class, and status.
+- TP and SL appear as child rows under their trade.
+
+### Decided (owner, 2026-12-11)
+- **TP and SL use intraday prices.** A level is checked against stored intraday quotes, not end-of-day closes. The hit time is the quote time.
+- **Quotes become tracked for every security in PORT.** A holding or open trade keeps a quote history. The quote feed is recorded with its source and time, like other stored data.
+
+### Options (owner answers 2026-12-11; standard conventions)
+- **Contract:** underlying, right (call or put), strike, expiry, style (American for equity options, European for index options), multiplier 100 for equity options.
+- **Premium:** recorded per share. Cash flow is premium x multiplier x contracts. Stored in the trade, not as a separate value.
+- **Fees:** charged per contract. Default 0.65 per contract, editable on each booking. Paper only.
+- **Settlement:** equity options are physically settled; index options are cash-settled.
+- **Expired out of the money:** closes at zero on expiry, automatically. One integrity-log row is written.
+- **Expired in the money:** flagged as "expired ITM, exercise or assignment to book" on the position. The owner books the exercise (a trade at the strike, 100 shares per contract, cash debited). If it is still not booked by the next business day, the terminal books automatic exercise under the standard rule (in the money by 0.01 or more) and writes a log row marked `auto`.
+- **Cash-settled index options at expiry:** cash equal to intrinsic value x multiplier x contracts is credited automatically, with a log row.
+- **Integrity log:** every option booking, exercise, expiry and automatic close writes a row.
+- **Open for review:** the 0.01 auto-exercise threshold and the next-business-day rule are the standard defaults; say if you want a different threshold.

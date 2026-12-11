@@ -400,6 +400,8 @@ Adrian answered FQ1 to FQ7 on 2026-12-07 with the recommended option on each. FQ
 
 **D51. scikit-learn is approved for the forex walk-forward research** (extends [O15](#o15); Adrian's choice on the #96 decision card, 2026-12-07). `forex.research.meters` uses `sklearn.linear_model.LogisticRegression`, and walk-forward depends on it. The forex package is `packages/forex` (#96). It is research-only and never books P&L (D11). Pinned to scikit-learn 1.9.1, the version in the frozen forex-research venv (#362).
 
+**D52. TP and SL are paper levels inside the terminal (owner, 2026-12-11).** A take-profit or stop-loss level is stored on a trade. When a stored price crosses the level, the terminal closes the paper position at the level and writes an integrity-log row, so the portfolio changes. No broker linkage and no outbound order is ever sent. This supersedes the "warnings, not execution" line of the M5 scope above. D5 and D21 still apply to brokers and outbound orders. Outbound notification stays off by default.
+
 ### Decided from open items (2026-12-08)
 
 Adrian answered these in the issue comments on 2026-12-08 and accepted #203 and #206 on the same date.

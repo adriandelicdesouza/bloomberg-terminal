@@ -13,7 +13,7 @@ This repository is growing into Adrian's unified investment platform. The spec i
 - **Python does the authoritative financial maths.** Money and prices use Decimal in the engine and portfolio, and NUMERIC in Postgres. The browser formats numbers and does no financial calculations.
 - **Never fabricate data or sources.** Every stored value keeps its source, retrieval time, and as-of date or vintage. Show unavailable data as unavailable. Options flow, real-time quotes and full historical chains are not available free; label them so.
 - **Free data only.** Each source sits behind a provider interface in `packages/data`. Before building an adapter, verify the source's current terms, rate limits and endpoints. Drop a source whose terms forbid this use.
-- **No Excel formula engine. No broker execution.** TP and SL are warnings only.
+- **No Excel formula engine. No broker execution.** TP and SL are paper levels inside the terminal (owner decision D52): a hit closes the paper position in the portfolio and writes an integrity-log row. No broker or outbound order is ever sent.
 - **Forex research rules are unchanged** (D11): no lookahead, purged walk-forward, sealed test blocks, append-only ledger, pre-registered pass bar. The research suite never books P&L.
 
 **AI**

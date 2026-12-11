@@ -38,7 +38,7 @@ In scope:
 
 ## Non-goals
 
-- **No broker execution or broker import.** TP and SL are warnings, not orders ([D5](01-decisions.md#d5), [D21](01-decisions.md#d21)).
+- **No broker execution or broker import.** TP and SL are paper levels inside the terminal that modify the portfolio, with no broker linkage ([D52](01-decisions.md#d52); D5 and D21 for the broker rule).
 - **No trading on prediction markets.** Kalshi and Polymarket are read only.
 - **No paid data.** Adding one needs Adrian's approval ([D7](01-decisions.md#d7)).
 - **No Excel formula engine.**
