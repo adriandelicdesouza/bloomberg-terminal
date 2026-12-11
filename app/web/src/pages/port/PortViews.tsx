@@ -7,6 +7,7 @@ import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Col
 import { money, pct, pctChg, price, qty } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { asVal, missingVal } from "../shared/data";
+import { pieLayout, wedgePath } from "../../charts/pie";
 
 export interface Holding {
   id: string;
@@ -45,6 +46,8 @@ export interface AllocMember {
 export interface AllocRow {
   bucket: string;
   current_pct: Val<string>;
+  /** Group market value, when the API supplies it. Not sent yet, so the legend shows n/a. */
+  mv_usd?: Val<string>;
   target_pct: Val<string> | null;
   diff_pct: Val<string> | null;
   /** The holdings in this bucket, largest first, for drilldown. */
@@ -161,6 +164,40 @@ export function HoldingsPanel({
   );
 }
 
+/** Pie of the group allocation with a legend (group, percentage, value). The table stays as the text alternative. */
+function AllocPie({ rows }: { rows: AllocRow[] }) {
+  const layout = pieLayout(rows);
+  const cx = 80;
+  const cy = 80;
+  const r = 72;
+  return (
+    <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center", margin: "6px 8px" }}>
+      {layout.slices.length > 0 && (
+        <svg role="img" aria-label="Allocation by group pie chart" viewBox="0 0 160 160" width="160" height="160" style={{ flex: "0 0 auto" }}>
+          {layout.slices.map((s) => (
+            <path key={s.bucket} d={wedgePath(cx, cy, r, s.start, s.end)} fill={cssVar(s.colour)} stroke={cssVar("bg.base")} strokeWidth={1} />
+          ))}
+        </svg>
+      )}
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, fontSize: "12px" }}>
+        {layout.slices.map((s) => (
+          <li key={s.bucket} style={{ display: "flex", gap: "8px", alignItems: "center", whiteSpace: "nowrap" }}>
+            <span aria-hidden="true" style={{ width: "10px", height: "10px", background: cssVar(s.colour), display: "inline-block" }} />
+            <span style={{ color: cssVar("text.value") }}>{s.bucket}</span>
+            <span style={{ color: cssVar("text.value") }}>{pct(s.pct)}</span>
+            <span style={{ color: cssVar("text.muted") }}>{s.value === null ? "value n/a" : money(s.value)}</span>
+          </li>
+        ))}
+      </ul>
+      {layout.skipped.length > 0 && (
+        <p style={{ color: cssVar("text.muted"), margin: 0, fontSize: "12px", flexBasis: "100%" }}>
+          Not in the pie, no value available: {layout.skipped.join(", ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelState; data?: AllocationResponse; by: string; menu?: MenuItem[] }) {
   const [picked, setPicked] = useState<string | null>(null);
   const columns: Column<AllocRow>[] = [
@@ -179,6 +216,7 @@ export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelSt
   const chosen = rows.find((r) => r.bucket === picked) ?? rows[0];
   return (
     <Panel title={`${allocTitle(by)} ▾`} state={state} menu={menu}>
+      {data && by === "group" && rows.length > 0 && <AllocPie rows={rows} />}
       {data && (rows.length === 0 ? <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No allocation yet</p> : <DataTable caption={allocTitle(by)} columns={columns} rows={rows} rowNumberStart={ALLOC_FIRST} emptyMessage="No allocation yet" />)}
       {data && chosen && (
         <div style={{ margin: "6px 8px 2px", display: "grid", gap: "4px" }}>

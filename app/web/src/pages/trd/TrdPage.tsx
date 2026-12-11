@@ -83,8 +83,8 @@ export function toTradeRow(t: TradeItem): TradeRow {
     id: String(t.id),
     trade_date: t.trade_date,
     side: t.side === "buy" || t.side === "buy_to_cover" ? "BUY" : "SELL",
-    // Securities are listed by name; the id is never shown.
-    display_name: t.name ?? t.display_symbol ?? t.ticker ?? "Name not stored",
+    // Securities are listed by ticker, as PORT does; the name is only a fallback.
+    display_name: t.display_symbol ?? t.ticker ?? t.name ?? "Name not stored",
     ...(symbolOf(t) ? { ticker: symbolOf(t) as string } : {}),
     instrument_id: String(t.instrument_id),
     qty: t.quantity,
