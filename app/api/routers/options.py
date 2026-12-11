@@ -334,12 +334,33 @@ def expiries(id: str, session: SessionDep) -> dict:
             "as_of": None,
         }
     today = dt.date.today()
+    # Only expiries in the newest chain snapshot, the one the chain serves. An expiry
+    # outside it opens as "no chain snapshot stored". The snapshot job skips
+    # expiries under CHAIN_MIN_DAYS, so a 5-day AAPL expiry was listed but unavailable.
+    last_ts = session.scalar(
+        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
+            OptionChainSnapshot.underlying_id == u.id
+        )
+    )
+    if last_ts is None:
+        return {
+            "status": "unavailable",
+            "reason": "no chain snapshot stored yet",
+            "expiries": [],
+            "source": None,
+            "as_of": None,
+        }
     rows = session.execute(
         select(
             OptionContract.expiry, OptionContract.source, OptionContract.retrieved_at
         )
+        .join(
+            OptionChainSnapshot,
+            OptionChainSnapshot.contract_id == OptionContract.instrument_id,
+        )
         .where(
-            OptionContract.underlying_instrument_id == u.id,
+            OptionChainSnapshot.underlying_id == u.id,
+            OptionChainSnapshot.snapshot_ts == last_ts,
             OptionContract.expiry >= today,
         )
         .order_by(OptionContract.expiry)
