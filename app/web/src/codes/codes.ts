@@ -357,6 +357,14 @@ export const CODES: CodeEntry[] = [
     page: lazy(() => import("../pages/jobs/JobsPage").then((m) => ({ default: m.JobsPage }))),
   }),
   entry({ code: "MKT", scope: "global", title: "Market Overview", context: fixed("Markets"), help: "Market overview: indices, movers, sectors", page: lazy(() => import("../pages/mkt/MktPage")) }),
+  entry({
+    code: "HOME",
+    scope: "global",
+    title: "Home",
+    context: fixed("Home"),
+    help: "Modular home: portfolio, watchlist, movers, news, alerts, jobs",
+    page: lazy(() => import("../pages/home/HomePage")),
+  }),
   entry({ code: "HELP", scope: "global", title: "Command Codes", context: fixed("System"), help: "This list", page: lazy(() => import("../pages/help/HelpPage")) }),
   entry({
     code: "SET",
