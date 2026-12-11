@@ -35,6 +35,9 @@ COPY app/api/db /srv/app/api/db
 # import app.api.db, so they are copied alone and app/api/deps is not needed.
 COPY app/api/option_expiry.py /srv/app/api/option_expiry.py
 COPY app/api/integrity.py /srv/app/api/integrity.py
+# Intraday TP/SL check (app/worker/tp_sl_check.py) runs the API-side rule from this module.
+COPY app/api/valuation/__init__.py /srv/app/api/valuation/__init__.py
+COPY app/api/valuation/tp_sl.py /srv/app/api/valuation/tp_sl.py
 COPY app/api/__init__.py /srv/app/api/__init__.py
 
 RUN useradd --system --uid 10001 worker && mkdir -p /backups && chown worker /backups
