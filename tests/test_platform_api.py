@@ -1084,3 +1084,160 @@ def test_integrity_log_refuses_update_after_an_edit(client):
         conn.rollback()
     finally:
         conn.close()
+
+
+# ---- entry form: FX rate, FX autofill and override, kinds, preview (#112) ------
+
+
+@needs_db
+def test_fx_rate_ok_from_stored_rate_for_the_date(client):
+    r = client.get("/api/fx/rate?ccy=CAD&date=2026-12-04").json()
+    assert r["status"] == "ok" and Decimal(r["value"]) == Decimal("0.73")
+    assert r["as_of"] == "2026-12-04" and r["source"] == "test" and r["flags"] == []
+
+
+@needs_db
+def test_fx_rate_unavailable_with_reason_when_no_rate_for_the_date(client):
+    r = client.get("/api/fx/rate?ccy=CAD&date=2026-12-03").json()
+    assert r["status"] == "unavailable" and "value" not in r
+    assert "2026-12-03" in r["reason"] and r["flags"] == ["fx_missing"]
+
+
+@needs_db
+def test_fx_rate_usd_is_identity(client):
+    r = client.get("/api/fx/rate?ccy=USD&date=2026-12-03").json()
+    assert r["status"] == "ok" and Decimal(r["value"]) == Decimal(1)
+
+
+@needs_db
+def test_booking_autofills_fx_and_records_source_with_date(client):
+    iid = _instrument(client, "FXA")
+    r = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "2",
+            "price": "10",
+            "currency": "CAD",
+            "trade_date": "2026-12-04",
+        },
+    )
+    assert r.status_code == 201, r.text
+    item = r.json()["item"]
+    assert Decimal(item["fx_to_usd"]) == Decimal("0.73")
+    assert item["fx_source"] == "test 2026-12-04"
+
+
+@needs_db
+def test_booking_fx_override_is_recorded_as_manual_with_date(client):
+    iid = _instrument(client, "FXO")
+    r = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "2",
+            "price": "10",
+            "currency": "CAD",
+            "fx_usd": "0.7500",
+            "trade_date": "2026-12-04",
+        },
+    )
+    assert r.status_code == 201, r.text
+    item = r.json()["item"]
+    assert Decimal(item["fx_to_usd"]) == Decimal("0.75")
+    assert item["fx_source"] == "manual override 2026-12-04"
+
+
+@needs_db
+def test_booking_non_usd_without_stored_rate_or_override_is_422(client):
+    iid = _instrument(client, "FXN")
+    r = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "2",
+            "price": "10",
+            "currency": "CAD",
+            "trade_date": "2026-12-03",
+        },
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "fx_required"
+
+
+@needs_db
+def test_booking_refuses_a_kind_the_form_does_not_support(client, monkeypatch):
+    from app.api.routers import trades as trades_router
+
+    r = client.post(
+        "/api/instruments",
+        json={
+            "kind": "bond",
+            "display_symbol": "BOND-FORM",
+            "name": "Bond test",
+            "native_currency": "USD",
+            "source": "test",
+        },
+    )
+    assert r.status_code == 201, r.text
+    iid = r.json()["item"]["id"]
+    monkeypatch.setattr(trades_router, "SUPPORTED_KINDS", frozenset({"equity"}))
+    r = client.post(
+        "/api/trades",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "1",
+            "price": "1",
+            "trade_date": "2026-12-01",
+        },
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "unsupported_kind"
+
+
+@needs_db
+def test_preview_gives_position_and_cash_and_writes_nothing(client):
+    iid = _instrument(client, "PRV")
+    body = {
+        "account": "MAIN",
+        "instrument_id": iid,
+        "side": "buy",
+        "quantity": "10",
+        "price": "100",
+        "fees": "1",
+        "trade_date": "2026-12-02",
+    }
+    p = client.post("/api/trades/preview", json=body)
+    assert p.status_code == 200, p.text
+    out = p.json()
+    assert out["position_before"]["quantity"] == "0"
+    assert Decimal(out["position_after"]["quantity"]) == Decimal(10)
+    assert out["position_after"]["direction"] == "long"
+    assert Decimal(out["position_after"]["cost_basis_usd"]) == Decimal("1001")
+    assert Decimal(out["cash_delta"]["USD"]) == Decimal("-1001")
+    listed = client.get("/api/trades?account=MAIN").json()["items"]
+    assert not any(t["instrument_id"] == iid for t in listed)
+
+
+@needs_db
+def test_preview_refuses_non_usd_without_a_stored_rate(client):
+    iid = _instrument(client, "PRVC")
+    r = client.post(
+        "/api/trades/preview",
+        json={
+            "account": "MAIN",
+            "instrument_id": iid,
+            "side": "buy",
+            "quantity": "1",
+            "price": "1",
+            "currency": "CAD",
+            "trade_date": "2026-12-03",
+        },
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "fx_required"
