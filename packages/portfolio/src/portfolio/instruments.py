@@ -19,6 +19,8 @@ from decimal import Decimal
 from typing import ClassVar
 
 __all__ = [
+    "BOND_PRICE_UNIT",
+    "trade_multiplier",
     "AmbiguousSymbol",
     "Bond",
     "BondTerms",
@@ -535,3 +537,29 @@ def _dedupe(items: Iterable[Instrument]) -> list[Instrument]:
         if item not in out:
             out.append(item)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Trade and mark multipliers (one rule for booking, preview, ledger and NAV)
+# ---------------------------------------------------------------------------
+
+BOND_PRICE_UNIT = Decimal("0.01")  # bond price is per 100 face; quantity is face
+
+
+def trade_multiplier(
+    kind: str, option_multiplier: int | Decimal | None = None
+) -> Decimal:
+    """Factor that turns quantity x price into cash and market value.
+
+    - option: contracts x premium x shares per contract (the stored multiplier, 100
+      for equity options). A missing or non-positive multiplier is refused.
+    - bond: the quantity is face amount and the price is per 100 face, so 0.01.
+    - anything else: 1.
+    """
+    if kind == "option":
+        if option_multiplier is None or Decimal(option_multiplier) <= 0:
+            raise ValueError("option multiplier must be a positive contract multiplier")
+        return Decimal(option_multiplier)
+    if kind == "bond":
+        return BOND_PRICE_UNIT
+    return Decimal(1)

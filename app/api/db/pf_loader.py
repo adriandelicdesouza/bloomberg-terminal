@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from portfolio.instruments import trade_multiplier
 from portfolio.ledger import (
     Assign,
     CashDividend,
@@ -29,11 +30,40 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.db.models_pf import Account, CorporateAction, OptionEvent, Trade
-from app.api.db.models_ref import OptionContract
+from app.api.db.models_ref import Instrument, OptionContract
 
 OPTION_ID_OFFSET = 10**12
 CORPORATE_ACTION_ID_OFFSET = 2 * 10**12
 ONE = Decimal(1)
+
+
+def instrument_terms(
+    session: Session, instrument_ids: set[int]
+) -> dict[int, tuple[str, Decimal]]:
+    """(kind, trade and mark multiplier) per instrument id. The multiplier comes from
+    the one rule in ``portfolio.instruments.trade_multiplier``, used by the loader
+    and by revalue."""
+    if not instrument_ids:
+        return {}
+    kinds = dict(
+        session.execute(
+            select(Instrument.id, Instrument.kind).where(
+                Instrument.id.in_(instrument_ids)
+            )
+        ).all()
+    )
+    contracts = {
+        c.instrument_id: c.multiplier
+        for c in session.scalars(
+            select(OptionContract).where(
+                OptionContract.instrument_id.in_(instrument_ids)
+            )
+        )
+    }
+    return {
+        iid: (kind, trade_multiplier(kind, contracts.get(iid)))
+        for iid, kind in kinds.items()
+    }
 
 
 class LoaderError(ValueError):
@@ -46,15 +76,13 @@ def load_events(session: Session, account_id: int | None = None) -> list[Event]:
     if account_id is not None:
         accounts = {k: v for k, v in accounts.items() if k == account_id}
 
-    contracts = {c.instrument_id: c for c in session.scalars(select(OptionContract))}
-
     events: list[Event] = []
 
     trade_q = select(Trade).order_by(Trade.trade_date, Trade.id)
-    for t in session.scalars(trade_q):
-        if t.account_id not in accounts:
-            continue
-        contract = contracts.get(t.instrument_id)
+    trades = [t for t in session.scalars(trade_q) if t.account_id in accounts]
+    terms = instrument_terms(session, {t.instrument_id for t in trades})
+    for t in trades:
+        kind, mult = terms.get(t.instrument_id, ("", ONE))
         events.append(
             LedgerTrade(
                 id=t.id,
@@ -67,9 +95,9 @@ def load_events(session: Session, account_id: int | None = None) -> list[Event]:
                 currency=t.currency,
                 fx_to_usd=t.fx_to_usd or ONE,
                 fees=t.fees,
-                multiplier=Decimal(contract.multiplier) if contract else ONE,
+                multiplier=mult,
                 corrects_id=t.corrects_id,
-                cash_kind="option_premium" if contract else "trade",
+                cash_kind="option_premium" if kind == "option" else "trade",
             )
         )
 

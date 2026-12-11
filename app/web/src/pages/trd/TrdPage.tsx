@@ -12,8 +12,9 @@ import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
 import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
 import { LOCAL_KEY_EVENT } from "../../shell/events";
-import type { ResolveMatch, ResolveResponse } from "../../api/schema.gen";
+import type { Quote as QuoteValue, ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
+import { type PickedSecurity, SecurityPicker } from "./SecurityPicker";
 
 export interface TradeRow {
   id: string;
@@ -99,6 +100,16 @@ export function toTradeRow(t: TradeItem): TradeRow {
 }
 
 type InstrumentMatch = ResolveMatch;
+
+interface ContractValue {
+  underlying: string | null;
+  right: string;
+  strike: string;
+  expiry: string;
+  style: string;
+  multiplier: number;
+}
+type ContractResponse = { status: "ok"; value: ContractValue } | { status: "unavailable"; reason: string };
 
 export interface TradeForm {
   side: "BUY" | "SELL";
@@ -332,12 +343,16 @@ export interface TradeFormViewProps {
   readOnly: boolean;
   fxHint: string;
   resolved: string;
+  /** Market price hint for the Price field (source and time), set when a security is picked. */
+  marketHint?: string;
   message: string;
   /** The API's preview line (previewText), or undefined before there is one. */
   preview?: string;
   previewError?: string;
   onBook: () => void;
   onResolve: () => void;
+  /** Opens the security picker (the magnifier beside Security). Omit to hide it. */
+  onOpenPicker?: () => void;
   menu?: MenuItem[];
   /** True when the resolved security is an option: shows the contract fields. */
   isOption?: boolean;
@@ -354,8 +369,13 @@ export function TradeFormView(p: TradeFormViewProps) {
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end" }}>
           <FormField n={1} label="Side" name="side" type="select" value={form.side} onChange={(v) => set("side", v as "BUY" | "SELL")} options={[{ value: "BUY", label: "BUY" }, { value: "SELL", label: "SELL" }]} error={errors.side} />
           <FormField n={2} label="Security" name="instrument" type="text" value={form.instrument} onChange={(v) => set("instrument", v)} onBlur={p.onResolve} error={errors.instrument} hint={p.resolved || undefined} />
+          {p.onOpenPicker && (
+            <button type="button" aria-label="Search securities" title="Search securities" onClick={p.onOpenPicker} style={{ alignSelf: "flex-end" }}>
+              🔍
+            </button>
+          )}
           <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty} required />
-          <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required />
+          <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required hint={p.marketHint || undefined} />
           <FormField n={5} label="Take Profit" name="tp" type="decimal" value={form.tp} onChange={(v) => set("tp", v)} error={errors.tp} />
           <FormField n={6} label="Stop Loss" name="sl" type="decimal" value={form.sl} onChange={(v) => set("sl", v)} error={errors.sl} />
           {/* data-submit: typing 7 (or a click) runs Book; the shell focuses other numbered fields instead. */}
@@ -484,6 +504,60 @@ export function TrdPage() {
   const [resolved, setResolved] = useState("");
   const [resolvedId, setResolvedId] = useState<number | null>(null);
   const [resolvedKind, setResolvedKind] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickSeq = useRef(0);
+  const [marketHint, setMarketHint] = useState("");
+  /** Autofill Price from the stored market quote. Only fills an empty price, so a typed price wins. */
+  const fillMarket = async (id: number) => {
+    setMarketHint("market: looking up…");
+    try {
+      const q = await queryClient.fetchQuery({
+        queryKey: ["trade-quote", id],
+        queryFn: () => getJson<Val<QuoteValue>>(`/api/instruments/${id}/quote`),
+        staleTime: 60_000,
+      });
+      if (q.status === "ok" && q.value.last) {
+        setForm((f) => (f.price.trim() === "" ? { ...f, price: q.value.last ?? "" } : f));
+        setMarketHint(`market ${q.value.last} · ${q.source} ${q.as_of}`);
+      } else {
+        setMarketHint(`no market price: ${q.status === "ok" ? "no last price" : q.reason}`);
+      }
+    } catch {
+      setMarketHint("market price unavailable");
+    }
+  };
+  /** Fill the option fields from the stored contract, so they match what booking checks. */
+  const fillContract = async (id: number) => {
+    try {
+      const c = await queryClient.fetchQuery({
+        queryKey: ["option-contract", id],
+        queryFn: () => getJson<ContractResponse>(`/api/instruments/${id}/contract`),
+        staleTime: 300_000,
+      });
+      if (c.status === "ok") {
+        setForm((f) => ({
+          ...f,
+          underlying: c.value.underlying ?? "",
+          right: c.value.right === "PUT" ? "PUT" : "CALL",
+          strike: c.value.strike,
+          expiry: c.value.expiry,
+          style: c.value.style === "European" ? "European" : "American",
+        }));
+      }
+    } catch {
+      // No contract to fill: the option fields stay as typed, and booking still checks them.
+    }
+  };
+  const pick = (s: PickedSecurity) => {
+    pickSeq.current += 1;
+    set("instrument", s.ticker);
+    setResolvedId(s.id);
+    setResolvedKind(s.kind);
+    setResolved([s.name, s.currency].filter((part) => part).join(" · "));
+    setPickerOpen(false);
+    void fillMarket(s.id);
+    if (s.kind === "option") void fillContract(s.id);
+  };
   const [show, setShow] = useQueryParam("show", "all");
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -579,14 +653,18 @@ export function TrdPage() {
   const resolve = async () => {
     const q = form.instrument.trim();
     if (!q) return setResolved("");
+    const seq = pickSeq.current;
     try {
       const body = await getJson<ResolveResponse>(`/api/instruments/resolve?q=${encodeURIComponent(q)}`);
+      if (seq !== pickSeq.current) return; // a pick made while this lookup ran wins
       setResolvedId(null);
       setResolvedKind("");
       if (body.matches.length === 1) {
         const m = body.matches[0] as InstrumentMatch;
         setResolvedId(m.id);
         setResolvedKind(m.kind);
+        void fillMarket(m.id);
+        if (m.kind === "option") void fillContract(m.id);
         setResolved([m.name, m.exchange, m.currency].filter((part) => part).join(" · "));
       } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");
@@ -710,14 +788,17 @@ export function TrdPage() {
         readOnly={readOnly}
         fxHint={fxHint}
         resolved={resolved}
+        marketHint={marketHint}
         message={message}
         preview={previewCurrent && preview.data ? previewText(preview.data) : undefined}
         previewError={previewCurrent && preview.error instanceof Error ? preview.error.message : undefined}
         onBook={() => void book()}
         onResolve={() => void resolve()}
+        onOpenPicker={() => setPickerOpen(true)}
         menu={clearMenu}
         isOption={resolvedKind === "option"}
       />
+      {pickerOpen && <SecurityPicker onPick={pick} onClose={() => setPickerOpen(false)} />}
       <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />
       {selected && (
         <TradeDetailPanel

@@ -7,17 +7,18 @@ one. Nothing is guessed: unknown fields stay null.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.cik import SEC_SOURCE, resolve_cik, stored_cik
 from app.api.db.models_market import PriceDaily, QuoteSnapshot
-from app.api.db.models_ref import Exchange, Instrument
+from app.api.db.models_ref import Exchange, Instrument, OptionContract
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.val import Val, ok_val, unavailable_val
 from app.worker import ondemand
@@ -50,13 +51,72 @@ def _json(i: Instrument) -> dict:
 
 @router.get("")
 def list_instruments(
-    session: SessionDep, q: str | None = None, limit: int = 200
+    session: SessionDep,
+    q: str | None = None,
+    kind: str | None = None,
+    limit: int = 200,
 ) -> dict:
+    """Browse or search securities. ``q`` matches the ticker or the name (the picker
+    on the trade form), and ``kind`` keeps one asset class."""
     stmt = select(Instrument).order_by(Instrument.display_symbol, Instrument.id)
     if q:
-        stmt = stmt.where(Instrument.display_symbol.ilike(f"%{q}%"))
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Instrument.display_symbol.ilike(pattern),
+                Instrument.name.ilike(pattern),
+            )
+        )
+    if kind:
+        stmt = stmt.where(Instrument.kind == kind)
     rows = session.scalars(stmt.limit(min(max(limit, 1), 1000))).all()
-    return {"status": "ok", "items": [_json(i) for i in rows]}
+    strips = _strips(session, [i.id for i in rows])
+    items = []
+    for i in rows:
+        item = _json(i)
+        item.update(
+            strips.get(i.id, {"last": None, "last_date": None, "change_pct": None})
+        )
+        items.append(item)
+    return {"status": "ok", "items": items}
+
+
+def strip_from_closes(closes: list[tuple[dt.date, Decimal]]) -> dict:
+    """Latest close, its date, and the change on the previous stored close.
+
+    ``closes`` is newest first. Null when absent. One bar gives a last price
+    and no change: nothing is invented.
+    """
+    if not closes:
+        return {"last": None, "last_date": None, "change_pct": None}
+    last_date, last = closes[0]
+    change_pct = None
+    if len(closes) > 1 and closes[1][1]:
+        prev = closes[1][1]
+        change_pct = str(((last - prev) / prev * 100).quantize(Decimal("0.01")))
+    return {
+        "last": str(last),
+        "last_date": last_date.isoformat(),
+        "change_pct": change_pct,
+    }
+
+
+def _strips(session, ids: list[int]) -> dict[int, dict]:
+    """Quote strip per instrument from the last ten days of stored daily closes."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        text(
+            "SELECT instrument_id, trade_date, close FROM market.prices_daily "
+            "WHERE instrument_id = ANY(:ids) AND trade_date >= CURRENT_DATE - 10 "
+            "AND close IS NOT NULL ORDER BY instrument_id, trade_date DESC"
+        ),
+        {"ids": ids},
+    ).all()
+    by_id: dict[int, list[tuple[dt.date, Decimal]]] = {}
+    for iid, d, c in rows:
+        by_id.setdefault(iid, []).append((d, Decimal(c)))
+    return {iid: strip_from_closes(closes[:2]) for iid, closes in by_id.items()}
 
 
 class ResolveMatch(BaseModel):
@@ -211,11 +271,28 @@ def _is_stale(snap: QuoteSnapshot) -> bool:
     return dt.datetime.now(dt.UTC) - ts > QUOTE_MAX_AGE
 
 
+def quote_symbol(session, inst: Instrument) -> str:
+    """The Yahoo symbol for ``inst``: its current ``yahoo`` identifier, as the
+    daily price job uses it, else the display symbol. A TSX line such as BBD.B
+    is stored as BBD-B.TO."""
+    from sqlalchemy import text
+
+    stored = session.execute(
+        text(
+            "SELECT value FROM ref.instrument_identifiers "
+            "WHERE instrument_id = :i AND scheme = 'yahoo' AND valid_to IS NULL "
+            "ORDER BY id LIMIT 1"
+        ),
+        {"i": inst.id},
+    ).scalar()
+    return stored or inst.display_symbol
+
+
 def _fill_quote(session, inst: Instrument) -> QuoteSnapshot | None:
     """Fetch a delayed Yahoo quote for ``inst`` and store it. Failure stores nothing."""
     from platform_data.adapters.yahoo_quote import SOURCE, fetch_quote
 
-    q = fetch_quote(inst.display_symbol)
+    q = fetch_quote(quote_symbol(session, inst))
     if q is None or q.last is None:
         return None
     currency = (q.currency or inst.native_currency or "USD")[:3]
@@ -323,6 +400,32 @@ def get_instrument(instrument_id: int, session: SessionDep) -> dict:
         "source": inst.source,
         "as_of": item["retrieved_at"],
         "reason": None,
+    }
+
+
+@router.get("/{instrument_id}/contract")
+def option_contract(instrument_id: int, session: SessionDep) -> dict:
+    """The stored contract for an option, in the trade form's terms. The booker
+    fills its option fields from it. Not an option: unavailable."""
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    if inst.kind != "option":
+        return {"status": "unavailable", "reason": "not an option"}
+    c = session.get(OptionContract, instrument_id)
+    if c is None:
+        return {"status": "unavailable", "reason": "no contract stored for this option"}
+    und = session.get(Instrument, c.underlying_instrument_id)
+    return {
+        "status": "ok",
+        "value": {
+            "underlying": und.display_symbol if und else None,
+            "right": "CALL" if c.right == "C" else "PUT",
+            "strike": str(c.strike),
+            "expiry": c.expiry.isoformat(),
+            "style": c.style,
+            "multiplier": c.multiplier,
+        },
     }
 
 

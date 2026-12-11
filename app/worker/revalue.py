@@ -41,7 +41,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.api.db.models_pf import Account, NavDaily
-from app.api.db.pf_loader import LoaderError, load_events
+from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
 from app.worker.config import conninfo
 from app.worker.jobs import Job, register, slot_key
 
@@ -178,6 +178,41 @@ def _manual_cash(
     ]
 
 
+def convert_marks(
+    prices: dict[str, Decimal],
+    listing: Mapping[str, str],
+    position_ccy: Mapping[str, str],
+    fx: Mapping[str, Decimal],
+    end: dt.date,
+) -> dict[str, Decimal]:
+    """Express each mark in its position currency. fx is USD per unit of each currency.
+
+    A mark whose listing currency matches the position is returned unchanged. A
+    mismatch without an FX rate is refused, never left unconverted.
+    """
+    out: dict[str, Decimal] = {}
+    for inst, price in prices.items():
+        native, pos = listing.get(inst), position_ccy.get(inst)
+        if native and pos and native != pos:
+            if native not in fx or pos not in fx:
+                raise ReconciliationError(f"no FX for {native}/{pos} on {end}")
+            out[inst] = price * fx[native] / fx[pos]
+        else:
+            out[inst] = price
+    return out
+
+
+def _listing_currencies(session: Session, ids: list[int]) -> dict[str, str]:
+    """Native (listing) currency per instrument id, as a string key."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        text("SELECT id, native_currency FROM ref.instruments WHERE id = ANY(:ids)"),
+        {"ids": ids},
+    ).all()
+    return {str(i): str(c).strip() for i, c in rows}
+
+
 def _value_account(
     session: Session, account_id: int, name: str, end: dt.date, run_id: int | None
 ) -> int:
@@ -195,10 +230,21 @@ def _value_account(
         events = [e for e in load_events(session, account_id) if e.trade_date <= end]
         ledger = build_ledger(events)
         ids = sorted({int(p.instrument) for p in ledger.positions})
-        marks = Marks(prices=_marks(session, ids, end, run_id))
+        terms = instrument_terms(session, {int(i) for i in ids})
+        prices = _marks(session, ids, end, run_id)
+        # A mark is in the listing's currency. The position is in its trade currency, so
+        # convert the mark on the same day (BBD.B: CAD listing, USD trades).
+        listing = _listing_currencies(session, ids)
+        position_ccy = {str(p.instrument): p.currency for p in ledger.positions}
         ccys = {p.currency for p in ledger.positions}
         ccys |= {e.currency for e in events if getattr(e, "currency", None)}
+        ccys |= {listing[i] for i in prices if i in listing}
         fx = _fx(session, ccys | {USD}, end, run_id)
+        prices = convert_marks(prices, listing, position_ccy, fx, end)
+        marks = Marks(
+            prices=prices,
+            multipliers={str(i): mult for i, (_, mult) in terms.items()},
+        )
         manual = _manual_cash(session, account_id, name, end)
         rec = reconcile(events, manual, marks, fx, end)
         rec.assert_holds()
