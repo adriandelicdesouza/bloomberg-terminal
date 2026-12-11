@@ -59,7 +59,7 @@ export function ChainPanel({ state, title, sec, rows }: { state: PanelState; tit
   return (
     <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px">
       {state.kind === "default" && (
-        <DataTable columns={chainColumns(numberOf)} rows={rows} caption="Option chain" rowNumberStart={31} stickyHeader={false} emptyMessage={`No listed options for ${sec}`} />
+        <DataTable columns={chainColumns(numberOf)} rows={rows} caption="Option chain" rowNumberStart={31} emptyMessage={`No listed options for ${sec}`} />
       )}
     </Panel>
   );
