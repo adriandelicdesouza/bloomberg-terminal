@@ -64,7 +64,7 @@ jobs:
             # Never fall back to a bare `pytest`, which would run everything.
             if [ -z "$TARGETS" ]; then echo "No root tests affected by this change."; exit 0; fi
           fi
-          pytest -q $TARGETS --cov=backend --cov-report=term-missing:skip-covered --cov-report=xml
+          pytest -q $TARGETS --cov=app --cov-report=term-missing:skip-covered --cov-report=xml
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4

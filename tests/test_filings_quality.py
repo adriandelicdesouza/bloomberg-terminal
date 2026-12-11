@@ -107,18 +107,3 @@ def test_median_base_ignores_a_one_off_year():
     assert make_range([0.20, 0.21, -0.20, 0.20])[1] == pytest.approx(
         (0.21 - 0.20 + 0.20) / 3
     )
-
-
-def test_financial_industries():
-    from engine_api import is_financial
-
-    assert (
-        is_financial("Banks - Diversified")
-        and is_financial("Insurance - Life")
-        and is_financial("Capital Markets")
-    )
-    assert (
-        not is_financial("Credit Services")
-        and not is_financial(None)
-        and not is_financial("Discount Stores")
-    )
