@@ -158,9 +158,13 @@ TP and SL exist inside the terminal and **modify the portfolio**. There is no br
 - **TP and SL use intraday prices.** A level is checked against stored intraday quotes, not end-of-day closes. The hit time is the quote time.
 - **Quotes become tracked for every security in PORT.** A holding or open trade keeps a quote history. The quote feed is recorded with its source and time, like other stored data.
 
-### Open questions (options)
-1. **Expiry.** At expiry, does an option that is in the money close automatically at intrinsic value, or does the user book the close?
-2. **Exercise and assignment.** Should exercise create the underlying trade at the strike (for example, 100 calls exercised adds 100 shares at the strike, cash debited)? Or is it booked manually?
-3. **Cash settlement.** Are cash-settled index options in scope, or only physically settled equity options?
-4. **Premium and commissions.** Is the premium recorded per contract (x100), and are fees charged per contract?
-5. **Expired worthless.** Should an out-of-the-money option close at zero automatically, with a log row?
+### Options (owner answers 2026-12-11; standard conventions)
+- **Contract:** underlying, right (call or put), strike, expiry, style (American for equity options, European for index options), multiplier 100 for equity options.
+- **Premium:** recorded per share. Cash flow is premium x multiplier x contracts. Stored in the trade, not as a separate value.
+- **Fees:** charged per contract. Default 0.65 per contract, editable on each booking. Paper only.
+- **Settlement:** equity options are physically settled; index options are cash-settled.
+- **Expired out of the money:** closes at zero on expiry, automatically. One integrity-log row is written.
+- **Expired in the money:** flagged as "expired ITM, exercise or assignment to book" on the position. The owner books the exercise (a trade at the strike, 100 shares per contract, cash debited). If it is still not booked by the next business day, the terminal books automatic exercise under the standard rule (in the money by 0.01 or more) and writes a log row marked `auto`.
+- **Cash-settled index options at expiry:** cash equal to intrinsic value x multiplier x contracts is credited automatically, with a log row.
+- **Integrity log:** every option booking, exercise, expiry and automatic close writes a row.
+- **Open for review:** the 0.01 auto-exercise threshold and the next-business-day rule are the standard defaults; say if you want a different threshold.
