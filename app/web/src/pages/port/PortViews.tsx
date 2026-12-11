@@ -7,7 +7,7 @@ import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Col
 import { money, pct, pctChg, price, qty } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { asVal, missingVal } from "../shared/data";
-import { pieLayout, wedgePath } from "../../charts/pie";
+import { pieLayout, type PieInput, type PieSlice, wedgePath } from "../../charts/pie";
 
 export interface Holding {
   id: string;
@@ -164,28 +164,52 @@ export function HoldingsPanel({
   );
 }
 
-/** Pie of the group allocation with a legend (group, percentage, value). The table stays as the text alternative. */
-function AllocPie({ rows }: { rows: AllocRow[] }) {
-  const layout = pieLayout(rows);
+/**
+ * Pie of one allocation level with a legend (name, percentage, value). The table stays as the
+ * text alternative. When `onPick` is given, a slice or legend row drills into that name.
+ */
+function AllocPie({ label, items, onPick }: { label: string; items: PieInput[]; onPick?: (name: string) => void }) {
+  const layout = pieLayout(items);
   const cx = 80;
   const cy = 80;
   const r = 72;
+  const slice = (s: PieSlice) =>
+    onPick ? (
+      <button type="button" onClick={() => onPick(s.bucket)} aria-label={`Drill into ${s.bucket}`} style={{ all: "unset", cursor: "pointer", display: "flex", gap: "8px", alignItems: "center", whiteSpace: "nowrap" }}>
+        {legendRow(s)}
+      </button>
+    ) : (
+      legendRow(s)
+    );
+  const legendRow = (s: PieSlice) => (
+    <>
+      <span aria-hidden="true" style={{ width: "10px", height: "10px", background: cssVar(s.colour), display: "inline-block" }} />
+      <span style={{ color: cssVar("text.value") }}>{s.bucket}</span>
+      <span style={{ color: cssVar("text.value") }}>{pct(s.pct)}</span>
+      <span style={{ color: cssVar("text.muted") }}>{s.value === null ? "value n/a" : money(s.value)}</span>
+    </>
+  );
   return (
     <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center", margin: "6px 8px" }}>
       {layout.slices.length > 0 && (
-        <svg role="img" aria-label="Allocation by group pie chart" viewBox="0 0 160 160" width="160" height="160" style={{ flex: "0 0 auto" }}>
+        <svg role="img" aria-label={`${label} pie chart`} viewBox="0 0 160 160" width="160" height="160" style={{ flex: "0 0 auto" }}>
           {layout.slices.map((s) => (
-            <path key={s.bucket} d={wedgePath(cx, cy, r, s.start, s.end)} fill={cssVar(s.colour)} stroke={cssVar("bg.base")} strokeWidth={1} />
+            <path
+              key={s.bucket}
+              d={wedgePath(cx, cy, r, s.start, s.end)}
+              fill={cssVar(s.colour)}
+              stroke={cssVar("bg.base")}
+              strokeWidth={1}
+              onClick={onPick ? () => onPick(s.bucket) : undefined}
+              style={onPick ? { cursor: "pointer" } : undefined}
+            />
           ))}
         </svg>
       )}
       <ul style={{ listStyle: "none", margin: 0, padding: 0, fontSize: "12px" }}>
         {layout.slices.map((s) => (
           <li key={s.bucket} style={{ display: "flex", gap: "8px", alignItems: "center", whiteSpace: "nowrap" }}>
-            <span aria-hidden="true" style={{ width: "10px", height: "10px", background: cssVar(s.colour), display: "inline-block" }} />
-            <span style={{ color: cssVar("text.value") }}>{s.bucket}</span>
-            <span style={{ color: cssVar("text.value") }}>{pct(s.pct)}</span>
-            <span style={{ color: cssVar("text.muted") }}>{s.value === null ? "value n/a" : money(s.value)}</span>
+            {slice(s)}
           </li>
         ))}
       </ul>
@@ -200,6 +224,8 @@ function AllocPie({ rows }: { rows: AllocRow[] }) {
 
 export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelState; data?: AllocationResponse; by: string; menu?: MenuItem[] }) {
   const [picked, setPicked] = useState<string | null>(null);
+  // The pie follows the drilldown: null shows the buckets, a bucket name shows its holdings.
+  const [drilled, setDrilled] = useState<string | null>(null);
   const columns: Column<AllocRow>[] = [
     { key: "bucket", label: "Class", field: (r) => asVal(r.bucket), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
     { key: "current", label: "Curr", field: (r) => r.current_pct, format: (s) => pct(s) },
@@ -214,15 +240,40 @@ export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelSt
   const rows = data?.rows ?? [];
   // Drilldown: the selected bucket (default the largest) and its holdings.
   const chosen = rows.find((r) => r.bucket === picked) ?? rows[0];
+  const drillInto = (name: string) => {
+    setPicked(name);
+    setDrilled(name);
+  };
+  const drilledRow = drilled === null ? undefined : rows.find((r) => r.bucket === drilled);
+  const pieItems: PieInput[] =
+    drilledRow === undefined
+      ? rows
+      : (drilledRow.members ?? []).map((m) => ({ bucket: m.display_name, current_pct: m.pct, mv_usd: m.mv_usd }));
   return (
     <Panel title={`${allocTitle(by)} ▾`} state={state} menu={menu}>
-      {data && by === "group" && rows.length > 0 && <AllocPie rows={rows} />}
+      {data && by === "group" && rows.length > 0 && (
+        <div style={{ margin: "0 8px" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "12px", color: cssVar("text.label") }}>
+            <span>{drilledRow === undefined ? "All groups" : `Holdings in ${drilledRow.bucket}`}</span>
+            {drilledRow !== undefined && (
+              <button type="button" onClick={() => setDrilled(null)} style={{ font: "inherit" }}>
+                All groups
+              </button>
+            )}
+          </div>
+          <AllocPie
+            label={drilledRow === undefined ? "Allocation by group" : `Holdings in ${drilledRow.bucket}`}
+            items={pieItems}
+            onPick={drilledRow === undefined ? drillInto : undefined}
+          />
+        </div>
+      )}
       {data && (rows.length === 0 ? <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No allocation yet</p> : <DataTable caption={allocTitle(by)} columns={columns} rows={rows} rowNumberStart={ALLOC_FIRST} emptyMessage="No allocation yet" />)}
       {data && chosen && (
         <div style={{ margin: "6px 8px 2px", display: "grid", gap: "4px" }}>
           <label style={{ fontSize: "12px", color: cssVar("text.label") }}>
             Holdings in{" "}
-            <select aria-label="Drilldown bucket" value={chosen.bucket} onChange={(e) => setPicked(e.target.value)} style={{ font: "inherit" }}>
+            <select aria-label="Drilldown bucket" value={chosen.bucket} onChange={(e) => drillInto(e.target.value)} style={{ font: "inherit" }}>
               {rows.map((r) => (
                 <option key={r.bucket} value={r.bucket}>
                   {r.bucket}
