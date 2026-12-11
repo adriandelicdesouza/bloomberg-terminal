@@ -70,6 +70,14 @@ export const space = {
   8: "16px",
 } as const;
 
+/** HEAT tile scale as RGB triples (the theme owns colour; heatLayout interpolates these). */
+export const heatRgb = {
+  neutral: [42, 42, 42],
+  up: [30, 142, 62],
+  down: [197, 34, 31],
+  unavailable: [60, 60, 60],
+} as const;
+
 export const radius = "0";
 export const borderWidth = "1px";
 
