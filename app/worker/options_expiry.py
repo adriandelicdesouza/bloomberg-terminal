@@ -17,8 +17,9 @@ from app.worker.jobs import Job, register, slot_key
 
 
 def database_url() -> str:
-    """Same URL rules as the API (PF_DATABASE_URL, DATABASE_URL, or PG* plus the password
-    file). Duplicated here because the worker image does not ship app/api/deps."""
+    """Same URL rules as the API (PF_DATABASE_URL, DATABASE_URL, or PG* plus the
+    password file). Duplicated here because the worker image does not ship app/api/deps.
+    """
     import os
 
     from sqlalchemy.engine import URL

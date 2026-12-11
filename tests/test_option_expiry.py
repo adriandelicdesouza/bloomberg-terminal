@@ -200,8 +200,8 @@ def _seed_long_call(s, spot: str):
     s.execute(
         text(
             "INSERT INTO market.prices_daily "
-            "(instrument_id, trade_date, close, currency) "
-            "VALUES (:i, :d, :c, 'USD')"
+            "(instrument_id, trade_date, close, currency, source, retrieved_at) "
+            "VALUES (:i, :d, :c, 'USD', 'test', now())"
         ),
         {"i": und.id, "d": EXPIRY, "c": spot},
     )
