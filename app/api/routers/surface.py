@@ -43,6 +43,7 @@ from app.api.vals import (
     ok,
     resolve_underlying,
 )
+from app.worker import ondemand
 
 router = APIRouter(prefix="/api/surface", tags=["surface"])
 
@@ -629,6 +630,9 @@ def grid(
     """The surface grid: tenors by delta buckets from the stored grid."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     empty_header = {
         "iv30": missing(NO_METRICS),
         "iv_rank": missing(NO_METRICS),
@@ -818,6 +822,9 @@ def term(
         "spread_pts": missing(NO_SNAPSHOT),
     }
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {"status": "unavailable", "reason": f"unknown security {id}", **empty}
     day = _grid_date(session, u.id, asof)
@@ -875,6 +882,9 @@ def ivhv(
     """IV30 against HV20 over a lookback, with the current measures."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {
             "status": "unavailable",
@@ -1027,6 +1037,9 @@ def smile(
     _cache_if_past(response, asof)
     labels = _parse_terms(terms)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {
             "status": "unavailable",
@@ -1077,6 +1090,9 @@ def skew(
     """Risk reversals and butterflies: now from the grid, series from metrics."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {
             "status": "unavailable",
@@ -1143,6 +1159,9 @@ def forwards(
     """Forward and parity inputs per expiry from the newest stored surface."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {"status": "unavailable", "reason": f"unknown security {id}", "rows": []}
     surface = _latest_surface(session, u.id, asof)
@@ -1202,6 +1221,9 @@ def dividends(
     """Discrete dividend schedule per expiry, as stored, with the implied yield."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {"status": "unavailable", "reason": f"unknown security {id}", "rows": []}
     surface = _latest_surface(session, u.id, asof)
@@ -1259,6 +1281,9 @@ def prices(
     """Stored contract prices for one expiry from the newest snapshot (max 2,000)."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {
             "status": "unavailable",
@@ -1339,6 +1364,9 @@ def expected_move(
     """Expected move per expiry, as stored with the latest metrics."""
     _cache_if_past(response, asof)
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {"status": "unavailable", "reason": f"unknown security {id}", "rows": []}
     m = _latest_metrics(session, u.id, asof)
@@ -1379,6 +1407,9 @@ def expected_move(
 def dates(id: str, session: SessionDep, response: Response) -> dict:
     """Dates with a stored snapshot, newest first."""
     u = resolve_underlying(session, id)
+    if u is not None:
+        # A searched company's chain and surface load now if they are not stored yet.
+        ondemand.ensure("chain", u.id)
     if u is None:
         return {
             "status": "unavailable",
