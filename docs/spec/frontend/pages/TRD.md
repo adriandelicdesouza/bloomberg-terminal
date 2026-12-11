@@ -120,3 +120,46 @@ MANUAL ENTRY · TP / SL WARNINGS PAUSED
 │12) 2026-12-02  BUY   SHOP               150   104.30  CAD     0.7140  11,170.53  filled                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## Modernization (proposed, owner answers 2026-12-11)
+
+Status: **draft for review.** Two items change binding rules. They are marked **DECISION NEEDED** and do not take effect until recorded in [01-decisions.md](../../01-decisions.md).
+
+### Scope
+- Entry form, trades table, and a position view (cost basis, realised and unrealised P&L per lot).
+- Trades are editable. Every change is kept in an **integrity log** that is internal and not shown on the page.
+- Trade types: buy and sell. No short sales and no buy-to-cover. Options are in scope.
+- Asset classes: equities, ETFs, bonds, FX pairs, cash, metals, and options.
+- Multiple accounts. The form picks the account and shows which one it chose.
+- The form stays open after each booking, for several entries in a row.
+- A preview shows the portfolio effect before booking: position size, cost basis, and cash.
+
+### Entry form
+- The FX rate autofills from the FRED source for the trade date and can be overwritten. The hint shows the source and date.
+- Price is required. The server never fills a back-dated price.
+- Asset-class fields appear by class. Options show contract, strike, expiry, right, and premium. Bonds show the bond terms that the instrument already stores. Metals and cash need only quantity and currency.
+
+### TP and SL (DECISION NEEDED)
+Owner's answer: TP and SL exist inside the terminal and **modify the portfolio**. There is no broker linkage. They are paper levels.
+
+This conflicts with the current rule (decisions line 268): TP and SL are warnings, "not execution". Choosing this changes that rule. The options are:
+- **A.** Paper execution: a level hit closes the paper position at the level, the close is logged, and the portfolio changes. No broker, no outbound order.
+- **B.** Warning plus confirm: a hit shows a prompt. The portfolio changes only when you confirm.
+
+The owner's answer reads as A. Record it as a new decision, and write the rule into CLAUDE.md, before building it.
+
+### Integrity log
+- Each booking, edit, reversal and TP/SL close writes a row: who or what, the time, the before and after values, and the reason.
+- Rows are append-only. A correction is a new row.
+- Shown on the trade detail popover as a count and the last change only.
+
+### Table
+- Columns as today, plus the asset class and account.
+- Sort and filter by account, asset class, and status.
+- TP and SL appear as child rows under their trade.
+
+### Open questions
+- Which price source is used for TP and SL checks, and when (end of day only, or intraday when a quote is stored)?
+- Options: how is an expiry or exercise recorded in the portfolio? That needs its own spec before it is built.
