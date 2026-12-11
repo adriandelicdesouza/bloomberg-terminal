@@ -71,7 +71,9 @@ cp infra/env/dev.env.example infra/env/dev.env   # then edit PLATFORM_SECRETS_DI
 docker compose --env-file infra/env/dev.env \
   -f infra/compose.yaml -f infra/compose.dev.yaml \
   up --build db migrate
-# db is then at 127.0.0.1:55432, user/db from POSTGRES_USER/POSTGRES_DB
+# db is then at 127.0.0.1:${DEV_DB_PORT} (default 55432; the test database also uses 55432,
+# so set DEV_DB_PORT to another port while both run), user/db from POSTGRES_USER/POSTGRES_DB
+# FOREX_DATA_HOST_DIR must be set in dev.env (any directory); it is required by the compose file
 docker compose --env-file infra/env/dev.env \
   -f infra/compose.yaml -f infra/compose.dev.yaml down        # keep data
 docker compose --env-file infra/env/dev.env \

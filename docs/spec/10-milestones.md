@@ -33,10 +33,10 @@ Each milestone also has the exit criteria listed in its section, and these hold 
 The root `CLAUDE.md` lands with this spec.
 
 **Exit criteria:**
-- [ ] `legacy/<repo>/` exists for all five repos, and `git log -- legacy/<repo>` shows the original commits.
-- [ ] CI runs ruff, the per-package pytest matrix (with empty placeholder tests until extraction), import contracts and the secrets check.
-- [ ] `docker compose -f infra/compose.yaml -f infra/compose.dev.yaml up` starts `db` and `migrate` cleanly.
-- [ ] Both empty or learning repos are archived.
+- [x] `legacy/<repo>/` exists for all five repos, and `git log -- legacy/<repo>` shows the original commits.
+- [x] CI runs ruff, the per-package pytest matrix (with empty placeholder tests until extraction), import contracts and the secrets check.
+- [x] `docker compose -f infra/compose.yaml -f infra/compose.dev.yaml up` starts `db` and `migrate` cleanly. Checked 2026-12-11 with FOREX_DATA_HOST_DIR set; migrate exits 0.
+- [x] Both empty or learning repos are archived (equityvaluationengine and equity-reserach-platform: archived on GitHub; equity-research-platform also archived).
 
 ## M1 Engine unification
 
