@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED = ROOT / "backend" / "seed" / "portfolio_v2_seed.json"
+SEED = ROOT / "app" / "migrations" / "data" / "portfolio_v2_seed.json"
 SCRIPT = ROOT / "app" / "migrations" / "data" / "import_portfolio_v2.py"
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
 
