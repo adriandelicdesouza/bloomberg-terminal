@@ -209,12 +209,3 @@ def band_signal(b: Belief, price: D) -> str:
     if price > b.p90:
         return "SHORT"
     return "FLAT"
-
-
-def verdict(statuses: list[str]) -> str:
-    score = statuses.count("LONG") - statuses.count("SHORT")
-    if score >= 2:
-        return "LONG"
-    if score <= -2:
-        return "SHORT"
-    return "FLAT"
