@@ -26,9 +26,6 @@ from app.api.deps import get_session
 router = APIRouter(prefix="/api/news", tags=["news"])
 
 CACHE_S = 300.0
-# After a 429, a source is not called again for this long (its limit is per window).
-RATE_LIMIT_COOLDOWN_S = 900.0
-_cooldown: dict[str, tuple[float, str]] = {}
 DEFAULT_QUERIES = "stock market,federal reserve"
 FEED = {"gdelt": "GDELT", "rss": "RSS"}
 SINCE = {
@@ -93,10 +90,6 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
         if only and source.id != only:
             continue
         label = FEED.get(source.id, source.id)
-        cooling = _cooldown.get(source.id)
-        if cooling and time.monotonic() < cooling[0]:
-            status[label] = {"ok": False, "reason": cooling[1]}
-            continue
         # The RSS feed is fixed and ignores the query: fetch it once, filter below.
         calls = [queries[0]] if source.id == "rss" else queries
         for query in calls:
@@ -104,20 +97,14 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
             if isinstance(result, Err):
                 reason = result.error.message
                 if "429" in reason:
-                    msg = "rate limited by the provider; trying again in 15 minutes"
-                    _cooldown[source.id] = (
-                        time.monotonic() + RATE_LIMIT_COOLDOWN_S,
-                        msg,
+                    reason = (
+                        "rate limited by the provider; the next request tries again"
                     )
-                    reason = msg
                 status[label] = {"ok": False, "reason": reason}
                 break
             status.setdefault(label, {"ok": True, "reason": None})
+            # RSS is general headlines, not a query match: every item is kept.
             for h in result.value:
-                if source.id == "rss" and not any(
-                    q.lower() in h.title.lower() for q in queries
-                ):
-                    continue  # keep only the items that match one of the queries
                 rows.setdefault(
                     h.link,
                     {

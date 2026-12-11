@@ -52,10 +52,8 @@ def client():
 @pytest.fixture(autouse=True)
 def _fresh_cache(monkeypatch):
     news._cache.clear()
-    news._cooldown.clear()
     yield
     news._cache.clear()
-    news._cooldown.clear()
 
 
 def _use(monkeypatch, sources):
@@ -75,7 +73,7 @@ def test_live_rows_carry_feed_source_and_link(client, monkeypatch) -> None:
     assert row["tickers"] == []
 
 
-def test_rss_keeps_only_items_matching_the_query(client, monkeypatch) -> None:
+def test_rss_is_general_headlines_not_a_query_filter(client, monkeypatch) -> None:
     rss = FakeSource(
         "rss",
         {
@@ -87,7 +85,23 @@ def test_rss_keeps_only_items_matching_the_query(client, monkeypatch) -> None:
     )
     _use(monkeypatch, [rss])
     rows = client.get("/api/news", params={"q": "fed"}).json()["rows"]
-    assert [r["title"] for r in rows] == ["Fed holds rates"]
+    assert sorted(r["title"] for r in rows) == ["Fed holds rates", "Oil up"]
+
+
+def test_a_rate_limit_does_not_block_the_next_request(client, monkeypatch) -> None:
+    calls = []
+
+    class Limited(FakeSource):
+        def headlines(self, query, since):
+            calls.append(query)
+            return super().headlines(query, since)
+
+    _use(monkeypatch, [Limited("gdelt", error="HTTP 429")])
+    first = client.get("/api/news", params={"q": "tesla"}).json()
+    second = client.get("/api/news", params={"q": "apple"}).json()
+    assert "rate limited" in first["sources_status"]["GDELT"]["reason"]
+    assert "rate limited" in second["sources_status"]["GDELT"]["reason"]
+    assert calls == ["tesla", "apple"]  # the provider was called again, no cooldown
 
 
 def test_a_failing_source_is_reported_with_its_reason(client, monkeypatch) -> None:
