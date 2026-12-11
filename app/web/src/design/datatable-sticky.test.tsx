@@ -13,7 +13,7 @@ describe("DataTable header freeze", () => {
   it("sticks the header row by default", () => {
     const out = renderToStaticMarkup(<DataTable columns={columns} rows={rows} caption="t" />);
     expect(out).toContain("position:sticky");
-    expect(out).toContain("top:0");
+    expect(out).toContain("--frozen-h");
     // The wrapper must not clip the sticky row.
     expect(out).not.toContain("overflow-x:auto");
   });

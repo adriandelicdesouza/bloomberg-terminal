@@ -5,6 +5,7 @@ import { registry as defaultRegistry, type Registry } from "../codes/registry";
 import { afterLookup, lookingUp, resolve } from "../codes/resolve";
 import { label, type Command, type RouteCtx } from "../codes/route";
 import { CommandContext, EmptyState } from "../design";
+import { cssVar, z } from "../theme/tokens";
 import { HistoryModel } from "./history";
 import { apiLookup, type Lookup } from "./lookup";
 import { ShellContext, type ShellApi } from "./context";
@@ -215,10 +216,14 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
     <ShellContext.Provider value={api}>
       <CommandContext.Provider value={run}>
         <div className="terminal" data-testid="terminal">
-          <CommandLine ref={input} value={state.line} onChange={(v) => store.set({ line: v })} onKeyDown={onKeyDown} message={state.message} />
-          {header ? <PageBoundary resetKey={JSON.stringify(route)}>{header(route)}</PageBoundary> : null}
-          {tabs.length > 0 && <FunctionTabs tabs={tabs} active={active} label="Function tabs" onRun={run} />}
-          {subtabs.length > 0 && <FunctionTabs tabs={subtabs} active={route.kind === "security" ? (route.sub ?? "") : ""} label="Sub-tabs" onRun={run} />}
+          {/* The top of the page stays on screen while the content scrolls: command line,
+              title, quote, function tabs. Tables stick their headers under it (--frozen-h). */}
+          <FrozenTop>
+            <CommandLine ref={input} value={state.line} onChange={(v) => store.set({ line: v })} onKeyDown={onKeyDown} message={state.message} />
+            {header ? <PageBoundary resetKey={JSON.stringify(route)}>{header(route)}</PageBoundary> : null}
+            {tabs.length > 0 && <FunctionTabs tabs={tabs} active={active} label="Function tabs" onRun={run} />}
+            {subtabs.length > 0 && <FunctionTabs tabs={subtabs} active={route.kind === "security" ? (route.sub ?? "") : ""} label="Sub-tabs" onRun={run} />}
+          </FrozenTop>
           <main>
             {Page ? (
               <PageBoundary resetKey={JSON.stringify(route)}>
@@ -234,5 +239,27 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
         </div>
       </CommandContext.Provider>
     </ShellContext.Provider>
+  );
+}
+
+/**
+ * Keeps the top of the terminal on screen. It publishes its height as --frozen-h, which the
+ * table headers use as their sticky offset, so a header always sits directly under it.
+ */
+function FrozenTop({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const set = () => document.documentElement.style.setProperty("--frozen-h", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} data-testid="frozen-top" style={{ position: "sticky", top: 0, zIndex: z.sticky, background: cssVar("bg.base") }}>
+      {children}
+    </div>
   );
 }

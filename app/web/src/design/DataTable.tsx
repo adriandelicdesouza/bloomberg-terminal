@@ -198,7 +198,7 @@ export function DataTable<R>({
                     overflowWrap: "break-word",
                     textAlign: c.align ?? (i === 0 ? "left" : "right"),
                     position: stickyHeader ? "sticky" : undefined,
-                    top: stickyHeader ? 0 : undefined,
+                    top: stickyHeader ? "var(--frozen-h, 0px)" : undefined,
                     zIndex: stickyHeader ? z.sticky : undefined,
                   }}
                 >
