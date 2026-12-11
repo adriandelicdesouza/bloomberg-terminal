@@ -47,6 +47,8 @@ export interface DataTableProps<R> {
   shown?: number; // rows shown so far (MORE appends 500)
   /** Header row stays visible while the page scrolls. On by default; off for option chains. */
   stickyHeader?: boolean;
+  /** Offset for a sticky header (default: directly under the frozen top, --frozen-h). */
+  stickyTop?: string;
   emptyMessage?: string;
 }
 
@@ -154,6 +156,7 @@ export function DataTable<R>({
   onSort,
   shown = MAX_ROWS,
   stickyHeader = true,
+  stickyTop = "var(--frozen-h, 0px)",
   emptyMessage = "No data",
 }: DataTableProps<R>) {
   const indexed = rows.map((row, i) => ({ row, n: (rowNumberStart ?? 1) + i }));
@@ -198,7 +201,7 @@ export function DataTable<R>({
                     overflowWrap: "break-word",
                     textAlign: c.align ?? (i === 0 ? "left" : "right"),
                     position: stickyHeader ? "sticky" : undefined,
-                    top: stickyHeader ? "var(--frozen-h, 0px)" : undefined,
+                    top: stickyHeader ? stickyTop : undefined,
                     zIndex: stickyHeader ? z.sticky : undefined,
                   }}
                 >

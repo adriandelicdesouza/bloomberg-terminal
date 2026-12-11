@@ -1,12 +1,13 @@
 // OPT / 2 / C from SURF: the option chain (docs/spec/frontend/pages/SEC-OPT.md).
 // Every value is a Val from the API. The browser formats and sorts; it computes nothing.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { fromWire } from "../../../api/val";
 
 import type { PageProps } from "../../../codes/registry";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { signOf } from "../../../design/ValueCell";
 import { greek, pct, price } from "../../../format";
+import { cssVar, z } from "../../../theme/tokens";
 import type { Command } from "../../../codes/route";
 import { useQueryParam, useRowNumbers } from "../../../shell/context";
 import { getParam, secId } from "../shared/query";
@@ -51,15 +52,19 @@ export function chainColumns(numberOf: (label: string) => number | undefined = (
 
 export const CHAIN_MENU = [{ label: "Calls / Puts / Both", command: "C" }];
 
+/** Stacked sticky offsets for the options page: frozen top, then expiry selector, then chain title. */
+const OPT_PANEL_TOP = "calc(var(--frozen-h, 0px) + var(--opt-expiry-h, 0px))";
+const OPT_TABLE_TOP = "calc(var(--frozen-h, 0px) + var(--opt-expiry-h, 0px) + var(--opt-panel-h, 0px))";
+
 export function ChainPanel({ state, title, sec, rows }: { state: PanelState; title: string; sec: string; rows: ChainRow[] }) {
   const numberOf = (label: string) => {
     const i = rows.findIndex((r) => r.label === label);
     return i < 0 ? undefined : 31 + i;
   };
   return (
-    <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px">
+    <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px" stickyTop={OPT_PANEL_TOP}>
       {state.kind === "default" && (
-        <DataTable columns={chainColumns(numberOf)} rows={rows} caption="Option chain" rowNumberStart={31} emptyMessage={`No listed options for ${sec}`} />
+        <DataTable columns={chainColumns(numberOf)} rows={rows} caption="Option chain" rowNumberStart={31} stickyTop={OPT_TABLE_TOP} emptyMessage={`No listed options for ${sec}`} />
       )}
     </Panel>
   );
@@ -145,10 +150,30 @@ export default function OptPage({ route }: PageProps) {
     return out;
   }, [chainRows, sec]);
   useRowNumbers(rowCommands);
+  // The expiry selector and the chain title freeze under the top of the terminal. Each
+  // measures its own height, so the title and the table header stack under what is above them.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () => {
+      const expiryEl = el.querySelector<HTMLElement>("[data-opt-expiry]");
+      const panelEl = el.querySelector<HTMLElement>("[data-panel-header]");
+      el.style.setProperty("--opt-expiry-h", `${expiryEl?.offsetHeight ?? 0}px`);
+      el.style.setProperty("--opt-panel-h", `${panelEl?.offsetHeight ?? 0}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [expiries.data]);
   return (
-    <div>
+    <div ref={root}>
       {expiries.data && expiries.data.expiries.length > 0 && (
-        <div style={{ padding: "2px 8px" }}>
+        <div
+          data-opt-expiry=""
+          style={{ padding: "2px 8px", position: "sticky", top: "var(--frozen-h, 0px)", zIndex: z.sticky, background: cssVar("bg.base") }}
+        >
           <ExpirySelect expiries={expiries.data} value={expiry} onChange={setExpiry} />
         </div>
       )}
