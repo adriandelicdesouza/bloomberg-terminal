@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { apiFetch } from "../../../api/client";
+import { failureState } from "../../shared/data";
 import { Panel, type PanelState } from "../../../design";
 import { cssVar } from "../../../theme/tokens";
 
@@ -49,8 +50,9 @@ export function ForecastStatementsPanel({ instrumentId, paths }: { instrumentId:
     enabled: Object.keys(paths).length > 0,
   });
   const body = q.data && q.data.status === "ok" ? q.data.value : undefined;
+  // A failed request keeps its own cause: a 401 or 404 is shown as such, not as a network error (#598).
   const state: PanelState = q.isError
-    ? { kind: "error", status: "network", retryInS: 60 }
+    ? failureState(q.error)
     : q.data
       ? body
         ? { kind: "default" }
