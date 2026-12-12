@@ -290,9 +290,15 @@ def _tenor_months(tenor: str) -> int | None:
     return n if m.group(2) == "M" else n * 12
 
 
+_TENOR_DAYS = {"D": 1, "W": 7, "M": 30, "Y": 365}
+_TENOR_ANY = re.compile(r"^(\d+)([DWMY])$")
+
+
 def _tenor_key(tenor: str) -> tuple[int, str]:
-    months = _tenor_months(tenor)
-    return (months if months is not None else 10**6, tenor)
+    """Shortest first by days, so 1W sorts before 1M and 1Y last."""
+    m = _TENOR_ANY.match(tenor)
+    days = int(m.group(1)) * _TENOR_DAYS[m.group(2)] if m else 10**6
+    return (days, tenor)
 
 
 def _grid_date(
@@ -837,6 +843,8 @@ def term(
             "tenor": t,
             "years": dec_str(Decimal(_tenor_months(t)) / 12)
             if _tenor_months(t)
+            else dec_str(Decimal(_tenor_key(t)[0]) / 365)
+            if _tenor_key(t)[0] < 10**6
             else None,
             "iv": _iv_cell(grid_rows.get((t, "50"))),
         }
