@@ -100,7 +100,6 @@ def subgroup_of(kind: str, sector: str | None) -> str:
     return coverage_of(kind)
 
 
-@router.get("/holdings")
 def _day_change(session: SessionDep, ids: list[int]) -> dict[int, dict]:
     """Percent change from the last two stored daily closes, per instrument.
 
@@ -133,6 +132,7 @@ def _day_change(session: SessionDep, ids: list[int]) -> dict[int, dict]:
     return out
 
 
+@router.get("/holdings")
 def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     ov = overview(session, account)
     if ov.get("status") == "unavailable":
