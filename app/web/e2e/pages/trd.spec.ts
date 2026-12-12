@@ -123,7 +123,6 @@ test("the form stays open after a booking, clears qty and price, and keeps the s
   await page.getByRole("textbox", { name: "Security" }).fill("AAPL");
   await page.getByRole("textbox", { name: "Security" }).press("Tab");
   await page.getByRole("textbox", { name: "Qty" }).fill("1");
-  await page.getByRole("combobox", { name: /Side/ }).selectOption("BUY");
   await page.getByRole("textbox", { name: "Price" }).fill("10");
   await page.getByRole("button", { name: /Book/ }).click();
   await expect(page.getByText("Trade 5 booked")).toBeVisible();
