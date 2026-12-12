@@ -6,13 +6,14 @@ import { CODES } from "../../codes/codes";
 import type { CodeEntry } from "../../codes/registry";
 import { HelpView, openedBy, usageOf } from "./HelpPage";
 
-const plannedEntry = CODES.find((e) => e.code === "AI") as CodeEntry;
 const wlEntry = CODES.find((e) => e.code === "WL") as CodeEntry;
+// AI went live in #156, so no registry entry is planned. A synthetic one keeps the planned label covered.
+const plannedEntry: CodeEntry = { ...wlEntry, code: "PLANX", help: "AI drafts", status: "planned", milestone: "M6" };
 const valEntry = CODES.find((e) => e.code === "VAL") as CodeEntry;
 
 describe("HELP", () => {
   it("lists every registry entry and labels planned codes", () => {
-    const html = renderToStaticMarkup(<HelpView entries={CODES} />);
+    const html = renderToStaticMarkup(<HelpView entries={[...CODES, plannedEntry]} />);
     expect(html).toContain("Command Codes ▾");
     expect(html).toContain("Keys");
     expect(html).toContain("AI drafts (planned, M6)");

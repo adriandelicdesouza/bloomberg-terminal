@@ -94,7 +94,7 @@ describe("grammar productions and resolution order", () => {
     ["WL FOO", onPort, "error: WL expects ADD <TICKER> or DEL <TICKER> (type HELP)"],
     ["ECO A B", onPort, "error: ECO expects <SERIES> (type HELP)"],
     ["ALRT", onPort, "nav /ALRT"],
-    ["AI", onPort, "info: AI is planned for a later milestone (M6)"],
+    ["AI", onPort, "nav /AI"],
     ["SURF", onPort, "error: SURF needs a security (type <TICKER> SURF)"],
     ["SURF", { route: sec("AAPL") }, "nav /AAPL/SURF"],
     ["GP", { route: sec("SHOP CN") }, "nav /SHOP%20CN/GP"],
