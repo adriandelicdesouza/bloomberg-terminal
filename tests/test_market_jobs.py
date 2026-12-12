@@ -365,6 +365,48 @@ def pf_db(db):
     return db
 
 
+@pytest.fixture(autouse=True)
+def _no_live_valuation(monkeypatch):
+    """No test reaches SEC, Yahoo or FRED: valuation is unavailable unless faked."""
+    from app.api.valuation.assumptions import Unavailable
+
+    def refuse(*_a, **_k):
+        raise Unavailable("no recorded provider data in this test")
+
+    monkeypatch.setattr(revalue, "get_bundle", refuse)
+
+
+@needs_db
+def test_unvaluable_equity_is_flagged_and_nav_rows_are_kept(pf_db):
+    out = _revalue_run(pf_db, {"from": "2026-12-06", "to": "2026-12-07"})
+    assert out.status == "succeeded"
+    assert _count(pf_db, "pf.nav_daily") == 2
+    assert _count(pf_db, "val.runs") == 0 and _count(pf_db, "val.audit") == 0
+    flag = pf_db.execute(
+        "SELECT detail FROM jobs.data_quality WHERE flag = 'missing' "
+        "AND instrument_id IS NOT NULL"
+    ).fetchone()
+    assert flag is not None and "valuation unavailable" in flag[0]
+    counts = pf_db.execute(
+        "SELECT counts FROM jobs.runs WHERE id = %s", (out.run_id,)
+    ).fetchone()[0]
+    assert counts["valued"] == 0 and counts["unavailable"] == 1
+
+
+@needs_db
+def test_nav_only_skips_the_valuation_step(pf_db):
+    out = _revalue_run(pf_db, {"to": "2026-12-07", "nav_only": True})
+    assert out.status == "succeeded"
+    assert _count(pf_db, "pf.nav_daily") == 1
+    assert (
+        pf_db.execute(
+            "SELECT count(*) FROM jobs.data_quality WHERE flag = 'missing' "
+            "AND instrument_id IS NOT NULL"
+        ).fetchone()[0]
+        == 0
+    )
+
+
 def _revalue_run(db, params):
     from app.worker.jobs import Job, slot_key
 
