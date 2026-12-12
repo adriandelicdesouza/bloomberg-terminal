@@ -33,6 +33,21 @@ export function feedBanners(status: NewsBody["sources_status"] | undefined): str
     .map(([feed, v]) => `${feed} unavailable: ${v.reason ?? "no reason given"}`);
 }
 
+export const UNFILTERED_NOTICE = "RSS shows unfiltered general headlines, not matches for this query or ticker.";
+
+/** Notice for a scoped view (query or ticker) whose rows include unfiltered RSS headlines
+ * because GDELT is unavailable or the source filter is RSS. Null when it does not apply. */
+export function unfilteredNotice(
+  scope: { q?: string; instrument?: string },
+  source: SourceFilter,
+  body: Pick<NewsBody, "rows" | "sources_status"> | undefined,
+): string | null {
+  if (!scope.q && !scope.instrument) return null;
+  if (!body || !body.rows.some((r) => r.feed.toLowerCase() === "rss")) return null;
+  const gdeltDown = Object.entries(body.sources_status ?? {}).some(([k, v]) => k.toLowerCase() === "gdelt" && !v.ok);
+  return source === "rss" || gdeltDown ? UNFILTERED_NOTICE : null;
+}
+
 /** Rows 11-93 are the page: 83 headlines, numbered as the table shows them. */
 export const FIRST_ROW = 11;
 export const LAST_ROW = 93;
@@ -152,6 +167,7 @@ export default function NewsPage({ route }: PageProps) {
   ];
   const rows = (news.data?.kind === "ok" ? news.data.data.rows : []).slice(0, MAX_ROWS_SHOWN);
   const banners = news.data?.kind === "ok" ? feedBanners(news.data.data.sources_status) : [];
+  const notice = unfilteredNotice(scope, source, news.data?.kind === "ok" ? news.data.data : undefined);
   const state = loadedState(news);
 
   // Typing NN opens that row's article in a new tab; the S key cycles the source filter.
@@ -178,6 +194,7 @@ export default function NewsPage({ route }: PageProps) {
       {banners.map((b) => (
         <Banner key={b} text={b} kind="problem" />
       ))}
+      {notice && <Banner text={notice} kind="info" />}
       <Panel title={`Headlines · ${scope.label} ▾`} menu={menu} state={state}>
         <DataTable
           columns={columns}
