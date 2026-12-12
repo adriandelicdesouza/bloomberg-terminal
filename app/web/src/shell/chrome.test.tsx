@@ -106,11 +106,17 @@ describe("SET page", () => {
       </QueryClientProvider>,
     );
     expect(html).toContain("Token: not set");
-    expect(html).toContain("America/Toronto (fixed)");
+    expect(html).toContain('aria-label="Time zone"');
+    expect(html).toContain('aria-label="Number locale"');
+    expect(html).toContain('aria-label="Base currency"');
+    expect(html).toContain('aria-label="Refresh rate"');
+    expect(html).toContain('aria-label="Theme"');
+    expect(html).toContain('href="https://github.com/adriandelicdesouza/bloomberg-terminal/blob/main/docs/spec/README.md"');
+    expect(html).not.toContain(">unknown<");
     expect(html).toContain("11) Token");
     expect(html).toContain("12) Save");
     expect(html).toContain("13) Clear");
-    expect(html).not.toMatch(/value="[^"]+"/);
+    expect(html).not.toMatch(/<input[^>]*value="[^"]+"/);
   });
 });
 
