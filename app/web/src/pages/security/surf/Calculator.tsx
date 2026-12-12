@@ -6,10 +6,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { Val } from "../../../api/val";
 import { FormField, Panel, UnavailableState, ValueCell } from "../../../design";
-import { greek, price } from "../../../format";
+import { fractionToPct, greek, pctToFraction, price } from "../../../format";
 import { cssVar } from "../../../theme/tokens";
-import { postJson } from "../shared/request";
-import type { PriceResponse } from "../shared/types";
+import { enc, postJson, useApi } from "../shared/request";
+import type { ChainResponse, PriceResponse } from "../shared/types";
 
 export interface CalcInputs {
   type: string;
@@ -52,8 +52,14 @@ export type CalcBodyResult = { body: Record<string, unknown> } | { error: string
 
 export function calcBody(i: CalcInputs): CalcBodyResult {
   // Days go as the typed string: the API's int field accepts a digit string, and the browser parses nothing.
-  const base = { type: i.type, model: i.model, spot: i.spot, strike: i.strike, days: i.days, vol: i.vol, rate: i.rate };
-  if (i.divMode === "yield") return { body: i.dividends.trim() === "" ? base : { ...base, div_yield: i.dividends.trim() } };
+  // Vol, rate and yield are typed in percent; the API takes fractions. The shift is a decimal-point move.
+  let base;
+  try {
+    base = { type: i.type, model: i.model, spot: i.spot, strike: i.strike, days: i.days, vol: pctToFraction(i.vol), rate: pctToFraction(i.rate) };
+    if (i.divMode === "yield") return { body: i.dividends.trim() === "" ? base : { ...base, div_yield: pctToFraction(i.dividends.trim()) } };
+  } catch {
+    return { error: "Vol, rate and yield must be numbers in %" };
+  }
   const d = parseDividends(i.dividends);
   if ("error" in d) return d;
   return { body: d.dividends.length ? { ...base, dividends: d.dividends } : base };
@@ -78,8 +84,31 @@ export function isComplete(i: CalcInputs): boolean {
 }
 
 /** The caller keys this by the ?calc= value, so a new contract from OPT starts the form from its prefill. */
-export function Calculator({ calc }: { calc?: string }) {
-  const [inputs, setInputs] = useState<CalcInputs>(() => ({ ...EMPTY_INPUTS, ...prefillFromCalc(calc) }));
+/** Spot, days, rate and the contract's IV from the stored chain, in the form's units (vol and rate in %). */
+export function prefillFromChain(chain: ChainResponse | undefined, label: string | undefined): Partial<CalcInputs> {
+  if (!chain || chain.status !== "ok") return {};
+  const out: Partial<CalcInputs> = {};
+  const input = (l: string) => {
+    const v = fromWire(chain.inputs.find((r) => r.label === l)?.value);
+    return v.status === "ok" ? String(v.value) : null;
+  };
+  const spot = input("Spot (parity-aligned)");
+  const days = input("Days");
+  const rate = input("Rate (curve to expiry)");
+  const iv = chain.rows.find((r) => r.label === (label ?? "").trim().toUpperCase());
+  const ivV = iv ? fromWire(iv.iv) : null;
+  if (spot) out.spot = spot;
+  if (days) out.days = days;
+  if (rate) out.rate = fractionToPct(rate);
+  if (ivV && ivV.status === "ok") out.vol = fractionToPct(String(ivV.value));
+  return out;
+}
+
+export function Calculator({ calc, sec, expiry }: { calc?: string; sec?: string; expiry?: string }) {
+  // What the user typed; the chain prefill sits underneath it and typed values win.
+  const [typed, setTyped] = useState<Partial<CalcInputs>>(() => prefillFromCalc(calc));
+  const chain = useApi<ChainResponse>(["surface", "calc-chain", sec, expiry], calc && sec && expiry ? `/api/options/${enc(sec)}/chain?expiry=${enc(expiry)}` : null);
+  const inputs = useMemo<CalcInputs>(() => ({ ...EMPTY_INPUTS, ...prefillFromChain(chain.data, calc), ...typed }), [chain.data, calc, typed]);
   const [debounced, setDebounced] = useState<CalcInputs>(inputs);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -96,7 +125,7 @@ export function Calculator({ calc }: { calc?: string }) {
     queryFn: () => postJson<PriceResponse>("/api/options/price", payload),
     retry: false,
   });
-  const set = (k: keyof CalcInputs) => (v: string) => setInputs((prev) => ({ ...prev, [k]: v }));
+  const set = (k: keyof CalcInputs) => (v: string) => setTyped((prev) => ({ ...prev, [k]: v }));
   const outputs: { label: string; unit: string; field: keyof PriceResponse; format: (s: string) => string }[] = [
     { label: "Model price", unit: "per unit", field: "price", format: price },
     { label: "Delta", unit: "per unit", field: "delta", format: (s) => greek(s, 4, true) },

@@ -163,7 +163,8 @@ def test_chain_ok_recovers_svi_implied_vols(client, session_factory, expiry):
         assert float(rows[label]["gap"]["value"]) == pytest.approx(0.0, abs=1e-4)
     labels = [i["label"] for i in body["inputs"]]
     assert labels == [
-        "Spot",
+        "Spot (stored close)",
+        "Spot (parity-aligned)",
         "Forward (parity)",
         "Rate (curve to expiry)",
         "Dividends (yield, to expiry)",
@@ -296,7 +297,7 @@ def test_price_bs_matches_closed_form(client):
     assert body["rho"]["status"] == "ok"
 
 
-def test_price_crr_put_is_american_and_greeks_unavailable(client):
+def test_price_crr_put_is_american_and_greeks_are_computed(client):
     euro = client.post(
         "/api/options/price",
         json={
@@ -323,8 +324,9 @@ def test_price_crr_put_is_american_and_greeks_unavailable(client):
     ).json()
     assert amer["price"]["status"] == "ok"
     assert float(amer["price"]["value"]) >= float(euro["price"]["value"]) - 1e-6
-    assert amer["delta"]["status"] == "unavailable"
-    assert "CRR" in amer["delta"]["reason"]
+    for k in ("delta", "gamma", "theta", "vega", "rho"):
+        assert amer[k]["status"] == "ok"
+    assert float(amer["delta"]["value"]) < 0
 
 
 def test_price_discrete_dividends_lower_the_call(client):

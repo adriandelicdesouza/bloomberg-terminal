@@ -229,7 +229,7 @@ export function SurfPage({ route }: PageProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "8px" }}>
         <RichCheapPanel state={richState} rows={rich.data?.rows ?? []} />
         <div style={{ display: "flex", flex: "2 1 380px", flexDirection: "column" }}>
-          <Calculator key={calc || "none"} calc={calc || undefined} />
+          <Calculator key={`${calc || "none"}|${expiryParam}`} calc={calc || undefined} sec={sec || undefined} expiry={expiryParam || undefined} />
         </div>
       </div>
     </div>

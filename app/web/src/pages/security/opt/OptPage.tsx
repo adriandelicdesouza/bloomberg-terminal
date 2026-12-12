@@ -6,7 +6,7 @@ import { fromWire } from "../../../api/val";
 import type { PageProps } from "../../../codes/registry";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { signOf } from "../../../design/ValueCell";
-import { greek, pct, price } from "../../../format";
+import { greek, ivPct, price } from "../../../format";
 import { cssVar, z } from "../../../theme/tokens";
 import type { Command } from "../../../codes/route";
 import { useQueryParam, useRowNumbers } from "../../../shell/context";
@@ -40,7 +40,7 @@ export function chainColumns(numberOf: (label: string) => number | undefined = (
     { key: "ask", label: "Ask", field: (r) => fromWire(r.ask), format: price },
     { key: "mid", label: "Mid", field: (r) => fromWire(r.mid), format: price },
     { key: "model", label: "Model", field: (r) => fromWire(r.model), format: price },
-    { key: "iv", label: "IV", field: (r) => fromWire(r.iv), format: (s) => pct(s, "iv") },
+    { key: "iv", label: "IV", field: (r) => fromWire(r.iv), format: (s) => ivPct(s) },
     { key: "gap", label: "Gap", field: (r) => fromWire(r.gap), format: signed(price), colour: "sign", sortable: true, sortAs: "decimal" },
     { key: "delta", label: "Delta", field: (r) => fromWire(r.delta), format: (s) => greek(s, 2, true) },
     { key: "gamma", label: "Gamma", field: (r) => fromWire(r.gamma), format: (s) => greek(s, 3) },
@@ -145,10 +145,10 @@ export default function OptPage({ route }: PageProps) {
   const rowCommands = useMemo(() => {
     const out: Record<number, Command> = {};
     chainRows.forEach((r, i) => {
-      out[31 + i] = { kind: "nav", route: { kind: "security", sec, func: "SURF", query: `calc=${encodeURIComponent(r.label)}` } } as Command;
+      out[31 + i] = { kind: "nav", route: { kind: "security", sec, func: "SURF", query: `calc=${encodeURIComponent(r.label)}&expiry=${encodeURIComponent(expiry)}` } } as Command;
     });
     return out;
-  }, [chainRows, sec]);
+  }, [chainRows, sec, expiry]);
   useRowNumbers(rowCommands);
   // The expiry selector and the chain title freeze under the top of the terminal. Each
   // measures its own height, so the title and the table header stack under what is above them.

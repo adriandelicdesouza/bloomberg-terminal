@@ -64,6 +64,18 @@ export function shiftRight(d: Dec, places: number): Dec {
   return { neg: d.neg, int: (d.int + frac.slice(0, places)).replace(/^0+(?=\d)/, "") || "0", frac: frac.slice(places) };
 }
 
+/** A percent-unit decimal string as a fraction string ("24.5" -> "0.245"): a point shift, no arithmetic. */
+export function pctToFraction(s: string): string {
+  const d = shiftLeft(parseDec(s), 2);
+  return `${d.neg ? "-" : ""}${d.int}${d.frac ? `.${d.frac}` : ""}`;
+}
+
+/** A fraction string as percent units ("0.245" -> "24.5"). */
+export function fractionToPct(s: string): string {
+  const d = shiftRight(parseDec(s), 2);
+  return `${d.neg ? "-" : ""}${d.int}${d.frac ? `.${d.frac}` : ""}`;
+}
+
 export function groupInt(int: string, sep = ","): string {
   return int.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }

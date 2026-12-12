@@ -13,7 +13,8 @@ import type { FaLine } from "./types";
 import { holderRows, INSIDER_CODE_WORD, OwnView, QUARTER_PATTERN, insiderRows, ownPanelState } from "./own/OwnPage";
 import { filingIndexHref, websiteLink } from "./des/DesPage";
 import { Calculator } from "./surf/Calculator";
-import { calcBody, EMPTY_INPUTS, prefillFromCalc } from "./surf/Calculator";
+import { calcBody, EMPTY_INPUTS, prefillFromCalc, prefillFromChain } from "./surf/Calculator";
+import { fractionToPct, pctToFraction } from "../../format";
 import { richCheapColumns, richCheapRowCommands } from "./surf/RichCheap";
 import { fairValueRows, valRowCommands, ValView } from "./val/ValPage";
 import { chainColumns } from "./opt/OptPage";
@@ -511,6 +512,25 @@ describe("M3 round 3: VAL, OPT, GP, SURF bottom row, DES, OWN gaps", () => {
     expect(cols[0]?.link).toBeUndefined();
   });
 
+  it("SURF: the chain prefills spot, days, rate (in %) and the contract IV (in %); percent helpers shift exactly", () => {
+    const v = (value: string) => ({ status: "ok", value, source: "s", as_of: "d" });
+    const chain = {
+      status: "ok",
+      rows: [{ label: "340C", iv: v("0.245") }],
+      inputs: [
+        { label: "Spot (parity-aligned)", value: v("341.2") },
+        { label: "Days", value: v("30") },
+        { label: "Rate (curve to expiry)", value: v("0.0431") },
+      ],
+    } as never;
+    expect(prefillFromChain(chain, "340C")).toEqual({ spot: "341.2", days: "30", rate: "4.31", vol: "24.5" });
+    expect(prefillFromChain(undefined, "340C")).toEqual({});
+    expect(pctToFraction("24.5")).toBe("0.245");
+    expect(pctToFraction("4")).toBe("0.04");
+    expect(fractionToPct("0.0431")).toBe("4.31");
+    expect(fractionToPct("0.2")).toBe("20");
+  });
+
   it("SURF: ?calc= prefills the strike and right from the contract label", () => {
     expect(prefillFromCalc("230C")).toEqual({ strike: "230", type: "call" });
     expect(prefillFromCalc("17.5P")).toEqual({ strike: "17.5", type: "put" });
@@ -520,9 +540,9 @@ describe("M3 round 3: VAL, OPT, GP, SURF bottom row, DES, OWN gaps", () => {
 
   it("SURF: discrete dividends are parsed to the API list, yield is sent alone, bad items are refused", () => {
     const base = { ...EMPTY_INPUTS, spot: "231.4", strike: "230", days: "12", vol: "24", rate: "4.31" };
-    expect(calcBody({ ...base, dividends: "" })).toEqual({ body: { type: "call", model: "bs", spot: "231.4", strike: "230", days: "12", vol: "24", rate: "4.31" } });
+    expect(calcBody({ ...base, dividends: "" })).toEqual({ body: { type: "call", model: "bs", spot: "231.4", strike: "230", days: "12", vol: "0.24", rate: "0.0431" } });
     expect(calcBody({ ...base, dividends: "30:0.24, 120:0.24" })).toMatchObject({ body: { dividends: [{ days: "30", amount: "0.24" }, { days: "120", amount: "0.24" }] } });
-    expect(calcBody({ ...base, divMode: "yield", dividends: "1.2" })).toMatchObject({ body: { div_yield: "1.2" } });
+    expect(calcBody({ ...base, divMode: "yield", dividends: "1.2" })).toMatchObject({ body: { div_yield: "0.012" } });
     expect(calcBody({ ...base, dividends: "thirty" })).toEqual({ error: "Dividends: write each as days:amount, for example 30:0.24" });
   });
 
