@@ -45,6 +45,8 @@ class FakeStore:
         self.quotes = quotes or {}
         self.saved_constituents = []
         self.saved_quotes = []
+        self.history = {}
+        self.saved_history = []
 
     def load_constituents(self, index_name):
         assert index_name == INDEX_SP500
@@ -58,6 +60,12 @@ class FakeStore:
 
     def save_quotes(self, snaps):
         self.saved_quotes.extend(snaps)
+
+    def load_history(self):
+        return dict(self.history)
+
+    def save_history(self, symbol, closes, fetched_at):
+        self.saved_history.append((symbol, list(closes)))
 
 
 def _no_fetch(*_args, **_kwargs):
@@ -125,8 +133,14 @@ def test_warm_saves_list_and_priced_quotes_and_skips_unpriced():
         fetch_fast_info=lambda sym: prices.get(sym),
         sleep=lambda _s: None,
         now=lambda: T0,
+        fetch_history=lambda chunk: {},
     )
-    assert counts == {"constituents": 2, "quotes_saved": 1, "quotes_unavailable": 1}
+    assert counts == {
+        "constituents": 2,
+        "history_saved": 0,
+        "quotes_saved": 1,
+        "quotes_unavailable": 1,
+    }
     assert [s.symbol for s in store.saved_quotes] == ["AAPL"]
 
 
@@ -141,6 +155,50 @@ def test_warm_falls_back_to_stored_list_when_constituent_fetch_fails():
         fetch_fast_info=lambda sym: {"last_price": 1, "market_cap": 1e9},
         sleep=lambda _s: None,
         now=lambda: T0,
+        fetch_history=lambda chunk: {},
     )
     assert counts["quotes_saved"] == 1
     assert store.saved_constituents == []  # the stored list is kept, not overwritten
+
+
+def test_cache_hydrates_stored_price_history_so_quotes_are_ok_at_once():
+    closes = [
+        (dt.date(2026, 12, 10), Decimal("340")),
+        (dt.date(2026, 12, 11), Decimal("338")),
+    ]
+    store = FakeStore(
+        constituents=([_constituent("AAPL")], T0),
+        quotes={"AAPL": _snap("AAPL", "338", "4900000000000")},
+    )
+    store.history = {"AAPL": (T0, closes)}
+    cache = MarketCache(
+        fetch_constituents=_no_fetch,
+        fetch_fast_info=_no_fetch,
+        fetch_history=_no_fetch,
+        sleep=lambda _s: None,
+        now=lambda: T0,
+        store=store,
+    )
+    state = cache.quotes(["AAPL"])
+    assert state.history["AAPL"] == closes
+    assert state.history_pending == []
+
+
+def test_warm_saves_price_history_in_batches():
+    store = FakeStore()
+    seen = []
+
+    def fake_history(chunk):
+        seen.append(list(chunk))
+        return {sym: [(dt.date(2026, 12, 11), Decimal("10"))] for sym in chunk}
+
+    market_warm.warm(
+        store,
+        fetch_constituents=lambda: [_constituent("AAPL"), _constituent("MSFT")],
+        fetch_fast_info=lambda sym: None,
+        sleep=lambda _s: None,
+        now=lambda: T0,
+        fetch_history=fake_history,
+    )
+    assert seen == [["AAPL", "MSFT"]]
+    assert [s for s, _ in store.saved_history] == ["AAPL", "MSFT"]

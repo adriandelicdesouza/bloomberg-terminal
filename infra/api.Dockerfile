@@ -29,6 +29,8 @@ RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/geometr
 COPY app/api /srv/app/api
 # alerts router imports app.notify (rules and outbound switch); it is self-contained.
 COPY app/notify /srv/app/notify
+# HEAT market cache store (app/api/market_cache.py, app/worker/market_warm.py).
+COPY app/market_store.py /srv/app/market_store.py
 # On-demand loaders (app/worker/ondemand.py): a search loads its company in the API process.
 # They use the worker's stage code and its requirements (procrastinate, croniter).
 COPY app/worker/requirements.txt /srv/worker-requirements.txt

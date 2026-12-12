@@ -46,6 +46,7 @@ test("a server field error appears under its field and focus moves to it", async
   await page.getByRole("textbox", { name: "Security" }).fill("AAPL");
   await page.getByRole("textbox", { name: "Security" }).press("Tab");
   await page.getByRole("textbox", { name: "Qty" }).fill("1");
+  await page.getByRole("combobox", { name: /Side/ }).selectOption("BUY");
   await page.getByRole("textbox", { name: "Price" }).fill("10");
   await page.getByRole("button", { name: /Book/ }).click();
   await expect(page.getByText("Price must be positive")).toBeVisible();
@@ -66,6 +67,7 @@ test("a double-click on Book sends one booking request", async ({ page }) => {
   await page.getByRole("textbox", { name: "Security" }).fill("AAPL");
   await page.getByRole("textbox", { name: "Security" }).press("Tab");
   await page.getByRole("textbox", { name: "Qty" }).fill("1");
+  await page.getByRole("combobox", { name: /Side/ }).selectOption("BUY");
   await page.getByRole("textbox", { name: "Price" }).fill("10");
   await page.getByRole("button", { name: /Book/ }).dblclick();
   await expect(page.getByText("Trade T1 booked")).toBeVisible();

@@ -14,6 +14,7 @@ from decimal import Decimal
 
 import psycopg
 from platform_data.adapters import index_constituents as ic
+from platform_data.adapters import price_history as ph
 from platform_data.adapters import quote_snapshot as qs
 
 INDEX_SP500 = "sp500"
@@ -140,6 +141,46 @@ class PgMarketStore:
                     )
                     for s in usable
                 ],
+            )
+
+    def load_history(
+        self,
+    ) -> dict[str, tuple[dt.datetime, list[tuple[dt.date, Decimal]]]]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT symbol, trade_date, close, fetched_at
+                FROM market.price_history_cache
+                ORDER BY symbol, trade_date
+                """
+            )
+            rows = cur.fetchall()
+        out: dict[str, tuple[dt.datetime, list[tuple[dt.date, Decimal]]]] = {}
+        for sym, day, close, fetched_at in rows:
+            entry = out.setdefault(sym, (fetched_at, []))
+            entry[1].append((day, Decimal(str(close))))
+        return out
+
+    def save_history(
+        self,
+        symbol: str,
+        closes: Sequence[tuple[dt.date, Decimal]],
+        fetched_at: dt.datetime,
+    ) -> None:
+        """Replace the stored closes for one symbol in a single transaction."""
+        if not closes:
+            return
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM market.price_history_cache WHERE symbol = %s", (symbol,)
+            )
+            cur.executemany(
+                """
+                INSERT INTO market.price_history_cache
+                    (symbol, trade_date, close, source, fetched_at)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                [(symbol, d, c, ph.SOURCE, fetched_at) for d, c in closes],
             )
 
 
