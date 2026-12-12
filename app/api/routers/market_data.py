@@ -13,9 +13,11 @@ from platform_data.adapters import price_history as ph
 from app.api.deps import iso
 from app.api.market_cache import MarketCache
 from app.api.val import ok_val, unavailable_val
+from app.market_store import PgMarketStore
+from app.worker.config import conninfo
 
 router = APIRouter(prefix="/api/market", tags=["market-data"])
-CACHE = MarketCache()
+CACHE = MarketCache(store=PgMarketStore(conninfo))
 INDEXES = {"sp500": "S&P 500"}
 MAX_SYMBOLS = 600
 
