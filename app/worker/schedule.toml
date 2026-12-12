@@ -100,3 +100,10 @@ daily = false
 cron = "*/30 * * * *"
 description = "Kalshi and Polymarket prices and FOMC probabilities into econ.pred_* (#143)"
 daily = false
+
+# SEC 13F holders and Form 4 insider transactions (#606). Weekly: 13F is quarterly.
+# 13F needs SEC_13F_DATASET_URLS; without it only Form 4 is read.
+[jobs.ownership_refresh]
+cron = "0 5 * * 6"
+description = "SEC 13F holders and Form 4 insider transactions for US filers (#606)"
+daily = false
