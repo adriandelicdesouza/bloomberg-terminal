@@ -1,5 +1,12 @@
+import type { Val } from "../api/val";
+
 // `95) Export` helpers (FQ7): a page's exportable table as CSV. Values are the API's decimal strings,
 // unformatted, with `source` and `as_of` columns, so the file matches what the API returned.
+
+/** A cell's CSV text: the value when the API supplied it, otherwise n/a (never a made-up number). */
+export function valCsv(v: Val<string>): string {
+  return v.status === "ok" || v.status === "stale" ? v.value : "n/a";
+}
 
 /** RFC 4180 field quoting: quote when the field holds a comma, quote, or line break. */
 export function csvField(value: string): string {
