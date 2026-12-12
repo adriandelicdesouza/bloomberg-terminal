@@ -9,6 +9,8 @@ import type { PageProps } from "../../codes/registry";
 import { count, date, ivPct, price, pts, ratio } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { loadedState, text, useLoaded } from "../shared/apiData";
+import { useExport } from "../../shell/context";
+import { downloadCsv, exportFilename, toCsv, valCsv } from "../../shell/export";
 
 /** The page's row model: every metric is a Val, converted from the generated wire row by toVolRow. */
 type VolVals = "last" | "iv30" | "ivr" | "ivp" | "rich_cheap" | "term_30_90" | "skew_25d" | "hv20" | "iv_hv" | "exp_move_1m";
@@ -82,6 +84,14 @@ export type Universe = (typeof UNIVERSES)[number];
 export function VolsView({ rows, asOf, filter, universe, sortWord = "IVR" }: { rows: RichCheapRow[]; asOf: string; filter: Filter; universe: string; sortWord?: string }) {
   const [sort, setSort] = useState<Sort>({ key: SORT_WORDS[sortWord] ?? "ivr", dir: "desc" });
   const shown = filterRows(rows, filter);
+  // 95) Export writes the visible rows as CSV, with the same columns as the table (#602).
+  useExport(() => {
+    const header = ["Symbol", ...COLUMNS.map((c) => c.label)];
+    const body = shown.map((r) => [r.symbol, ...COLUMNS.map((c) => valCsv(c.field(r)))]);
+    const name = exportFilename("VOLS", asOf);
+    downloadCsv(name, toCsv({ header, rows: body }));
+    return `Exported ${body.length} rows to ${name}`;
+  });
   return (
     <>
       <p style={{ margin: "4px 8px", color: cssVar("text.label") }}>

@@ -7,7 +7,8 @@ import { registry } from "../../codes/registry";
 import { resolve } from "../../codes/resolve";
 import type { Command } from "../../codes/route";
 import { getJson } from "../../api/client";
-import { useQueryParam, useRowNumbers } from "../../shell/context";
+import { useExport, useQueryParam, useRowNumbers } from "../../shell/context";
+import { downloadCsv, exportFilename, toCsv, valCsv } from "../../shell/export";
 import { queryState } from "../shared/data";
 import { ALLOC_BY, AllocationPanel, type AllocBy, GROUP_BY, type GroupBy, HOLDINGS_FIRST, HoldingsPanel, type HoldingsResponse, type AllocationResponse, WARN_FIRST, WarningsPanel, type WarningsResponse } from "./PortViews";
 import type { MenuItem } from "../../design";
@@ -51,6 +52,25 @@ export function HoldingsTab() {
     return m;
   }, [holdings.data, warnings.data]);
   useRowNumbers(rowMap);
+  // 95) Export writes the holdings as CSV. Values are the API's strings, n/a where the API had none (#602).
+  useExport(() => {
+    const rowsData = holdings.data?.rows ?? [];
+    const header = ["Symbol", "Asset class", "Currency", "Qty", "Last", "MV (USD)", "Day P&L %", "Total P&L %", "FV gap %"];
+    const body = rowsData.map((h) => [
+      h.display_name,
+      h.asset_class,
+      h.currency,
+      h.qty,
+      valCsv(h.last),
+      valCsv(h.mv_usd),
+      valCsv(h.day_pnl_pct),
+      valCsv(h.total_pnl_pct),
+      valCsv(h.fv_gap_pct),
+    ]);
+    const name = exportFilename("PORT", holdings.data?.as_of ?? "");
+    downloadCsv(name, toCsv({ header, rows: body }));
+    return `Exported ${body.length} rows to ${name}`;
+  });
 
   return (
     <>

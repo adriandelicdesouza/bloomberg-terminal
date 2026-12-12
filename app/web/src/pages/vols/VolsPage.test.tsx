@@ -2,7 +2,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { ShellContext, type ShellApi } from "../../shell/context";
 import { VolsView, type RichCheapRow } from "./VolsPage";
+
+const stubApi: ShellApi = {
+  run: () => undefined,
+  route: { kind: "global", code: "VOLS", query: "" },
+  setRows: () => undefined,
+  setExport: () => undefined,
+  setQuery: () => undefined,
+  setFields: () => undefined,
+};
+const withShell = (el: React.ReactElement) => <ShellContext.Provider value={stubApi}>{el}</ShellContext.Provider>;
 
 const ok = (value: string) => ({ status: "ok" as const, value, source: "test", as_of: "2026-12-12" });
 const na = { status: "unavailable" as const, reason: "not supplied by the source" };
@@ -28,7 +39,7 @@ function row(symbol: string, iv30: string | null): RichCheapRow {
 describe("VolsView IV30 sort", () => {
   it("sorts by IV30 numerically and renders percentages without throwing", () => {
     const rows = [row("AAA", "0.095"), row("BBB", "0.245"), row("CCC", null), row("DDD", "1.0025")];
-    const html = renderToStaticMarkup(<VolsView rows={rows} asOf="2026-12-12" filter="all" universe="all" sortWord="IV30" />);
+    const html = renderToStaticMarkup(withShell(<VolsView rows={rows} asOf="2026-12-12" filter="all" universe="all" sortWord="IV30" />));
     expect(html).toContain("24.5%");
     expect(html).toContain("100.2%");
     expect(html).toContain("9.5%");
