@@ -38,7 +38,12 @@ describe("GpView with blank API cells", () => {
       />,
     );
     expect(html).toContain("SMA 20");
+    expect(html).toContain("SMA 50");
+    expect(html).toContain("EMA 20");
     expect(html).toContain("Bollinger");
+    expect(html).toContain("RSI 14");
+    expect(html).toContain("MACD");
+    expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-label="Price indicators"');
     expect(html).toContain('aria-label="Price comparison, rebased to 100"');
     expect(html).toContain('aria-label="Compare with security"');
