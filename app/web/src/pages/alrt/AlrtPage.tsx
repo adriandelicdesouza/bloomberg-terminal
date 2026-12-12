@@ -59,6 +59,16 @@ export function shortTime(iso: string | null): string {
   return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
+/** Client-side check of the New Rule form; null when it may be submitted. No arithmetic. */
+export function newRuleProblem(instrument: string, threshold: string): string | null {
+  const missing = [!instrument.trim() && "Security", !threshold.trim() && "Threshold"].filter(Boolean);
+  if (missing.length > 0) return `Enter ${missing.join(" and ")} first`;
+  if (!DECIMAL.test(threshold.trim())) return "Threshold must be a number";
+  return null;
+}
+
 const text = (v: string | null | undefined): Val<string> => (v ? asVal(v) : { status: "unavailable", reason: "not in API" });
 
 export const eventColumns: Column<EventRow>[] = [
@@ -314,7 +324,11 @@ export function AlrtPage({ route }: PageProps) {
             onInstrument={setInstrument}
             onCondition={setCondition}
             onThreshold={setThreshold}
-            onSubmit={() => create.mutate()}
+            onSubmit={() => {
+              const problem = newRuleProblem(instrument, threshold);
+              if (problem) setMessage(problem);
+              else create.mutate();
+            }}
           />
         </div>
       </div>
