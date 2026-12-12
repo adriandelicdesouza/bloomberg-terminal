@@ -43,6 +43,30 @@ class DayReturn:
     ret: Decimal
 
 
+def trading_days(
+    nav: Sequence[tuple[date, Decimal]], flows: Mapping[date, Decimal]
+) -> tuple[list[tuple[date, Decimal]], dict[date, Decimal]]:
+    """Keep only active funded trading days: NAV above zero, Monday to Friday.
+
+    Days before the first funded day (zero NAV) and weekend rows are dropped. A flow
+    that falls on a dropped day moves to the next kept day, so it is still removed
+    from that day's return. Flows on or before the first kept day are not used.
+    """
+    kept = [(d, v) for d, v in nav if v > _ZERO and d.weekday() < 5]
+    if not kept:
+        return [], {}
+    first = kept[0][0]
+    days = [d for d, _ in kept]
+    out: dict[date, Decimal] = {}
+    for day, amount in flows.items():
+        if day <= first:
+            continue
+        target = next((d for d in days if d >= day), None)
+        if target is not None:
+            out[target] = out.get(target, _ZERO) + amount
+    return kept, out
+
+
 def daily_returns(
     nav: Sequence[tuple[date, Decimal]], flows: Mapping[date, Decimal]
 ) -> list[DayReturn]:

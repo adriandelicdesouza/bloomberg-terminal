@@ -88,9 +88,33 @@ def _key_rates(session) -> list[dict[str, Any]]:
     return rates
 
 
-def _usd_cash(nav: NavDaily) -> str | None:
-    raw = (nav.cash_by_currency or {}).get("USD")
-    return None if raw is None else money(Decimal(str(raw)))
+def _usd_cash(session, nav: NavDaily) -> Decimal | None:
+    """Cash of every currency in USD at the NAV date, as the NAV counts it.
+
+    None when a currency has no stored rate: the total is then unknown, not USD-only.
+    """
+    total = Decimal(0)
+    for ccy, raw in (nav.cash_by_currency or {}).items():
+        amount = Decimal(str(raw))
+        if ccy == "USD":
+            total += amount
+            continue
+        rate = fx_to_usd(session, ccy, nav.as_of_date)
+        if isinstance(rate, Err):
+            return None
+        total += amount * rate.value.rate
+    return total
+
+
+def _holdings_usd(positions: list[dict[str, Any]]) -> Decimal | None:
+    """Sum of the positions' USD market values; None if any position has none."""
+    total = Decimal(0)
+    for p in positions:
+        mv = p.get("market_value_usd")
+        if not isinstance(mv, str):
+            return None
+        total += Decimal(mv)
+    return total
 
 
 def _today() -> dt.date:
@@ -107,6 +131,10 @@ class PortfolioSummary(BaseModel):
     dayPct: str | None
     totalPnl: str
     cash: str | None
+    # NAV = holdings + cash + other. ``other`` is whatever the first two do not
+    # explain (accruals, margin, or marks dated differently from the NAV date).
+    holdings: str | None = None
+    other: str | None = None
     positions: str
     asOf: str
     rates: list[dict[str, Any]]
@@ -126,12 +154,17 @@ def summary(session: SessionDep, account: str = "MAIN") -> dict:
     base = nav.nav_usd - nav.day_pnl_usd
     if base != 0:
         day_pct = money((nav.day_pnl_usd / base * 100).quantize(PCT))
+    cash = _usd_cash(session, nav)
+    holdings = _holdings_usd(ov["positions"])
+    other = None if cash is None or holdings is None else nav.nav_usd - cash - holdings
     value = PortfolioSummary(
         nav=money(nav.nav_usd),
         dayPnl=money(nav.day_pnl_usd),
         dayPct=day_pct,
         totalPnl=money(nav.total_pnl_usd),
-        cash=_usd_cash(nav),
+        cash=money(cash),
+        holdings=money(holdings),
+        other=money(other),
         positions=str(len(ov["positions"])),
         asOf=nav.as_of_date.isoformat(),
         rates=_key_rates(session),

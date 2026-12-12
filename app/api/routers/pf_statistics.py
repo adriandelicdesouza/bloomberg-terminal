@@ -19,6 +19,7 @@ from portfolio.statistics import (
     daily_returns,
     pair_stats,
     summarise,
+    trading_days,
 )
 from sqlalchemy import select, text
 
@@ -170,10 +171,18 @@ def statistics(
             base, "need at least two NAV days before statistics can be computed"
         )
 
-    start = nav[0][0]
-    as_of = nav[-1][0].isoformat()
-    navs = [(d, Decimal(v)) for d, v in nav]
-    returns: list[DayReturn] = daily_returns(navs, _flows(session, acct.id, start))
+    # Only funded weekdays count: pre-funding zero-NAV days and weekends are dropped.
+    navs, flows = trading_days(
+        [(d, Decimal(v)) for d, v in nav], _flows(session, acct.id, nav[0][0])
+    )
+    if len(navs) < 2:
+        return _unavailable_block(
+            base,
+            "need at least two funded trading days before statistics can be computed",
+        )
+    start = navs[0][0]
+    as_of = navs[-1][0].isoformat()
+    returns: list[DayReturn] = daily_returns(navs, flows)
     summary = summarise(start, returns, rf_annual)
     if summary is None:
         return _unavailable_block(base, f"{_NEEDS_RETURNS} (have 0)")
