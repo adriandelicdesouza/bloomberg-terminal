@@ -125,6 +125,7 @@ from app.worker import forex_pull as _forex_pull  # noqa: E402, F401
 from app.worker import holdings_check as _holdings_check  # noqa: E402, F401
 from app.worker import market_warm as _market_warm  # noqa: E402, F401
 from app.worker import options_expiry as _options_expiry  # noqa: E402, F401
+from app.worker import pred as _pred  # noqa: E402, F401
 from app.worker import prices as _prices  # noqa: E402, F401
 from app.worker import quote_history as _quote_history  # noqa: E402, F401
 from app.worker import revalue as _revalue  # noqa: E402, F401
