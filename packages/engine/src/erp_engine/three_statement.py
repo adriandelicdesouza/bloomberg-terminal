@@ -11,9 +11,10 @@ Scope of this module (stdlib only):
   operating current assets and liabilities, SBC, tax on EBIT.
 * Debt and other non-current lines are held flat. Interest is zero because the engine's
   inputs carry no debt schedule. A debt schedule is a later change.
-* The opening balance sheet is built from the engine's NWC input only, so it is labelled
-  as a plug on the equity line. Plugging equity affects no FCFF value, because equity
-  does not enter FCFF.
+* The opening balance sheet is built from the engine's NWC input, or from reported lines
+  via :meth:`Opening.from_balance_sheet`. Without reported lines, equity is the plug;
+  with them, any residual gap is an explicit balancing plug on a non-operating line.
+  Neither plug changes FCFF, because FCFF uses only operating flows and NWC changes.
 """
 
 from __future__ import annotations
@@ -41,6 +42,10 @@ class Opening:
     other_liabilities: Decimal
     equity: Decimal
 
+    # Balancing plug used by ``from_balance_sheet`` ("" when the opening balances itself).
+    plug_line: str = ""
+    plug_amount: Decimal = ZERO
+
     @classmethod
     def from_nwc(cls, nwc_0: Decimal, debt_0: Decimal = ZERO) -> Opening:
         """Opening balance sheet from the NWC and debt inputs; equity is the plug."""
@@ -53,6 +58,81 @@ class Opening:
             debt=debt_0,
             other_liabilities=ZERO,
             equity=nwc_0 - debt_0,  # plug: assets (NWC) minus debt
+        )
+
+    @classmethod
+    def from_balance_sheet(
+        cls,
+        *,
+        nwc_0: Decimal,
+        debt_0: Decimal,
+        cash_0: Decimal | None = None,
+        ppe_net_0: Decimal | None = None,
+        other_noncurrent_assets_0: Decimal | None = None,
+        operating_current_assets_0: Decimal | None = None,
+        operating_current_liabilities_0: Decimal | None = None,
+        other_liabilities_0: Decimal | None = None,
+        equity_0: Decimal | None = None,
+    ) -> Opening:
+        """Opening balance sheet from reported lines, falling back to :meth:`from_nwc`.
+
+        Any line left ``None`` is zero, except when every line is ``None``: then the
+        result is exactly ``from_nwc(nwc_0, debt_0)``. Lines given are used as reported.
+        The gap between reported assets and claims is an explicit balancing plug, never
+        cash, debt or the operating lines: a claims surplus goes to
+        ``other_noncurrent_assets`` and an assets surplus goes to ``other_liabilities``.
+        Debt is always ``debt_0``.
+        """
+        lines = (
+            cash_0,
+            ppe_net_0,
+            other_noncurrent_assets_0,
+            operating_current_assets_0,
+            operating_current_liabilities_0,
+            other_liabilities_0,
+            equity_0,
+        )
+        if all(v is None for v in lines):
+            return cls.from_nwc(nwc_0, debt_0)
+        cash = ZERO if cash_0 is None else cash_0
+        ppe = ZERO if ppe_net_0 is None else ppe_net_0
+        onca = ZERO if other_noncurrent_assets_0 is None else other_noncurrent_assets_0
+        oca = nwc_0 if operating_current_assets_0 is None else operating_current_assets_0
+        ocl = ZERO if operating_current_liabilities_0 is None else operating_current_liabilities_0
+        oliab = ZERO if other_liabilities_0 is None else other_liabilities_0
+        if equity_0 is None:
+            # Equity unreported: it is the plug, as in from_nwc.
+            equity = cash + oca + ppe + onca - ocl - debt_0 - oliab
+            return cls(
+                cash=cash,
+                operating_current_assets=oca,
+                ppe_net=ppe,
+                other_noncurrent_assets=onca,
+                operating_current_liabilities=ocl,
+                debt=debt_0,
+                other_liabilities=oliab,
+                equity=equity,
+                plug_line="equity (unreported)",
+                plug_amount=equity,
+            )
+        gap = (ocl + debt_0 + oliab + equity_0) - (cash + oca + ppe + onca)
+        if gap > ZERO:
+            onca, plug_line = onca + gap, "other_noncurrent_assets"
+        elif gap < ZERO:
+            oliab, plug_line = oliab - gap, "other_liabilities"
+        else:
+            plug_line = ""
+        return cls(
+            cash=cash,
+            operating_current_assets=oca,
+            ppe_net=ppe,
+            other_noncurrent_assets=onca,
+            operating_current_liabilities=ocl,
+            debt=debt_0,
+            other_liabilities=oliab,
+            equity=equity_0,
+            plug_line=plug_line,
+            plug_amount=abs(gap),
         )
 
 
@@ -179,5 +259,7 @@ def roll(opening: Opening, years: list[YearFlows]) -> tuple[YearStatements, ...]
             debt=prev.debt,
             other_liabilities=prev.other_liabilities,
             equity=equity,
+            plug_line=prev.plug_line,
+            plug_amount=prev.plug_amount,
         )
     return tuple(out)

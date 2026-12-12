@@ -77,6 +77,7 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "debt_total_lt": ["LongTermDebt"],
     "debt_current": ["LongTermDebtCurrent", "DebtCurrent"],
     "commercial_paper": ["CommercialPaper"],
+    "ppe_net": ["PropertyPlantAndEquipmentNet"],
     "total_assets": ["Assets"],
     "total_liabilities": ["Liabilities"],
     "equity": [
@@ -197,3 +198,18 @@ def total_debt(year: Year) -> tuple[Decimal | None, str]:
             year.get("debt_current") or Decimal(0)
         ) + cp, "short-term borrowings only"
     return None, "no debt reported"
+
+
+def reported_diluted_shares(session: Session, cik: str) -> Decimal | None:
+    """Weighted-average diluted shares for the latest annual period, as filed.
+
+    Used only as a cross-check against the engine's implied diluted count; it is never
+    substituted for the share count. ``None`` when no annual value is stored.
+    """
+    found = _latest_by_period(
+        session, cik, "WeightedAverageNumberOfDilutedSharesOutstanding", "annual"
+    )
+    if not found:
+        return None
+    _end, (fact, _filing) = max(found.items(), key=lambda kv: kv[0])
+    return fact.value

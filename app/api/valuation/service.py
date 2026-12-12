@@ -21,7 +21,11 @@ from app.api.db.models_ref import Instrument
 from app.api.db.models_val import BeliefRun, ValuationRun
 from app.api.valuation import runner
 from app.api.valuation.assumptions import Assumptions, Unavailable, derive
-from app.api.valuation.history import annual_history, shares_outstanding
+from app.api.valuation.history import (
+    annual_history,
+    reported_diluted_shares,
+    shares_outstanding,
+)
 from app.api.valuation.market import load_market
 
 D = Decimal
@@ -96,8 +100,23 @@ def require_usable_fair_value(per_share) -> None:
         )
 
 
-def get_bundle(session: Session, instrument: Instrument, now: dt.datetime) -> Bundle:
-    """Raises :class:`Unavailable` with the reason when a run cannot be built."""
+# Trigger values allowed by the val.runs check constraint.
+TRIGGERS = ("nightly", "filing", "manual")
+
+
+def get_bundle(
+    session: Session,
+    instrument: Instrument,
+    now: dt.datetime,
+    trigger: str = "manual",
+) -> Bundle:
+    """Raises :class:`Unavailable` with the reason when a run cannot be built.
+
+    ``trigger`` records why a new run was written: ``nightly``, ``filing`` or
+    ``manual``. It is stored only on a new run; an unchanged input hash reuses the
+    stored run."""
+    if trigger not in TRIGGERS:
+        raise ValueError(f"trigger must be one of {TRIGGERS}, not {trigger!r}")
     if instrument.kind != "equity":
         raise Unavailable("valuation applies to equities only")
     if instrument.native_currency.strip() != "USD":
@@ -113,7 +132,7 @@ def get_bundle(session: Session, instrument: Instrument, now: dt.datetime) -> Bu
     market = load_market(
         session, instrument.id, instrument.display_symbol, beta_in, now
     )
-    a = derive(years, shares, market, today)
+    a = derive(years, shares, market, today, reported_diluted_shares(session, cik))
     try:
         result = runner.run(a, today)
     except EngineError as exc:
@@ -133,7 +152,7 @@ def get_bundle(session: Session, instrument: Instrument, now: dt.datetime) -> Bu
             enterprise_value=result.primary.value,
             equity_value=result.equity_v.value,
             currency="USD",
-            trigger="manual",
+            trigger=trigger,
         )
         session.add(run)
         session.flush()
