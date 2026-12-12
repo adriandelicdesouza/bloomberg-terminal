@@ -39,7 +39,7 @@ daily = true
 
 [jobs.revalue_rescore]
 cron = "0 22 * * 1-5"
-description = "Nightly NAV revalue (pf.nav_daily); engine, belief and signal runs remain (#140)"
+description = "Nightly revalue: NAV (pf.nav_daily), engine and belief runs, audit, signal scores"
 daily = true
 
 # Fills a ticker opened in the terminal (prices, CIK and filings, one chain snapshot)
