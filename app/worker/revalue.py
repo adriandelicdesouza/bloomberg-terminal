@@ -47,7 +47,7 @@ from app.api.db.models_pf import Account, NavDaily
 from app.api.db.models_ref import Instrument
 from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
 from app.worker.config import conninfo
-from app.worker.jobs import Job, register, slot_key
+from app.worker.jobs import Job, register, slot_key, slot_trading_date
 
 NAME = "revalue_rescore"
 TZ = ZoneInfo("America/Toronto")
@@ -66,7 +66,7 @@ def _session_factory() -> Session:
 
 
 def dates(params: Mapping[str, Any]) -> list[dt.date]:
-    slot_date = params["slot"].astimezone(TZ).date()
+    slot_date = slot_trading_date(params["slot"])
     start = dt.date.fromisoformat(params["from"]) if params.get("from") else slot_date
     end = dt.date.fromisoformat(params["to"]) if params.get("to") else slot_date
     if start > end:

@@ -7,6 +7,10 @@ import type { Health, WhoAmI } from "../../api/schema.gen";
 import { getJson, TOKEN_KEY } from "../../api/client";
 import { NumberedRow, Panel } from "../../design";
 import { cssVar } from "../../theme/tokens";
+import { applyTheme, BASE_CURRENCIES, loadPrefs, NUMBER_LOCALES, savePrefs, THEMES, TIME_ZONES, REFRESH_SECONDS, type Prefs } from "./prefs";
+
+declare const __BUILD_SHA__: string;
+declare const __BUILD_TIME__: string;
 
 export function readToken(): boolean {
   try {
@@ -68,6 +72,29 @@ export function SetPage() {
     setMessage("Token cleared");
   };
 
+  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
+  const update = (patch: Partial<Prefs>) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    applyTheme(next.theme);
+    setMessage(savePrefs(next) ? "Preferences saved" : "Browser storage is unavailable");
+  };
+  const select = <T extends string>(label: string, field: number, value: T, options: readonly T[], onChange: (v: T) => void, text: (v: T) => string = (v) => v) => (
+    <select
+      data-field={field}
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value as T)}
+      style={{ background: cssVar("bg.input"), color: cssVar("text.value"), border: 0, font: "inherit", padding: "1px 4px" }}
+    >
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {text(o)}
+        </option>
+      ))}
+    </select>
+  );
+
   const access =
     who.data === undefined
       ? "loading"
@@ -124,10 +151,23 @@ export function SetPage() {
         <table>
           <tbody>
             <NumberedRow n={21} label="Time zone">
-              <td>America/Toronto (fixed)</td>
+              <td>{select("Time zone", 21, prefs.timeZone, TIME_ZONES, (v) => update({ timeZone: v }))}</td>
             </NumberedRow>
             <NumberedRow n={22} label="Number locale">
-              <td>en-US (fixed)</td>
+              <td>{select("Number locale", 22, prefs.numberLocale, NUMBER_LOCALES, (v) => update({ numberLocale: v }))}</td>
+            </NumberedRow>
+            <NumberedRow n={23} label="Base currency">
+              <td>{select("Base currency", 23, prefs.baseCurrency, BASE_CURRENCIES, (v) => update({ baseCurrency: v }))}</td>
+            </NumberedRow>
+            <NumberedRow n={24} label="Refresh rate">
+              <td>
+                {select("Refresh rate", 24, String(prefs.refreshSeconds), REFRESH_SECONDS.map(String), (v) => update({ refreshSeconds: REFRESH_SECONDS.find((n) => String(n) === v) ?? 60 }), (v) =>
+                  v === "0" ? "Manual" : `${v} s`,
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={25} label="Theme">
+              <td>{select("Theme", 25, prefs.theme, THEMES, (v) => update({ theme: v }))}</td>
             </NumberedRow>
           </tbody>
         </table>
@@ -136,7 +176,9 @@ export function SetPage() {
         <table>
           <tbody>
             <NumberedRow n={31} label="Web build">
-              <td>{import.meta.env.VITE_GIT_SHA ?? "unknown"}</td>
+              <td>
+                {__BUILD_SHA__} · built {__BUILD_TIME__}
+              </td>
             </NumberedRow>
             <NumberedRow n={32} label="API version">
               <td>{apiVersion}</td>
@@ -145,7 +187,11 @@ export function SetPage() {
               <td>{engineVersion}</td>
             </NumberedRow>
             <NumberedRow n={34} label="Spec docs">
-              <td>docs/spec</td>
+              <td>
+                <a href={import.meta.env.VITE_SPEC_URL ?? "https://github.com/adriandelicdesouza/bloomberg-terminal/blob/main/docs/spec/README.md"} target="_blank" rel="noreferrer">
+                  docs/spec
+                </a>
+              </td>
             </NumberedRow>
           </tbody>
         </table>

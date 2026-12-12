@@ -131,3 +131,23 @@ def test_job_uses_toronto_date_of_slot(monkeypatch):
     slot = dt.datetime(2026, 12, 7, 23, 0, tzinfo=TZ)
     fn({"slot": slot})
     assert seen == [D]
+
+
+def test_job_overnight_tue_to_sat_stamps_prior_weekday(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        job, "run_digest", lambda conn, d: seen.append(d) or {"stored": 1}
+    )
+
+    class Ctx:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *exc):
+            return False
+
+    fn = job.make_job(connect=lambda: Ctx())
+    # Tuesday 05:30 AM -> Monday 2026-12-07; Saturday 05:30 AM -> Friday 2026-12-11.
+    fn({"slot": dt.datetime(2026, 12, 8, 5, 30, tzinfo=TZ)})
+    fn({"slot": dt.datetime(2026, 12, 12, 5, 30, tzinfo=TZ)})
+    assert seen == [dt.date(2026, 12, 7), dt.date(2026, 12, 11)]

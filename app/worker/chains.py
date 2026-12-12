@@ -76,7 +76,7 @@ from app.api.db.models_ref import Instrument, OptionContract
 from app.api.db.vol_surface_store import store_vol_surface
 from app.worker import prices as _prices_mod  # cycle: prices imports jobs
 from app.worker.config import conninfo
-from app.worker.jobs import Job, TransientError, register, slot_key
+from app.worker.jobs import Job, TransientError, register, slot_key, slot_trading_date
 from app.worker.quality import record_flags
 
 NAME = "chain_snapshot"
@@ -553,7 +553,11 @@ def run_chain_snapshot(
     env: Mapping[str, str],
 ) -> dict[str, int]:
     slot: dt.datetime = params["slot"].astimezone(TZ)
-    day = dt.date.fromisoformat(params["to"]) if params.get("to") else slot.date()
+    day = (
+        dt.date.fromisoformat(params["to"])
+        if params.get("to")
+        else slot_trading_date(slot)
+    )
     snapshot_ts = (
         dt.datetime.fromisoformat(params["snapshot_ts"])
         if params.get("snapshot_ts")
