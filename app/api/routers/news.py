@@ -66,10 +66,13 @@ def _known_symbols(request: Request) -> set[str]:
 
 
 def tag_tickers(title: str, symbols: set[str]) -> list[str]:
-    """Symbols that appear in the headline as whole words."""
+    """Symbols that appear in the headline as whole words.
+
+    "&" is part of the word, so "S&P" is not a tag for the symbol S (#601).
+    """
     found = []
     for sym in sorted(symbols):
-        if re.search(rf"(?<![A-Za-z0-9]){re.escape(sym)}(?![A-Za-z0-9])", title):
+        if re.search(rf"(?<![A-Za-z0-9&]){re.escape(sym)}(?![A-Za-z0-9&])", title):
             found.append(sym)
     return found
 
