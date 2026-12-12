@@ -11,6 +11,7 @@ import { apiLookup, type Lookup } from "./lookup";
 import { ShellContext, type ShellApi } from "./context";
 import { CommandLine, FunctionTabs, securityTabs, StatusBar } from "./parts";
 import { addRecall, createStore, recallAt, useStore } from "./store";
+import { captureKey } from "./typeToFocus";
 import { parseUrl } from "./urlparse";
 import { PageBoundary } from "./PageBoundary";
 
@@ -158,12 +159,8 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   useEffect(() => {
     if (!hasWindow) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-      e.preventDefault();
-      input.current?.focus();
-      if (e.key !== "/") store.set({ line: store.get().line + e.key });
+      const next = captureKey(e, store.get().line, () => input.current?.focus());
+      if (next !== null) store.set({ line: next });
     };
     document.addEventListener("keydown", onKey);
     input.current?.focus();
