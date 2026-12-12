@@ -289,8 +289,14 @@ def _prepare(session, body: TradeIn) -> tuple[Account, Instrument, dict]:
     return acct, instrument, fields
 
 
-@router.post("", status_code=201)
-def create_trade(body: TradeIn, session: SessionDep) -> dict:
+def book_trade(
+    session, body: TradeIn, *, actor: str = "user", reason: str | None = None
+) -> tuple[Trade, str]:
+    """Insert one trade and its integrity-log row. Flushes, does not commit.
+
+    The ordinary write path: also used by AI draft approval (#156), which passes
+    ``actor="ai_draft"`` and ``reason="draft:<id>"`` so the row traces to its draft.
+    """
     acct, instrument, f = _prepare(session, body)
     trade = Trade(
         account_id=acct.id,
@@ -309,15 +315,28 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
     session.add(trade)
     try:
         session.flush()
-        log_change(
-            session,
-            actor="user",
-            action="trade.book",
-            entity="trade",
-            entity_id=trade.id,
-            before=None,
-            after=_trade_json(trade, acct.name),
-        )
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            409, {"code": "constraint", "detail": str(exc.orig)[:300]}
+        ) from exc
+    log_change(
+        session,
+        actor=actor,
+        action="trade.book",
+        entity="trade",
+        entity_id=trade.id,
+        before=None,
+        after=_trade_json(trade, acct.name),
+        reason=reason,
+    )
+    return trade, acct.name
+
+
+@router.post("", status_code=201)
+def create_trade(body: TradeIn, session: SessionDep) -> dict:
+    trade, acct_name = book_trade(session, body)
+    try:
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -325,7 +344,7 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
             409, {"code": "constraint", "detail": str(exc.orig)[:300]}
         ) from exc
     session.refresh(trade)
-    return {"status": "ok", "item": _trade_json(trade, acct.name)}
+    return {"status": "ok", "item": _trade_json(trade, acct_name)}
 
 
 def _money_map(values: dict[str, Decimal]) -> dict[str, str]:

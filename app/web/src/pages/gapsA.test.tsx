@@ -15,8 +15,13 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe("HELP: Show planned", () => {
   it("hides planned codes when the toggle is off and labels the menu item", () => {
-    const on = html(<HelpView entries={CODES} showPlanned onTogglePlanned={() => undefined} />);
-    const off = html(<HelpView entries={CODES} showPlanned={false} onTogglePlanned={() => undefined} />);
+    // AI went live in #156; a synthetic planned entry stands in for the planned state.
+    const wl = CODES.find((e) => e.code === "WL");
+    if (!wl) throw new Error("WL missing from the registry");
+    const planned = { ...wl, code: "PLANX", help: "AI drafts", status: "planned" as const, milestone: "M6" as const };
+    const entries = [...CODES, planned];
+    const on = html(<HelpView entries={entries} showPlanned onTogglePlanned={() => undefined} />);
+    const off = html(<HelpView entries={entries} showPlanned={false} onTogglePlanned={() => undefined} />);
     expect(on).toContain("AI drafts (planned, M6)");
     expect(off).not.toContain("AI drafts (planned, M6)");
     expect(off).toContain("Enter runs");

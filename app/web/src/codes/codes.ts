@@ -439,7 +439,28 @@ export const CODES: CodeEntry[] = [
     page: lazy(() => import("../pages/news/NewsPage")),
     args: { text: "<query>", check: () => true },
   }),
-  entry({ code: "AI", scope: "global", title: "AI Drafts", context: fixed("System"), help: "AI drafts", status: "planned", milestone: "M6" }),
+  entry({
+    code: "AI",
+    scope: "global",
+    title: "AI Drafts",
+    context: fixed("System"),
+    help: "AI drafts: approve, reject or edit (drafts only)",
+    hints: [
+      { key: "A", text: "approve", command: "A" },
+      { key: "R", text: "reject", command: "R" },
+      { key: "E", text: "edit", command: "E" },
+      { key: "N", text: "next", command: "N" },
+    ],
+    // Single-character page keys act on the open draft. Approve and reject need Y afterwards.
+    pageKeys: [
+      { key: "A", label: "approve the open draft", run: () => ({ kind: "local", key: "A" }) as Command },
+      { key: "R", label: "reject the open draft", run: () => ({ kind: "local", key: "R" }) as Command },
+      { key: "E", label: "edit then approve", run: () => ({ kind: "local", key: "E" }) as Command },
+      { key: "N", label: "next draft", run: () => ({ kind: "local", key: "N" }) as Command },
+      { key: "Y", label: "confirm approve or reject", run: () => ({ kind: "local", key: "Y" }) as Command },
+    ],
+    page: lazy(() => import("../pages/ai/AiPage").then((m) => ({ default: m.AiPage }))),
+  }),
 ];
 
 export function registerAll(reg: Registry): void {
