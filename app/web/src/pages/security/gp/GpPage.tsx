@@ -122,27 +122,27 @@ export function GpView({ data, type, range, sec, more = false, volume = false, i
         ]}
         state={state}
       >
-        <nav aria-label="Price range" style={{ display: "flex", gap: "10px", margin: "2px 8px", fontSize: "12px" }}>
+        <nav aria-label="Price range" style={{ display: "flex", alignItems: "center", gap: "8px", margin: "4px 8px", fontSize: "12px", flexWrap: "wrap" }}>
           {RANGES.map((r) => (
             <button
               key={r}
               type="button"
               aria-pressed={r === range}
               onClick={() => onRange?.(r)}
-              style={{ background: "none", border: 0, font: "inherit", padding: 0, cursor: "pointer", color: cssVar(r === range ? "text.label" : "text.secondary") }}
+              style={{ background: "none", border: 0, font: "inherit", padding: "2px 4px", cursor: "pointer", color: cssVar(r === range ? "text.label" : "text.secondary") }}
             >
               {r}
             </button>
           ))}
         </nav>
-        <nav aria-label="Indicators" style={{ display: "flex", gap: "10px", margin: "2px 8px", fontSize: "12px", flexWrap: "wrap" }}>
+        <nav aria-label="Indicators" style={{ display: "flex", alignItems: "center", gap: "8px", margin: "4px 8px", fontSize: "12px", flexWrap: "wrap" }}>
           {INDICATORS.map((i) => (
             <button
               key={i.key}
               type="button"
               aria-pressed={on(i.key)}
               onClick={() => onToggleIndicator?.(i.key)}
-              style={{ background: "none", border: 0, font: "inherit", padding: 0, cursor: "pointer", color: cssVar(on(i.key) ? "text.label" : "text.secondary") }}
+              style={{ background: "none", border: 0, font: "inherit", padding: "2px 4px", cursor: "pointer", color: cssVar(on(i.key) ? "text.label" : "text.secondary") }}
             >
               {i.label}
             </button>
