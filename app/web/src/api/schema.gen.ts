@@ -375,6 +375,8 @@ export interface PortfolioSummary {
   dayPct: string | null;
   totalPnl: string;
   cash: string | null;
+  holdings?: string | null;
+  other?: string | null;
   positions: string;
   asOf: string;
   rates: (Record<string, unknown>)[];
