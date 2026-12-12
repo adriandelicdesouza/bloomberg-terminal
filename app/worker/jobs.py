@@ -41,6 +41,22 @@ def slot_key(name: str, granularity: str = "minute") -> Callable[[dt.datetime], 
     return lambda slot: f"{name}:{slot.strftime(fmt)}"
 
 
+def slot_trading_date(slot: dt.datetime, tz: str = "America/Toronto") -> dt.date:
+    """Resolve the trading date for a scheduled batch slot.
+
+    Slots before noon local time (e.g. the 04:00-06:00 AM Tue-Sat overnight batch)
+    stamp the prior weekday; afternoon/evening slots stamp the slot's own date.
+    """
+    local = slot.astimezone(ZoneInfo(tz)) if slot.tzinfo else slot
+    d = local.date()
+    if local.hour >= 12:
+        return d
+    d -= dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return d
+
+
 REGISTRY: dict[str, Job] = {}
 
 

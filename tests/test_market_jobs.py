@@ -247,6 +247,14 @@ def test_dates_defaults_to_slot_day():
     assert revalue.dates({"slot": UTC_NOW}) == [dt.date(2026, 12, 7)]
 
 
+def test_dates_overnight_tue_to_sat_stamps_prior_weekday():
+    tz = ZoneInfo("America/Toronto")
+    tue_445 = dt.datetime(2026, 12, 8, 4, 45, tzinfo=tz)
+    sat_445 = dt.datetime(2026, 12, 12, 4, 45, tzinfo=tz)
+    assert revalue.dates({"slot": tue_445}) == [dt.date(2026, 12, 7)]
+    assert revalue.dates({"slot": sat_445}) == [dt.date(2026, 12, 11)]
+
+
 def test_revalue_refuses_inverted_range():
     with pytest.raises(ValueError):
         revalue.dates({"slot": UTC_NOW, "from": "2026-12-02", "to": "2026-12-01"})
