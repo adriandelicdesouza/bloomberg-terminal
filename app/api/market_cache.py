@@ -92,6 +92,7 @@ class MarketCache:
         try:
             loaded = self._store.load_constituents(INDEX_SP500)
             quotes = self._store.load_quotes()
+            history = self._store.load_history()
         except Exception:  # noqa: BLE001 - the store is optional; the fetch path still works
             log.warning("market cache: could not load stored snapshots", exc_info=True)
             return
@@ -101,7 +102,17 @@ class MarketCache:
                 self._constituents = _Constituents(rows, fetched_at)
             for sym, snap in quotes.items():
                 self._quotes.setdefault(sym, snap)
+            for sym, entry in history.items():
+                self._history.setdefault(sym, entry)
             self._hydrated = True
+
+    def _persist_history(self, sym: str, closes: list, fetched_at) -> None:
+        if self._store is None:
+            return
+        try:
+            self._store.save_history(sym, closes, fetched_at)
+        except Exception:  # noqa: BLE001
+            log.warning("market cache: could not save history %s", sym, exc_info=True)
 
     def _persist_constituents(self, rows: list[ic.Constituent], fetched_at) -> None:
         if self._store is None:
@@ -204,6 +215,8 @@ class MarketCache:
                 with self._lock:
                     for sym, closes in got.items():
                         self._history[sym] = (now, closes)
+                for sym, closes in got.items():
+                    self._persist_history(sym, closes, now)
         finally:
             with self._lock:
                 self._history_busy = False

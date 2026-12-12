@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from platform_data.adapters import index_constituents as ic
+from platform_data.adapters import price_history as ph
 from platform_data.adapters import quote_snapshot as qs
 
 from app.market_store import INDEX_SP500, PgMarketStore
@@ -26,14 +27,23 @@ NAME = "market_snapshot_warm"
 log = logging.getLogger(__name__)
 
 
+HISTORY_BATCH = 100
+
+
 def warm(
     store,
     fetch_constituents: Callable[[], list[ic.Constituent]] = ic.fetch_constituents,
     fetch_fast_info: Callable[[str], dict | None] = qs.fetch_fast_info,
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
+    fetch_history: Callable[[list[str]], dict] = ph.fetch_closes_batch,
 ) -> dict[str, int]:
-    counts = {"constituents": 0, "quotes_saved": 0, "quotes_unavailable": 0}
+    counts = {
+        "constituents": 0,
+        "history_saved": 0,
+        "quotes_saved": 0,
+        "quotes_unavailable": 0,
+    }
     try:
         rows = fetch_constituents()
     except ic.ConstituentsError as exc:
@@ -51,6 +61,18 @@ def warm(
         )
         counts["constituents"] = len(rows)
         symbols = [c.yahoo_symbol for c in rows]
+    for i in range(0, len(symbols), HISTORY_BATCH):
+        chunk = symbols[i : i + HISTORY_BATCH]
+        try:
+            got = fetch_history(chunk)
+        except Exception:  # noqa: BLE001 - a failed batch keeps the stored closes
+            log.warning("market_snapshot_warm: history batch failed", exc_info=True)
+            continue
+        fetched_at = now()
+        for sym, closes in got.items():
+            if closes:
+                store.save_history(sym, closes, fetched_at)
+                counts["history_saved"] += 1
     for sym in symbols:
         snap = qs.snapshot(sym, fetch_fast_info(sym), now())
         if snap.last is None:
