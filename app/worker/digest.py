@@ -18,7 +18,7 @@ import psycopg
 
 from app.notify.digest import render_digest, store_digest
 from app.worker.config import conninfo
-from app.worker.jobs import Job, register, slot_key
+from app.worker.jobs import Job, register, slot_key, slot_trading_date
 
 NAME = "digest"
 TZ = ZoneInfo("America/Toronto")
@@ -89,8 +89,7 @@ def make_job(
     connect: Callable[[], Any] = lambda: psycopg.connect(conninfo()),
 ) -> Callable[[Mapping[str, Any]], dict[str, int]]:
     def fn(params: Mapping[str, Any]) -> dict[str, int]:
-        slot = params["slot"]
-        digest_date = slot.astimezone(TZ).date() if slot.tzinfo else slot.date()
+        digest_date = slot_trading_date(params["slot"])
         with connect() as conn:
             return run_digest(conn, digest_date)
 
