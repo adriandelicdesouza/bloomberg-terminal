@@ -19,7 +19,6 @@ const HINTS = [
   { key: "L", text: "line", command: "L" },
   { key: "K", text: "candles", command: "K" },
   { key: "V", text: "volume", command: "V" },
-  { key: "11-93", text: "history row", command: "11" },
 ];
 
 /** Price History shows newest first, rows 11-93 (the MORE step is not built yet). */

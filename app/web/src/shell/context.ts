@@ -21,8 +21,10 @@ export function useShellApi(): ShellApi {
 
 /** Register the visible numbered rows; replaced when the tab, sort or data changes. */
 export function useRowNumbers(rows: Record<number, Command>): void {
-  const { setRows } = useShellApi();
+  // No shell around the page (tests render pages alone): nothing to register.
+  const setRows = useContext(ShellContext)?.setRows;
   useEffect(() => {
+    if (!setRows) return undefined;
     setRows(rows);
     return () => setRows(null);
   }, [rows, setRows]);
