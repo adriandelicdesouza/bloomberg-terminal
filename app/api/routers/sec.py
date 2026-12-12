@@ -811,6 +811,10 @@ def holders(
     limit: int = Query(25, ge=1, le=200),
 ) -> dict:
     _instrument(session, instrument_id)
+    if _sec_problem() is None:
+        # Load Form 4 and 13F for a company a search just created (no background job).
+        ondemand.ensure("ownership", instrument_id)
+        session.expire_all()
     cusip = _identifier(session, instrument_id, "cusip")
     if (problem := _sec_problem()) is not None:
         return _envelope("unavailable", problem, rows=[], quarter=quarter, as_of=None)
@@ -943,6 +947,8 @@ def insiders(
     _instrument(session, instrument_id)
     if (problem := _sec_problem()) is not None:
         return _envelope("unavailable", problem, rows=[], as_of=None)
+    ondemand.ensure("ownership", instrument_id)
+    session.expire_all()
     cik, problem = _cik(session, instrument_id)
     if cik is None:
         return _envelope("unavailable", problem, rows=[], as_of=None)

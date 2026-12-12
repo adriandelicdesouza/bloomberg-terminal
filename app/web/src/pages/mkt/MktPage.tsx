@@ -1,5 +1,6 @@
 // MKT: Market Overview (docs/spec/frontend/pages/MKT.md, issue 225, FQ9(a) approved). Reads the market overview
 // route. No sample values outside fixtures: every number is a Val from the API.
+import { useMemo } from "react";
 import type {
   IndexRow,
   MoverRow,
@@ -8,6 +9,8 @@ import type {
 } from "../../api/schema.gen";
 import { display, fromWire } from "../../api/val";
 import { price, pctChg } from "../../format";
+import type { Command } from "../../codes/route";
+import { useRowNumbers } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 import {
   Cell,
@@ -26,11 +29,9 @@ export type OverviewBody = NonNullable<Val_OverviewBody_["value"]>;
 export function IndicesTable({ rows }: { rows: IndexRow[] }) {
   return (
     <Table caption="Indices" head={["Index", "Last", "Chg %"]}>
-      {rows.map((r, i) => (
-        <tr key={r.name} data-row={11 + i}>
-          <Text>
-            {String(11 + i).padStart(2, "0")}) {r.name}
-          </Text>
+      {rows.map((r) => (
+        <tr key={r.name}>
+          <Text>{r.name}</Text>
           <Cell v={fromWire(r.last)} fmt={price} />
           <Cell v={fromWire(r.chg_pct)} fmt={pctChg} colour="sign" />
         </tr>
@@ -58,11 +59,9 @@ export function MoversTable({ rows }: { rows: MoverRow[] }) {
 export function SectorsTable({ rows }: { rows: SectorRow[] }) {
   return (
     <Table caption="Sectors" head={["Sector", "Chg %"]}>
-      {rows.map((r, i) => (
-        <tr key={r.name} data-row={31 + i}>
-          <Text>
-            {String(31 + i).padStart(2, "0")}) {r.name}
-          </Text>
+      {rows.map((r) => (
+        <tr key={r.name}>
+          <Text>{r.name}</Text>
           <Cell v={fromWire(r.chg_pct)} fmt={pctChg} colour="sign" />
         </tr>
       ))}
@@ -158,16 +157,29 @@ export function TickerStrip({ body }: { body: Loaded<OverviewBody> }) {
   );
 }
 
+/** Row numbers 21+ to the mover's graph command. */
+export function moverRowMap(rows: MoverRow[]): Record<number, Command> {
+  const m: Record<number, Command> = {};
+  rows.slice(0, 73).forEach((r, i) => {
+    m[21 + i] = { kind: "nav", route: { kind: "security", sec: r.symbol, func: "GP", query: "" } };
+  });
+  return m;
+}
+
 export default function MktPage() {
   const body = useLoaded<OverviewBody>("mkt-overview", "/api/market/overview", {
     staleTime: MIN,
     refetchInterval: 5 * MIN,
   });
+  // Rows 21+ (movers) open the security's graph; indices and sectors have no page to open (issue 602).
+  const movers = body.kind === "ok" ? body.value.movers : null;
+  const rowMap = useMemo(() => moverRowMap(movers ?? []), [movers]);
+  useRowNumbers(rowMap);
   return (
     <>
       <TickerStrip body={body} />
       <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>
-        Market overview. Rows 11+ indices, 21+ movers, 31+ sectors.
+        Market overview. Rows 21+ open a mover.
       </p>
       <MktView body={body} />
     </>

@@ -20,7 +20,7 @@ import { fairValueRows, valRowCommands, ValView } from "./val/ValPage";
 import { chainColumns } from "./opt/OptPage";
 import { formatVal, mapVal, panelState, queryWith, resolveSecurity } from "./common";
 import { volumeTable } from "../../charts/wrappers";
-import type { Audit, Belief, Draft, HolderRow, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
+import type { Audit, Belief, Draft, EtfMetrics, HolderRow, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -327,6 +327,50 @@ describe("DES view", () => {
 
   it("shows unavailable states per panel", () => {
     expect(html(<DesView profile={unavail("Non-US filer")} />)).toContain("Non-US filer");
+  });
+
+  it("renders ETF metrics, top holdings, and sector weights when etf is ok", () => {
+    const etf: Val<EtfMetrics> = {
+      status: "ok",
+      value: {
+        expense_ratio: ok("0.0009"),
+        aum: ok("600000000000"),
+        nav: ok("590.25"),
+        premium_discount: ok("0.0012"),
+        distribution_yield: ok("0.0124"),
+        category: ok("Large Blend"),
+        fund_family: ok("SPDR State Street Global Advisors"),
+        benchmark_index: unavail("no benchmark"),
+        top_holdings: {
+          status: "ok",
+          value: [{ symbol: "AAPL", name: "Apple Inc.", weight: "0.0715" }],
+          source: "yfinance",
+          as_of: "x",
+        },
+        sector_weights: {
+          status: "ok",
+          value: [{ sector: "Technology", weight: "0.3125" }],
+          source: "yfinance",
+          as_of: "x",
+        },
+      },
+      source: "yfinance",
+      as_of: "x",
+    };
+    const out = html(<DesView etf={etf} />);
+    expect(out).toContain("ETF Metrics");
+    expect(out).toContain("0.09%");
+    expect(out).toContain("600.00B");
+    expect(out).toContain("590.25");
+    expect(out).toContain("+0.12%");
+    expect(out).toContain("1.24%");
+    expect(out).toContain("n/a");
+    expect(out).toContain("Top Holdings");
+    expect(out).toContain("Apple Inc.");
+    expect(out).toContain("7.15%");
+    expect(out).toContain("Sector Weights");
+    expect(out).toContain("Technology");
+    expect(out).toContain("31.25%");
   });
 });
 

@@ -59,6 +59,14 @@ describe("Panel", () => {
     expect(out).toContain('aria-haspopup="menu"');
     expect(out).toContain("body");
   });
+  it("gives the ▾ menu button a roomy hit target and no header scroll container", () => {
+    const out = html(<Panel title="Price" menu={[{ label: "SMA 20", command: "X" }]} />);
+    const header = /<div data-panel-header[^>]*>/.exec(out)?.[0] ?? "";
+    expect(header).not.toMatch(/overflow/);
+    const btn = /<button[^>]*>/.exec(out)?.[0] ?? "";
+    expect(btn).toContain("padding:0 8px");
+    expect(btn).toContain("align-self:stretch");
+  });
   it.each([
     [{ kind: "unavailable", reason: "GIS down", source: "geo" } as const, "Unavailable"],
     [{ kind: "unavailable", reason: "no flow", variant: "not_free" } as const, "Not available on free data"],

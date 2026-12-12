@@ -122,7 +122,8 @@ export function SurfPage({ route }: PageProps) {
   const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
   const grid = useApi<SurfaceGridResponse>(
     ["surface", sec, { axis, exp, side, asof }],
-    base && (sub === "3.1" || sub === "3.2") ? `${base}?axis=${axis === "mny" ? "moneyness" : axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
+    // Every sub-tab reads the grid: its header carries the toolbar's IV30, IV rank, IV pctl, source and as-of.
+    base ? `${base}?axis=${axis === "mny" ? "moneyness" : axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
   );
   const forwards = useApi<RowsResponse>(["surface", sec, "forwards", asof], base && sub === "3.6" ? `${base}/forwards${asof ? `?asof=${enc(asof)}` : ""}` : null);
   const dividends = useApi<DividendsResponse>(["surface", sec, "dividends"], base && sub === "3.7" ? `${base}/dividends` : null);

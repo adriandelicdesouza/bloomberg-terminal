@@ -17,9 +17,12 @@ ascending order so each day's P&L change sees the previous day. ``pf.nav_daily``
 row per (account, date); an existing row is kept (``ON CONFLICT DO NOTHING``), so a
 rerun never replaces a stored NAV.
 
-Not in this issue (remaining on #140): engine runs, belief runs, audit, signal
-rescoring. The manual cash entries used by ``reconcile`` are not stored in the app
-yet, so the job passes none.
+After the NAV rows, each held or watched equity gets an engine run and belief run
+(``val.runs``, ``val.belief_runs``, only when the input hash is new), an audit
+(``val.audit``) and a signal score (``sig.scores``); see ``app/worker/rescore.py``.
+Valuation uses the latest stored inputs, so a backfill runs it once, for the range's
+last date. A name that cannot be valued gets a ``missing`` flag with the reason.
+Params: ``instrument`` (symbol) limits the valuation step, ``nav_only`` skips it.
 
 Idempotency key ``revalue_rescore:YYYY-MM-DD`` (slot date).
 """
@@ -36,20 +39,23 @@ import psycopg
 from portfolio.cash import CashEntry
 from portfolio.ledger import build_ledger
 from portfolio.nav import Marks, ReconciliationError, reconcile
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.api.db.models_pf import Account, NavDaily
+from app.api.db.models_ref import Instrument
 from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
 from app.worker.config import conninfo
-from app.worker.jobs import Job, register, slot_key
+from app.worker.jobs import Job, register, slot_key, slot_trading_date
 
 NAME = "revalue_rescore"
 TZ = ZoneInfo("America/Toronto")
 USD = "USD"
 STALE_DAYS = 4
 ZERO = Decimal(0)
+# Lazy-imported in _rescore_universe to avoid a circular import; tests may monkeypatch.
+get_bundle = None
 
 
 def _session_factory() -> Session:
@@ -60,7 +66,7 @@ def _session_factory() -> Session:
 
 
 def dates(params: Mapping[str, Any]) -> list[dt.date]:
-    slot_date = params["slot"].astimezone(TZ).date()
+    slot_date = slot_trading_date(params["slot"])
     start = dt.date.fromisoformat(params["from"]) if params.get("from") else slot_date
     end = dt.date.fromisoformat(params["to"]) if params.get("to") else slot_date
     if start > end:
@@ -278,18 +284,70 @@ def _value_account(
     return 1
 
 
+def _equities(session: Session, only: str | None) -> list[Instrument]:
+    """Active equities held, on the watchlist, or named by ``instrument`` (symbol)."""
+    q = select(Instrument).where(Instrument.is_active, Instrument.kind == "equity")
+    if only:
+        return list(session.scalars(q.where(Instrument.display_symbol == only)))
+    held = text(
+        "SELECT instrument_id FROM pf.trades UNION "
+        "SELECT instrument_id FROM pf.watchlist"
+    )
+    return list(
+        session.scalars(q.where(Instrument.id.in_(held)).order_by(Instrument.id))
+    )
+
+
+def _rescore_universe(
+    session: Session, params: Mapping[str, Any], day: dt.date, run_id: int | None
+) -> dict[str, int]:
+    """Engine run, belief run, audit and signal rescore for each equity, as of ``day``.
+
+    Valuation reads the latest stored inputs, so it cannot be rebuilt for a past date.
+    A backfill therefore runs it once, for the last date of the range. An instrument
+    that cannot be valued is flagged ``missing`` with the reason and skipped."""
+    out = {"valued": 0, "audits": 0, "scores": 0, "unavailable": 0}
+    from app.api.valuation.assumptions import Unavailable
+    from app.api.valuation.service import get_bundle as _default_get_bundle
+    from app.worker import rescore
+
+    bundle_fn = get_bundle or _default_get_bundle
+    now = params.get("now") or dt.datetime.now(dt.UTC)
+    for inst in _equities(session, params.get("instrument")):
+        try:
+            trigger = rescore.trigger_for(session, inst.id, day)
+            bundle = bundle_fn(session, inst, now, trigger=trigger)
+            added = rescore.rescore(session, bundle)
+            session.commit()
+        except Exception as exc:  # one name must not stop the rest
+            session.rollback()
+            why = "valuation unavailable" if isinstance(exc, Unavailable) else "failed"
+            _flag(session, run_id, inst.id, "missing", f"rescore {why}: {exc}")
+            session.commit()
+            out["unavailable"] += 1
+            continue
+        out["valued"] += 1
+        out["audits"] += added["audits"]
+        out["scores"] += added["scores"]
+    return out
+
+
 def run_revalue(session: Session, params: Mapping[str, Any]) -> dict[str, int]:
     run_id = params.get("run_id")
     accounts = session.query(Account).all()
     if params.get("account"):
         accounts = [a for a in accounts if a.name == params["account"]]
     counts = {"days": 0, "accounts": len(accounts), "nav_rows": 0}
-    for day in dates(params):
+    days = dates(params)
+    for day in days:
         counts["days"] += 1
         for acct in accounts:
             counts["nav_rows"] += _value_account(
                 session, acct.id, acct.name, day, run_id
             )
+    session.commit()  # keep the NAV rows if a valuation step fails
+    if not params.get("nav_only"):
+        counts.update(_rescore_universe(session, params, days[-1], run_id))
     return counts
 
 

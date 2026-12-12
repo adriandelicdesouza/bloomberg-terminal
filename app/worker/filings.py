@@ -7,6 +7,10 @@ diff the accession numbers against ``source.filings``. New accessions are insert
 instrument gets a ``filing_new`` flag on the run, so the nightly revalue
 (``revalue_rescore``) picks it up.
 
+Backfill: ``from``/``to`` params (CLI ``--from/--to``) keep only filings whose filed
+date is inside the window; ``from`` after ``to`` is rejected. Omitted, nothing is
+filtered.
+
 Idempotency: an accession is inserted once (``ON CONFLICT DO NOTHING``), so a rerun
 or a backfill never duplicates a filing. Key ``filings_check:YYYY-MM-DD`` (slot date).
 
@@ -55,6 +59,17 @@ def parse_filing(obs: Observation) -> tuple[str, str, dt.date] | None:
     if len(parts) != 3 or parts[0] != "filing" or not parts[2]:
         return None
     return parts[1], parts[2], obs.as_of
+
+
+def filing_window(
+    params: Mapping[str, Any],
+) -> tuple[dt.date | None, dt.date | None]:
+    """Optional ``[from, to]`` filter on filed date. Both open when omitted."""
+    start = dt.date.fromisoformat(params["from"]) if params.get("from") else None
+    end = dt.date.fromisoformat(params["to"]) if params.get("to") else None
+    if start and end and start > end:
+        raise ValueError(f"from {start} is after to {end}")
+    return start, end
 
 
 def cik_for(conn: psycopg.Connection, instrument_ids: Sequence[int]) -> dict[int, str]:
@@ -244,6 +259,7 @@ def run_filings(
 ) -> dict[str, int]:
     run_id = params.get("run_id")
     only = params.get("only")
+    start, end = filing_window(params)
     universe = (
         prices.universe_of(conn, only) if only else prices.load_universe(conn, env)
     )
@@ -275,7 +291,11 @@ def run_filings(
         if sic and sic_division(sic) is not None:
             upsert_sec_classification(conn, iid, sic, now)
             counts["sic_classified"] = counts.get("sic_classified", 0) + 1
-        filings = [f for f in (parse_filing(o) for o in result.value) if f]
+        filings = [
+            f
+            for f in (parse_filing(o) for o in result.value)
+            if f and (start is None or f[2] >= start) and (end is None or f[2] <= end)
+        ]
         counts["filings_seen"] += len(filings)
         if (
             address is not None

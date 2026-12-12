@@ -15,8 +15,7 @@ retries after the other series are written); ``terms`` stops the run at once; an
 error is counted and fails the run without retry. Writes are idempotent, so a rerun
 updates rows in place and duplicates nothing.
 
-Prediction markets (Kalshi, Polymarket) and FOMC probabilities are not part of this
-module yet (see the issue #143 PR body).
+Prediction markets and FOMC probabilities are in ``app.worker.pred``.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clip, feedBanners, newsUrl, scopeOf, shortTime } from "./NewsPage";
+import { clip, feedBanners, newsUrl, scopeOf, shortTime, unfilteredNotice, UNFILTERED_NOTICE, type NewsRow } from "./NewsPage";
 
 describe("NEWS helpers", () => {
   it("reads the scope from the route: a query, a ticker, or ALL", () => {
@@ -35,5 +35,25 @@ describe("NEWS helpers", () => {
 
   it("asks for a larger page on MORE, never past the API limit", () => {
     expect(newsUrl({}, "all", "7d", 100)).toBe("/api/news?since=7d&limit=100");
+  });
+
+  describe("unfilteredNotice", () => {
+    const row = (feed: string): NewsRow => ({ published_at: null, title: "t", link: "", source_name: "s", feed, tickers: [] });
+    const down = { GDELT: { ok: false, reason: "HTTP 429" }, RSS: { ok: true, reason: null } };
+    const up = { GDELT: { ok: true, reason: null }, RSS: { ok: true, reason: null } };
+
+    it("shows for a query or ticker when RSS rows appear and GDELT is down", () => {
+      expect(unfilteredNotice({ q: "fed" }, "all", { rows: [row("rss")], sources_status: down })).toBe(UNFILTERED_NOTICE);
+      expect(unfilteredNotice({ instrument: "AAPL" }, "all", { rows: [row("rss")], sources_status: down })).toBe(UNFILTERED_NOTICE);
+    });
+    it("shows when the source filter is rss", () => {
+      expect(unfilteredNotice({ q: "fed" }, "rss", { rows: [row("rss")], sources_status: up })).toBe(UNFILTERED_NOTICE);
+    });
+    it("stays hidden with no scope, no RSS rows, or GDELT healthy", () => {
+      expect(unfilteredNotice({}, "rss", { rows: [row("rss")], sources_status: down })).toBeNull();
+      expect(unfilteredNotice({ q: "fed" }, "all", { rows: [row("gdelt")], sources_status: down })).toBeNull();
+      expect(unfilteredNotice({ q: "fed" }, "all", { rows: [row("rss")], sources_status: up })).toBeNull();
+      expect(unfilteredNotice({ q: "fed" }, "all", undefined)).toBeNull();
+    });
   });
 });

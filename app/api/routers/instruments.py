@@ -486,6 +486,61 @@ def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
     return ok_val(value, SOURCE, as_of)
 
 
+def etf_value(fund: object, source: str, as_of: str) -> dict[str, dict]:
+    """DES ETF panel: each field is its own Val. Money and ratios stay strings."""
+
+    def one(v: object, why: str) -> dict:
+        return unavailable_val(why) if v is None else ok_val(str(v), source, as_of)
+
+    miss = f"not returned by {source}"
+    holdings = [
+        {"symbol": s, "name": n, "weight": str(w)} for s, n, w in fund.top_holdings
+    ]
+    sectors = [{"sector": k, "weight": str(w)} for k, w in fund.sector_weights]
+    return {
+        "expense_ratio": one(fund.expense_ratio, miss),
+        "aum": one(fund.aum, miss),
+        "nav": one(fund.nav, miss),
+        "premium_discount": one(
+            fund.premium_discount, "needs both last price and NAV from " + source
+        ),
+        "distribution_yield": one(fund.distribution_yield, miss),
+        "category": one(fund.category, miss),
+        "fund_family": one(fund.fund_family, miss),
+        "benchmark_index": unavailable_val(
+            f"{source} has no benchmark index field; no free source wired"
+        ),
+        "top_holdings": ok_val(holdings, source, as_of)
+        if holdings
+        else unavailable_val(f"no holdings returned by {source}"),
+        "sector_weights": ok_val(sectors, source, as_of)
+        if sectors
+        else unavailable_val(f"no sector weights returned by {source}"),
+    }
+
+
+@router.get("/{instrument_id}/etf", response_model=Val[dict])
+def instrument_etf(instrument_id: int, session: SessionDep) -> dict:
+    """ETF-specific DES metrics from Yahoo (yfinance, unofficial and delayed).
+
+    Not an ETF: unavailable. Premium/discount is computed here in Python from the
+    stored-as-returned last price and NAV; the browser only formats it. A field Yahoo
+    does not return is unavailable with a reason, never estimated.
+    """
+    from platform_data.adapters.yahoo_quote import SOURCE, lookup_fund
+
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    if inst.kind != "etf":
+        return unavailable_val("not an ETF")
+    fund = lookup_fund(inst.display_symbol)
+    if fund is None:
+        return unavailable_val(f"{SOURCE} returned no fund data for this symbol")
+    as_of = iso(fund.fetched_at)
+    return ok_val(etf_value(fund, SOURCE, as_of), SOURCE, as_of)
+
+
 @router.get("/{instrument_id}/locations", response_model=Val[dict])
 def instrument_locations(instrument_id: int, session: SessionDep) -> dict:
     """Company locations come from the GIS service (#355). Until it is

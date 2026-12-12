@@ -289,7 +289,7 @@ export function candleOption(p: CandleProps, theme: Theme) {
         data: p.bars.map(([, o, h, l, c]) => [num(o), num(c), num(l), num(h)]),
         itemStyle: { color: color.chart.s5, color0: color.chart.s4, borderColor: color.chart.s5, borderColor0: color.chart.s4 },
       },
-      ...(p.overlays ?? []).map((s) => ({ ...lineSeries(s, "category"), data: s.points.map(([, y]) => num(y)) })),
+      ...(p.overlays ?? []).map((s) => ({ ...lineSeries(s, "category"), data: s.points.map(([, y]) => (y === "" ? null : num(y))) })),
     ],
   };
 }

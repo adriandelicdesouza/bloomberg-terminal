@@ -22,6 +22,7 @@ from app.api.deps import SessionDep, iso, not_found
 from app.api.val import Val, ok_val, unavailable_val
 from app.api.valuation import confluence, runner
 from app.api.valuation.assumptions import FORECAST_YEARS, Unavailable, capm_wacc
+from app.api.valuation.audit import AUDIT_VS_PRIOR, TERMINAL_SHARE_WARN
 from app.api.valuation.history import annual_history
 from app.api.valuation.input_series import (
     DEFAULT_WINDOW,
@@ -41,8 +42,6 @@ router = APIRouter(prefix="/api/val", tags=["valuation"])
 D = Decimal
 SOURCE = "erp_engine"
 MILLION = D(1_000_000)
-AUDIT_VS_PRIOR = D("0.10")  # prior-run change flagged above 10% with no new filing
-TERMINAL_SHARE_WARN = D("0.75")
 
 
 def _instrument(session, instrument_id: int) -> Instrument:

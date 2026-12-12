@@ -6,7 +6,9 @@ import { fromWire } from "../../../api/val";
 import type { PageProps } from "../../../codes/registry";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { signOf } from "../../../design/ValueCell";
-import { greek, ivPct, price } from "../../../format";
+import { count, greek, ivPct, price } from "../../../format";
+import type { Val } from "../../../api/val";
+import { mapVal } from "../common";
 import { cssVar, z } from "../../../theme/tokens";
 import type { Command } from "../../../codes/route";
 import { useQueryParam, useRowNumbers } from "../../../shell/context";
@@ -84,10 +86,17 @@ export function ModelInputsPanel({ state, inputs }: { state: PanelState; inputs:
   );
 }
 
+/** Gaps are dollar amounts (2 dp); contract counts are whole numbers. Anything else prints as sent. */
+function summaryFormat(label: string): (s: string) => string {
+  if (/gap/i.test(label)) return price;
+  if (/contracts|rejected/i.test(label)) return count;
+  return (s) => s;
+}
+
 export function SummaryPanel({ state, rows }: { state: PanelState; rows: SummaryRow[] }) {
   const columns: Column<SummaryRow>[] = [
     { key: "label", label: "Measure", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
-    { key: "value", label: "Value", field: (r) => fromWire(r.value), format: (s) => s },
+    { key: "value", label: "Value", field: (r) => mapVal(fromWire(r.value) as Val<string>, summaryFormat(r.label)), format: (s) => s },
   ];
   return (
     <Panel title="Model vs Market Summary ▾" state={state} flex="1 1 320px">
