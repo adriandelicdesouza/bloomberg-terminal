@@ -14,6 +14,15 @@ export interface ResolveCtx {
 const err = (message: string): Command => ({ kind: "error", message });
 const unknown = (x: string) => err(`Unknown code ${x} (type HELP)`);
 
+const FX_CCY = new Set(["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "SEK", "NOK", "DKK", "MXN", "CNH", "SGD", "HKD", "ZAR", "BRL", "PLN", "TRY"]);
+
+/** "EURUSD" or "EUR/USD" when both halves are known currency codes and differ; else null. */
+export function fxPair(token: string): string | null {
+  const m = /^([A-Z]{3})\/?([A-Z]{3})$/.exec(token);
+  if (!m || m[1] === m[2] || !FX_CCY.has(m[1] as string) || !FX_CCY.has(m[2] as string)) return null;
+  return `${m[1]}${m[2]}`;
+}
+
 function nav(route: RouteCtx): Command {
   return { kind: "nav", route };
 }
@@ -104,6 +113,13 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
     }
     if (!entry.args && rest.length) return err(`${first} takes no arguments (type HELP)`);
     return nav({ kind: "global", code: entry.code, arg: rest.length ? rest.join(" ") : undefined, query: "" });
+  }
+
+  // 3b. FX pairs (EURUSD, EUR/USD): two known currency codes go to FX research, not a security lookup.
+  const pair = fxPair(toks.length === 1 ? first : "");
+  if (pair) {
+    const fx = reg.lookup("FX");
+    if (fx) return nav({ kind: "global", code: fx.code, arg: pair, query: "" });
   }
 
   // 4. Securities

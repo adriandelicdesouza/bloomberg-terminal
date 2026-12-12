@@ -86,7 +86,7 @@ export function holderRows(rows: HolderRow[]): HolderTableRow[] {
 }
 
 const HOLDER_COLUMNS: Column<HolderTableRow>[] = [
-  { key: "holder", label: "Holder", field: (r) => r.holder, format: plain, align: "left", colour: "none", sortable: true, sortAs: "text", link: (r) => r.url },
+  { key: "holder", label: "Holder", field: (r) => r.holder, format: plain, align: "left", colour: "none", sortable: true, sortAs: "text", link: (r) => r.url, newTab: true },
   { key: "shares", label: "Shares", field: (r) => r.shares, format: qty, sortable: true },
   { key: "pct", label: "% Out", field: (r) => r.pctOut, format: (s) => pct(s, "yield"), sortable: true },
   { key: "value", label: "Value USD", field: (r) => r.value, format: moneyAbbr, sortable: true },
