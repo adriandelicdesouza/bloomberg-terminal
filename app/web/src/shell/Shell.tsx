@@ -58,6 +58,8 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   const rows = useRef<Record<number, Command> | null>(null);
   const fields = useRef<number[] | null>(null);
   const exporter = useRef<(() => string) | null>(null);
+  // Each command takes a number. A lookup result is applied only if no newer command ran after it started (#595).
+  const commandSeq = useRef(0);
   const [recallPos, setRecallPos] = useState(-1);
 
   const sync = useCallback(() => store.set({ stack: [...model.stack], idx: model.idx, route: model.current?.route ?? store.get().route }), [model, store]);
@@ -81,6 +83,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
 
   const apply = useCallback(
     (command: Command): void => {
+      commandSeq.current += 1;
       const go = (cmd: Command): void => {
       switch (cmd.kind) {
         case "nav": {
@@ -125,7 +128,10 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
           return;
         case "lookup": {
           say(lookingUp(cmd.label), "info");
-          void lookup(cmd.ticker, cmd.exch).then((r) => go(afterLookup(cmd, r)));
+          const mine = commandSeq.current;
+          void lookup(cmd.ticker, cmd.exch).then((r) => {
+            if (mine === commandSeq.current) go(afterLookup(cmd, r));
+          });
           return;
         }
         case "error":
