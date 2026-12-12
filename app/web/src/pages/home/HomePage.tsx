@@ -10,7 +10,7 @@ function HeatCard() {
   return (
     <Panel title="HEAT · S&P 500" state={{ kind: "default" }} flex="1 1 100%">
       <div style={{ height: 560 }}>
-        <HeatPage />
+        <HeatPage embedded />
       </div>
     </Panel>
   );

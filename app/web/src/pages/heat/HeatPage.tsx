@@ -52,7 +52,7 @@ const UNSET_SECTOR = "Unclassified";
 const BOX = 1000;
 
 
-export function HeatPage(props: Partial<PageProps> = {}) {
+export function HeatPage(props: Partial<PageProps> & { embedded?: boolean } = {}) {
   void props;
   const [sector, setSector] = useState<string>("ALL");
   const [query, setQuery] = useState("");
@@ -170,7 +170,47 @@ export function HeatPage(props: Partial<PageProps> = {}) {
         <Notice text={`Quotes unavailable: ${quotes.data.reason}`} />
       )}
 
-      <div style={{ position: "relative", flex: 1, minHeight: 420, background: cssVar("bg.base"), border: `1px solid ${cssVar("border.divider")}` }}>
+      <div
+        style={{
+          position: "relative",
+          flex: 1,
+          minHeight: props.embedded ? 420 : "max(420px, calc(100vh - 170px))",
+          background: cssVar("bg.base"),
+          border: `1px solid ${cssVar("border.divider")}`,
+        }}
+      >
+        {grouped &&
+          layout.groups.map((g) => (
+            <div
+              key={`grp-${g.id}`}
+              style={{
+                position: "absolute",
+                left: `${(g.x / BOX) * 100}%`,
+                top: `${(g.y / BOX) * 100}%`,
+                width: `${(g.w / BOX) * 100}%`,
+                height: `${(g.h / BOX) * 100}%`,
+                border: `1px solid ${cssVar("border.divider")}`,
+                boxSizing: "border-box",
+                pointerEvents: "none",
+              }}
+            >
+              <span
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 2,
+                  padding: "0 3px",
+                  fontSize: 10,
+                  lineHeight: "12px",
+                  background: cssVar("bg.base"),
+                  color: cssVar("text.label"),
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {g.id}
+              </span>
+            </div>
+          ))}
         {layout.items.map((r) => {
           const c = byId.get(r.id);
           const q = c ? rowsBySymbol.get(c.yahoo_symbol) : undefined;

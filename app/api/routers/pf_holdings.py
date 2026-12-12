@@ -15,9 +15,11 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import select, text
 
+from app.api.db.models_market import PriceDaily
 from app.api.db.models_ref import Instrument
-from app.api.deps import SessionDep, unavailable
+from app.api.deps import SessionDep, iso, unavailable
 from app.api.routers.pf import overview
+from app.api.val import ok_val
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
 
@@ -99,6 +101,38 @@ def subgroup_of(kind: str, sector: str | None) -> str:
 
 
 @router.get("/holdings")
+def _day_change(session: SessionDep, ids: list[int]) -> dict[int, dict]:
+    """Percent change from the last two stored daily closes, per instrument.
+
+    Same basis as the market overview movers. Instruments with fewer than two
+    closes get no entry."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(
+            PriceDaily.instrument_id,
+            PriceDaily.trade_date,
+            PriceDaily.close,
+            PriceDaily.source,
+        )
+        .where(PriceDaily.instrument_id.in_(ids))
+        .order_by(PriceDaily.instrument_id, PriceDaily.trade_date.desc())
+    ).all()
+    latest: dict[int, list] = {}
+    for r in rows:
+        bucket = latest.setdefault(r.instrument_id, [])
+        if len(bucket) < 2:
+            bucket.append(r)
+    out: dict[int, dict] = {}
+    for iid, bucket in latest.items():
+        if len(bucket) < 2 or bucket[1].close == 0:
+            continue
+        last, prev = bucket[0], bucket[1]
+        chg = ((last.close / prev.close - 1) * 100).quantize(Decimal("0.01"))
+        out[iid] = ok_val(format(chg, "f"), last.source, iso(last.trade_date))
+    return out
+
+
 def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     ov = overview(session, account)
     if ov.get("status") == "unavailable":
@@ -111,6 +145,7 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     ids = [int(i["instrument_id"]) for i in items]
     names = _names(session, ids)
     classes = _classifications(session, ids)
+    day = _day_change(session, ids)
     rows: list[dict[str, Any]] = []
     mv_values: list[Decimal] = []
     all_marked = True
@@ -145,7 +180,12 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
                 "mv_usd": mv
                 if mv is not None
                 else unavailable("no mark stored for this instrument"),
-                "day_pnl_pct": unavailable("no prior-day mark stored"),
+                "day_pnl_pct": day.get(
+                    iid,
+                    unavailable(
+                        "fewer than two stored daily closes for this instrument"
+                    ),
+                ),
                 "total_pnl_pct": _total_pnl_pct(it),
                 "fv_gap_pct": unavailable("no fair value model stored"),
                 "tp": None,
