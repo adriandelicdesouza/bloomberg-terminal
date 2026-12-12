@@ -13,7 +13,14 @@ import pytest
 
 from app.worker import jobs
 from app.worker.config import load_schedule
-from app.worker.jobs import Job, TransientError, execute, last_slot, slot_key
+from app.worker.jobs import (
+    Job,
+    TransientError,
+    execute,
+    last_slot,
+    slot_key,
+    slot_trading_date,
+)
 
 DB_URL = os.environ.get("PF_TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not DB_URL, reason="set PF_TEST_DATABASE_URL")
@@ -25,7 +32,37 @@ def test_schedule_file_parses_and_names_known_jobs():
     s = load_schedule()
     assert s.timezone == TZ
     assert s.jobs["heartbeat"].cron == "*/15 * * * *"
+    assert s.jobs["chain_snapshot"].cron == "0 4 * * 2-6"
+    assert s.jobs["filings_check"].cron == "20 4 * * 2-6"
+    assert s.jobs["revalue_rescore"].cron == "45 4 * * 2-6"
+    assert s.jobs["digest"].cron == "30 5 * * 2-6"
+    assert s.jobs["econ_refresh"].cron == "45 5 * * *"
     assert set(s.jobs) <= set(jobs.REGISTRY)
+
+
+@pytest.mark.parametrize(
+    ("slot", "expected"),
+    [
+        # Tue-Sat 04:00-06:00 AM Toronto -> prior weekday (Mon-Fri).
+        (dt.datetime(2026, 12, 8, 4, 0, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 7)),
+        (dt.datetime(2026, 12, 9, 4, 20, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 8)),
+        (dt.datetime(2026, 12, 10, 4, 45, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 9)),
+        (dt.datetime(2026, 12, 11, 5, 30, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 10)),
+        (dt.datetime(2026, 12, 12, 5, 30, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 11)),
+        # Sun/Mon early morning -> Friday.
+        (dt.datetime(2026, 12, 13, 4, 0, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 11)),
+        (dt.datetime(2026, 12, 14, 4, 0, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 11)),
+        # Afternoon/evening slots -> same calendar day.
+        (dt.datetime(2026, 12, 7, 17, 45, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 7)),
+        (dt.datetime(2026, 12, 7, 23, 0, tzinfo=ZoneInfo(TZ)), dt.date(2026, 12, 7)),
+        # UTC input converts to Toronto first (09:00Z == 04:00 EST on Tue -> Mon).
+        (dt.datetime(2026, 12, 8, 9, 0, tzinfo=dt.UTC), dt.date(2026, 12, 7)),
+        # Summer EDT (08:00Z == 04:00 EDT on Tue 2026-07-07 -> Mon 2026-07-06).
+        (dt.datetime(2026, 7, 7, 8, 0, tzinfo=dt.UTC), dt.date(2026, 7, 6)),
+    ],
+)
+def test_slot_trading_date_resolves_overnight_to_prior_weekday(slot, expected):
+    assert slot_trading_date(slot) == expected
 
 
 def test_last_slot_is_in_toronto_time_across_dst():

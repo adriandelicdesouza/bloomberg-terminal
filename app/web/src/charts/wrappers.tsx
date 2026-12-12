@@ -35,7 +35,7 @@ const theme = buildTheme();
 export function lineTable(p: LineProps): DataTableSpec {
   const xs = [...new Set(p.series.flatMap((s) => s.points.map(([x]) => x)))];
   const byName = p.series.map((s) => new Map(s.points));
-  return { columns: ["x", ...p.series.map((s) => s.name)], rows: xs.map((x) => [x, ...byName.map((m) => { const v = m.get(x); return v === undefined ? "n/a" : p.yFormat(v); })]) };
+  return { columns: ["x", ...p.series.map((s) => s.name)], rows: xs.map((x) => [x, ...byName.map((m) => { const v = m.get(x); return v === undefined || v === "" ? "n/a" : p.yFormat(v); })]) };
 }
 
 export function LineChart(p: LineProps & Common) {

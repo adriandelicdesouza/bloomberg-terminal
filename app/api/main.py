@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.api import auth
+from app.api.mcp import mount_mcp
 from app.api.routers import (
     ai,
     alerts,
@@ -93,6 +94,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         val_statements,
     ):
         app.include_router(module.router)
+    mount_mcp(app)  # /mcp, guarded by the write_guard middleware (#153)
     # The React build is served last, so API routes always match first (#135).
     mount_spa(app, web_dist or DEFAULT_DIST)
     return app

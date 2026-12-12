@@ -197,6 +197,31 @@ export interface Locations {
   as_of?: string;
 }
 
+export interface EtfHolding {
+  symbol: string;
+  name: string | null;
+  weight: string;
+}
+
+export interface EtfSector {
+  sector: string;
+  weight: string;
+}
+
+export interface EtfMetrics {
+  expense_ratio: Val<string>;
+  aum: Val<string>;
+  nav: Val<string>;
+  premium_discount: Val<string>;
+  distribution_yield: Val<string>;
+  category: Val<string>;
+  fund_family: Val<string>;
+  benchmark_index: Val<string>;
+  top_holdings: Val<EtfHolding[]>;
+  sector_weights: Val<EtfSector[]>;
+  as_of?: string;
+}
+
 // DCF
 export type WhatIfUnit = "pct" | "x" | "usd" | "m" | "year";
 

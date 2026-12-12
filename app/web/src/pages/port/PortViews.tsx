@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { toVal, type Val } from "../../api/val";
 import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Column, type MenuItem, type PanelState } from "../../design";
-import { money, pct, pctChg, price, qty } from "../../format";
+import { compareDecimal, money, pct, pctChg, price, qty } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { asVal, missingVal } from "../shared/data";
 import { bucketBarLayout, pieLayout, type PieInput, type PieSlice, wedgePath } from "../../charts/pie";
@@ -264,15 +264,55 @@ function AllocPie({ label, items, onPick }: { label: string; items: PieInput[]; 
   );
 }
 
-export function AllocationPanel({ state, data, by, menu = [] }: { state: PanelState; data?: AllocationResponse; by: string; menu?: MenuItem[] }) {
+/** Target % cell: type a number 0-100 and press Enter or leave the field; empty clears the target. */
+function TargetInput({ row, onSet }: { row: AllocRow; onSet: (bucket: string, pct: string | null) => void }) {
+  const current = row.target_pct && row.target_pct.status === "ok" ? row.target_pct.value : "";
+  const commit = (raw: string) => {
+    const v = raw.trim();
+    if (v === current) return;
+    if (v !== "" && !/^\d{1,3}(\.\d{1,2})?$/.test(v)) return;
+    if (v !== "" && compareDecimal(v, "100") > 0) return;
+    onSet(row.bucket, v === "" ? null : v);
+  };
+  return (
+    <input
+      aria-label={`Target % for ${row.bucket}`}
+      defaultValue={current}
+      inputMode="decimal"
+      size={5}
+      placeholder="—"
+      style={{ font: "inherit", textAlign: "right", width: "5em" }}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
+      }}
+    />
+  );
+}
+
+export function AllocationPanel({
+  state,
+  data,
+  by,
+  menu = [],
+  onSetTarget,
+}: {
+  state: PanelState;
+  data?: AllocationResponse;
+  by: string;
+  menu?: MenuItem[];
+  onSetTarget?: (bucket: string, pct: string | null) => void;
+}) {
   const [picked, setPicked] = useState<string | null>(null);
   // The pie follows the drilldown: null shows the buckets, a bucket name shows its holdings.
   const [drilled, setDrilled] = useState<string | null>(null);
   const columns: Column<AllocRow>[] = [
     { key: "bucket", label: "Class", field: (r) => asVal(r.bucket), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
     { key: "current", label: "Curr", field: (r) => r.current_pct, format: (s) => pct(s) },
-    { key: "target", label: "Target", field: (r) => r.target_pct ?? missingVal("no target set"), format: (s) => pct(s) },
-    { key: "diff", label: "Diff", field: (r) => r.diff_pct ?? missingVal("no target set"), format: (s) => pctChg(s), colour: "sign" },
+    onSetTarget
+      ? { key: "target", label: "Target %", field: (r) => asVal(r.target_pct && r.target_pct.status === "ok" ? r.target_pct.value : ""), format: (s) => s, render: (r) => <TargetInput key={`${r.bucket}:${r.target_pct && r.target_pct.status === "ok" ? r.target_pct.value : ""}`} row={r} onSet={onSetTarget} /> }
+      : { key: "target", label: "Target", field: (r) => r.target_pct ?? missingVal("no target set"), format: (s) => pct(s) },
+    { key: "diff", label: "Diff %", field: (r) => r.diff_pct ?? missingVal("no target set"), format: (s) => pctChg(s), colour: "sign" },
   ];
   const memberColumns: Column<AllocMember>[] = [
     { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", command: (r) => r.link },
