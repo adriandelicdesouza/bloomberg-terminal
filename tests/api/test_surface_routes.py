@@ -645,3 +645,10 @@ def test_richcheap_empty_holdings_is_unavailable(client):
 def test_richcheap_rejects_unknown_universe(client):
     r = client.get("/api/surface/richcheap?universe=planets")
     assert r.status_code == 422
+
+
+def test_tenor_key_orders_by_length_not_alphabetically():
+    from app.api.routers.surface import _tenor_key
+
+    tenors = ["1Y", "6M", "1W", "3M", "1M", "2W"]
+    assert sorted(tenors, key=_tenor_key) == ["1W", "2W", "1M", "3M", "6M", "1Y"]

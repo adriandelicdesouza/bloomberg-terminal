@@ -4,7 +4,7 @@ import { useCallback } from "react";
 
 import type { Val } from "../../../api/val";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
-import { count, millions, price, ratio, pct, usdMillions } from "../../../format";
+import { count, price, ratio, pct, usdMillions } from "../../../format";
 import { cssVar } from "../../../theme/tokens";
 import type { PageProps } from "../../../codes/registry";
 import type { Command } from "../../../codes/route";
@@ -29,7 +29,21 @@ const plain = (s: string) => s;
 export function amountFormat(line: FaLine): (s: string) => string {
   if (PER_SHARE.test(`${line.key} ${line.label}`)) return price;
   // Share counts are counts, not dollars: shown as whole numbers. Dollar lines are converted to millions.
-  return SHARE_COUNT.test(`${line.key} ${line.label}`) ? (s) => millions(s) : usdMillions;
+  return SHARE_COUNT.test(`${line.key} ${line.label}`) ? count : usdMillions;
+}
+
+/** Header unit: dollar lines are shown in millions, so a bare "USD" becomes "USD m". */
+export function statementUnit(body: { unit: string; currency: string } | undefined | null): string {
+  if (!body) return "USD m";
+  return body.unit === body.currency ? `${body.currency} m` : `${body.unit} (${body.currency})`;
+}
+
+/** Row label with its unit when it is not the table's USD millions: per-share in USD, share counts in raw shares. */
+export function unitLabel(line: FaLine): string {
+  const k = `${line.key} ${line.label}`;
+  if (PER_SHARE.test(k)) return `${line.label} (USD per share)`;
+  if (SHARE_COUNT.test(k)) return `${line.label} (shares, raw)`;
+  return line.label;
 }
 
 const PER_SHARE = /per[ _-]?share|\beps\b/i;
@@ -55,8 +69,20 @@ const RATIO_FORMAT: Record<string, (s: string) => string> = {
   pct,
   ratio: (s) => ratio(s),
   multiple: (s) => ratio(s, true),
+  x: (s) => ratio(s, true),
   count9: (s) => `${count(s)}/9`,
 };
+
+const OWN_FORMAT: Record<string, (s: string) => string> = {
+  shares_outstanding: count,
+  institutional_shares: count,
+  insider_shares: count,
+  institutional_pct: pct,
+};
+
+export function ownershipRows(rows: { key: string; label: string; value: Val<string> }[]): { label: string; value: Val<string> }[] {
+  return rows.map((r) => ({ label: r.label, value: mapVal(r.value, OWN_FORMAT[r.key] ?? plain) }));
+}
 
 export function ratioRows(rows: RatioRow[]): { label: string; value: Val<string> }[] {
   return rows.map((r) => ({ label: r.label, value: mapVal(r.value, RATIO_FORMAT[r.format] ?? plain) }));
@@ -113,7 +139,7 @@ export function FaView({ period, statements, years = 5, flagsOpen = false, data,
               <div key={g}>
                 <p style={{ margin: "4px 8px 0", fontWeight: 700 }}>{STATEMENT_TITLE[g]}</p>
                 <DataTable
-                  columns={[{ key: "label", label: body ? `${body.unit} (${body.currency})` : "USD m", field: (r: FaLine) => ({ status: "ok", value: r.label, source: "", as_of: "" }), format: plain, align: "left" }, ...statementColumns(body?.periods ?? [])]}
+                  columns={[{ key: "label", label: statementUnit(body), field: (r: FaLine) => ({ status: "ok", value: unitLabel(r), source: "", as_of: "" }), format: plain, align: "left" }, ...statementColumns(body?.periods ?? [])]}
                   rows={gl}
                   caption={`${STATEMENT_TITLE[g]}, ${period}`}
                   rowNumberStart={first}
@@ -140,7 +166,7 @@ export function FaView({ period, statements, years = 5, flagsOpen = false, data,
         <Panel title="Ownership and Insiders (SEC 13F / Form 4) ▾" menu={[{ label: "Open OWN", command: "6" }]} state={panelState(ownership)}>
           <DataTable
             columns={RATIO_COLUMNS}
-            rows={ownRows.map((r) => ({ label: r.label, value: r.value }))}
+            rows={ownershipRows(ownRows)}
             caption="Ownership and insiders summary"
             rowNumberStart={41}
             emptyMessage="No ownership summary"

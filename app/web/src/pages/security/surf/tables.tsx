@@ -5,7 +5,7 @@
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { fromWire } from "../../../api/val";
 import type { Val } from "../../../api/val";
-import { date, greek, ivPct, price } from "../../../format";
+import { count, date, greek, ivPct, price } from "../../../format";
 import { text } from "../shared/state";
 import type { DividendsResponse, RowsResponse, PricesResponse } from "../shared/types";
 
@@ -111,7 +111,7 @@ export function PricesPanel({ state, data, expiry }: { state: PanelState; data: 
     { key: "ask", label: "Ask", field: (r) => val(r.ask), format: price },
     { key: "mid", label: "Mid", field: (r) => val(r.mid), format: price },
     { key: "last", label: "Last", field: (r) => val(r.last), format: price },
-    { key: "oi", label: "Open int", field: (r) => val(r.open_interest), format: (s) => s },
+    { key: "oi", label: "Open int", field: (r) => val(r.open_interest), format: count },
     { key: "quote", label: "Quote", field: (r) => val(r.quote_status), format: (s) => s, align: "left", colour: "none" },
   ];
   const s = responseState(data, state);

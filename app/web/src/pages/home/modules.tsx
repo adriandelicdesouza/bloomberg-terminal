@@ -182,9 +182,8 @@ export const HOME_MODULES: HomeModule[] = [
     staleTime: MINUTE,
     refetchInterval: 5 * MINUTE,
     render: (body) => {
-      const rows = ((body as { rows?: { name: string; enabled?: boolean; last_result: string | null }[] }).rows ?? []).filter(
-        (r) => r.enabled !== false,
-      );
+      // Same population as the JOBS page: every defined job, enabled or not (a disabled job never reads FAILED).
+      const rows = (body as { rows?: { name: string; last_result: string | null }[] }).rows ?? [];
       const failing = rows.filter((r) => r.last_result !== null && r.last_result.startsWith("FAILED"));
       if (rows.length === 0) return <Empty text="No jobs defined." />;
       return (

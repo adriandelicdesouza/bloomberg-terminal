@@ -2,8 +2,9 @@
 // not-built placeholder for sub-tabs whose bodies are blocked on owner decisions (#219-#221).
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { Heatmap } from "../../../charts";
-import { ivPct, pts, ratio } from "../../../format";
+import { greek, ivPct, pts, ratio } from "../../../format";
 import { fromWire, type Val } from "../../../api/val";
+import { mapVal } from "../common";
 import { naText, text, valState } from "../shared/state";
 import type { IvHvResponse, SurfaceGridResponse, TermResponse, TermPoint, SmilePoint } from "../shared/types";
 
@@ -68,16 +69,23 @@ export function TermPanel({ state, term }: { state: PanelState; term: TermRespon
   );
 }
 
+/** IV and HV are fractions (shown as %), the IV30/IV90 ratio has 2 dp, rank and percentile 1 dp. */
+function measureFormat(label: string): (s: string) => string {
+  if (/rank|percentile/i.test(label)) return (s) => greek(s, 1);
+  if (/\//.test(label)) return (s) => ratio(s);
+  return (s) => ivPct(s, 2);
+}
+
 export function IvHvPanel({ state, data }: { state: PanelState; data: IvHvResponse | undefined }) {
   const cols: Column<{ label: string; value: Val }>[] = [
     { key: "label", label: "Measure", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
-    { key: "value", label: "Current", field: (r) => fromWire(r.value), format: (s) => s },
+    { key: "value", label: "Current", field: (r) => r.value, format: (s) => s },
   ];
   return (
     <Panel title="Implied vs Realized · Lookback 1Y ▾" state={state} flex="2 1 380px">
       {state.kind === "default" && data && (
         <>
-          <DataTable columns={cols} rows={data.measures.map((m) => ({ label: m.label, value: fromWire(m.value) }))} caption="Implied vs realized" rowNumberStart={51} />
+          <DataTable columns={cols} rows={data.measures.map((m) => ({ label: m.label, value: mapVal(fromWire(m.value) as Val<string>, measureFormat(m.label)) }))} caption="Implied vs realized" rowNumberStart={51} />
           <p style={{ margin: "2px 8px", color: "inherit" }}>history starts at first stored snapshot</p>
         </>
       )}
