@@ -1,6 +1,6 @@
 // VOLS: Vol Screener (docs/spec/frontend/pages/VOLS.md). Rich/cheap rows across the universe.
 // Response types come from schema.gen.ts (GET /api/surface/richcheap).
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { RichCheapResponse as WireRichCheapResponse, RichCheapRow as WireRichCheapRow } from "../../api/schema.gen";
 import { fromWire, type Val } from "../../api/val";
@@ -9,7 +9,8 @@ import type { PageProps } from "../../codes/registry";
 import { count, date, ivPct, price, pts, ratio } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { loadedState, text, useLoaded } from "../shared/apiData";
-import { useExport } from "../../shell/context";
+import { useExport, useRowNumbers } from "../../shell/context";
+import type { Command } from "../../codes/route";
 import { downloadCsv, exportFilename, toCsv, valCsv } from "../../shell/export";
 
 /** The page's row model: every metric is a Val, converted from the generated wire row by toVolRow. */
@@ -81,10 +82,22 @@ export const SORT_WORDS: Record<string, string> = {
 export const UNIVERSES = ["all", "holdings", "watchlist", "both"] as const;
 export type Universe = (typeof UNIVERSES)[number];
 
+/** Row numbers 11-93 to the name's surface command. */
+export function volsRowMap(rows: RichCheapRow[]): Record<number, Command> {
+  const m: Record<number, Command> = {};
+  rows.slice(0, 83).forEach((r, i) => {
+    m[11 + i] = { kind: "nav", route: { kind: "security", sec: r.symbol, func: "SURF", query: "" } };
+  });
+  return m;
+}
+
 export function VolsView({ rows, asOf, filter, universe, sortWord = "IVR" }: { rows: RichCheapRow[]; asOf: string; filter: Filter; universe: string; sortWord?: string }) {
   const [sort, setSort] = useState<Sort>({ key: SORT_WORDS[sortWord] ?? "ivr", dir: "desc" });
   const shown = filterRows(rows, filter);
-  // 95) Export writes the visible rows as CSV, with the same columns as the table (#602).
+  // Rows 11-93 open the name's surface (NN typed on this page, issue 602).
+  const rowMap = useMemo(() => volsRowMap(shown), [shown]);
+  useRowNumbers(rowMap);
+  // 95) Export writes the visible rows as CSV, with the same columns as the table (issue 602).
   useExport(() => {
     const header = ["Symbol", ...COLUMNS.map((c) => c.label)];
     const body = shown.map((r) => [r.symbol, ...COLUMNS.map((c) => valCsv(c.field(r)))]);

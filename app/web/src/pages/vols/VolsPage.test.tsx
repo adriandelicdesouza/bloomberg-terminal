@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ShellContext, type ShellApi } from "../../shell/context";
-import { VolsView, type RichCheapRow } from "./VolsPage";
+import { VolsView, volsRowMap, type RichCheapRow } from "./VolsPage";
 
 const stubApi: ShellApi = {
   run: () => undefined,
@@ -47,5 +47,13 @@ describe("VolsView IV30 sort", () => {
     expect(html.indexOf("DDD")).toBeLessThan(html.indexOf("BBB"));
     expect(html.indexOf("BBB")).toBeLessThan(html.indexOf("AAA"));
     expect(html.indexOf("AAA")).toBeLessThan(html.indexOf("CCC"));
+  });
+});
+
+describe("VOLS row numbers (issue 602)", () => {
+  it("maps 11.. to each name's SURF page", () => {
+    const m = volsRowMap([row("AAPL", "20"), row("MSFT", "30")]);
+    expect(Object.keys(m)).toEqual(["11", "12"]);
+    expect(m[12]).toEqual({ kind: "nav", route: { kind: "security", sec: "MSFT", func: "SURF", query: "" } });
   });
 });
