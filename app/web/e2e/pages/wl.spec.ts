@@ -7,7 +7,7 @@ import { mockApi } from "../support/api";
 test("WL shows the API reason when the API is unavailable", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("WL");
   await line.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
@@ -18,7 +18,7 @@ test("WL shows the API reason when the API is unavailable", async ({ page }) => 
 test("WL with a bad argument shows the usage message", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("WL FOO");
   await line.press("Enter");
   await expect(page.getByText("WL expects ADD <TICKER> or DEL <TICKER> (type HELP)")).toBeVisible();
@@ -27,7 +27,7 @@ test("WL with a bad argument shows the usage message", async ({ page }) => {
 test("WL shows the Security and Tags fields", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("WL");
   await line.press("Enter");
   await expect(page.getByRole("textbox", { name: "Security" })).toBeVisible();

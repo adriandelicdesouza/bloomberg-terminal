@@ -7,7 +7,7 @@ import { mockApi } from "../support/api";
 test("typing OWN inside AAPL opens the ownership page", async ({ page }) => {
   await mockApi(page);
   await page.goto("/AAPL");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("OWN");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/AAPL\/OWN/);

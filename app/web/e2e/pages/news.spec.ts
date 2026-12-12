@@ -29,7 +29,7 @@ async function mockNews(page: Page, count: number) {
 }
 
 async function type(page: Page, text: string) {
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill(text);
   await line.press("Enter");
 }

@@ -7,7 +7,7 @@ import { mockApi } from "../support/api";
 test("typing ECO opens the page", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("ECO");
   await line.press("Enter");
   await expect(page).toHaveURL(/ECO(\?|$)/);

@@ -11,7 +11,7 @@ const resolveWith = (page: Page, matches: object[]) =>
 
 async function typeOnHelp(page: Page, text: string) {
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill(text);
   await line.press("Enter");
 }
