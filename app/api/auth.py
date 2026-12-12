@@ -112,9 +112,17 @@ def direct_from_trusted_network(client_host: str | None, headers) -> bool:
     return any(ip in net for net in TRUSTED_NETS)
 
 
+def is_mcp_path(path: str) -> bool:
+    return path == "/mcp" or path.startswith("/mcp/")
+
+
 def check(method: str, path: str, client_host: str | None, headers) -> tuple[bool, str]:
-    """(allowed, reason). `reason` names the rule that allowed or refused it."""
-    if not needs_write_auth(method, path):
+    """(allowed, reason). `reason` names the rule that allowed or refused it.
+
+    The MCP endpoint (#153) is not open: every method needs the same credentials
+    as a write (token, direct trusted network, or Cloudflare Access).
+    """
+    if not (is_mcp_path(path) or needs_write_auth(method, path)):
         return True, "open"
     expected = configured_token()
     got = presented_token(headers)
