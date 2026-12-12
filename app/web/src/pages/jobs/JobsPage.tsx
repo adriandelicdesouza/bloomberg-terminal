@@ -48,6 +48,7 @@ export function ScheduledJobs({
           <table>
             <thead>
               <tr>
+                <th scope="col">#</th>
                 <th scope="col">Job</th>
                 <th scope="col">Schedule (ET)</th>
                 <th scope="col">Last Run</th>
