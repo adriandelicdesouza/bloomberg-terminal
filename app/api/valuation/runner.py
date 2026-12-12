@@ -94,11 +94,24 @@ def engine_inputs(
         valuation_date=max(today, a.balance_sheet_date),
         convention=Convention.END_OF_PERIOD,
         # Opening NWC at the same share of revenue, as the classic DCF adapter does.
+        # Reported opening lines feed the balance sheet only. FCFF uses the NWC basis
+        # above, so these change cash, interest and net income, never the FCFF value.
         operating=Operating(
-            revenue_0=a.revenue_0, nwc_0=a.revenue_0 * a.nwc_pct, years=years
+            revenue_0=a.revenue_0,
+            nwc_0=a.revenue_0 * a.nwc_pct,
+            years=years,
+            debt_0=a.debt,
+            cost_of_debt=a.rf + a.spread,
+            cash_0=a.cash,
+            ppe_net_0=a.ppe_net,
+            equity_0=a.equity,
         ),
         terminal=Terminal(TerminalForm.SIMPLE_STEADY_NWC, a.terminal_g),
-        shares=Shares(a.shares, a.shares_date),
+        shares=Shares(
+            a.shares,
+            a.shares_date,
+            reported_diluted_weighted=a.reported_diluted_shares,
+        ),
         discount_rates=(a.wacc,),
         cost_of_equity=a.ke,
         bridge=Bridge(cash=a.cash, debt=a.debt),

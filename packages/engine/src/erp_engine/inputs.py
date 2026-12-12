@@ -112,6 +112,16 @@ class Operating:
     # charged on the opening balance. Interest changes net income and cash, never FCFF.
     debt_0: Decimal = Decimal(0)
     cost_of_debt: Decimal = Decimal(0)
+    # Reported opening balance sheet (spec 13). Every line is optional: when all are None
+    # the opening balance sheet is built from nwc_0 and debt_0 alone, as before. A line
+    # given is used as reported; a residual gap becomes an explicit balancing plug.
+    cash_0: Decimal | None = None
+    ppe_net_0: Decimal | None = None
+    other_noncurrent_assets_0: Decimal | None = None
+    operating_current_assets_0: Decimal | None = None
+    operating_current_liabilities_0: Decimal | None = None
+    other_liabilities_0: Decimal | None = None
+    equity_0: Decimal | None = None
 
 
 YEAR_DRIVER_FIELDS: frozenset[str] = frozenset(

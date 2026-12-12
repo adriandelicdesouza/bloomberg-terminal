@@ -63,9 +63,29 @@ class ValuationResult:
         return self.pv_terminal / (self.sum_pv_flows + self.pv_terminal)
 
 
+# Opening balance-sheet lines added after the golden hashes were pinned (spec 13). They
+# are left out of the canonical form while unset, so an input that does not use them
+# keeps its hash. Setting one changes the hash, as any input change must.
+_OPTIONAL_UNSET_OMITTED = frozenset(
+    {
+        "cash_0",
+        "ppe_net_0",
+        "other_noncurrent_assets_0",
+        "operating_current_assets_0",
+        "operating_current_liabilities_0",
+        "other_liabilities_0",
+        "equity_0",
+    }
+)
+
+
 def _canonical(obj: Any) -> Any:
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-        return {f.name: _canonical(getattr(obj, f.name)) for f in dataclasses.fields(obj)}
+        return {
+            f.name: _canonical(getattr(obj, f.name))
+            for f in dataclasses.fields(obj)
+            if not (f.name in _OPTIONAL_UNSET_OMITTED and getattr(obj, f.name) is None)
+        }
     if isinstance(obj, (list, tuple)):
         return [_canonical(x) for x in obj]
     if isinstance(obj, dict):

@@ -20,6 +20,7 @@ from erp_engine.wacc import (
     ErpBasis,
     blume,
     cost_of_equity,
+    synthetic_spread,
     weighted_average_cost_of_capital,
 )
 
@@ -36,7 +37,28 @@ STATUTORY_TAX = D("0.21")  # US federal rate, used only when no history is usabl
 TERMINAL_G_CAP = D("0.025")
 TERMINAL_G_FLOOR = D("0.01")
 BETA_BOUNDS = (D("0.5"), D("2.0"))
-CREDIT_SPREAD = D("0.015")  # flat spread over the risk-free rate: an assumption
+CREDIT_SPREAD = D("0.015")  # flat fallback spread, used only when no coverage is usable
+# Damodaran-style large-cap interest-coverage schedule: (minimum EBIT/interest, spread).
+# Ascending by minimum; the last row whose minimum the coverage meets applies. These are
+# approximate rows from the published large-firm table, not a fetched source. They are
+# shown in the run's notes and should be checked against the current published table.
+DEFAULT_SPREAD_TABLE: tuple[tuple[D, D], ...] = (
+    (D("-1000"), D("0.1200")),
+    (D("0.2"), D("0.1000")),
+    (D("0.5"), D("0.0800")),
+    (D("0.8"), D("0.0600")),
+    (D("1.25"), D("0.0475")),
+    (D("1.5"), D("0.0400")),
+    (D("1.75"), D("0.0325")),
+    (D("2.0"), D("0.0300")),
+    (D("2.25"), D("0.0250")),
+    (D("2.5"), D("0.0225")),
+    (D("3.0"), D("0.0200")),
+    (D("4.25"), D("0.0150")),
+    (D("5.5"), D("0.0120")),
+    (D("6.5"), D("0.0100")),
+    (D("8.5"), D("0.0078")),
+)
 MAX_DEBT_WEIGHT = D("0.5")
 
 
@@ -91,6 +113,14 @@ class Assumptions:
     price: D | None
     notes: tuple[Note, ...] = field(default_factory=tuple)
     flags: tuple[str, ...] = field(default_factory=tuple)
+    # Reported opening balance-sheet lines (None when the filings do not report them).
+    ppe_net: D | None = None
+    equity: D | None = None
+    total_assets: D | None = None
+    total_liabilities: D | None = None
+    operating_current_assets: D | None = None
+    operating_current_liabilities: D | None = None
+    reported_diluted_shares: D | None = None
 
     def with_overrides(self, **kw: D) -> Assumptions:
         return replace(self, **kw)
@@ -149,11 +179,61 @@ def adjusted_beta(raw: D | None) -> tuple[D, str]:
     return adj, f"Yahoo 5y monthly beta {raw:.3f}, Blume-adjusted, held to 0.5-2.0"
 
 
+def _operating_ca(y: Year) -> D | None:
+    """Current assets less cash and short-term investments (the NWC basis)."""
+    ca = y.get("current_assets")
+    if ca is None or y.get("cash") is None:
+        return None
+    return ca - y.get("cash") - (y.get("sti") or D(0))
+
+
+def _operating_cl(y: Year) -> D | None:
+    """Current liabilities less short-term debt and commercial paper."""
+    cl = y.get("current_liabilities")
+    if cl is None:
+        return None
+    return cl - (y.get("debt_current") or D(0)) - (y.get("commercial_paper") or D(0))
+
+
+def _credit_spread(latest: Year, flags: list[str]) -> tuple[D, str, str]:
+    """(spread, source, rule). Coverage = EBIT / interest expense from the latest year.
+
+    The schedule is used only when EBIT is positive and interest expense is positive;
+    otherwise the flat fallback applies and ``spread_defaulted`` is flagged."""
+    ebit = latest.get("ebit")
+    interest = latest.get("interest_expense")
+    if ebit is None or interest is None or interest <= 0 or ebit <= 0:
+        flags.append("spread_defaulted")
+        why = (
+            "interest expense not reported"
+            if interest is None
+            else "interest expense is zero"
+            if interest == 0
+            else "interest expense is negative"
+            if interest < 0
+            else "operating income is not positive"
+        )
+        return (
+            CREDIT_SPREAD,
+            "assumption",
+            f"flat fallback {CREDIT_SPREAD}; {why} so interest coverage is not usable",
+        )
+    coverage = ebit / interest
+    spread = synthetic_spread(coverage, DEFAULT_SPREAD_TABLE)
+    return (
+        spread,
+        "Damodaran-style coverage schedule (approximate)",
+        f"interest coverage {coverage.quantize(D('0.01'))}x (EBIT / interest expense, "
+        "latest year) mapped to the large-cap spread table",
+    )
+
+
 def derive(
     years: list[Year],
     shares: tuple[D, dt.date, str] | None,
     market: Market,
     today: dt.date,
+    reported_diluted_shares: D | None = None,
 ) -> Assumptions:
     """Build the assumptions or raise :class:`Unavailable` with the reason."""
     if len(years) < CAGR_YEARS + 1:
@@ -262,9 +342,18 @@ def derive(
         tax_rule = "no usable tax history; US federal statutory rate assumed"
     note("tax", "Tax rate", tax, sec, as_of, tax_rule)
 
-    capex_ratios = [
-        r for y in years if (r := _ratio(y.get("capex"), y.get("revenue"))) is not None
-    ]
+    # Capex is a cash outflow. Some XBRL facts carry it negative; the magnitude is used
+    # so the driver is never negative, and the sign flip is flagged.
+    capex_ratios: list[D] = []
+    for y in years:
+        capex = y.get("capex")
+        if capex is not None and capex < 0:
+            if "capex_sign_normalized" not in flags:
+                flags.append("capex_sign_normalized")
+        if (
+            r := _ratio(None if capex is None else abs(capex), y.get("revenue"))
+        ) is not None:
+            capex_ratios.append(r)
     if not capex_ratios:
         raise Unavailable("no capital expenditure reported")
     capex_pct = _median(capex_ratios) or D(0)
@@ -274,7 +363,7 @@ def derive(
         capex_pct,
         sec,
         as_of,
-        f"median of {len(capex_ratios)} annual ratios",
+        f"median of {len(capex_ratios)} annual ratios of |capex| / revenue",
     )
 
     da_ratios = [
@@ -343,13 +432,15 @@ def derive(
         "cash + marketable securities",
     )
 
+    spread, spread_source, spread_rule = _credit_spread(latest, flags)
+
     beta, beta_rule = adjusted_beta(market.beta_raw)
     if market.beta_raw is None:
         flags.append("beta_assumed")
     market_cap = market.price * shares[0]
     try:
         ke, wacc, wacc_flags = capm_wacc(
-            market.rf, beta, market.erp, CREDIT_SPREAD, tax, market_cap, debt
+            market.rf, beta, market.erp, spread, tax, market_cap, debt
         )
     except EngineError as exc:
         raise Unavailable(f"discount rate could not be built: {exc}") from exc
@@ -371,14 +462,7 @@ def derive(
         "latest year-end value",
     )
     note("beta", "Beta", beta, "Yahoo (unofficial)", today.isoformat(), beta_rule)
-    note(
-        "spread",
-        "Credit spread",
-        CREDIT_SPREAD,
-        "assumption",
-        today.isoformat(),
-        "flat spread over risk-free; no rating source yet",
-    )
+    note("spread", "Credit spread", spread, spread_source, as_of, spread_rule)
     note(
         "ke",
         "Cost of equity",
@@ -407,7 +491,7 @@ def derive(
         rf=market.rf,
         beta=beta,
         erp=market.erp,
-        spread=CREDIT_SPREAD,
+        spread=spread,
         ke=ke,
         wacc=wacc,
         cash=cash + sti,
@@ -418,4 +502,11 @@ def derive(
         price=market.price,
         notes=tuple(notes),
         flags=tuple(flags),
+        ppe_net=latest.get("ppe_net"),
+        equity=latest.get("equity"),
+        total_assets=latest.get("total_assets"),
+        total_liabilities=latest.get("total_liabilities"),
+        operating_current_assets=_operating_ca(latest),
+        operating_current_liabilities=_operating_cl(latest),
+        reported_diluted_shares=reported_diluted_shares,
     )

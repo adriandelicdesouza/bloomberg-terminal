@@ -131,7 +131,18 @@ def project_with_statements(
             )
         )
     # The three-statement roll validates every year and yields the FCFF inputs.
-    statements = roll(Opening.from_nwc(op.nwc_0, op.debt_0), flows)
+    opening = Opening.from_balance_sheet(
+        nwc_0=op.nwc_0,
+        debt_0=op.debt_0,
+        cash_0=op.cash_0,
+        ppe_net_0=op.ppe_net_0,
+        other_noncurrent_assets_0=op.other_noncurrent_assets_0,
+        operating_current_assets_0=op.operating_current_assets_0,
+        operating_current_liabilities_0=op.operating_current_liabilities_0,
+        other_liabilities_0=op.other_liabilities_0,
+        equity_0=op.equity_0,
+    )
+    statements = roll(opening, flows)
     out: list[ForecastYear] = []
     for k, (f, st) in enumerate(zip(flows, statements, strict=True), start=1):
         fy = ForecastYear(

@@ -70,3 +70,9 @@ Adrian's answers, in his words where it matters:
 - Cash ties out.
 - A three-statement run that holds every line flat reproduces the existing driver forecast (no change in engine values).
 - Engine golden values change only with a version bump ([08](08-testing-and-ci.md)).
+
+## Implementation notes (2026-12-12, valuation hardening)
+
+- The engine's opening balance sheet takes reported lines through `Opening.from_balance_sheet`. Unset lines fall back to `Opening.from_nwc`. Any residual gap is an explicit balancing plug on `other_noncurrent_assets` (claims surplus) or `other_liabilities` (assets surplus). It is never booked to cash, debt or the operating lines.
+- The app passes debt, the cost of debt (risk-free plus spread), cash, PP&E and equity into `Operating`. Interest now reduces net income and cash. FCFF stays unlevered, and the engine's per-share value does not change with these lines (tested).
+- Operating NWC keeps the NWC-ratio basis used by the forecast, so FCFF is unchanged.
