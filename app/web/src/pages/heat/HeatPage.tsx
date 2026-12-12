@@ -192,6 +192,8 @@ export function HeatPage(props: Partial<PageProps> & { embedded?: boolean } = {}
                 border: `1px solid ${cssVar("border.divider")}`,
                 boxSizing: "border-box",
                 pointerEvents: "none",
+                // Item tiles fill the group rect and paint over its edge; lift the group outline above them.
+                zIndex: 1,
               }}
             >
               <span
