@@ -6,7 +6,7 @@ import { mockApi } from "../support/api";
 test("typing HOME opens the home page with its modules", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("HOME");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/HOME/);

@@ -171,6 +171,15 @@ export const CODES: CodeEntry[] = [
     page: lazy(() => import("../pages/security/fa/FaPage")),
   }),
   entry({
+    code: "FILINGS",
+    scope: "security",
+    title: "SEC Filings",
+    context: secContext,
+    strip: "quote",
+    help: "10-K, 10-Q and 8-K filings with EDGAR links",
+    page: lazy(() => import("../pages/security/filings/FilingsPage")),
+  }),
+  entry({
     code: "OWN",
     scope: "security",
     tab: 6,

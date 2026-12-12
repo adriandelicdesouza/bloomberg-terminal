@@ -62,6 +62,7 @@ export function statementColumns(periods: string[]): Column<FaLine>[] {
     field: (row: FaLine) => cellVal(row.cells[p], amountFormat(row)),
     format: plain,
     link: (row: FaLine) => row.cells[p]?.filing_url,
+    newTab: true,
   }));
 }
 

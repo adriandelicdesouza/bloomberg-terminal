@@ -7,7 +7,7 @@ import { mockApi } from "../support/api";
 test("typing GP inside AAPL opens the price graph", async ({ page }) => {
   await mockApi(page);
   await page.goto("/AAPL");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("GP");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/AAPL\/GP/);
@@ -42,7 +42,7 @@ test("AAPL GP draws the price graph on open, without typing", async ({ page }) =
   // Opened the way a user opens it: from the security page, through the command line, with no
   // further input after Enter (the report says the graph only appeared after a keypress).
   await page.goto("/AAPL");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("GP");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/AAPL\/GP/);

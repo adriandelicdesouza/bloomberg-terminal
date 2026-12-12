@@ -18,7 +18,7 @@ const resolveOne = (page: Page) =>
 
 async function openTrd(page: Page) {
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("TRD");
   await line.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Trades and Orders");

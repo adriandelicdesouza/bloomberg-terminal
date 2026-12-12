@@ -4,21 +4,27 @@ import type { Registry } from "../codes/registry";
 import { url, type RouteCtx } from "../codes/route";
 import { cssVar } from "../theme/tokens";
 import type { HistoryEntry } from "./history";
+import type { Suggestion } from "./suggest";
 
 export interface CommandLineProps {
   value: string;
   onChange: (v: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   message: { text: string; kind: "error" | "info" } | null;
+  /** Autocomplete matches for the line (empty: no dropdown) and the highlighted one (-1: none). */
+  suggestions?: Suggestion[];
+  active?: number;
+  onPick?: (s: Suggestion) => void;
 }
 
-/** The only global navigation (D17). No placeholder, no autocomplete. */
+/** The only global navigation (D17). No placeholder; the dropdown lists matches as you type. */
 export const CommandLine = forwardRef<HTMLInputElement, CommandLineProps>(function CommandLine(
-  { value, onChange, onKeyDown, message },
+  { value, onChange, onKeyDown, message, suggestions = [], active = -1, onPick },
   ref,
 ) {
+  const open = suggestions.length > 0;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "2px 8px", borderBottom: `1px solid ${cssVar("border.divider")}` }}>
+    <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "6px", padding: "2px 8px", borderBottom: `1px solid ${cssVar("border.divider")}` }}>
       <label htmlFor="cmdline" style={{ color: cssVar("text.label"), fontWeight: 700 }}>
         &gt;
       </label>
@@ -31,6 +37,11 @@ export const CommandLine = forwardRef<HTMLInputElement, CommandLineProps>(functi
         autoComplete="off"
         spellCheck={false}
         aria-label="Terminal command line"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="cmdline-suggestions"
+        aria-autocomplete="list"
+        aria-activedescendant={open && active >= 0 ? `cmdline-opt-${active}` : undefined}
         style={{
           flex: 1,
           background: cssVar("bg.base"),
@@ -44,6 +55,32 @@ export const CommandLine = forwardRef<HTMLInputElement, CommandLineProps>(functi
         }}
       />
       <MessageArea message={message} />
+      {open && (
+        <ul
+          id="cmdline-suggestions"
+          role="listbox"
+          aria-label="Suggestions"
+          style={{ position: "absolute", top: "100%", left: 8, right: 8, margin: 0, padding: 0, listStyle: "none", zIndex: 50, background: cssVar("bg.base"), border: `1px solid ${cssVar("border.divider")}` }}
+        >
+          {suggestions.map((s, i) => (
+            <li
+              key={`${s.kind}-${s.fill}`}
+              id={`cmdline-opt-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onPick?.(s);
+              }}
+              style={{ display: "flex", gap: "12px", padding: "1px 8px", cursor: "pointer", fontWeight: i === active ? 700 : 400, color: cssVar(i === active ? "text.value" : "text.label") }}
+            >
+              <span style={{ minWidth: "9ch" }}>{s.label}</span>
+              <span style={{ flex: 1 }}>{s.detail}</span>
+              <span>{s.kind}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 });
