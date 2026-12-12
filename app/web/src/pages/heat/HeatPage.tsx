@@ -21,9 +21,8 @@ export interface ConstituentRow {
 
 /** PROPOSED: the market-data constituents body is not in schema.gen.ts yet. */
 interface ConstituentsBody {
-  index: string;
-  count: number;
-  constituents: ConstituentRow[];
+  status: string;
+  value: { index: string; count: number; constituents: ConstituentRow[] };
 }
 
 /** PROPOSED: the quotes body is not in schema.gen.ts yet. Decimal values arrive as strings. */
@@ -68,7 +67,7 @@ export function HeatPage(props: PageProps) {
     60 * 60 * 1000,
     15_000,
   );
-  const constituents = cons.data?.kind === "ok" ? cons.data.data.constituents : null;
+  const constituents = cons.data?.kind === "ok" ? cons.data.data.value.constituents : null;
   const symbols = constituents?.map((c) => c.yahoo_symbol).join(",") ?? "";
 
   const quotes = useLoaded<QuotesBody>(
