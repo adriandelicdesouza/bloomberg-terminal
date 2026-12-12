@@ -199,6 +199,53 @@ def scan_dataset(
     return out
 
 
+_SUFFIXES: Final = frozenset(
+    "INC CORP CORPORATION CO COMPANY LTD LIMITED PLC LLC LP NV SA AG THE".split()
+)
+_MIN_NAME_ROWS: Final = 3
+_MIN_NAME_SHARE: Final = Decimal("0.8")
+
+
+def normalize_issuer(name: str) -> str:
+    """Upper-case, punctuation-free issuer name without corporate suffixes."""
+    tokens = re.sub(r"[^A-Z0-9 ]", " ", name.upper()).split()
+    return " ".join(t for t in tokens if t not in _SUFFIXES)
+
+
+def find_cusip_by_issuer(zip_path: Path, issuer_name: str) -> tuple[str, int] | None:
+    """CUSIP the 13F filers use for ``issuer_name``, or None when it is not clear.
+
+    A derived link, not a fact from the SEC: an INFOTABLE line matches when its
+    normalised ``NAMEOFISSUER`` equals the normalised name. The answer is returned
+    only when at least ``_MIN_NAME_ROWS`` lines match and one valid CUSIP holds at
+    least 80% of them (a name shared by several securities stays unresolved, never
+    guessed). Returns ``(cusip, matching_rows)``.
+    """
+    wanted = normalize_issuer(issuer_name)
+    if not wanted:
+        return None
+    counts: dict[str, int] = {}
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            members = _members(zf)
+            for r in _rows(zf, members["INFOTABLE"], INFOTABLE_COLS):
+                cusip = r["CUSIP"].upper()
+                if (
+                    _CUSIP.fullmatch(cusip)
+                    and normalize_issuer(r["NAMEOFISSUER"]) == wanted
+                ):
+                    counts[cusip] = counts.get(cusip, 0) + 1
+    except zipfile.BadZipFile as exc:
+        raise _error(ErrorKind.BAD_DATA, f"data set is not a ZIP: {exc}") from exc
+    total = sum(counts.values())
+    if total < _MIN_NAME_ROWS:
+        return None
+    cusip, n = max(counts.items(), key=lambda kv: kv[1])
+    if Decimal(n) / Decimal(total) < _MIN_NAME_SHARE:
+        return None
+    return cusip, total
+
+
 class Form13FSource:
     """OwnershipSource.holdings_13f over one SEC 13F data set.
 
@@ -261,3 +308,8 @@ class Form13FSource:
             return Err(exc)
         except Exception as exc:  # convert anything unexpected at the boundary
             return Err(_error(ErrorKind.BAD_DATA, f"unexpected: {exc!r}"))
+
+    def resolve_cusip(self, issuer_name: str) -> tuple[str, int] | None:
+        """Derive the CUSIP from the data set by issuer name (not SEC-stated)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            return find_cusip_by_issuer(self._dataset(Path(tmp)), issuer_name)

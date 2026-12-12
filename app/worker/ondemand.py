@@ -27,7 +27,7 @@ from app.worker.config import conninfo
 
 TZ = ZoneInfo("America/Toronto")
 HISTORY_DAYS = 400
-SECTIONS = ("prices", "facts", "chain")
+SECTIONS = ("prices", "facts", "chain", "ownership")
 
 RETRY_AFTER_S = 600.0
 _failed: dict[tuple[int, str], tuple[float, str]] = {}
@@ -184,7 +184,37 @@ def _sec_tickers(env: dict[str, str]) -> dict[str, str]:
     return SecProvider(user_agent=agent).company_tickers()
 
 
+def _has_ownership(conn: psycopg.Connection, instrument_id: int) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM fin.insider_tx WHERE instrument_id = %s)"
+            " OR EXISTS (SELECT 1 FROM fin.holdings_13f WHERE instrument_id = %s)",
+            (instrument_id, instrument_id),
+        )
+        return bool(cur.fetchone()[0])
+
+
+def _load_ownership(conn: psycopg.Connection, instrument_id: int) -> str | None:
+    from app.worker import ownership
+
+    env = _env()
+    store_ciks(conn, [instrument_id], _sec_tickers(env))
+    conn.commit()
+    ownership.run_ownership(
+        conn,
+        ownership.sec_source(),
+        {"only": [instrument_id]},
+        env,
+        dt.datetime.now(dt.UTC),
+    )
+    conn.commit()
+    if not _has_ownership(conn, instrument_id):
+        return "no Form 4 or 13F rows found for this company (no CIK, or none filed)"
+    return None
+
+
 _LOADERS: dict[str, Callable[[psycopg.Connection, int], str | None]] = {
+    "ownership": _load_ownership,
     "prices": _load_prices,
     "facts": _load_facts,
     "chain": _load_chain,
@@ -219,6 +249,8 @@ def _ensure_once(section: str, instrument_id: int) -> Loaded:
             if section == "prices" and _has_prices(conn, instrument_id):
                 return Loaded(section, True)
             if section == "facts" and _has_facts(conn, instrument_id):
+                return Loaded(section, True)
+            if section == "ownership" and _has_ownership(conn, instrument_id):
                 return Loaded(section, True)
             if section == "chain" and _has_chain(conn, instrument_id):
                 return Loaded(section, True)
