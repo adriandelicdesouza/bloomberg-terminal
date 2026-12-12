@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 
 import { money } from "../../format";
+import { plotNumber } from "../../charts/geometry";
 
 export interface HomeModule {
   key: string;
@@ -97,8 +98,43 @@ export const HOME_MODULES: HomeModule[] = [
       if (movers.length === 0) return <Empty text="No movers stored yet." />;
       return (
         <div>
-          {movers.slice(0, 8).map((m) => (
+          {[...movers].sort((a, b) => (plotNumber(b.chg_pct.value) ?? 0) - (plotNumber(a.chg_pct.value) ?? 0)).slice(0, 8).map((m) => (
             <Line key={m.symbol} label={m.symbol} value={m.chg_pct.value ? `${m.chg_pct.value}%` : "n/a"} />
+          ))}
+        </div>
+      );
+    },
+  },
+  {
+    key: "holdings-movers",
+    title: "Holdings: top gainers and losers",
+    url: "/api/pf/holdings",
+    staleTime: MINUTE,
+    refetchInterval: 5 * MINUTE,
+    render: (body) => {
+      type HoldingRow = { display_name?: string; day_pnl_pct?: { status?: string; value?: string; reason?: string } };
+      const rows = (body as { rows?: HoldingRow[] } | undefined)?.rows ?? [];
+      const priced = rows.flatMap((r) =>
+        r.day_pnl_pct?.status === "ok" && r.day_pnl_pct.value != null
+          ? [{ name: r.display_name ?? "", pct: r.day_pnl_pct.value, num: plotNumber(r.day_pnl_pct.value) ?? 0 }]
+          : [],
+      );
+      if (priced.length === 0) {
+        const why = rows.find((r) => r.day_pnl_pct?.reason)?.day_pnl_pct?.reason ?? "no day change stored";
+        return <Empty text={`No day change for holdings: ${why}.`} />;
+      }
+      const sorted = [...priced].sort((a, b) => b.num - a.num);
+      const gainers = sorted.filter((r) => r.num >= 0).slice(0, 3);
+      const losers = sorted.filter((r) => r.num < 0).slice(-3).reverse();
+      return (
+        <div>
+          <p style={{ margin: "2px 8px", color: "var(--text-muted)" }}>Gainers</p>
+          {gainers.map((r) => (
+            <Line key={`g-${r.name}`} label={r.name} value={`${r.pct}%`} />
+          ))}
+          <p style={{ margin: "2px 8px", color: "var(--text-muted)" }}>Losers</p>
+          {losers.map((r) => (
+            <Line key={`l-${r.name}`} label={r.name} value={`${r.pct}%`} />
           ))}
         </div>
       );
@@ -117,7 +153,7 @@ export const HOME_MODULES: HomeModule[] = [
         <ul style={{ margin: 0, padding: "2px 8px 2px 24px" }}>
           {rows.map((r) => (
             <li key={r.link}>
-              <a href={r.link} target="_blank" rel="noreferrer">
+              <a href={r.link} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>
                 {r.title}
               </a>{" "}
               <span style={{ color: "var(--text-muted)" }}>{r.source_name}</span>
@@ -146,7 +182,9 @@ export const HOME_MODULES: HomeModule[] = [
     staleTime: MINUTE,
     refetchInterval: 5 * MINUTE,
     render: (body) => {
-      const rows = (body as { rows?: { name: string; last_result: string | null }[] }).rows ?? [];
+      const rows = ((body as { rows?: { name: string; enabled?: boolean; last_result: string | null }[] }).rows ?? []).filter(
+        (r) => r.enabled !== false,
+      );
       const failing = rows.filter((r) => r.last_result !== null && r.last_result.startsWith("FAILED"));
       if (rows.length === 0) return <Empty text="No jobs defined." />;
       return (
