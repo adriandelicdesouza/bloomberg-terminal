@@ -82,20 +82,19 @@ Each option is a real choice for Adrian. "Your side" means what he would have to
 |---|---|---|---|
 | 1 | Where data lives | Homeserver (Option 5, no local DB or cache) | Binary is a pure API client. No local storage of financial data |
 | 2 | Platforms | Windows arm64 first, then Windows x64 | Phase 2 target is Windows arm64. Check that the chosen toolkit ships arm64 |
-| 3 | Network path | Public access, not Tailscale | **Needs approval.** A public route to the API is a Cloudflare change. The rules say no route change without a fresh yes. Auth needs the write token, or Cloudflare Access with JWT verification ([O16](01-decisions.md#o16)) before it is used from outside the LAN |
-| 4 | First screens | (a) every page of the terminal | Largest scope. See the open conflict below |
+| 3 | Network path | Public access, not Tailscale | **Left open (2026-12-12).** Adrian skipped it for now. A public route is a Cloudflare change and needs a fresh yes. Until then the binary reaches the API on the LAN only. See open item N1 |
+| 4 | First screens | (a) every page of the terminal | Full page set in the native client |
 | 5 | Writes from the binary | (c) everything the web app does | Trade entry and approvals go through the same write path and token |
-| 6 | Window type | Native app, not a webview | **Conflicts with reusing the React app.** See the open conflict below |
+| 6 | Window type | Native UI, rebuild every page natively (answer (a), 2026-12-12). No webview, nothing wrapped. The executable runs and calls the server the way a traditional terminal application does | Supersedes the React reuse in Option 2. The React app stays the web client; the native client is a second frontend |
 | 7 | Installer | Unsigned installer is fine | No certificate purchase. Phase 4 uses an unsigned installer with a SmartScreen warning |
 | 8 | Offline | (b) keep last values with timestamps, with a warning | Show last-known values, each with its as-of time and a visible "stale, API unavailable" banner. Never fill blanks with data |
 
-### Open conflicts Adrian has to settle
+### Resolved and open (2026-12-12)
 
-- **Native UI vs. the existing React app (answers 4 and 6).** "Every page" plus "native, not webview" means rebuilding roughly the M3 page set in a native toolkit (for example WinUI, Qt or wxWidgets). That is a second frontend. The React app already covers these pages. Options:
-  - (a) Native shell that rebuilds all pages natively. Largest cost, two frontends to keep in step.
-  - (b) Native shell that starts with a short list of pages (portfolio, one security, watchlist, command line) and grows page by page.
-  - (c) Keep the React app and wrap it in a native window. This conflicts with answer 6, so it needs your say-so.
-- **Public access (answer 3).** This needs a new Cloudflare route or a Cloudflare Access setup. Per the project rules that is not approved yet. Tell me whether you approve the route for this milestone, or whether it goes in a later phase.
+- **Native UI: resolved.** Option (a): every page is rebuilt natively. The binary is a standalone executable with no webview. It calls the platform API over HTTP, as a traditional terminal application calls its server.
+  - *Consequence:* the native client carries the full M3 page set (HELP, PORT, TRD, WL, the security pages, FX, RATES, WIRP, PRED, ECO, VOLS, GEO, JOBS). It is a second frontend beside the React web app, so the shared contract is the typed API.
+  - *Consequence:* the M3 spec in [frontend/](frontend/README.md) and the command-line grammar in [06](06-frontend.md) are the source for the native pages. Each page needs a parity check against the web build.
+- **N1. Public access: open.** Adrian skipped this for now. Nothing in this spec opens a route. The binary works on the LAN only until a decision is made. Any route needs a fresh yes, and Cloudflare Access with JWT checks ([O16](01-decisions.md#o16)) is the path to consider.
 
 ## Decisions for Adrian
 
