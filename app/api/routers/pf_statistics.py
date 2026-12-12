@@ -22,6 +22,7 @@ from portfolio.statistics import (
     pair_stats,
     relative_stats,
     summarise,
+    trading_days,
     wealth_index,
 )
 from sqlalchemy import select, text
@@ -281,20 +282,29 @@ def statistics(
             base, "need at least two NAV days before statistics can be computed"
         )
 
-    cutoff = lookback_start(lookback, nav[-1][0])
+    # Only funded weekdays count: pre-funding zero-NAV days and weekends are dropped.
+    navs, flows = trading_days(
+        [(d, Decimal(v)) for d, v in nav], _flows(session, acct.id, nav[0][0])
+    )
+    if len(navs) < 2:
+        return _unavailable_block(
+            base,
+            "need at least two funded trading days before statistics can be computed",
+        )
+
+    cutoff = lookback_start(lookback, navs[-1][0])
     if cutoff is not None:
         # Keep the last NAV on or before the cutoff as the base day of the window.
-        first = max((i for i, r in enumerate(nav) if r[0] <= cutoff), default=0)
-        nav = nav[first:]
-        if len(nav) < 2:
+        first = max((i for i, r in enumerate(navs) if r[0] <= cutoff), default=0)
+        navs = navs[first:]
+        if len(navs) < 2:
             return _unavailable_block(
                 base, f"fewer than two NAV days in the {lookback} window"
             )
 
-    start = nav[0][0]
-    as_of = nav[-1][0].isoformat()
-    navs = [(d, Decimal(v)) for d, v in nav]
-    returns: list[DayReturn] = daily_returns(navs, _flows(session, acct.id, start))
+    start = navs[0][0]
+    as_of = navs[-1][0].isoformat()
+    returns: list[DayReturn] = daily_returns(navs, flows)
     index = wealth_index(start, returns)
     summary = summarise(start, returns, rf_annual)
     if summary is None:

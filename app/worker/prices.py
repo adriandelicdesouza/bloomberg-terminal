@@ -46,6 +46,7 @@ from app.worker.quality import record_flags
 NAME = "prices_fx_daily"
 TZ = ZoneInfo("America/Toronto")
 USD = "USD"
+KEY_FX = "EUR"
 RETRYABLE = {ErrorKind.UNAVAILABLE, ErrorKind.RATE_LIMITED}
 
 
@@ -71,7 +72,8 @@ class Universe:
 
     @property
     def currencies(self) -> list[str]:
-        return sorted({c for _, _, c in self.instruments if c != USD})
+        # EUR is always fetched: the PORT strip shows EURUSD whether or not EUR is held.
+        return sorted({c for _, _, c in self.instruments if c != USD} | {KEY_FX})
 
 
 def benchmarks(env: Mapping[str, str]) -> list[str]:

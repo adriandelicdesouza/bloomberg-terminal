@@ -155,10 +155,10 @@ def test_run_writes_prices_and_fx_with_provenance_and_flags():
     )
     assert counts["instruments"] == 2
     assert counts["prices"] == 16  # 2 symbols x 8 days (7-day lookback, inclusive)
-    assert counts["fx"] == 8  # one non-USD currency (CAD) x 8 days
+    # CAD (held) and EUR (always fetched for the PORT strip's EURUSD) x 8 days.
+    assert counts["fx"] == 16
     assert counts["missing"] == 0
-    # CAD is the only non-USD currency in the universe.
-    assert [c[0] for c in fake_fx.calls] == ["CAD"]
+    assert [c[0] for c in fake_fx.calls] == ["CAD", "EUR"]
     price_writes = [w for w in conn.writes if "prices_daily" in w[0]][0][1]
     iid, first, value, source, retrieved, ccy = price_writes[0]
     assert (iid, value, source, retrieved, ccy) == (

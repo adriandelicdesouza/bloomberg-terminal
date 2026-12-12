@@ -57,6 +57,7 @@ export interface TradeItem {
   settle_date: string | null;
   fx_to_usd: string | null;
   fx_source: string | null;
+  value_usd?: string | null;
   note: string | null;
 }
 export interface TradesBody {
@@ -91,7 +92,7 @@ export function toTradeRow(t: TradeItem): TradeRow {
     price: t.price,
     currency: t.currency ?? "",
     fx_usd: t.fx_to_usd === null ? NOT_IN_ROUTE("no FX rate on this trade") : { status: "ok", value: t.fx_to_usd, source: t.fx_source ?? "", as_of: t.trade_date },
-    value_usd: NOT_IN_ROUTE("not in /api/trades"),
+    value_usd: t.value_usd == null ? NOT_IN_ROUTE("no FX rate on this trade") : { status: "ok", value: t.value_usd, source: t.fx_source ?? "", as_of: t.trade_date },
     fees: t.fees,
     source: t.fx_source,
     status: "booked",
