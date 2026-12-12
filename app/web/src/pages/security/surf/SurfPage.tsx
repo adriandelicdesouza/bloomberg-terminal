@@ -51,7 +51,7 @@ export function HeaderValue({ label, v, fmt }: { label: string; v: Val<string> |
   if (!v) return <span>{label} n/a</span>;
   if (v.status === "warming_up") {
     // The API reason often already names the indicator ("IV rank warming up (4 of 252 days)"). Show it once.
-    const text = v.reason.startsWith(label) ? v.reason : `${label} warming up (${v.reason})`;
+    const text = v.reason.startsWith(label) && v.reason.includes("warming up") ? v.reason : `${label} warming up (${v.reason})`;
     return <span title={v.reason}>{text}</span>;
   }
   return <span title={"reason" in v ? v.reason : undefined}>{label} {display(v, fmt)}</span>;
