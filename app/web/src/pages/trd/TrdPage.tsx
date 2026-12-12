@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiFetch, getJson, READ_ONLY_MESSAGE, TOKEN_KEY } from "../../api/client";
 import type { Val } from "../../api/val";
 import { Banner, DataTable, FormField, Panel, type Column, type MenuItem, type PanelState } from "../../design";
-import { money } from "../../format";
+import { money, price, qty } from "../../format";
 import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
 import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
@@ -301,8 +301,8 @@ const tradeColumns: Column<TradeRow>[] = [
   { key: "date", label: "Date", field: (r) => asVal(r.trade_date), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => (r.rowNo ? String(r.rowNo) : "") },
   { key: "side", label: "Side", field: (r) => asVal(r.side), format: (s) => s, sortable: true, sortAs: "text" },
   { key: "security", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, sortable: true, sortAs: "text", command: (r) => r.ticker ?? "" },
-  { key: "qty", label: "Qty", field: (r) => asVal(r.qty), format: (s) => s },
-  { key: "price", label: "Price", field: (r) => asVal(r.price), format: (s) => s },
+  { key: "qty", label: "Qty", field: (r) => asVal(r.qty), format: qty },
+  { key: "price", label: "Price", field: (r) => asVal(r.price), format: price },
   { key: "ccy", label: "Ccy", field: (r) => asVal(r.currency), format: (s) => s },
   { key: "fx", label: "FX to USD", field: (r) => r.fx_usd, format: (s) => s },
   { key: "usd", label: "USD Value", field: (r) => r.value_usd, format: (s) => money(s, 2), sortable: true },

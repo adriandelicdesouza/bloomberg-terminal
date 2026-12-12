@@ -2,6 +2,11 @@
 // Do not edit by hand: run `npm run gen:api` in app/web. CI fails when stale.
 
 
+export interface BucketTargetIn {
+  bucket: string;
+  target_pct?: string | null;
+}
+
 export interface Candles {
   status: string;
   reason?: string | null;
@@ -40,7 +45,7 @@ export interface ChainRow {
 export interface CheckRow {
   id: string;
   check: string;
-  status: "pass" | "warn" | "fail";
+  status: "pass" | "warn" | "fail" | "na";
   message: string;
 }
 

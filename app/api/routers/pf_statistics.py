@@ -8,7 +8,7 @@ Every value is a Val: a number with its basis, or unavailable with the reason.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -16,17 +16,23 @@ from fastapi import APIRouter, HTTPException
 from portfolio.statistics import (
     MIN_OBS,
     DayReturn,
+    attribute_pnl,
     daily_returns,
+    drawdown_series,
     pair_stats,
+    relative_stats,
     summarise,
     trading_days,
+    wealth_index,
 )
 from sqlalchemy import select, text
 
+from app.api.db.models_market import YieldCurve
 from app.api.db.models_ref import Instrument
 from app.api.deps import SessionDep, unavailable
 from app.api.routers.pf import overview
-from app.api.routers.pf_views import _account
+from app.api.routers.pf_holdings import _classifications, subgroup_of
+from app.api.routers.pf_views import UST10_TENOR_MONTHS, _account
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
 
@@ -136,27 +142,132 @@ def _unavailable_block(base: dict[str, Any], reason: str) -> dict[str, Any]:
     }
 
 
+LOOKBACKS = ("all", "1m", "3m", "6m", "ytd", "1y")
+_LOOKBACK_DAYS = {"1m": 30, "3m": 91, "6m": 182, "1y": 365}
+
+
+def lookback_start(lookback: str, today: date) -> date | None:
+    """First calendar day of the window; None means the whole history."""
+    if lookback == "ytd":
+        return date(today.year, 1, 1)
+    days = _LOOKBACK_DAYS.get(lookback)
+    return None if days is None else today - timedelta(days=days)
+
+
+def resolve_rf(session: SessionDep, rf: str) -> tuple[Decimal, str]:
+    """Annual risk-free rate as a decimal and where it came from.
+
+    ``ust10`` (the default) reads the latest stored UST 10y par yield (percent);
+    ``dgs10`` is the same series under its FRED name. Anything else is a decimal
+    the caller chose (0.04 = 4%). With no stored yield the rate is 0 and says so.
+    """
+    key = rf.strip().lower()
+    if key in ("ust10", "dgs10"):
+        curve = session.scalar(
+            select(YieldCurve)
+            .where(
+                YieldCurve.curve_id == "UST_PAR",
+                YieldCurve.tenor_months == UST10_TENOR_MONTHS,
+            )
+            .order_by(YieldCurve.curve_date.desc())
+            .limit(1)
+        )
+        if curve is None:
+            return Decimal(0), "none: no UST 10y yield stored, so 0 is used"
+        return (
+            Decimal(curve.rate) / 100,
+            f"UST 10y par yield {curve.curve_date.isoformat()} ({curve.source})",
+        )
+    try:
+        return Decimal(rf), "set by the user"
+    except InvalidOperation as exc:
+        raise HTTPException(
+            status_code=422, detail="rf must be ust10 or a decimal, e.g. 0.04"
+        ) from exc
+
+
+def _pnl_attribution(session: SessionDep, positions: list[dict[str, Any]]) -> dict:
+    """Unrealised P&L (USD) by sector and by security, from the ledger overview."""
+    ids = [int(p["instrument_id"]) for p in positions]
+    names = {
+        r.id: r
+        for r in (
+            session.scalars(select(Instrument).where(Instrument.id.in_(ids))).all()
+            if ids
+            else []
+        )
+    }
+    classes = _classifications(session, ids)
+    by_sec: list[tuple[str, Decimal]] = []
+    by_sector: list[tuple[str, Decimal]] = []
+    skipped: list[str] = []
+    for p in positions:
+        iid = int(p["instrument_id"])
+        inst = names.get(iid)
+        sym = inst.display_symbol if inst else str(iid)
+        pnl = p.get("unrealized_usd")
+        if not isinstance(pnl, str):
+            skipped.append(sym)
+            continue
+        kind = inst.kind if inst else ""
+        by_sec.append((sym, Decimal(pnl)))
+        by_sector.append(
+            (subgroup_of(kind, classes.get(iid, {}).get("sector")), Decimal(pnl))
+        )
+
+    def rows(items: list[tuple[str, Decimal]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": g,
+                "pnl_usd": _val(v, "", "ledger", None),
+                "share_pct": _val(
+                    None if s is None else s * 100, "no P&L", "ledger", None
+                ),
+            }
+            for g, v, s in attribute_pnl(items)
+        ]
+
+    return {
+        "basis": "Unrealised P&L on open positions, USD, from stored marks",
+        "by_sector": rows(by_sector),
+        "by_security": rows(by_sec),
+        "skipped": skipped,
+    }
+
+
+def _series(points: list[tuple[date, Decimal]], scale: Decimal = Decimal(1)) -> list:
+    return [
+        {"date": d.isoformat(), "value": str((v * scale).quantize(_TWO_DP))}
+        for d, v in points
+    ]
+
+
 @router.get("/statistics")
 def statistics(
-    session: SessionDep, account: str = "MAIN", rf: str = "0"
+    session: SessionDep,
+    account: str = "MAIN",
+    rf: str = "ust10",
+    lookback: str = "all",
+    benchmark: str = BENCHMARK,
 ) -> dict[str, Any]:
     """Portfolio statistics from the NAV history, with external flows removed.
 
-    ``rf`` is the annual risk-free rate as a decimal (0.04 = 4%). It is used for
-    Sharpe and Sortino and shown on the page.
+    ``rf`` is ``ust10`` (default, the stored UST 10y yield) or an annual decimal
+    (0.04 = 4%). ``lookback`` limits the window; ``benchmark`` is a stored symbol.
     """
-    try:
-        rf_annual = Decimal(rf)
-    except InvalidOperation as exc:
+    if lookback not in LOOKBACKS:
         raise HTTPException(
-            status_code=422, detail="rf must be a decimal, e.g. 0.04"
-        ) from exc
+            status_code=422, detail=f"lookback must be one of {', '.join(LOOKBACKS)}"
+        )
+    rf_annual, rf_source = resolve_rf(session, rf)
 
     acct = _account(session, account)
     base: dict[str, Any] = {
         "status": "ok",
         "reason": None,
         "rf_annual": str(rf_annual),
+        "rf_source": rf_source,
+        "lookback": lookback,
         "as_of": None,
     }
     nav = session.execute(
@@ -180,9 +291,21 @@ def statistics(
             base,
             "need at least two funded trading days before statistics can be computed",
         )
+
+    cutoff = lookback_start(lookback, navs[-1][0])
+    if cutoff is not None:
+        # Keep the last NAV on or before the cutoff as the base day of the window.
+        first = max((i for i, r in enumerate(navs) if r[0] <= cutoff), default=0)
+        navs = navs[first:]
+        if len(navs) < 2:
+            return _unavailable_block(
+                base, f"fewer than two NAV days in the {lookback} window"
+            )
+
     start = navs[0][0]
     as_of = navs[-1][0].isoformat()
     returns: list[DayReturn] = daily_returns(navs, flows)
+    index = wealth_index(start, returns)
     summary = summarise(start, returns, rf_annual)
     if summary is None:
         return _unavailable_block(base, f"{_NEEDS_RETURNS} (have 0)")
@@ -247,21 +370,62 @@ def statistics(
     }
 
     # Beta and correlation of the portfolio's daily returns on the benchmark's.
+    bench_symbol = benchmark.strip().upper() or BENCHMARK
     bench_row = session.scalars(
-        select(Instrument).where(Instrument.display_symbol == BENCHMARK)
+        select(Instrument).where(Instrument.display_symbol == bench_symbol)
     ).first()
-    benchmark: dict[str, Any] | None = None
+    bench_block: dict[str, Any] | None = None
+    equity: list[dict[str, Any]] = []
     if bench_row is not None:
         bench_closes = _closes(session, [bench_row.id], start).get(bench_row.id, {})
+        bench_rets = _price_returns(bench_closes)
         port_by_day = {r.day: r.ret for r in returns}
-        corr, beta, overlap = pair_stats(port_by_day, _price_returns(bench_closes))
+        corr, beta, overlap = pair_stats(port_by_day, bench_rets)
         overlap_reason = f"{_NEEDS_OVERLAP} (have {overlap})"
-        benchmark = {
-            "symbol": BENCHMARK,
+        rel = relative_stats(port_by_day, bench_rets, rf_annual)
+        bench_block = {
+            "symbol": bench_symbol,
             "overlap_days": overlap,
             "correlation": _val(corr, overlap_reason, _PRICES, as_of),
             "beta": _val(beta, overlap_reason, _PRICES, as_of),
+            "alpha": _val(_pct(rel.alpha), overlap_reason, _PRICES, as_of),
+            "tracking_error": _val(
+                _pct(rel.tracking_error),
+                f"{overlap_reason}, or no active-return variation",
+                _PRICES,
+                as_of,
+            ),
+            "information_ratio": _val(
+                rel.information_ratio,
+                f"{overlap_reason}, or no active-return variation",
+                _PRICES,
+                as_of,
+            ),
         }
+        # Benchmark growth on the portfolio's days only, so both lines share dates.
+        growth = Decimal(1)
+        bench_index = [(start, growth)]
+        for r in returns:
+            growth *= Decimal(1) + bench_rets.get(r.day, Decimal(0))
+            bench_index.append((r.day, growth))
+        bench_by_day = dict(bench_index)
+        equity = [
+            {
+                "date": d.isoformat(),
+                "portfolio": str((w * 100).quantize(_TWO_DP)),
+                "benchmark": str((bench_by_day[d] * 100).quantize(_TWO_DP)),
+            }
+            for d, w in index
+        ]
+    if not equity:
+        equity = [
+            {
+                "date": d.isoformat(),
+                "portfolio": str((w * 100).quantize(_TWO_DP)),
+                "benchmark": None,
+            }
+            for d, w in index
+        ]
 
     # Correlation matrix of the held instruments' own daily returns.
     ov = overview(session, acct.name)
@@ -300,7 +464,10 @@ def statistics(
         "window": {"start": start.isoformat(), "end": as_of, "observations": s.n},
         "metrics": metrics,
         "drawdown": drawdown,
-        "benchmark": benchmark,
+        "benchmark": bench_block,
+        "equity": equity,
+        "drawdown_series": _series(drawdown_series(index), Decimal(100)),
+        "attribution": _pnl_attribution(session, positions),
         "correlation": correlation,
         "note": (
             "Time-weighted returns with deposits and withdrawals removed. "

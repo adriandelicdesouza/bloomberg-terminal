@@ -247,6 +247,14 @@ def test_dates_defaults_to_slot_day():
     assert revalue.dates({"slot": UTC_NOW}) == [dt.date(2026, 12, 7)]
 
 
+def test_dates_overnight_tue_to_sat_stamps_prior_weekday():
+    tz = ZoneInfo("America/Toronto")
+    tue_445 = dt.datetime(2026, 12, 8, 4, 45, tzinfo=tz)
+    sat_445 = dt.datetime(2026, 12, 12, 4, 45, tzinfo=tz)
+    assert revalue.dates({"slot": tue_445}) == [dt.date(2026, 12, 7)]
+    assert revalue.dates({"slot": sat_445}) == [dt.date(2026, 12, 11)]
+
+
 def test_revalue_refuses_inverted_range():
     with pytest.raises(ValueError):
         revalue.dates({"slot": UTC_NOW, "from": "2026-12-02", "to": "2026-12-01"})
@@ -363,6 +371,48 @@ def pf_db(db):
         )
     db.commit()
     return db
+
+
+@pytest.fixture(autouse=True)
+def _no_live_valuation(monkeypatch):
+    """No test reaches SEC, Yahoo or FRED: valuation is unavailable unless faked."""
+    from app.api.valuation.assumptions import Unavailable
+
+    def refuse(*_a, **_k):
+        raise Unavailable("no recorded provider data in this test")
+
+    monkeypatch.setattr(revalue, "get_bundle", refuse)
+
+
+@needs_db
+def test_unvaluable_equity_is_flagged_and_nav_rows_are_kept(pf_db):
+    out = _revalue_run(pf_db, {"from": "2026-12-06", "to": "2026-12-07"})
+    assert out.status == "succeeded"
+    assert _count(pf_db, "pf.nav_daily") == 2
+    assert _count(pf_db, "val.runs") == 0 and _count(pf_db, "val.audit") == 0
+    flag = pf_db.execute(
+        "SELECT detail FROM jobs.data_quality WHERE flag = 'missing' "
+        "AND instrument_id IS NOT NULL"
+    ).fetchone()
+    assert flag is not None and "valuation unavailable" in flag[0]
+    counts = pf_db.execute(
+        "SELECT counts FROM jobs.runs WHERE id = %s", (out.run_id,)
+    ).fetchone()[0]
+    assert counts["valued"] == 0 and counts["unavailable"] == 1
+
+
+@needs_db
+def test_nav_only_skips_the_valuation_step(pf_db):
+    out = _revalue_run(pf_db, {"to": "2026-12-07", "nav_only": True})
+    assert out.status == "succeeded"
+    assert _count(pf_db, "pf.nav_daily") == 1
+    assert (
+        pf_db.execute(
+            "SELECT count(*) FROM jobs.data_quality WHERE flag = 'missing' "
+            "AND instrument_id IS NOT NULL"
+        ).fetchone()[0]
+        == 0
+    )
 
 
 def _revalue_run(db, params):
@@ -615,3 +665,65 @@ def test_api_database_url_explicit_env_wins(monkeypatch):
 
     monkeypatch.setenv("PF_DATABASE_URL", "postgresql+psycopg://x:y@h/d")
     assert database_url() == "postgresql+psycopg://x:y@h/d"
+
+
+def _filings_setup(db):
+    spy = db.execute(
+        "SELECT id FROM ref.instruments WHERE display_symbol='SPY' AND kind = 'equity'"
+    ).fetchone()[0]
+    db.execute(
+        "INSERT INTO ref.instrument_identifiers (instrument_id, scheme, value, "
+        "valid_from, source, retrieved_at) "
+        "VALUES (%s, 'cik', '320193', '2020-01-01', 'test', now())",
+        (spy,),
+    )
+    db.commit()
+
+
+_FILING_ROWS = [
+    ("8-K", "0000320193-26-000010", dt.date(2026, 12, 8)),
+    ("10-Q", "0000320193-26-000011", dt.date(2026, 12, 1)),
+    ("10-K", "0000320193-26-000012", dt.date(2026, 11, 20)),
+    ("8-K", "0000320193-26-000013", dt.date(2026, 10, 1)),
+]
+
+
+def _filings_job(src):
+    from app.worker.jobs import Job, slot_key
+
+    return Job(
+        filings.NAME, filings.make_job(lambda: src), slot_key(filings.NAME, "day")
+    )
+
+
+@needs_db
+def test_filings_three_day_run_does_not_duplicate(db):
+    _filings_setup(db)
+    job = _filings_job(FakeFilings(list(_FILING_ROWS)))
+    for n in range(3):
+        out = execute(db, job, UTC_NOW + dt.timedelta(days=n))
+        assert out.status == "succeeded"
+    assert db.execute("SELECT count(*) FROM source.filings").fetchone()[0] == 4
+    assert (
+        db.execute("SELECT count(DISTINCT accession) FROM source.filings").fetchone()[0]
+        == 4
+    )
+
+
+@needs_db
+def test_filings_backfill_window_filters_by_filed_date(db):
+    _filings_setup(db)
+    job = _filings_job(FakeFilings(list(_FILING_ROWS)))
+    window = dict([("from", "2026-11-12"), ("to", "2026-12-12")])
+    out = execute(db, job, UTC_NOW, window)
+    assert out.status == "succeeded"
+    got = {r[0] for r in db.execute("SELECT accession FROM source.filings").fetchall()}
+    assert got == {f[1] for f in _FILING_ROWS[:3]}
+    execute(db, job, UTC_NOW + dt.timedelta(days=1), dict([("from", "2026-11-12")]))
+    assert db.execute("SELECT count(*) FROM source.filings").fetchone()[0] == 3
+
+
+def test_filings_window_rejects_inverted_range():
+    with pytest.raises(ValueError, match="after"):
+        filings.filing_window(dict([("from", "2026-12-12"), ("to", "2026-12-01")]))
+    assert filings.filing_window({}) == (None, None)

@@ -2,6 +2,7 @@
 // Keys: L line, K candles. The range is in the URL query (?range=1Y), as commands.md asks.
 import { useCallback } from "react";
 
+import { buildIndicatorSeries, rebase } from "../../../charts/indicators";
 import type { Val } from "../../../api/val";
 import { CandleChart, LineChart, VolumeChart } from "../../../charts";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
@@ -14,12 +15,20 @@ import type { Bar, PriceBars } from "../types";
 
 export const RANGES = ["1M", "3M", "6M", "1Y", "5Y", "Max"] as const;
 export type GraphType = "candles" | "line";
+/** Indicator keys in the URL (?ind=sma20,bb). Overlays draw on the price chart; rsi and macd get their own panel. */
+export const INDICATORS = [
+  { key: "sma20", label: "SMA 20" },
+  { key: "sma50", label: "SMA 50" },
+  { key: "ema20", label: "EMA 20" },
+  { key: "bb", label: "Bollinger" },
+  { key: "rsi", label: "RSI 14" },
+  { key: "macd", label: "MACD" },
+] as const;
 
 const HINTS = [
   { key: "L", text: "line", command: "L" },
   { key: "K", text: "candles", command: "K" },
   { key: "V", text: "volume", command: "V" },
-  { key: "11-93", text: "history row", command: "11" },
 ];
 
 /** Price History shows newest first, rows 11-93 (the MORE step is not built yet). */
@@ -36,6 +45,12 @@ export interface GpViewProps {
   more?: boolean;
   /** Volume bars under the price chart (URL `vol=1`, key V). */
   volume?: boolean;
+  /** Active indicator keys (see INDICATORS). */
+  indicators?: string[];
+  /** Benchmark/peer comparison: its label and bars, rebased with this security to 100. */
+  compare?: { label: string; data?: Val<PriceBars> };
+  onToggleIndicator?: (key: string) => void;
+  onCompare?: (sec: string) => void;
   onRange?: (range: string) => void;
   onMore?: () => void;
 }
@@ -77,7 +92,7 @@ const HISTORY_COLUMNS: Column<HistoryRow>[] = [
   { key: "volume", label: "Volume", field: (r) => r.volume, format: plain },
 ];
 
-export function GpView({ data, type, range, sec, more = false, volume = false, onRange, onMore }: GpViewProps) {
+export function GpView({ data, type, range, sec, more = false, volume = false, indicators = [], compare, onToggleIndicator, onCompare, onRange, onMore }: GpViewProps) {
   const body = data && (data.status === "ok" || data.status === "stale") ? data.value : undefined;
   const bars = body ? body.bars : [];
   const empty = body !== undefined && bars.length === 0;
@@ -89,6 +104,11 @@ export function GpView({ data, type, range, sec, more = false, volume = false, o
   const chartBars = ohlcBars.map((b) => [b[0], b[1], b[2], b[3], b[4]] as [string, string, string, string, string]);
   const linePoints = bars.filter((b) => !isBlank(b[4])).map((b) => [b[0], b[4]] as [string, string]);
   const volumePoints = bars.filter((b) => !isBlank(b[5])).map((b) => [b[0], b[5]] as [string, string]);
+  const on = (k: string) => indicators.includes(k);
+  const base = type === "candles" ? ohlcBars.map((b) => [b[0], b[4]] as [string, string]) : linePoints;
+  const { overlays, lowerLines } = buildIndicatorSeries(base, indicators);
+  const cmpBody = compare?.data && (compare.data.status === "ok" || compare.data.status === "stale") ? compare.data.value : undefined;
+  const cmpRebased = cmpBody ? rebase(linePoints, cmpBody.bars.filter((b) => !isBlank(b[4])).map((b) => [b[0], b[4]] as [string, string])) : undefined;
   return (
     <div style={{ display: "grid", gap: "8px" }}>
       <Panel
@@ -98,29 +118,71 @@ export function GpView({ data, type, range, sec, more = false, volume = false, o
           { label: "Line", command: "L" },
           { label: "Candles", command: "K" },
           { label: "Show volume", command: "V" },
+          ...INDICATORS.map((i) => ({ label: `${on(i.key) ? "✓ " : ""}${i.label}`, onSelect: () => onToggleIndicator?.(i.key) })),
         ]}
         state={state}
       >
-        <nav aria-label="Price range" style={{ display: "flex", gap: "10px", margin: "2px 8px", fontSize: "12px" }}>
+        <nav aria-label="Price range" style={{ display: "flex", alignItems: "center", gap: "8px", margin: "4px 8px", fontSize: "12px", flexWrap: "wrap" }}>
           {RANGES.map((r) => (
             <button
               key={r}
               type="button"
               aria-pressed={r === range}
               onClick={() => onRange?.(r)}
-              style={{ background: "none", border: 0, font: "inherit", padding: 0, cursor: "pointer", color: cssVar(r === range ? "text.label" : "text.secondary") }}
+              style={{ background: "none", border: 0, font: "inherit", padding: "2px 4px", cursor: "pointer", color: cssVar(r === range ? "text.label" : "text.secondary") }}
             >
               {r}
             </button>
           ))}
         </nav>
+        <nav aria-label="Indicators" style={{ display: "flex", alignItems: "center", gap: "8px", margin: "4px 8px", fontSize: "12px", flexWrap: "wrap" }}>
+          {INDICATORS.map((i) => (
+            <button
+              key={i.key}
+              type="button"
+              aria-pressed={on(i.key)}
+              onClick={() => onToggleIndicator?.(i.key)}
+              style={{ background: "none", border: 0, font: "inherit", padding: "2px 4px", cursor: "pointer", color: cssVar(on(i.key) ? "text.label" : "text.secondary") }}
+            >
+              {i.label}
+            </button>
+          ))}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = (new FormData(e.currentTarget).get("cmp") as string | null)?.trim() ?? "";
+              onCompare?.(v);
+            }}
+          >
+            <input name="cmp" aria-label="Compare with security" placeholder="Compare: SPY US" defaultValue={compare?.label ?? ""} style={{ background: cssVar("bg.input"), color: cssVar("text.value"), border: 0, font: "inherit", padding: "1px 4px" }} />
+          </form>
+        </nav>
         {!empty && body && (type === "candles" ? (
-          <CandleChart ariaLabel="Price candles" bars={chartBars} yFormat={price} height={260} />
+          <CandleChart ariaLabel="Price candles" bars={chartBars} overlays={overlays} yFormat={price} height={260} />
         ) : (
-          <LineChart ariaLabel="Price line" series={[{ name: "Close", points: linePoints, colourToken: "chart.s1" }]} xType="time" yFormat={price} height={260} />
+          <LineChart ariaLabel="Price line" series={[{ name: "Close", points: linePoints, colourToken: "chart.s1" }, ...overlays]} xType="time" yFormat={price} height={260} />
         ))}
         {!empty && body && volume && (
           <VolumeChart ariaLabel="Price volume" bars={volumePoints} yFormat={qty} height={90} />
+        )}
+        {!empty && body && lowerLines.length > 0 && (
+          <LineChart ariaLabel="Price indicators" series={lowerLines} xType="time" yFormat={price} height={120} />
+        )}
+        {!empty && body && compare && (
+          cmpRebased && cmpRebased.a.length > 0 ? (
+            <LineChart
+              ariaLabel="Price comparison, rebased to 100"
+              series={[
+                { name: sec.split(" ")[0] ?? sec, points: cmpRebased.a, colourToken: "chart.s1" },
+                { name: compare.label, points: cmpRebased.b, colourToken: "chart.s3" },
+              ]}
+              xType="time"
+              yFormat={price}
+              height={140}
+            />
+          ) : (
+            <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>Comparison unavailable: {compare.label} has no overlapping price history</p>
+          )
         )}
         {body?.adjusted && <p style={{ margin: "2px 8px", color: cssVar("text.muted") }}>Adjusted for splits and dividends</p>}
       </Panel>
@@ -147,6 +209,10 @@ export default function GpPage({ route }: PageProps) {
   const type: GraphType = q.get("type") === "line" ? "line" : "candles";
   const more = q.get("more") === "1";
   const volume = q.get("vol") === "1";
+  const indicators = (q.get("ind") ?? "").split(",").filter((k) => INDICATORS.some((i) => i.key === k));
+  const cmp = (q.get("cmp") ?? "").trim();
+  const cmpId = useSecurityId(cmp);
+  const cmpData = useSecData<PriceBars>(cmpId, `gp-cmp-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const id = useSecurityId(sec);
   const data = useSecData<PriceBars>(id, `gp-prices-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const api = useShellApi();
@@ -163,5 +229,10 @@ export default function GpPage({ route }: PageProps) {
   usePageKey(onKey);
   const onRange = useCallback((r: string) => api.setQuery(queryWith(query, "range", r === "1Y" ? null : r)), [api, query]);
   const onMore = useCallback(() => api.setQuery(queryWith(query, "more", "1")), [api, query]);
-  return <GpView data={data} type={type} range={range} sec={sec} more={more} volume={volume} onRange={onRange} onMore={onMore} />;
+  const onToggleIndicator = useCallback(
+    (k: string) => api.setQuery(queryWith(query, "ind", (indicators.includes(k) ? indicators.filter((x) => x !== k) : [...indicators, k]).join(",") || null)),
+    [api, query, indicators],
+  );
+  const onCompare = useCallback((s: string) => api.setQuery(queryWith(query, "cmp", s || null)), [api, query]);
+  return <GpView data={data} type={type} range={range} sec={sec} more={more} volume={volume} indicators={indicators} compare={cmp ? { label: cmp, data: cmpData } : undefined} onToggleIndicator={onToggleIndicator} onCompare={onCompare} onRange={onRange} onMore={onMore} />;
 }

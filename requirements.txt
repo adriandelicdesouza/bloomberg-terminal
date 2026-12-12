@@ -21,4 +21,6 @@ soupsieve>=4.0.0
 -e ./packages/geo
 -e ./packages/portfolio
 croniter==7.0.0
+mcp>=2.0
+httpx>=0.27
 -e ./packages/forex

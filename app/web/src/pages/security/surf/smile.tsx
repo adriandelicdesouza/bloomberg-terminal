@@ -90,7 +90,7 @@ export function SmileTablePanel({ state, data }: { state: PanelState; data: Smil
   const s = responseState(data, state);
   const rows = data ? smileRows(data) : [];
   const cols: Column<SmileRow>[] = [
-    { key: "x", label: "Delta", field: (r) => text(r.x), format: (v) => v, align: "left", colour: "none" },
+    { key: "x", label: rows.some((r) => moneynessX(r.x) !== null) ? "Moneyness" : "Delta", field: (r) => text(r.x), format: (v) => v, align: "left", colour: "none" },
     ...(data?.terms ?? []).map((t, i): Column<SmileRow> => ({ key: `t${i}`, label: `${t.label} IV %`, field: (r) => r.ivs[i] ?? ({ status: "unavailable", reason: "not stored for this term" } as Val), format: iv })),
     { key: "quote", label: "Quote IV %", field: (r) => quoteAt(data?.terms[0], r.x), format: iv },
   ];

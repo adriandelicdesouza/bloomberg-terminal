@@ -230,3 +230,72 @@ def pair_stats(
     corr = cov / (var_a.sqrt() * var_b.sqrt())
     beta = cov / var_b
     return corr, beta, overlap
+
+
+@dataclass(frozen=True)
+class Relative:
+    """Active statistics of a portfolio against a benchmark, over shared days."""
+
+    n: int
+    alpha: Decimal | None  # Jensen's alpha, annualised
+    tracking_error: Decimal | None  # sd of active return, annualised
+    information_ratio: Decimal | None  # annualised mean active return / tracking error
+
+
+def relative_stats(
+    port: Mapping[date, Decimal], bench: Mapping[date, Decimal], rf_annual: Decimal
+) -> Relative:
+    """Alpha, tracking error and information ratio against ``bench``.
+
+    * Jensen's alpha = (mean(rp - rf_d) - beta * mean(rb - rf_d)) * 252.
+    * Active return = rp - rb; tracking error = sd(active) * sqrt(252).
+    * Information ratio = mean(active) * 252 / tracking error.
+
+    Below ``MIN_OBS`` shared days, or with no variation, a value is None.
+    """
+    days = sorted(set(port) & set(bench))
+    n = len(days)
+    if n < MIN_OBS:
+        return Relative(n, None, None, None)
+    rf_d = rf_annual / PERIODS
+    rp = [port[d] for d in days]
+    rb = [bench[d] for d in days]
+    _, beta, _ = pair_stats(port, bench)
+    alpha = None
+    if beta is not None:
+        alpha = (
+            mean([x - rf_d for x in rp]) - beta * mean([y - rf_d for y in rb])
+        ) * PERIODS
+    active = [x - y for x, y in zip(rp, rb, strict=True)]
+    te_d = sample_stdev(active)
+    if te_d == 0:
+        return Relative(n, alpha, None, None)
+    te = te_d * _SQRT_PERIODS
+    return Relative(n, alpha, te, mean(active) * PERIODS / te)
+
+
+def drawdown_series(
+    index: Sequence[tuple[date, Decimal]],
+) -> list[tuple[date, Decimal]]:
+    """Drawdown from the running peak of a wealth index, per index point (<= 0)."""
+    out: list[tuple[date, Decimal]] = []
+    peak = _ZERO
+    for day, w in index:
+        peak = max(peak, w)
+        out.append((day, w / peak - _ONE if peak > 0 else _ZERO))
+    return out
+
+
+def attribute_pnl(
+    items: Sequence[tuple[str, Decimal]],
+) -> list[tuple[str, Decimal, Decimal | None]]:
+    """P&L by group: ``(group, pnl, share of gross absolute P&L)``, largest first.
+
+    ``items`` are ``(group, pnl_usd)``. The share is None when gross P&L is zero.
+    """
+    by_group: dict[str, Decimal] = {}
+    for group, pnl in items:
+        by_group[group] = by_group.get(group, _ZERO) + pnl
+    gross = sum((abs(v) for v in by_group.values()), _ZERO)
+    rows = [(g, v, (v / gross if gross else None)) for g, v in by_group.items()]
+    return sorted(rows, key=lambda r: abs(r[1]), reverse=True)

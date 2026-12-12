@@ -86,12 +86,14 @@ export function Panel({ title, menu = [], state = { kind: "default" }, chart = f
         data-panel-header=""
         style={{
           display: "flex",
+          alignItems: "center",
           background: cssVar("bg.panelHeader"),
           color: cssVar("text.onAmber"),
           fontWeight: 700,
           padding: "1px 6px",
-          // A frozen panel title stays on screen under the frozen top (see FrozenTop).
-          ...(stickyTop ? { position: "sticky", top: stickyTop, zIndex: z.sticky } : {}),
+          // Anchor the dropdown menu to the header bar (sticky when frozen, relative otherwise).
+          position: stickyTop ? "sticky" : "relative",
+          ...(stickyTop ? { top: stickyTop, zIndex: m.open ? z.menu : z.sticky } : m.open ? { zIndex: z.menu } : {}),
         }}
       >
         <h2 id={headingId} style={{ font: "inherit", margin: 0, flex: 1 }}>
@@ -107,53 +109,61 @@ export function Panel({ title, menu = [], state = { kind: "default" }, chart = f
             aria-label={`${title} menu`}
             onClick={() => setM({ open: !m.open, index: 0 })}
             onKeyDown={onKey}
-            style={{ background: "none", border: 0, color: "inherit", font: "inherit", cursor: "pointer", padding: 0 }}
+            style={{ background: "none", border: 0, color: "inherit", font: "inherit", cursor: "pointer", padding: "0 8px", minWidth: "24px", alignSelf: "stretch" }}
           >
             ▾
           </button>
         )}
+        {m.open && (
+          <ul
+            id={menuId}
+            role="menu"
+            aria-label={`${title} menu`}
+            style={{
+              position: "absolute",
+              top: "100%",
+              right: 0,
+              zIndex: z.menu,
+              minWidth: "160px",
+              whiteSpace: "nowrap",
+              fontWeight: 400,
+              // Never grow past the viewport; scroll the list itself (not the header) only if it must.
+              maxHeight: "calc(100vh - 48px)",
+              overflowY: "auto",
+              overscrollBehavior: "contain",
+              listStyle: "none",
+              margin: 0,
+              padding: "2px 0",
+              background: cssVar("bg.titleBar"),
+              border: `1px solid ${cssVar("border.panel")}`,
+            }}
+          >
+            {menu.map((item, i) => (
+              <li
+                key={item.label}
+                role="menuitem"
+                aria-selected={i === m.index}
+                tabIndex={-1}
+                onClick={() => {
+                  setM({ open: false, index: i });
+                  // A link item's anchor follows the link itself; only commands and actions run here.
+                  if (!item.href) runItem(item, dispatch);
+                  button.current?.focus();
+                }}
+                style={{ padding: "3px 12px", cursor: "pointer", color: cssVar(i === m.index ? "text.label" : "text.value") }}
+              >
+                {item.href ? (
+                  <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+                    {item.label}
+                  </a>
+                ) : (
+                  item.label
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {m.open && (
-        <ul
-          id={menuId}
-          role="menu"
-          aria-label={`${title} menu`}
-          style={{
-            position: "absolute",
-            right: 0,
-            zIndex: z.menu,
-            listStyle: "none",
-            margin: 0,
-            padding: "2px 0",
-            background: cssVar("bg.titleBar"),
-            border: `1px solid ${cssVar("border.panel")}`,
-          }}
-        >
-          {menu.map((item, i) => (
-            <li
-              key={item.label}
-              role="menuitem"
-              aria-selected={i === m.index}
-              tabIndex={-1}
-              onClick={() => {
-                setM({ open: false, index: i });
-                // A link item's anchor follows the link itself; only commands and actions run here.
-                if (!item.href) runItem(item, dispatch);
-                button.current?.focus();
-              }}
-              style={{ padding: "1px 8px", cursor: "pointer", color: cssVar(i === m.index ? "text.label" : "text.value") }}
-            >
-              {item.href ? (
-                <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
-                  {item.label}
-                </a>
-              ) : (
-                item.label
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
       <div style={{ background: cssVar("bg.base") }}>
         <Body state={state}>{children}</Body>
       </div>
