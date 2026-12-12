@@ -112,7 +112,8 @@ interface ContractValue {
 type ContractResponse = { status: "ok"; value: ContractValue } | { status: "unavailable"; reason: string };
 
 export interface TradeForm {
-  side: "BUY" | "SELL";
+  /** Blank until the person picks BUY or SELL; a blank side is never booked. */
+  side: "BUY" | "SELL" | "";
   instrument: string;
   qty: string;
   price: string;
@@ -230,7 +231,7 @@ export function previewText(p: TradePreview): string {
 
 export function emptyForm(today: string): TradeForm {
   return {
-    side: "BUY",
+    side: "",
     instrument: "",
     qty: "",
     price: "",
@@ -253,6 +254,7 @@ export function emptyForm(today: string): TradeForm {
 /** Client checks only the required price (no back-dated fill). Everything else is validated by the server. */
 export function clientErrors(f: TradeForm): FieldErrors {
   const e: FieldErrors = {};
+  if (f.side === "") e.side = "Choose BUY or SELL";
   if (f.price.trim() === "") e.price = "Price is required: enter the fill price";
   return e;
 }
@@ -367,7 +369,7 @@ export function TradeFormView(p: TradeFormViewProps) {
       <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "4px 8px" }}>
         {p.readOnly && <Banner text="Read only: write token needed for changes" kind="problem" />}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end" }}>
-          <FormField n={1} label="Side" name="side" type="select" value={form.side} onChange={(v) => set("side", v as "BUY" | "SELL")} options={[{ value: "BUY", label: "BUY" }, { value: "SELL", label: "SELL" }]} error={errors.side} />
+          <FormField n={1} label="Side" name="side" type="select" value={form.side} onChange={(v) => set("side", v as "BUY" | "SELL")} options={[{ value: "", label: "Choose BUY or SELL" }, { value: "BUY", label: "BUY" }, { value: "SELL", label: "SELL" }]} error={errors.side} />
           <FormField n={2} label="Security" name="instrument" type="text" value={form.instrument} onChange={(v) => set("instrument", v)} onBlur={p.onResolve} error={errors.instrument} hint={p.resolved || undefined} />
           {p.onOpenPicker && (
             <button type="button" aria-label="Search securities" title="Search securities" onClick={p.onOpenPicker} style={{ alignSelf: "flex-end" }}>

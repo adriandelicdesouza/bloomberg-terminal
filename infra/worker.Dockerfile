@@ -30,6 +30,8 @@ RUN pip install /srv/packages/engine /srv/packages/options /srv/packages/portfol
 WORKDIR /srv
 COPY app/worker /srv/app/worker
 COPY app/notify /srv/app/notify
+# HEAT market cache store (app/api/market_cache.py, app/worker/market_warm.py).
+COPY app/market_store.py /srv/app/market_store.py
 COPY app/api/db /srv/app/api/db
 # Options expiry (app/worker/options_expiry.py) runs the API-side rules; these two modules only
 # import app.api.db, so they are copied alone and app/api/deps is not needed.
