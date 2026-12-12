@@ -66,12 +66,33 @@ def _known_symbols(request: Request) -> set[str]:
 
 
 def tag_tickers(title: str, symbols: set[str]) -> list[str]:
-    """Symbols that appear in the headline as whole words."""
+    """Symbols that appear in the headline as whole words.
+
+    "&" is part of the word: "S&P" is not a tag for the symbol S (#601).
+    """
     found = []
     for sym in sorted(symbols):
-        if re.search(rf"(?<![A-Za-z0-9]){re.escape(sym)}(?![A-Za-z0-9])", title):
+        if re.search(rf"(?<![A-Za-z0-9&]){re.escape(sym)}(?![A-Za-z0-9&])", title):
             found.append(sym)
     return found
+
+
+def matches_query(title: str, queries: list[str]) -> bool:
+    """True when the headline contains a word from the query, as a whole word (#601).
+
+    Used for the RSS feed, which is general headlines and ignores the query.
+    """
+    for q in queries:
+        for word in re.findall(r"[A-Za-z0-9]+", q):
+            if len(word) < 2:
+                continue
+            if re.search(
+                rf"(?<![A-Za-z0-9]){re.escape(word)}(?![A-Za-z0-9])",
+                title,
+                re.IGNORECASE,
+            ):
+                return True
+    return False
 
 
 def _queries(q: str | None, instrument: str | None) -> list[str]:
@@ -83,7 +104,9 @@ def _queries(q: str | None, instrument: str | None) -> list[str]:
     return [x.strip() for x in raw.split(",") if x.strip()]
 
 
-def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, Any]:
+def _collect(
+    queries: list[str], since: dt.date, only: str | None, explicit: bool = False
+) -> dict[str, Any]:
     rows: dict[str, dict[str, Any]] = {}
     status: dict[str, dict[str, Any]] = {}
     for source in _sources():
@@ -103,8 +126,14 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
                 status[label] = {"ok": False, "reason": reason}
                 break
             status.setdefault(label, {"ok": True, "reason": None})
-            # RSS is general headlines, not a query match: every item is kept.
             for h in result.value:
+                # RSS is general news: with a ticker or query, keep matches only (#601).
+                if (
+                    source.id == "rss"
+                    and explicit
+                    and not matches_query(h.title, queries)
+                ):
+                    continue
                 rows.setdefault(
                     h.link,
                     {
@@ -138,7 +167,12 @@ def news(
         if hit and now - hit[0] < CACHE_S:
             data = hit[1]
         else:
-            data = _collect(queries, start, source)
+            data = _collect(
+                queries,
+                start,
+                source,
+                explicit=bool((q and q.strip()) or (instrument and instrument.strip())),
+            )
             _cache[key] = (now, data)
     symbols = _known_symbols(request)
     rows = [
