@@ -2,6 +2,19 @@
 // Do not edit by hand: run `npm run gen:api` in app/web. CI fails when stale.
 
 
+export interface AppliedRow {
+  table: string;
+  id: number;
+}
+
+export interface ApproveIn {
+  edits?: Record<string, unknown> | null;
+}
+
+export interface ApproveOut {
+  applied_rows: AppliedRow[];
+}
+
 export interface BucketTargetIn {
   bucket: string;
   target_pct?: string | null;
@@ -97,6 +110,12 @@ export interface DatesResponse {
   dates: string[];
 }
 
+export interface DiffRow {
+  field: string;
+  current: string | null;
+  proposed: string | null;
+}
+
 export interface DivEntry {
   ex_date: string;
   amount: OkVal | StaleVal | MissingVal;
@@ -130,6 +149,22 @@ export interface DqRowOut {
   count: number;
   oldest: string | null;
   example_link: string | null;
+}
+
+export interface DraftOut {
+  id: number;
+  kind: string;
+  subject: string;
+  body?: string | null;
+  diff?: DiffRow[] | null;
+  rationale?: string | null;
+  tool_refs: ToolRef[];
+  post_check: string;
+  unmatched: string[];
+  model: string;
+  created_at: string;
+  status: string;
+  decided_at?: string | null;
 }
 
 /** Corrected fields. Omitted fields keep the original value. */
@@ -692,6 +727,12 @@ export interface TermResponse {
   structure: OkVal | StaleVal | MissingVal;
   ratio_3m_30d: OkVal | StaleVal | MissingVal;
   spread_pts: OkVal | StaleVal | MissingVal;
+}
+
+export interface ToolRef {
+  tool: string;
+  args?: unknown;
+  at?: string | null;
 }
 
 export interface TradeIn {
