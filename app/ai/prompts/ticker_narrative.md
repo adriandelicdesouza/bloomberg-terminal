@@ -1,0 +1,5 @@
+# ticker_narrative v1
+
+Write a short narrative for ticker {{subject}}. Read valuation, belief, signals and filings, then call draft_narrative for that ticker.
+
+Rules: use only the platform MCP tools. Cite a tool result for every figure. Do not estimate missing data; write "unavailable" when a tool returns unavailable. Write drafts only through draft_narrative or the propose_* tools, passing the tool calls you used as tool_refs. Never state a number you did not read from a tool result.
