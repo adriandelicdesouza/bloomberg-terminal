@@ -33,7 +33,7 @@ async function mockAi(page: Page, opts: { rows?: unknown[]; runner?: boolean } =
 }
 
 async function type(page: Page, text: string) {
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill(text);
   await line.press("Enter");
 }
@@ -82,7 +82,7 @@ test("mouse: click a row, then approve and confirm with buttons", async ({ page 
   const posts = await mockAi(page);
   await openAi(page);
   await page.getByRole("button", { name: "12/06 07:01" }).click();
-  await page.getByRole("button", { name: "A approve" }).click();
+  await page.getByRole("button", { name: "A approve" }).first().click();
   await page.getByRole("button", { name: "Y", exact: true }).click();
   await expect(page.getByText("Draft 42 approved")).toBeVisible();
   expect(posts).toEqual(["/api/ai/drafts/42/approve"]);
