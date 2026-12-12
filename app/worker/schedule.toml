@@ -93,3 +93,10 @@ daily = false
 [jobs.market_snapshot_warm]
 cron = "7,37 * * * *"
 daily = false
+
+# Kalshi and Polymarket prices and FOMC probabilities (#143). Every 30 minutes; a missed
+# slot is not replayed (live prices only, the venues give no history).
+[jobs.pred_refresh]
+cron = "*/30 * * * *"
+description = "Kalshi and Polymarket prices and FOMC probabilities into econ.pred_* (#143)"
+daily = false
