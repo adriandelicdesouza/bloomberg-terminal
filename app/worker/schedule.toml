@@ -87,3 +87,9 @@ daily = false
 cron = "40 18 * * 1-5"
 description = "Option expiry: OTM expire, ITM flag, auto exercise, index cash settlement"
 daily = false
+
+# HEAT market cache (S&P 500 list and quote market caps) stored in Postgres, so HEAT loads
+# from stored data after an API restart. Every 30 minutes; a failed fetch keeps the stored value.
+[jobs.market_snapshot_warm]
+cron = "7,37 * * * *"
+daily = false
