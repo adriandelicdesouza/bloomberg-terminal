@@ -256,12 +256,12 @@ def _crr_greeks(
 
     Bumps: 1% of spot (or three tree nodes, if wider) for delta and gamma, 1 vol
     point for vega, one calendar day for theta (reported per year like the BSM Greeks;
-    the caller divides). Rho is not used by the chain panel and is left at zero.
+    the caller divides). Rho is a central difference over a 1 point rate bump, per unit.
     """
 
-    def price(s: float = spot, v: float = vol, tt: float = t) -> float:
+    def price(s: float = spot, v: float = vol, tt: float = t, r: float = rate) -> float:
         return crr_price(
-            s, strike, tt, rate, v, right, ExerciseStyle.AMERICAN, q, CHAIN_TREE_STEPS
+            s, strike, tt, r, v, right, ExerciseStyle.AMERICAN, q, CHAIN_TREE_STEPS
         )
 
     # The tree price is piecewise linear in spot between nodes, so the bump must span
@@ -276,7 +276,7 @@ def _crr_greeks(
         theta=(price(tt=t - dt_) - mid) / dt_,
         vega=(price(v=vol + dv) - price(v=max(vol - dv, 1e-4)))
         / (dv + min(dv, vol - 1e-4)),
-        rho=0.0,
+        rho=(price(r=rate + 0.01) - price(r=rate - 0.01)) / 0.02,
     )
 
 
@@ -454,11 +454,13 @@ def chain(
     )
     surf = latest_surface_input(session, u.id, expiry)
     t_float = days / 365
-    # Carry (continuous dividend yield equivalent) from the parity forward, as the
-    # chain job derives it, so the IV here matches the stored surface.
-    q_cont = (
-        r_cont - math.log(float(surf.forward) / float(spot_row.close)) / t_float
-        if r_cont is not None and surf is not None and spot_row is not None
+    # The stored close is older than the chain quotes, so pricing uses a spot
+    # aligned to the parity forward (S = F e^(-rT)) and zero carry, as the
+    # chain job does, so the IV here matches the stored surface.
+    q_cont = 0.0 if r_cont is not None and surf is not None else None
+    spot_px = (
+        float(surf.forward) * math.exp(-r_cont * t_float)
+        if r_cont is not None and surf is not None
         else None
     )
     fitted = session.scalar(
@@ -484,10 +486,18 @@ def chain(
     )
     inputs = [
         {
-            "label": "Spot",
+            "label": "Spot (stored close)",
             "value": spot_val,
             "source": spot_row.source if spot_row else None,
             "as_of": spot_row.trade_date.isoformat() if spot_row else None,
+        },
+        {
+            "label": "Spot (parity-aligned)",
+            "value": ok(dec_str(spot_px), surf.source, surf.retrieved_at.date())
+            if spot_px is not None and surf is not None
+            else missing("needs a stored forward and rate curve"),
+            "source": surf.source if surf else None,
+            "as_of": None,
         },
         {
             "label": "Forward (parity)",
@@ -550,10 +560,10 @@ def chain(
                 k: missing("needs an identified IV", src, as_of)
                 for k in ("delta", "gamma", "theta", "vega")
             }
-        elif spot_row is None or r_cont is None or q_cont is None:
+        elif spot_px is None or r_cont is None or q_cont is None:
             missing_input = (
                 "spot"
-                if spot_row is None
+                if spot_px is None
                 else "rate curve"
                 if r_cont is None
                 else "forward"
@@ -568,7 +578,7 @@ def chain(
             try:
                 iv = _implied_vol(
                     mid,
-                    float(spot_row.close),
+                    spot_px,
                     float(c.strike),
                     float(t_years),
                     r_cont,
@@ -587,7 +597,7 @@ def chain(
                 iv_val = ok(dec_str(iv), f"derived from {src} (IV solve)", last_ts)
                 if c.style == "American" and model == "crr":
                     g = _crr_greeks(
-                        float(spot_row.close),
+                        spot_px,
                         float(c.strike),
                         float(t_years),
                         r_cont,
@@ -602,7 +612,7 @@ def chain(
                     }
                 else:
                     g = bsm_greeks(
-                        float(spot_row.close),
+                        spot_px,
                         float(c.strike),
                         float(t_years),
                         r_cont,
@@ -621,7 +631,7 @@ def chain(
             fit_slice is not None
             and fitted is not None
             and surf is not None
-            and spot_row is not None
+            and spot_px is not None
             and r_cont is not None
             and q_cont is not None
         ):
@@ -636,7 +646,7 @@ def chain(
                 )
             else:
                 mp = _model_price(
-                    float(spot_row.close),
+                    spot_px,
                     float(c.strike),
                     t_float,
                     r_cont,
@@ -757,24 +767,19 @@ def price(req: PriceIn) -> dict:
             )
         else:
             value = bsm_price(spot, strike, t, rate, vol, right, q)
-        greeks = None
-        if req.model == "bs":
+        if req.model == "crr":
+            greeks = _crr_greeks(spot, strike, t, rate, vol, right, q)
+        else:
             greeks = bsm_greeks(spot, strike, t, rate, vol, right, q)
     except ValueError as exc:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_input", "reason": str(exc)}
         ) from exc
-    greek_reason = "Greeks are not computed for the CRR model"
-    if greeks is None:
-        g_vals = {
-            k: missing(greek_reason) for k in ("delta", "gamma", "theta", "vega", "rho")
-        }
-    else:
-        g_vals = {
-            "delta": ok(dec_str(greeks.delta), source, as_of),
-            "gamma": ok(dec_str(greeks.gamma), source, as_of),
-            "theta": ok(dec_str(greeks.theta / 365.0), source, as_of),
-            "vega": ok(dec_str(greeks.vega / 100.0), source, as_of),
-            "rho": ok(dec_str(greeks.rho / 100.0), source, as_of),
-        }
+    g_vals = {
+        "delta": ok(dec_str(greeks.delta), source, as_of),
+        "gamma": ok(dec_str(greeks.gamma), source, as_of),
+        "theta": ok(dec_str(greeks.theta / 365.0), source, as_of),
+        "vega": ok(dec_str(greeks.vega / 100.0), source, as_of),
+        "rho": ok(dec_str(greeks.rho / 100.0), source, as_of),
+    }
     return {"status": "ok", "price": ok(dec_str(value), source, as_of), **g_vals}

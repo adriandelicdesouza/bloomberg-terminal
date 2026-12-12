@@ -332,9 +332,12 @@ def fit_expiry(
         if calls[k] is not None and puts[k] is not None
     ]
     fwd = fit_forward(spot, years, rate, pairs)
-    carry = (
-        rate - math.log(fwd.forward / spot) / years
-    )  # continuous dividend yield equivalent
+    # The close is older than the chain quotes, so rate - ln(F/close)/T is not a
+    # dividend yield. Align the spot to the quotes' parity forward (S = F e^(-rT)),
+    # refit so the implied dividend and borrow are measured against it, and set carry=0.
+    spot = fwd.forward * math.exp(-rate * years)
+    fwd = fit_forward(spot, years, rate, pairs)
+    carry = 0.0
     strikes: list[float] = []
     ivs: list[float] = []
     for k in sorted(calls.keys() | puts.keys()):
