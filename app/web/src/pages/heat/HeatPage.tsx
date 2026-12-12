@@ -52,7 +52,7 @@ const UNSET_SECTOR = "Unclassified";
 const BOX = 1000;
 
 
-export function HeatPage(props: PageProps) {
+export function HeatPage(props: Partial<PageProps> = {}) {
   void props;
   const [sector, setSector] = useState<string>("ALL");
   const [query, setQuery] = useState("");
