@@ -10,6 +10,8 @@ import type { Command } from "../../../codes/route";
 import type { PageProps } from "../../../codes/registry";
 import { useRowNumbers } from "../../../shell/context";
 import { cssVar } from "../../../theme/tokens";
+import { occSymbol } from "../../../codes/grammar";
+import { ContractDetailPanel } from "../opt/ContractDetail";
 import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText, type SecId } from "../common";
 import { InputsPanel, PANEL_INPUTS, type CagrBody, type DistBody, type InputRowData } from "./InputsPanel";
 import { DriverPathsPanel, type DefaultsVal, type DriverSeriesVal } from "./DriverPathsPanel";
@@ -286,7 +288,17 @@ function useInputRows(id: SecId): InputRowData[] {
   return PANEL_INPUTS.map(([key, name]) => ({ key, name, cagr: cagrs[key], dist: dists[key] }));
 }
 
+/** VAL: an option shows its valuation (model price, IV, Greeks, curves); an equity shows the equity pipeline. */
 export default function ValPage({ route }: PageProps) {
+  const sec = route.kind === "security" ? route.sec : "";
+  const isOption = occSymbol(sec) !== null;
+  const id = useSecurityId(sec);
+  const optId = isOption && id.kind === "found" ? String(id.id) : null;
+  if (isOption) return optId ? <ContractDetailPanel contractId={optId} view="valuation" title="Contract VAL ▾" /> : <EquityValPage route={route} />;
+  return <EquityValPage route={route} />;
+}
+
+function EquityValPage({ route }: PageProps) {
   const sec = route.kind === "security" ? route.sec : "";
   const id = useSecurityId(sec);
   const latest = useSecData<ValLatest>(id, "val-latest", (i) => `/api/val/${i}/latest`, TEN_MINUTES);

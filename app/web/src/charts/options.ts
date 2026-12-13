@@ -23,6 +23,8 @@ export interface LineSeries {
   width?: number;
   /** Quote dots only: no line, one symbol per point. */
   dots?: boolean;
+  /** Which y axis the series reads. Secondary is drawn on the right (for example Delta beside Price). */
+  axis?: "primary" | "secondary";
 }
 
 export interface LineProps {
@@ -31,6 +33,8 @@ export interface LineProps {
   xType: "time" | "category" | "value";
   yFormat: Fmt;
   yName?: string;
+  /** Right-hand axis name, used only when a series sits on the secondary axis. */
+  yNameSecondary?: string;
   zoom?: boolean;
   /** Time axes only: extend the x axis to this ISO date (for example the forecast horizon). */
   xMax?: string;
@@ -50,10 +54,11 @@ function tooltip(theme: Theme, yFormat: Fmt) {
   };
 }
 
-function lineSeries(s: LineSeries, xType: LineProps["xType"]) {
+function lineSeries(s: LineSeries, xType: LineProps["xType"], yAxisIndex: number) {
   return {
     type: "line",
     name: s.name,
+    yAxisIndex,
     showSymbol: s.dots === true,
     symbolSize: s.dots ? 5 : 4,
     // [x, plotY, rawY]: the raw string feeds the readout.
@@ -67,6 +72,7 @@ function lineSeries(s: LineSeries, xType: LineProps["xType"]) {
 }
 
 export function lineOption(p: LineProps, theme: Theme) {
+  const hasSecondary = p.series.some((s) => s.axis === "secondary");
   return {
     animation: false,
     grid: { left: 48, right: 16, top: 16, bottom: p.series.length > 1 ? 40 : 24 },
@@ -77,11 +83,16 @@ export function lineOption(p: LineProps, theme: Theme) {
       axisPointer: { show: true },
       ...(p.xType === "time" && p.xMax ? { max: Date.parse(p.xMax) } : {}),
     },
-    yAxis: { type: "value", scale: true, name: p.yName, ...theme.valueAxis, axisLabel: { ...theme.valueAxis.axisLabel } },
+    yAxis: hasSecondary
+      ? [
+          { type: "value", scale: true, name: p.yName, ...theme.valueAxis, axisLabel: { ...theme.valueAxis.axisLabel } },
+          { type: "value", scale: true, name: p.yNameSecondary, position: "right", ...theme.valueAxis, splitLine: { show: false }, axisLabel: { ...theme.valueAxis.axisLabel } },
+        ]
+      : { type: "value", scale: true, name: p.yName, ...theme.valueAxis, axisLabel: { ...theme.valueAxis.axisLabel } },
     tooltip: tooltip(theme, p.yFormat),
     legend: p.series.length > 1 ? { ...theme.legend, data: p.series.map((s) => s.name) } : undefined,
     dataZoom: p.zoom && p.xType === "time" ? [{ type: "inside", xAxisIndex: 0 }] : undefined,
-    series: p.series.map((s) => lineSeries(s, p.xType)),
+    series: p.series.map((s) => lineSeries(s, p.xType, hasSecondary && s.axis === "secondary" ? 1 : 0)),
   };
 }
 
@@ -289,7 +300,7 @@ export function candleOption(p: CandleProps, theme: Theme) {
         data: p.bars.map(([, o, h, l, c]) => [num(o), num(c), num(l), num(h)]),
         itemStyle: { color: color.chart.s5, color0: color.chart.s4, borderColor: color.chart.s5, borderColor0: color.chart.s4 },
       },
-      ...(p.overlays ?? []).map((s) => ({ ...lineSeries(s, "category"), data: s.points.map(([, y]) => (y === "" ? null : num(y))) })),
+      ...(p.overlays ?? []).map((s) => ({ ...lineSeries(s, "category", 0), data: s.points.map(([, y]) => (y === "" ? null : num(y))) })),
     ],
   };
 }
