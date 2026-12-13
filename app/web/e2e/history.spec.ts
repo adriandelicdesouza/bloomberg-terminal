@@ -5,7 +5,7 @@ import { mockApi } from "./support/api";
 test("browser back and forward move between codes", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("PORT");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/PORT$/);
@@ -18,7 +18,7 @@ test("browser back and forward move between codes", async ({ page }) => {
 test("the Back button returns to the previous page", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("PORT");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/PORT$/);

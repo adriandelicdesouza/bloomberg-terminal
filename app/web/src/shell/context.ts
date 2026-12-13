@@ -21,8 +21,10 @@ export function useShellApi(): ShellApi {
 
 /** Register the visible numbered rows; replaced when the tab, sort or data changes. */
 export function useRowNumbers(rows: Record<number, Command>): void {
-  const { setRows } = useShellApi();
+  // No shell around the page (tests render pages alone): nothing to register.
+  const setRows = useContext(ShellContext)?.setRows;
   useEffect(() => {
+    if (!setRows) return undefined;
     setRows(rows);
     return () => setRows(null);
   }, [rows, setRows]);
@@ -30,8 +32,11 @@ export function useRowNumbers(rows: Record<number, Command>): void {
 
 /** Register the page's export (returns a status message such as "Exported 12 rows to x.csv"). */
 export function useExport(fn: (() => string) | null): void {
-  const { setExport } = useShellApi();
+  // Pages also render on their own in tests, with no shell around them; then there is nothing to register (#602).
+  const api = useContext(ShellContext);
+  const setExport = api?.setExport;
   useEffect(() => {
+    if (!setExport) return undefined;
     setExport(fn);
     return () => setExport(null);
   }, [fn, setExport]);

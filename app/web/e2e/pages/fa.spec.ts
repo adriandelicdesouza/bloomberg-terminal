@@ -7,7 +7,7 @@ import { mockApi } from "../support/api";
 test("typing FA opens the page", async ({ page }) => {
   await mockApi(page);
   await page.goto("/AAPL");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("FA");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/AAPL\/FA/);

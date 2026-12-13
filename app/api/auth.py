@@ -26,6 +26,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import os
+import re
 from pathlib import Path
 
 TOKEN_FILE = Path(__file__).resolve().parents[2] / "data" / "api_token"
@@ -39,6 +40,13 @@ OPEN_POSTS = {
     "/api/options/iv",
     "/api/signals/rescore",
 }
+# Per-instrument computations: the response is derived from the request body and
+# stored data; nothing is saved (#598).
+OPEN_POST_PATTERNS = (
+    re.compile(r"^/api/val/\d+/statements/forecast$"),
+    re.compile(r"^/api/val/\d+/whatif$"),
+    re.compile(r"^/api/val/\d+/projection$"),
+)
 PROXY_HEADERS = (
     "cf-connecting-ip",
     "cf-ray",
@@ -78,6 +86,7 @@ def needs_write_auth(method: str, path: str) -> bool:
         method.upper() not in ("GET", "HEAD", "OPTIONS")
         and path.startswith("/api/")
         and path.rstrip("/") not in OPEN_POSTS
+        and not any(p.match(path.rstrip("/")) for p in OPEN_POST_PATTERNS)
     )
 
 
@@ -103,9 +112,17 @@ def direct_from_trusted_network(client_host: str | None, headers) -> bool:
     return any(ip in net for net in TRUSTED_NETS)
 
 
+def is_mcp_path(path: str) -> bool:
+    return path == "/mcp" or path.startswith("/mcp/")
+
+
 def check(method: str, path: str, client_host: str | None, headers) -> tuple[bool, str]:
-    """(allowed, reason). `reason` names the rule that allowed or refused it."""
-    if not needs_write_auth(method, path):
+    """(allowed, reason). `reason` names the rule that allowed or refused it.
+
+    The MCP endpoint (#153) is not open: every method needs the same credentials
+    as a write (token, direct trusted network, or Cloudflare Access).
+    """
+    if not (is_mcp_path(path) or needs_write_auth(method, path)):
         return True, "open"
     expected = configured_token()
     got = presented_token(headers)

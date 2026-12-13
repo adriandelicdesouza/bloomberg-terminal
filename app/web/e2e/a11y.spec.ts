@@ -14,7 +14,7 @@ async function checkPage(page: import("@playwright/test").Page, path: string): P
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   // Every table header cell in a thead carries scope="col".
   await expect(page.locator("table thead th:not([scope='col'])")).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "Terminal command line" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Terminal command line" })).toBeVisible();
 }
 
 for (const entry of LIVE_GLOBAL) {

@@ -11,6 +11,8 @@ import { apiLookup, type Lookup } from "./lookup";
 import { ShellContext, type ShellApi } from "./context";
 import { CommandLine, FunctionTabs, securityTabs, StatusBar } from "./parts";
 import { addRecall, createStore, recallAt, useStore } from "./store";
+import { useSuggestions, type Suggestion } from "./suggest";
+import { captureKey } from "./typeToFocus";
 import { parseUrl } from "./urlparse";
 import { PageBoundary } from "./PageBoundary";
 
@@ -58,7 +60,14 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   const rows = useRef<Record<number, Command> | null>(null);
   const fields = useRef<number[] | null>(null);
   const exporter = useRef<(() => string) | null>(null);
+  // Each command takes a number. A lookup result is applied only if no newer command ran after it started (#595).
+  const commandSeq = useRef(0);
   const [recallPos, setRecallPos] = useState(-1);
+  // Autocomplete: the highlighted match (-1 none) and the line the user closed the dropdown on with Escape.
+  const [sug, setSug] = useState<{ line: string; idx: number }>({ line: "", idx: -1 });
+  const sugIdx = sug.line === state.line ? sug.idx : -1;
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const suggestions = useSuggestions(state.line, registry, dismissed !== state.line);
 
   const sync = useCallback(() => store.set({ stack: [...model.stack], idx: model.idx, route: model.current?.route ?? store.get().route }), [model, store]);
 
@@ -81,6 +90,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
 
   const apply = useCallback(
     (command: Command): void => {
+      commandSeq.current += 1;
       const go = (cmd: Command): void => {
       switch (cmd.kind) {
         case "nav": {
@@ -125,7 +135,10 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
           return;
         case "lookup": {
           say(lookingUp(cmd.label), "info");
-          void lookup(cmd.ticker, cmd.exch).then((r) => go(afterLookup(cmd, r)));
+          const mine = commandSeq.current;
+          void lookup(cmd.ticker, cmd.exch).then((r) => {
+            if (mine === commandSeq.current) go(afterLookup(cmd, r));
+          });
           return;
         }
         case "error":
@@ -152,20 +165,45 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   useEffect(() => {
     if (!hasWindow) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-      e.preventDefault();
-      input.current?.focus();
-      if (e.key !== "/") store.set({ line: store.get().line + e.key });
+      const next = captureKey(e, store.get().line, () => input.current?.focus());
+      if (next !== null) store.set({ line: next });
     };
     document.addEventListener("keydown", onKey);
     input.current?.focus();
     return () => document.removeEventListener("keydown", onKey);
   }, [store]);
 
+  const pickSuggestion = (s: Suggestion) => {
+    store.set({ line: s.fill });
+    run(s.fill);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const { line, recall } = store.get();
+    const picking = suggestions.length > 0 && line !== "";
+    if (picking && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const n = suggestions.length;
+      setSug((prev) => {
+        const cur = prev.line === line ? prev.idx : -1;
+        return { line, idx: e.key === "ArrowDown" ? (cur + 1) % n : (cur - 1 + n) % n };
+      });
+      return;
+    }
+    if (picking && sugIdx >= 0 && (e.key === "Enter" || e.key === "Tab")) {
+      const pick = suggestions[sugIdx];
+      if (pick) {
+        e.preventDefault();
+        if (e.key === "Tab") store.set({ line: pick.fill });
+        else pickSuggestion(pick);
+        return;
+      }
+    }
+    if (picking && e.key === "Escape") {
+      e.preventDefault();
+      setDismissed(line);
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       run(line);
@@ -219,7 +257,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
           {/* The top of the page stays on screen while the content scrolls: command line,
               title, quote, function tabs. Tables stick their headers under it (--frozen-h). */}
           <FrozenTop>
-            <CommandLine ref={input} value={state.line} onChange={(v) => store.set({ line: v })} onKeyDown={onKeyDown} message={state.message} />
+            <CommandLine ref={input} value={state.line} onChange={(v) => store.set({ line: v })} onKeyDown={onKeyDown} message={state.message} suggestions={suggestions} active={sugIdx} onPick={pickSuggestion} />
             {header ? <PageBoundary resetKey={JSON.stringify(route)}>{header(route)}</PageBoundary> : null}
             {tabs.length > 0 && <FunctionTabs tabs={tabs} active={active} label="Function tabs" onRun={run} />}
             {subtabs.length > 0 && <FunctionTabs tabs={subtabs} active={route.kind === "security" ? (route.sub ?? "") : ""} label="Sub-tabs" onRun={run} />}

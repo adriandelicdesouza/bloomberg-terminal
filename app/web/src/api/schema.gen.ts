@@ -2,6 +2,34 @@
 // Do not edit by hand: run `npm run gen:api` in app/web. CI fails when stale.
 
 
+export interface AppliedRow {
+  table: string;
+  id: number;
+}
+
+export interface ApproveIn {
+  edits?: Record<string, unknown> | null;
+}
+
+export interface ApproveOut {
+  applied_rows: AppliedRow[];
+}
+
+export interface BandMeta {
+  band: "p90" | "outside_p90" | "all";
+  k_low?: string | null;
+  k_high?: string | null;
+  sigma_used?: string | null;
+  sigma_source?: string | null;
+  total_count: number;
+  filtered_count: number;
+}
+
+export interface BucketTargetIn {
+  bucket: string;
+  target_pct?: string | null;
+}
+
 export interface Candles {
   status: string;
   reason?: string | null;
@@ -20,9 +48,11 @@ export interface ChainResponse {
   summary: SummaryRow[];
   as_of?: string | null;
   delayed?: boolean;
+  band_meta?: BandMeta | null;
 }
 
 export interface ChainRow {
+  contract_id: number;
   label: string;
   bid: OkVal | StaleVal | MissingVal;
   ask: OkVal | StaleVal | MissingVal;
@@ -40,7 +70,7 @@ export interface ChainRow {
 export interface CheckRow {
   id: string;
   check: string;
-  status: "pass" | "warn" | "fail";
+  status: "pass" | "warn" | "fail" | "na";
   message: string;
 }
 
@@ -49,6 +79,44 @@ export interface ChecksResponse {
   reason?: string | null;
   rows: CheckRow[];
   as_of: string;
+}
+
+export interface ContractAnalytics {
+  iv: OkVal | StaleVal | MissingVal;
+  model_price: OkVal | StaleVal | MissingVal;
+  delta: OkVal | StaleVal | MissingVal;
+  gamma: OkVal | StaleVal | MissingVal;
+  theta: OkVal | StaleVal | MissingVal;
+  vega: OkVal | StaleVal | MissingVal;
+  rho: OkVal | StaleVal | MissingVal;
+}
+
+export interface ContractDetailResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  contract?: ContractInfo | null;
+  quote?: ContractQuote | null;
+  analytics?: ContractAnalytics | null;
+  history?: HistoryPoint[];
+  variance_curves?: VarianceCurves;
+}
+
+export interface ContractInfo {
+  contract_id: number;
+  underlying_id: number;
+  symbol: string;
+  strike: string;
+  right: string;
+  expiry: string;
+  exercise_style: string;
+}
+
+export interface ContractQuote {
+  bid: OkVal | StaleVal | MissingVal;
+  ask: OkVal | StaleVal | MissingVal;
+  mid: OkVal | StaleVal | MissingVal;
+  quote_status: OkVal | StaleVal | MissingVal;
+  as_of?: string | null;
 }
 
 export interface CurveBody {
@@ -92,6 +160,18 @@ export interface DatesResponse {
   dates: string[];
 }
 
+export interface DaysPoint {
+  days: number;
+  price: string;
+  theta: string;
+}
+
+export interface DiffRow {
+  field: string;
+  current: string | null;
+  proposed: string | null;
+}
+
 export interface DivEntry {
   ex_date: string;
   amount: OkVal | StaleVal | MissingVal;
@@ -125,6 +205,22 @@ export interface DqRowOut {
   count: number;
   oldest: string | null;
   example_link: string | null;
+}
+
+export interface DraftOut {
+  id: number;
+  kind: string;
+  subject: string;
+  body?: string | null;
+  diff?: DiffRow[] | null;
+  rationale?: string | null;
+  tool_refs: ToolRef[];
+  post_check: string;
+  unmatched: string[];
+  model: string;
+  created_at: string;
+  status: string;
+  decided_at?: string | null;
 }
 
 /** Corrected fields. Omitted fields keep the original value. */
@@ -209,6 +305,12 @@ export interface Health {
   status?: "ok";
   version: string;
   engine_version: string;
+}
+
+export interface HistoryPoint {
+  ts: string;
+  mid?: string | null;
+  iv?: string | null;
 }
 
 export interface HistoryResponse {
@@ -370,6 +472,8 @@ export interface PortfolioSummary {
   dayPct: string | null;
   totalPnl: string;
   cash: string | null;
+  holdings?: string | null;
+  other?: string | null;
   positions: string;
   asOf: string;
   rates: (Record<string, unknown>)[];
@@ -607,6 +711,13 @@ export interface SmileTerm {
   quotes_outside_fit?: number | null;
 }
 
+export interface SpotPoint {
+  spot: string;
+  price: string;
+  delta: string;
+  gamma: string;
+}
+
 export interface StaleVal {
   status: "stale";
   value: string;
@@ -689,6 +800,12 @@ export interface TermResponse {
   spread_pts: OkVal | StaleVal | MissingVal;
 }
 
+export interface ToolRef {
+  tool: string;
+  args?: unknown;
+  at?: string | null;
+}
+
 export interface TradeIn {
   account: string;
   instrument_id: number;
@@ -762,6 +879,12 @@ export interface ValidationError {
   ctx?: Record<string, unknown>;
 }
 
+export interface VarianceCurves {
+  vs_spot?: SpotPoint[];
+  vs_vol?: VolPoint[];
+  vs_days?: DaysPoint[];
+}
+
 export interface VersionIn {
   inputs: Record<string, string>;
   paths?: Record<string, string[]> | null;
@@ -772,6 +895,12 @@ export interface VintagesBody {
   reason?: string | null;
   series_id: string;
   vintages: string[];
+}
+
+export interface VolPoint {
+  vol: string;
+  price: string;
+  vega: string;
 }
 
 export interface WatchIn {

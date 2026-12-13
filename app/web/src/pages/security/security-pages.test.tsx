@@ -13,13 +13,14 @@ import type { FaLine } from "./types";
 import { holderRows, INSIDER_CODE_WORD, OwnView, QUARTER_PATTERN, insiderRows, ownPanelState } from "./own/OwnPage";
 import { filingIndexHref, websiteLink } from "./des/DesPage";
 import { Calculator } from "./surf/Calculator";
-import { calcBody, EMPTY_INPUTS, prefillFromCalc } from "./surf/Calculator";
+import { calcBody, EMPTY_INPUTS, prefillFromCalc, prefillFromChain } from "./surf/Calculator";
+import { fractionToPct, pctToFraction } from "../../format";
 import { richCheapColumns, richCheapRowCommands } from "./surf/RichCheap";
 import { fairValueRows, valRowCommands, ValView } from "./val/ValPage";
 import { chainColumns } from "./opt/OptPage";
 import { formatVal, mapVal, panelState, queryWith, resolveSecurity } from "./common";
 import { volumeTable } from "../../charts/wrappers";
-import type { Audit, Belief, Draft, HolderRow, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
+import type { Audit, Belief, Draft, EtfMetrics, HolderRow, Holders, Insiders, PriceBars, ValLatest, ValRow, Signals, Statements, Profile, Instrument, Locations, WhatIfDefaults, OwnershipSummary, Ratios, ShortInterest } from "./types";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -327,6 +328,50 @@ describe("DES view", () => {
   it("shows unavailable states per panel", () => {
     expect(html(<DesView profile={unavail("Non-US filer")} />)).toContain("Non-US filer");
   });
+
+  it("renders ETF metrics, top holdings, and sector weights when etf is ok", () => {
+    const etf: Val<EtfMetrics> = {
+      status: "ok",
+      value: {
+        expense_ratio: ok("0.0009"),
+        aum: ok("600000000000"),
+        nav: ok("590.25"),
+        premium_discount: ok("0.0012"),
+        distribution_yield: ok("0.0124"),
+        category: ok("Large Blend"),
+        fund_family: ok("SPDR State Street Global Advisors"),
+        benchmark_index: unavail("no benchmark"),
+        top_holdings: {
+          status: "ok",
+          value: [{ symbol: "AAPL", name: "Apple Inc.", weight: "0.0715" }],
+          source: "yfinance",
+          as_of: "x",
+        },
+        sector_weights: {
+          status: "ok",
+          value: [{ sector: "Technology", weight: "0.3125" }],
+          source: "yfinance",
+          as_of: "x",
+        },
+      },
+      source: "yfinance",
+      as_of: "x",
+    };
+    const out = html(<DesView etf={etf} />);
+    expect(out).toContain("ETF Metrics");
+    expect(out).toContain("0.09%");
+    expect(out).toContain("600.00B");
+    expect(out).toContain("590.25");
+    expect(out).toContain("+0.12%");
+    expect(out).toContain("1.24%");
+    expect(out).toContain("n/a");
+    expect(out).toContain("Top Holdings");
+    expect(out).toContain("Apple Inc.");
+    expect(out).toContain("7.15%");
+    expect(out).toContain("Sector Weights");
+    expect(out).toContain("Technology");
+    expect(out).toContain("31.25%");
+  });
 });
 
 describe("GP view", () => {
@@ -511,6 +556,25 @@ describe("M3 round 3: VAL, OPT, GP, SURF bottom row, DES, OWN gaps", () => {
     expect(cols[0]?.link).toBeUndefined();
   });
 
+  it("SURF: the chain prefills spot, days, rate (in %) and the contract IV (in %); percent helpers shift exactly", () => {
+    const v = (value: string) => ({ status: "ok", value, source: "s", as_of: "d" });
+    const chain = {
+      status: "ok",
+      rows: [{ label: "340C", iv: v("0.245") }],
+      inputs: [
+        { label: "Spot (parity-aligned)", value: v("341.2") },
+        { label: "Days", value: v("30") },
+        { label: "Rate (curve to expiry)", value: v("0.0431") },
+      ],
+    } as never;
+    expect(prefillFromChain(chain, "340C")).toEqual({ spot: "341.2", days: "30", rate: "4.31", vol: "24.5" });
+    expect(prefillFromChain(undefined, "340C")).toEqual({});
+    expect(pctToFraction("24.5")).toBe("0.245");
+    expect(pctToFraction("4")).toBe("0.04");
+    expect(fractionToPct("0.0431")).toBe("4.31");
+    expect(fractionToPct("0.2")).toBe("20");
+  });
+
   it("SURF: ?calc= prefills the strike and right from the contract label", () => {
     expect(prefillFromCalc("230C")).toEqual({ strike: "230", type: "call" });
     expect(prefillFromCalc("17.5P")).toEqual({ strike: "17.5", type: "put" });
@@ -520,9 +584,9 @@ describe("M3 round 3: VAL, OPT, GP, SURF bottom row, DES, OWN gaps", () => {
 
   it("SURF: discrete dividends are parsed to the API list, yield is sent alone, bad items are refused", () => {
     const base = { ...EMPTY_INPUTS, spot: "231.4", strike: "230", days: "12", vol: "24", rate: "4.31" };
-    expect(calcBody({ ...base, dividends: "" })).toEqual({ body: { type: "call", model: "bs", spot: "231.4", strike: "230", days: "12", vol: "24", rate: "4.31" } });
+    expect(calcBody({ ...base, dividends: "" })).toEqual({ body: { type: "call", model: "bs", spot: "231.4", strike: "230", days: "12", vol: "0.24", rate: "0.0431" } });
     expect(calcBody({ ...base, dividends: "30:0.24, 120:0.24" })).toMatchObject({ body: { dividends: [{ days: "30", amount: "0.24" }, { days: "120", amount: "0.24" }] } });
-    expect(calcBody({ ...base, divMode: "yield", dividends: "1.2" })).toMatchObject({ body: { div_yield: "1.2" } });
+    expect(calcBody({ ...base, divMode: "yield", dividends: "1.2" })).toMatchObject({ body: { div_yield: "0.012" } });
     expect(calcBody({ ...base, dividends: "thirty" })).toEqual({ error: "Dividends: write each as days:amount, for example 30:0.24" });
   });
 

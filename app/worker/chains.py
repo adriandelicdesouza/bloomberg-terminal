@@ -76,7 +76,7 @@ from app.api.db.models_ref import Instrument, OptionContract
 from app.api.db.vol_surface_store import store_vol_surface
 from app.worker import prices as _prices_mod  # cycle: prices imports jobs
 from app.worker.config import conninfo
-from app.worker.jobs import Job, TransientError, register, slot_key
+from app.worker.jobs import Job, TransientError, register, slot_key, slot_trading_date
 from app.worker.quality import record_flags
 
 NAME = "chain_snapshot"
@@ -332,9 +332,12 @@ def fit_expiry(
         if calls[k] is not None and puts[k] is not None
     ]
     fwd = fit_forward(spot, years, rate, pairs)
-    carry = (
-        rate - math.log(fwd.forward / spot) / years
-    )  # continuous dividend yield equivalent
+    # The close is older than the chain quotes, so rate - ln(F/close)/T is not a
+    # dividend yield. Align the spot to the quotes' parity forward (S = F e^(-rT)),
+    # refit so the implied dividend and borrow are measured against it, and set carry=0.
+    spot = fwd.forward * math.exp(-rate * years)
+    fwd = fit_forward(spot, years, rate, pairs)
+    carry = 0.0
     strikes: list[float] = []
     ivs: list[float] = []
     for k in sorted(calls.keys() | puts.keys()):
@@ -553,7 +556,11 @@ def run_chain_snapshot(
     env: Mapping[str, str],
 ) -> dict[str, int]:
     slot: dt.datetime = params["slot"].astimezone(TZ)
-    day = dt.date.fromisoformat(params["to"]) if params.get("to") else slot.date()
+    day = (
+        dt.date.fromisoformat(params["to"])
+        if params.get("to")
+        else slot_trading_date(slot)
+    )
     snapshot_ts = (
         dt.datetime.fromisoformat(params["snapshot_ts"])
         if params.get("snapshot_ts")

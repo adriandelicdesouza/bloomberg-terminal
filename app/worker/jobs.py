@@ -41,6 +41,22 @@ def slot_key(name: str, granularity: str = "minute") -> Callable[[dt.datetime], 
     return lambda slot: f"{name}:{slot.strftime(fmt)}"
 
 
+def slot_trading_date(slot: dt.datetime, tz: str = "America/Toronto") -> dt.date:
+    """Resolve the trading date for a scheduled batch slot.
+
+    Slots before noon local time (e.g. the 04:00-06:00 AM Tue-Sat overnight batch)
+    stamp the prior weekday; afternoon/evening slots stamp the slot's own date.
+    """
+    local = slot.astimezone(ZoneInfo(tz)) if slot.tzinfo else slot
+    d = local.date()
+    if local.hour >= 12:
+        return d
+    d -= dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return d
+
+
 REGISTRY: dict[str, Job] = {}
 
 
@@ -123,7 +139,10 @@ from app.worker import econ as _econ  # noqa: E402, F401
 from app.worker import filings as _filings  # noqa: E402, F401
 from app.worker import forex_pull as _forex_pull  # noqa: E402, F401
 from app.worker import holdings_check as _holdings_check  # noqa: E402, F401
+from app.worker import market_warm as _market_warm  # noqa: E402, F401
 from app.worker import options_expiry as _options_expiry  # noqa: E402, F401
+from app.worker import ownership as _ownership  # noqa: E402, F401
+from app.worker import pred as _pred  # noqa: E402, F401
 from app.worker import prices as _prices  # noqa: E402, F401
 from app.worker import quote_history as _quote_history  # noqa: E402, F401
 from app.worker import revalue as _revalue  # noqa: E402, F401

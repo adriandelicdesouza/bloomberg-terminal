@@ -73,7 +73,7 @@ def test_live_rows_carry_feed_source_and_link(client, monkeypatch) -> None:
     assert row["tickers"] == []
 
 
-def test_rss_is_general_headlines_not_a_query_filter(client, monkeypatch) -> None:
+def test_rss_is_filtered_by_a_typed_query(client, monkeypatch) -> None:
     rss = FakeSource(
         "rss",
         {
@@ -85,7 +85,22 @@ def test_rss_is_general_headlines_not_a_query_filter(client, monkeypatch) -> Non
     )
     _use(monkeypatch, [rss])
     rows = client.get("/api/news", params={"q": "fed"}).json()["rows"]
-    assert sorted(r["title"] for r in rows) == ["Fed holds rates", "Oil up"]
+    assert [r["title"] for r in rows] == ["Fed holds rates"]
+
+
+def test_rss_without_a_query_keeps_all_general_headlines(client, monkeypatch) -> None:
+    rss = FakeSource(
+        "rss",
+        {
+            "stock market": [
+                _h("Stock market up", "https://x.test/1"),
+                _h("Oil up", "https://x.test/2"),
+            ]
+        },
+    )
+    _use(monkeypatch, [rss])
+    rows = client.get("/api/news").json()["rows"]
+    assert sorted(r["title"] for r in rows) == ["Oil up", "Stock market up"]
 
 
 def test_a_rate_limit_does_not_block_the_next_request(client, monkeypatch) -> None:

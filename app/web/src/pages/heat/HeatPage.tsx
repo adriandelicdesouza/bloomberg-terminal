@@ -3,11 +3,12 @@
 //   GET /api/market/quotes?symbols=...           (last, previous close, market cap, chg %)
 // Filtering, sizing and grouping happen here; no financial maths beyond the % change the API returns.
 // Period changes (1D, 1W, 1M) come from batched daily closes; the API computes them.
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 
 import type { PageProps } from "../../codes/registry";
-import { pctChg } from "../../format";
+import { moneyAbbr, pctChg, price } from "../../format";
 import { plotNumber } from "../../charts/geometry";
+import { ShellContext } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 import { useLoaded } from "../shared/apiData";
 import { colourFor, groupedSquarify, type LayoutItem } from "./heatLayout";
@@ -21,9 +22,8 @@ export interface ConstituentRow {
 
 /** PROPOSED: the market-data constituents body is not in schema.gen.ts yet. */
 interface ConstituentsBody {
-  index: string;
-  count: number;
-  constituents: ConstituentRow[];
+  status: string;
+  value: { index: string; count: number; constituents: ConstituentRow[] };
 }
 
 /** PROPOSED: the quotes body is not in schema.gen.ts yet. Decimal values arrive as strings. */
@@ -53,8 +53,9 @@ const UNSET_SECTOR = "Unclassified";
 const BOX = 1000;
 
 
-export function HeatPage(props: PageProps) {
+export function HeatPage(props: Partial<PageProps> & { embedded?: boolean } = {}) {
   void props;
+  const shell = useContext(ShellContext);
   const [sector, setSector] = useState<string>("ALL");
   const [query, setQuery] = useState("");
   const [size, setSize] = useState<SizeMode>("cap");
@@ -68,7 +69,7 @@ export function HeatPage(props: PageProps) {
     60 * 60 * 1000,
     15_000,
   );
-  const constituents = cons.data?.kind === "ok" ? cons.data.data.constituents : null;
+  const constituents = cons.data?.kind === "ok" ? cons.data.data.value.constituents : null;
   const symbols = constituents?.map((c) => c.yahoo_symbol).join(",") ?? "";
 
   const quotes = useLoaded<QuotesBody>(
@@ -171,7 +172,49 @@ export function HeatPage(props: PageProps) {
         <Notice text={`Quotes unavailable: ${quotes.data.reason}`} />
       )}
 
-      <div style={{ position: "relative", flex: 1, minHeight: 420, background: cssVar("bg.base"), border: `1px solid ${cssVar("border.divider")}` }}>
+      <div
+        style={{
+          position: "relative",
+          flex: 1,
+          minHeight: props.embedded ? 420 : "max(420px, calc(100vh - 170px))",
+          background: cssVar("bg.base"),
+          border: `1px solid ${cssVar("border.divider")}`,
+        }}
+      >
+        {grouped &&
+          layout.groups.map((g) => (
+            <div
+              key={`grp-${g.id}`}
+              style={{
+                position: "absolute",
+                left: `${(g.x / BOX) * 100}%`,
+                top: `${(g.y / BOX) * 100}%`,
+                width: `${(g.w / BOX) * 100}%`,
+                height: `${(g.h / BOX) * 100}%`,
+                border: `1px solid ${cssVar("border.divider")}`,
+                boxSizing: "border-box",
+                pointerEvents: "none",
+                // Item tiles fill the group rect and paint over its edge; lift the group outline above them.
+                zIndex: 1,
+              }}
+            >
+              <span
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 2,
+                  padding: "0 3px",
+                  fontSize: 10,
+                  lineHeight: "12px",
+                  background: cssVar("bg.base"),
+                  color: cssVar("text.label"),
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {g.id}
+              </span>
+            </div>
+          ))}
         {layout.items.map((r) => {
           const c = byId.get(r.id);
           const q = c ? rowsBySymbol.get(c.yahoo_symbol) : undefined;
@@ -181,7 +224,8 @@ export function HeatPage(props: PageProps) {
               key={r.id}
               type="button"
               onClick={() => setPicked(r.id)}
-              title={c ? `${c.symbol} ${c.name}` : r.id}
+              onDoubleClick={() => shell?.run(`${r.id} VAL`)}
+              title={c ? `${c.symbol} ${c.name} (double-click for VAL)` : r.id}
               style={{
                 position: "absolute",
                 left: `${(r.x / BOX) * 100}%`,
@@ -205,15 +249,24 @@ export function HeatPage(props: PageProps) {
         })}
       </div>
 
-      <div style={{ fontSize: 12, minHeight: 36, color: cssVar("text.secondary") }}>
+      <div style={{ fontSize: 12, minHeight: 36, color: cssVar("text.secondary"), display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         {pick ? (
           <>
-            <strong>{pick.symbol}</strong> {pick.name} · {pick.sector ?? UNSET_SECTOR} · last{" "}
-            {pickedQuote?.last ?? "n/a"} {pickedQuote?.currency ?? ""} · mkt cap {pickedQuote?.market_cap ?? "n/a"} ·{" "}
-            {pickedQuote?.source ?? "source n/a"} (delayed, unofficial)
+            <span>
+              <strong>{pick.symbol}</strong> {pick.name} · {pick.sector ?? UNSET_SECTOR} · last{" "}
+              {pickedQuote?.last != null ? price(pickedQuote.last) : "n/a"} {pickedQuote?.currency ?? ""} · mkt cap{" "}
+              {pickedQuote?.market_cap != null ? moneyAbbr(pickedQuote.market_cap) : "n/a"} ·{" "}
+              {pickedQuote?.source ?? "source n/a"} (delayed, unofficial)
+            </span>
+            <button type="button" onClick={() => shell?.run(`${pick.symbol} VAL`)} style={{ cursor: "pointer" }}>
+              Open {pick.symbol} VAL
+            </button>
+            <button type="button" onClick={() => shell?.run(`${pick.symbol} GP`)} style={{ cursor: "pointer" }}>
+              Open {pick.symbol} GP
+            </button>
           </>
         ) : (
-          <span style={{ color: cssVar("text.muted") }}>Click a tile for details. Source: Wikipedia constituents; yfinance prices (delayed).</span>
+          <span style={{ color: cssVar("text.muted") }}>Click a tile for details or double-click to open VAL. Source: Wikipedia constituents; yfinance prices (delayed).</span>
         )}
       </div>
     </div>

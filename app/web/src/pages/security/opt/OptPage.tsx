@@ -1,20 +1,28 @@
 // OPT / 2 / C from SURF: the option chain (docs/spec/frontend/pages/SEC-OPT.md).
 // Every value is a Val from the API. The browser formats and sorts; it computes nothing.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fromWire } from "../../../api/val";
 
 import type { PageProps } from "../../../codes/registry";
 import { DataTable, Panel, type Column, type PanelState } from "../../../design";
 import { signOf } from "../../../design/ValueCell";
-import { greek, pct, price } from "../../../format";
+import { count, greek, ivPct, price } from "../../../format";
+import type { Val } from "../../../api/val";
+import { mapVal } from "../common";
 import { cssVar, z } from "../../../theme/tokens";
 import type { Command } from "../../../codes/route";
 import { useQueryParam, useRowNumbers } from "../../../shell/context";
 import { getParam, secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState, text } from "../shared/state";
-import type { ChainResponse, ChainRow, ExpiriesResponse, InputRow, SummaryRow } from "../shared/types";
+import type { ExpiriesResponse, InputRow, SummaryRow } from "../shared/types";
 import { expiryCache } from "./expiries";
+import { parseBand, type BandChainResponse, type BandChainRow } from "./band";
+import { BandControls } from "./BandControls";
+import { ContractDetailPanel } from "./ContractDetail";
+
+type ChainRow = BandChainRow;
+type ChainResponse = BandChainResponse;
 
 /** MM/DD/YY from an ISO date (string split only, no Date maths). */
 export function shortDate(iso: string): string {
@@ -32,21 +40,42 @@ export function chainRowCommand(numberOf: (label: string) => number | undefined)
   };
 }
 
-export function chainColumns(numberOf: (label: string) => number | undefined = () => undefined): Column<ChainRow>[] {
+export function chainColumns(numberOf: (label: string) => number | undefined = () => undefined, onSelect?: (contractId: string) => void): Column<ChainRow>[] {
   const command = chainRowCommand(numberOf);
+  const detail: Column<ChainRow>[] = onSelect
+    ? [
+        {
+          key: "detail",
+          label: "Detail",
+          field: (r) => text(r.contract_id != null ? String(r.contract_id) : ""),
+          format: (s) => s,
+          colour: "none",
+          sortable: false,
+          render: (r) =>
+            r.contract_id != null ? (
+              <button type="button" aria-label={`Open contract ${r.label}`} onClick={() => onSelect(String(r.contract_id))}>
+                DES
+              </button>
+            ) : (
+              <>n/a</>
+            ),
+        },
+      ]
+    : [];
   return [
     { key: "label", label: "Strike", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none", command: (r) => command(r.label) ?? "" },
     { key: "bid", label: "Bid", field: (r) => fromWire(r.bid), format: price },
     { key: "ask", label: "Ask", field: (r) => fromWire(r.ask), format: price },
     { key: "mid", label: "Mid", field: (r) => fromWire(r.mid), format: price },
     { key: "model", label: "Model", field: (r) => fromWire(r.model), format: price },
-    { key: "iv", label: "IV", field: (r) => fromWire(r.iv), format: (s) => pct(s, "iv") },
+    { key: "iv", label: "IV", field: (r) => fromWire(r.iv), format: (s) => ivPct(s) },
     { key: "gap", label: "Gap", field: (r) => fromWire(r.gap), format: signed(price), colour: "sign", sortable: true, sortAs: "decimal" },
     { key: "delta", label: "Delta", field: (r) => fromWire(r.delta), format: (s) => greek(s, 2, true) },
     { key: "gamma", label: "Gamma", field: (r) => fromWire(r.gamma), format: (s) => greek(s, 3) },
     { key: "theta", label: "Theta", field: (r) => fromWire(r.theta), format: (s) => greek(s, 2, true) },
     { key: "vega", label: "Vega", field: (r) => fromWire(r.vega), format: (s) => greek(s, 2) },
     { key: "quote", label: "Quote", field: (r) => fromWire(r.quote_status), format: (s) => s, colour: "none" },
+    ...detail,
   ];
 }
 
@@ -56,7 +85,7 @@ export const CHAIN_MENU = [{ label: "Calls / Puts / Both", command: "C" }];
 const OPT_PANEL_TOP = "calc(var(--frozen-h, 0px) + var(--opt-expiry-h, 0px))";
 const OPT_TABLE_TOP = "calc(var(--frozen-h, 0px) + var(--opt-expiry-h, 0px) + var(--opt-panel-h, 0px))";
 
-export function ChainPanel({ state, title, sec, rows }: { state: PanelState; title: string; sec: string; rows: ChainRow[] }) {
+export function ChainPanel({ state, title, sec, rows, onSelect }: { state: PanelState; title: string; sec: string; rows: ChainRow[]; onSelect?: (contractId: string) => void }) {
   const numberOf = (label: string) => {
     const i = rows.findIndex((r) => r.label === label);
     return i < 0 ? undefined : 31 + i;
@@ -64,7 +93,7 @@ export function ChainPanel({ state, title, sec, rows }: { state: PanelState; tit
   return (
     <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px" stickyTop={OPT_PANEL_TOP}>
       {state.kind === "default" && (
-        <DataTable columns={chainColumns(numberOf)} rows={rows} caption="Option chain" rowNumberStart={31} stickyTop={OPT_TABLE_TOP} emptyMessage={`No listed options for ${sec}`} />
+        <DataTable columns={chainColumns(numberOf, onSelect)} rows={rows} caption="Option chain" rowNumberStart={31} stickyTop={OPT_TABLE_TOP} emptyMessage={`No listed options for ${sec}`} />
       )}
     </Panel>
   );
@@ -84,10 +113,17 @@ export function ModelInputsPanel({ state, inputs }: { state: PanelState; inputs:
   );
 }
 
+/** Gaps are dollar amounts (2 dp); contract counts are whole numbers. Anything else prints as sent. */
+function summaryFormat(label: string): (s: string) => string {
+  if (/gap/i.test(label)) return price;
+  if (/contracts|rejected/i.test(label)) return count;
+  return (s) => s;
+}
+
 export function SummaryPanel({ state, rows }: { state: PanelState; rows: SummaryRow[] }) {
   const columns: Column<SummaryRow>[] = [
     { key: "label", label: "Measure", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none" },
-    { key: "value", label: "Value", field: (r) => fromWire(r.value), format: (s) => s },
+    { key: "value", label: "Value", field: (r) => mapVal(fromWire(r.value) as Val<string>, summaryFormat(r.label)), format: (s) => s },
   ];
   return (
     <Panel title="Model vs Market Summary ▾" state={state} flex="1 1 320px">
@@ -132,9 +168,12 @@ export default function OptPage({ route }: PageProps) {
   }, [dateKey]);
   const expiry = expiryParam || dates[0] || "";
   const type = getParam(route, "type") ?? "both";
+  const [bandParam, setBand] = useQueryParam("band", "p90");
+  const band = parseBand(bandParam);
+  const [contractId, setContractId] = useState<string | null>(null);
   const chain = useApi<ChainResponse>(
-    ["options", sec, "chain", expiry, type],
-    sec && expiry ? `/api/options/${enc(sec)}/chain?expiry=${enc(expiry)}&side=${type}&model=crr` : null,
+    ["options", sec, "chain", expiry, type, band],
+    sec && expiry ? `/api/options/${enc(sec)}/chain?expiry=${enc(expiry)}&side=${type}&model=crr&band=${band}` : null,
   );
   const chosen = expiries.data?.expiries.find((e) => e.date === expiry);
   const title = `Chain ${shortDate(expiry)}${chosen ? ` (${chosen.days}d)` : ""} - Model vs Market ▾`;
@@ -145,10 +184,10 @@ export default function OptPage({ route }: PageProps) {
   const rowCommands = useMemo(() => {
     const out: Record<number, Command> = {};
     chainRows.forEach((r, i) => {
-      out[31 + i] = { kind: "nav", route: { kind: "security", sec, func: "SURF", query: `calc=${encodeURIComponent(r.label)}` } } as Command;
+      out[31 + i] = { kind: "nav", route: { kind: "security", sec, func: "SURF", query: `calc=${encodeURIComponent(r.label)}&expiry=${encodeURIComponent(expiry)}` } } as Command;
     });
     return out;
-  }, [chainRows, sec]);
+  }, [chainRows, sec, expiry]);
   useRowNumbers(rowCommands);
   // The expiry selector and the chain title freeze under the top of the terminal. Each
   // measures its own height, so the title and the table header stack under what is above them.
@@ -175,14 +214,23 @@ export default function OptPage({ route }: PageProps) {
           style={{ padding: "2px 8px", position: "sticky", top: "var(--frozen-h, 0px)", zIndex: z.sticky, background: cssVar("bg.base") }}
         >
           <ExpirySelect expiries={expiries.data} value={expiry} onChange={setExpiry} />
+          <BandControls
+            band={band}
+            meta={data?.band_meta}
+            onChange={(b) => {
+              setContractId(null);
+              setBand(b);
+            }}
+          />
         </div>
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "0 8px" }}>
-        <ChainPanel state={state} title={title} sec={sec} rows={data?.rows ?? []} />
+        <ChainPanel state={state} title={title} sec={sec} rows={data?.rows ?? []} onSelect={setContractId} />
         <div style={{ display: "flex", flex: "1 1 320px", flexDirection: "column", gap: "8px" }}>
           <ModelInputsPanel state={state} inputs={data?.inputs ?? []} />
           <SummaryPanel state={state} rows={data?.summary ?? []} />
         </div>
+        {contractId && <ContractDetailPanel contractId={contractId} onClose={() => setContractId(null)} />}
       </div>
     </div>
   );

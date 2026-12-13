@@ -25,12 +25,13 @@ const sec: RouteCtx = { kind: "security", sec: "AAPL US", func: "OPT", query: ""
 const surf = (query = "", sub?: string): RouteCtx => ({ kind: "security", sec: "AAPL US", func: "SURF", sub, query });
 
 const row: ChainRow = {
+  contract_id: 1001,
   label: "230C",
   bid: ok("6.40"),
   ask: ok("6.55"),
   mid: ok("6.48"),
   model: ok("6.61"),
-  iv: ok("23.2"),
+  iv: ok("0.232"),
   gap: ok("0.13"),
   delta: ok("0.53"),
   gamma: ok("0.027"),

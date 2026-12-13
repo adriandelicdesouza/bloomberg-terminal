@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Val } from "../api/val";
 import { toCsv, csvField, exportFilename } from "./export";
-import { PortfolioStrip, QuoteStrip, Subtitle, TitleBar, type QuoteData } from "./ChromeParts";
+import { PortfolioStrip, QuoteStrip, Subtitle, TitleBar, type PortfolioSummary, type QuoteData } from "./ChromeParts";
 import { TradingSessions, computeTradingSessions } from "./TradingSessions";
 import { SetPage } from "../pages/set/SetPage";
 
@@ -86,6 +86,33 @@ describe("PortfolioStrip", () => {
     const html = renderToStaticMarkup(<PortfolioStrip summary={{ status: "unavailable", reason: "API unreachable" }} />);
     expect(html).toContain("Portfolio unavailable: API unreachable");
   });
+
+  const okSummary = (over: Partial<PortfolioSummary>): Val<PortfolioSummary> => ({
+    status: "ok",
+    source: "test",
+    as_of: "2026-12-04",
+    value: {
+      nav: "1000.00", dayPnl: "1.00", dayPct: "0.10", totalPnl: "5.00", cash: "200.00",
+      holdings: "800.00", other: "0.00", positions: "3", asOf: "2026-12-04",
+      rates: [{ key: "EURUSD", value: { status: "ok", value: "1.08123", source: "FRED", as_of: "2026-12-04" } }],
+      ...over,
+    },
+  });
+
+  it("shows Holdings and Cash, hides a zero Other, and formats EURUSD as an FX rate", () => {
+    const html = renderToStaticMarkup(<PortfolioStrip summary={okSummary({})} />);
+    expect(html).toContain("Holdings");
+    expect(html).toContain("800.00");
+    expect(html).not.toContain("Other");
+    expect(html).toContain("1.0812");
+    expect(html).not.toContain("1.08%");
+  });
+
+  it("shows a non-zero Other component explicitly", () => {
+    const html = renderToStaticMarkup(<PortfolioStrip summary={okSummary({ other: "12.34", holdings: "787.66" })} />);
+    expect(html).toContain("Other");
+    expect(html).toContain("12.34");
+  });
 });
 
 describe("CSV export", () => {
@@ -108,11 +135,17 @@ describe("SET page", () => {
       </QueryClientProvider>,
     );
     expect(html).toContain("Token: not set");
-    expect(html).toContain("America/Toronto (fixed)");
+    expect(html).toContain('aria-label="Time zone"');
+    expect(html).toContain('aria-label="Number locale"');
+    expect(html).toContain('aria-label="Base currency"');
+    expect(html).toContain('aria-label="Refresh rate"');
+    expect(html).toContain('aria-label="Theme"');
+    expect(html).toContain('href="https://github.com/adriandelicdesouza/bloomberg-terminal/blob/main/docs/spec/README.md"');
+    expect(html).not.toContain(">unknown<");
     expect(html).toContain("11) Token");
     expect(html).toContain("12) Save");
     expect(html).toContain("13) Clear");
-    expect(html).not.toMatch(/value="[^"]+"/);
+    expect(html).not.toMatch(/<input[^>]*value="[^"]+"/);
   });
 });
 

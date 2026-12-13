@@ -178,15 +178,29 @@ def list_instruments(
 ) -> dict:
     """Browse or search securities. ``q`` matches the ticker or the name (the picker
     on the trade form), and ``kind`` keeps one asset class."""
-    stmt = select(Instrument).order_by(Instrument.display_symbol, Instrument.id)
+    stmt = select(Instrument)
     if q:
-        pattern = f"%{q.strip()}%"
-        stmt = stmt.where(
-            or_(
-                Instrument.display_symbol.ilike(pattern),
-                Instrument.name.ilike(pattern),
-            )
+        tokens = [t for t in q.strip().split() if t]
+        for tok in tokens:
+            if len(tokens) > 1 and tok.upper() in ("C", "P"):
+                stmt = stmt.where(Instrument.name.ilike(f"% {tok}"))
+            else:
+                pattern = f"%{tok}%"
+                stmt = stmt.where(
+                    or_(
+                        Instrument.display_symbol.ilike(pattern),
+                        Instrument.name.ilike(pattern),
+                    )
+                )
+        first = tokens[0].upper() if tokens else ""
+        stmt = stmt.order_by(
+            (func.upper(Instrument.display_symbol) == first).desc(),
+            Instrument.display_symbol.ilike(f"{first}%").desc(),
+            Instrument.display_symbol,
+            Instrument.id,
         )
+    else:
+        stmt = stmt.order_by(Instrument.display_symbol, Instrument.id)
     if kind:
         stmt = stmt.where(Instrument.kind == kind)
     rows = session.scalars(stmt.limit(min(max(limit, 1), 1000))).all()
@@ -1008,6 +1022,61 @@ def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
     if "currency" in raw:
         value["currency"] = ok_val(raw["currency"], SOURCE, as_of)
     return ok_val(value, SOURCE, as_of)
+
+
+def etf_value(fund: object, source: str, as_of: str) -> dict[str, dict]:
+    """DES ETF panel: each field is its own Val. Money and ratios stay strings."""
+
+    def one(v: object, why: str) -> dict:
+        return unavailable_val(why) if v is None else ok_val(str(v), source, as_of)
+
+    miss = f"not returned by {source}"
+    holdings = [
+        {"symbol": s, "name": n, "weight": str(w)} for s, n, w in fund.top_holdings
+    ]
+    sectors = [{"sector": k, "weight": str(w)} for k, w in fund.sector_weights]
+    return {
+        "expense_ratio": one(fund.expense_ratio, miss),
+        "aum": one(fund.aum, miss),
+        "nav": one(fund.nav, miss),
+        "premium_discount": one(
+            fund.premium_discount, "needs both last price and NAV from " + source
+        ),
+        "distribution_yield": one(fund.distribution_yield, miss),
+        "category": one(fund.category, miss),
+        "fund_family": one(fund.fund_family, miss),
+        "benchmark_index": unavailable_val(
+            f"{source} has no benchmark index field; no free source wired"
+        ),
+        "top_holdings": ok_val(holdings, source, as_of)
+        if holdings
+        else unavailable_val(f"no holdings returned by {source}"),
+        "sector_weights": ok_val(sectors, source, as_of)
+        if sectors
+        else unavailable_val(f"no sector weights returned by {source}"),
+    }
+
+
+@router.get("/{instrument_id}/etf", response_model=Val[dict])
+def instrument_etf(instrument_id: int, session: SessionDep) -> dict:
+    """ETF-specific DES metrics from Yahoo (yfinance, unofficial and delayed).
+
+    Not an ETF: unavailable. Premium/discount is computed here in Python from the
+    stored-as-returned last price and NAV; the browser only formats it. A field Yahoo
+    does not return is unavailable with a reason, never estimated.
+    """
+    from platform_data.adapters.yahoo_quote import SOURCE, lookup_fund
+
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    if inst.kind != "etf":
+        return unavailable_val("not an ETF")
+    fund = lookup_fund(inst.display_symbol)
+    if fund is None:
+        return unavailable_val(f"{SOURCE} returned no fund data for this symbol")
+    as_of = iso(fund.fetched_at)
+    return ok_val(etf_value(fund, SOURCE, as_of), SOURCE, as_of)
 
 
 @router.get("/{instrument_id}/locations", response_model=Val[dict])

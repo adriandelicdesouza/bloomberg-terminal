@@ -1,5 +1,5 @@
 // Resolution (commands.md, "Resolution order"): a pure function of (line, context, registry).
-import { ACTIONS, CODE, EXCHANGES, PAGE_KEY, ROW_REF, TAB_REF, TICKER, tokens } from "./grammar";
+import { ACTIONS, CODE, EXCHANGES, OCC_OPTION, PAGE_KEY, ROW_REF, TAB_REF, TICKER, tokens } from "./grammar";
 import type { Registry } from "./registry";
 import type { Command, RouteCtx } from "./route";
 
@@ -13,6 +13,15 @@ export interface ResolveCtx {
 
 const err = (message: string): Command => ({ kind: "error", message });
 const unknown = (x: string) => err(`Unknown code ${x} (type HELP)`);
+
+const FX_CCY = new Set(["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "SEK", "NOK", "DKK", "MXN", "CNH", "SGD", "HKD", "ZAR", "BRL", "PLN", "TRY"]);
+
+/** "EURUSD" or "EUR/USD" when both halves are known currency codes and differ; else null. */
+export function fxPair(token: string): string | null {
+  const m = /^([A-Z]{3})\/?([A-Z]{3})$/.exec(token);
+  if (!m || m[1] === m[2] || !FX_CCY.has(m[1] as string) || !FX_CCY.has(m[2] as string)) return null;
+  return `${m[1]}${m[2]}`;
+}
 
 function nav(route: RouteCtx): Command {
   return { kind: "nav", route };
@@ -106,12 +115,19 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
     return nav({ kind: "global", code: entry.code, arg: rest.length ? rest.join(" ") : undefined, query: "" });
   }
 
-  // 4. Securities
-  if (TICKER.test(first)) {
+  // 3b. FX pairs (EURUSD, EUR/USD): two known currency codes go to FX research, not a security lookup.
+  const pair = fxPair(toks.length === 1 ? first : "");
+  if (pair) {
+    const fx = reg.lookup("FX");
+    if (fx) return nav({ kind: "global", code: fx.code, arg: pair, query: "" });
+  }
+
+  // 4. Securities (tickers and OCC option symbols)
+  if (TICKER.test(first) || OCC_OPTION.test(first)) {
     let i = 0;
     let exch: string | undefined;
     if (rest[i] !== undefined && EXCHANGES.has(rest[i] as string)) exch = rest[i++];
-    let func = "VAL";
+    let func = OCC_OPTION.test(first) ? "DES" : "VAL";
     let sub: string | undefined;
     const fn = rest[i];
     // `<TICKER> ALRT`: a global page that takes the ticker as its argument.

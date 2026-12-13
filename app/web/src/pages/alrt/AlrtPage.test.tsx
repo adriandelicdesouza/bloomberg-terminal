@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { EventsPanel, NewRulePanel, RulesPanel, shortTime, type EventRow, type RuleRow } from "./AlrtPage";
+import { EventsPanel, newRuleProblem, NewRulePanel, RulesPanel, shortTime, type EventRow, type RuleRow } from "./AlrtPage";
 
 const ev = (over: Partial<EventRow> = {}): EventRow => ({
   id: 1,
@@ -116,5 +116,20 @@ describe("ALRT new rule form", () => {
 describe("shortTime", () => {
   it("returns a dash for a missing timestamp", () => {
     expect(shortTime(null)).toBe("—");
+  });
+});
+
+describe("ALRT new rule validation", () => {
+  it("names the missing fields", () => {
+    expect(newRuleProblem("", "")).toBe("Enter Security and Threshold first");
+    expect(newRuleProblem("AAPL", " ")).toBe("Enter Threshold first");
+    expect(newRuleProblem(" ", "5")).toBe("Enter Security first");
+  });
+  it("rejects a non-numeric threshold", () => {
+    expect(newRuleProblem("AAPL", "abc")).toBe("Threshold must be a number");
+  });
+  it("accepts decimals", () => {
+    expect(newRuleProblem("AAPL", "260.50")).toBeNull();
+    expect(newRuleProblem("AAPL", "-1")).toBeNull();
   });
 });

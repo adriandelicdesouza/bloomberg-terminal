@@ -11,6 +11,7 @@ from portfolio.statistics import (
     max_drawdown,
     pair_stats,
     summarise,
+    trading_days,
     wealth_index,
 )
 
@@ -122,3 +123,27 @@ def test_pair_stats_short_overlap_is_unavailable():
     a = {day(i): D("0.01") * i for i in range(5)}
     corr, beta, overlap = pair_stats(a, a)
     assert (corr, beta, overlap) == (None, None, 5)
+
+
+def test_trading_days_drops_prefunding_and_weekends_and_moves_flows():
+    fri, sat, sun, mon, tue = (date(2026, 12, d) for d in (4, 5, 6, 7, 8))
+    nav = [
+        (date(2026, 12, 2), D(0)),  # before funding
+        (date(2026, 12, 3), D(0)),
+        (fri, D(100)),
+        (sat, D(100)),
+        (sun, D(100)),
+        (mon, D(160)),
+        (tue, D(161)),
+    ]
+    kept, flows = trading_days(nav, {fri: D(100), sat: D(50)})
+    assert [d for d, _ in kept] == [fri, mon, tue]
+    # The funding day is not a return; the Saturday deposit moves to Monday.
+    assert flows == {mon: D(50)}
+    out = daily_returns(kept, flows)
+    assert [r.day for r in out] == [mon, tue]
+    assert out[0].ret == D("0.1")
+
+
+def test_trading_days_never_funded_is_empty():
+    assert trading_days([(date(2026, 12, 7), D(0))], {}) == ([], {})

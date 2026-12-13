@@ -20,9 +20,10 @@ cron = "30 17 * * 1-5"
 description = "Daily prices and FX after the close (holdings, watchlist, benchmarks)"
 daily = true
 
-# After prices_fx_daily, so the spot used for the forward is the same day's close.
+# Overnight batch (04:00-06:00 America/Toronto, Tue-Sat 2-6) for the prior trading day.
+# After prices_fx_daily, so the spot used for the forward is the prior close.
 [jobs.chain_snapshot]
-cron = "45 17 * * 1-5"
+cron = "0 4 * * 2-6"
 description = "Option chain snapshot, surface fit, delta grid and daily vol metrics (#141)"
 daily = true
 
@@ -33,26 +34,26 @@ description = "Sector and industry for held instruments (weekly, yfinance profil
 daily = false
 
 [jobs.filings_check]
-cron = "0 19 * * 1-5"
+cron = "20 4 * * 2-6"
 description = "SEC submissions diff for US filers; new filings flagged for revalue"
 daily = true
 
 [jobs.revalue_rescore]
-cron = "0 22 * * 1-5"
-description = "Nightly NAV revalue (pf.nav_daily); engine, belief and signal runs remain (#140)"
+cron = "45 4 * * 2-6"
+description = "Nightly revalue: NAV (pf.nav_daily), engine and belief runs, audit, signal scores"
 daily = true
 
 # Fills a ticker opened in the terminal (prices, CIK and filings, one chain snapshot)
 # without waiting for the nightly jobs. Does nothing when no instrument is empty.
 # Daily digest from stored data (#150). Sends nothing (outbound is off). After the nightly revalue.
 [jobs.digest]
-cron = "0 23 * * 1-5"
+cron = "30 5 * * 2-6"
 description = "Daily digest from stored NAV, P&L, events and filings into notify.digests (#150)"
 daily = true
 
 # FRED economic series refresh (#143). Overnight, after US releases settle. Daily.
 [jobs.econ_refresh]
-cron = "0 7 * * *"
+cron = "45 5 * * *"
 description = "FRED economic series refresh into econ.observations (#143)"
 daily = true
 
@@ -86,4 +87,24 @@ daily = false
 [jobs.options_expiry]
 cron = "40 18 * * 1-5"
 description = "Option expiry: OTM expire, ITM flag, auto exercise, index cash settlement"
+daily = false
+
+# HEAT market cache (S&P 500 list and quote market caps) stored in Postgres, so HEAT loads
+# from stored data after an API restart. Every 30 minutes; a failed fetch keeps the stored value.
+[jobs.market_snapshot_warm]
+cron = "7,37 * * * *"
+daily = false
+
+# Kalshi and Polymarket prices and FOMC probabilities (#143). Every 30 minutes; a missed
+# slot is not replayed (live prices only, the venues give no history).
+[jobs.pred_refresh]
+cron = "*/30 * * * *"
+description = "Kalshi and Polymarket prices and FOMC probabilities into econ.pred_* (#143)"
+daily = false
+
+# SEC 13F holders and Form 4 insider transactions (#606). Weekly: 13F is quarterly.
+# 13F needs SEC_13F_DATASET_URLS; without it only Form 4 is read.
+[jobs.ownership_refresh]
+cron = "0 5 * * 6"
+description = "SEC 13F holders and Form 4 insider transactions for US filers (#606)"
 daily = false

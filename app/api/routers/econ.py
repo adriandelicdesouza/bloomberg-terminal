@@ -206,6 +206,32 @@ def _indicator_row(session, series_id: str, fmt: str) -> dict:
     }
 
 
+def resolve_series(session, series_id: str) -> Series | None:
+    """The registry row for an ID. A bare FRED ID matches its FRED: row (#600).
+
+    The registry holds the prefixed ID. The bare form is only an alias.
+    """
+    s = session.get(Series, series_id)
+    if s is None and ":" not in series_id:
+        s = session.get(Series, f"FRED:{series_id}")
+    return s
+
+
+def latest_per_date(rows: list) -> list:
+    """One observation per date: the first row seen for each date (#600).
+
+    Rows arrive newest first, so the first row for a date is the latest vintage.
+    """
+    seen: set = set()
+    out = []
+    for r in rows:
+        if r.obs_date in seen:
+            continue
+        seen.add(r.obs_date)
+        out.append(r)
+    return out
+
+
 @router.get("/dashboards", response_model=DashboardsBody)
 def dashboards() -> dict:
     return {
@@ -238,7 +264,7 @@ def dashboard(group: str, session: SessionDep) -> dict:
 
 @router.get("/series/{series_id}", response_model=SeriesInfoBody)
 def series_info(series_id: str, session: SessionDep) -> dict:
-    s = session.get(Series, series_id)
+    s = resolve_series(session, series_id)
     if s is None:
         raise not_found(f"series {series_id}")
     last = session.scalar(
@@ -260,7 +286,7 @@ def series_info(series_id: str, session: SessionDep) -> dict:
 
 @router.get("/series/{series_id}/vintages", response_model=VintagesBody)
 def vintages(series_id: str, session: SessionDep) -> dict:
-    if session.get(Series, series_id) is None:
+    if resolve_series(session, series_id) is None:
         raise not_found(f"series {series_id}")
     rows = session.scalars(
         select(Observation.vintage)
@@ -303,14 +329,16 @@ def list_series(session: SessionDep) -> dict:
 
 @router.get("/series/{series_id}/observations")
 def observations(series_id: str, session: SessionDep, limit: int = 500) -> dict:
-    if session.get(Series, series_id) is None:
+    if resolve_series(session, series_id) is None:
         raise not_found(f"series {series_id}")
-    rows = session.scalars(
-        select(Observation)
-        .where(Observation.series_id == series_id)
-        .order_by(Observation.obs_date.desc(), Observation.id.desc())
-        .limit(min(max(limit, 1), 5000))
-    ).all()
+    rows = latest_per_date(
+        session.scalars(
+            select(Observation)
+            .where(Observation.series_id == series_id)
+            .order_by(Observation.obs_date.desc(), Observation.id.desc())
+            .limit(min(max(limit, 1), 5000))
+        ).all()
+    )
     if not rows:
         return unavailable(f"no stored observations for {series_id}")
     # The page reads `points` as [date, Val] pairs, oldest first.

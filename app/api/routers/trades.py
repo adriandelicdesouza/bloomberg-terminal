@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.db.fx_daily import stored_rate_on
 from app.api.db.models_pf import Account, Trade
 from app.api.db.models_ref import Instrument, OptionContract
+from app.api.db.pf_loader import instrument_terms
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found
 from app.api.integrity import log_change
 
@@ -62,9 +63,23 @@ class TradeIn(BaseModel):
     note: str | None = None
 
 
+def _value_usd(t: Trade, multiplier: Decimal) -> str | None:
+    """Gross trade value in USD: quantity x price x multiplier x FX. None without FX."""
+    fx = Decimal(1) if t.currency == "USD" else t.fx_to_usd
+    if fx is None:
+        return None
+    return money(t.quantity * t.price * multiplier * fx)
+
+
 def _trade_json(
-    t: Trade, account_name: str, symbol: str | None = None, name: str | None = None
+    t: Trade,
+    account_name: str,
+    symbol: str | None = None,
+    name: str | None = None,
+    multiplier: Decimal = Decimal(1),
 ) -> dict:
+    # A USD trade carries no stored rate: its FX to USD is 1 by definition.
+    usd = t.currency == "USD"
     return {
         "id": t.id,
         "account": account_name,
@@ -78,8 +93,9 @@ def _trade_json(
         "currency": t.currency,
         "trade_date": iso(t.trade_date),
         "settle_date": iso(t.settle_date),
-        "fx_to_usd": money(t.fx_to_usd),
-        "fx_source": t.fx_source,
+        "fx_to_usd": "1.00" if usd else money(t.fx_to_usd),
+        "fx_source": "identity" if usd else t.fx_source,
+        "value_usd": _value_usd(t, multiplier),
         "note": t.note,
     }
 
@@ -102,10 +118,16 @@ def list_trades(session: SessionDep, account: str = "MAIN", limit: int = 200) ->
         else []
     )
     names = {i.id: (i.display_symbol, i.name) for i in found}
+    terms = instrument_terms(session, set(ids))
     return {
         "status": "ok",
         "items": [
-            _trade_json(t, acct.name, *names.get(t.instrument_id, (None, None)))
+            _trade_json(
+                t,
+                acct.name,
+                *names.get(t.instrument_id, (None, None)),
+                multiplier=terms.get(t.instrument_id, ("", Decimal(1)))[1],
+            )
             for t in rows
         ],
     }
@@ -267,8 +289,14 @@ def _prepare(session, body: TradeIn) -> tuple[Account, Instrument, dict]:
     return acct, instrument, fields
 
 
-@router.post("", status_code=201)
-def create_trade(body: TradeIn, session: SessionDep) -> dict:
+def book_trade(
+    session, body: TradeIn, *, actor: str = "user", reason: str | None = None
+) -> tuple[Trade, str]:
+    """Insert one trade and its integrity-log row. Flushes, does not commit.
+
+    The ordinary write path: also used by AI draft approval (#156), which passes
+    ``actor="ai_draft"`` and ``reason="draft:<id>"`` so the row traces to its draft.
+    """
     acct, instrument, f = _prepare(session, body)
     trade = Trade(
         account_id=acct.id,
@@ -287,15 +315,28 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
     session.add(trade)
     try:
         session.flush()
-        log_change(
-            session,
-            actor="user",
-            action="trade.book",
-            entity="trade",
-            entity_id=trade.id,
-            before=None,
-            after=_trade_json(trade, acct.name),
-        )
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            409, {"code": "constraint", "detail": str(exc.orig)[:300]}
+        ) from exc
+    log_change(
+        session,
+        actor=actor,
+        action="trade.book",
+        entity="trade",
+        entity_id=trade.id,
+        before=None,
+        after=_trade_json(trade, acct.name),
+        reason=reason,
+    )
+    return trade, acct.name
+
+
+@router.post("", status_code=201)
+def create_trade(body: TradeIn, session: SessionDep) -> dict:
+    trade, acct_name = book_trade(session, body)
+    try:
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -303,7 +344,7 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
             409, {"code": "constraint", "detail": str(exc.orig)[:300]}
         ) from exc
     session.refresh(trade)
-    return {"status": "ok", "item": _trade_json(trade, acct.name)}
+    return {"status": "ok", "item": _trade_json(trade, acct_name)}
 
 
 def _money_map(values: dict[str, Decimal]) -> dict[str, str]:

@@ -26,7 +26,7 @@ for (const [sub, title] of TABS) {
 test("typing 3.6 inside SURF opens Forwards", async ({ page }) => {
   await mockApi(page);
   await page.goto("/AAPL/SURF");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("3.6");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/AAPL\/SURF\/3\.6/);

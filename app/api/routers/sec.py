@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Query
 from platform_data.adapters.sec import load_user_agent, validate_user_agent
 from platform_data.provider import ProviderError
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.cik import resolve_cik
@@ -811,6 +811,10 @@ def holders(
     limit: int = Query(25, ge=1, le=200),
 ) -> dict:
     _instrument(session, instrument_id)
+    if _sec_problem() is None:
+        # Load Form 4 and 13F for a company a search just created (no background job).
+        ondemand.ensure("ownership", instrument_id)
+        session.expire_all()
     cusip = _identifier(session, instrument_id, "cusip")
     if (problem := _sec_problem()) is not None:
         return _envelope("unavailable", problem, rows=[], quarter=quarter, as_of=None)
@@ -943,6 +947,8 @@ def insiders(
     _instrument(session, instrument_id)
     if (problem := _sec_problem()) is not None:
         return _envelope("unavailable", problem, rows=[], as_of=None)
+    ondemand.ensure("ownership", instrument_id)
+    session.expire_all()
     cik, problem = _cik(session, instrument_id)
     if cik is None:
         return _envelope("unavailable", problem, rows=[], as_of=None)
@@ -999,6 +1005,57 @@ def insiders(
         )
     return _envelope(
         "ok", rows=rows, as_of=_max_iso(*[iso(t.retrieved_at) for t in selected])
+    )
+
+
+# ------------------------------------------------------------------ filings
+FILING_FORMS = ("10-K", "10-Q", "8-K")
+
+
+@router.get("/{instrument_id}/filings")
+def filings(
+    instrument_id: int,
+    session: SessionDep,
+    form: str | None = Query(None, pattern=r"^(10-K|10-Q|8-K)$"),
+    limit: int = Query(100, ge=1, le=300),
+) -> dict:
+    """Stored 10-K, 10-Q and 8-K filings (including amendments) with EDGAR links."""
+    _instrument(session, instrument_id)
+    cik, problem = _cik(session, instrument_id)
+    if cik is None:
+        return _envelope("unavailable", problem, rows=[], as_of=None)
+    forms = (form,) if form else FILING_FORMS
+    names = [*forms, *[f"{f}/A" for f in forms]]
+    rows = session.scalars(
+        select(Filing)
+        .where(Filing.cik == cik, or_(*[Filing.form == n for n in names]))
+        .order_by(Filing.filed_date.desc(), Filing.id.desc())
+        .limit(limit)
+    ).all()
+    if not rows:
+        return _envelope(
+            "unavailable",
+            "no 10-K, 10-Q or 8-K filings stored for this issuer",
+            rows=[],
+            as_of=None,
+        )
+    src = "SEC EDGAR"
+    out = []
+    for f in rows:
+        as_of = iso(f.retrieved_at)
+        out.append(
+            {
+                "form": ok(f.form, src, as_of),
+                "filed": ok(iso(f.filed_date) or "", src, as_of),
+                "period_end": ok(iso(f.period_end) or "", src, as_of)
+                if f.period_end
+                else miss("period not stored", src, as_of),
+                "accession": ok(f.accession, src, as_of),
+                "filing_url": f.url,
+            }
+        )
+    return _envelope(
+        "ok", rows=out, as_of=_max_iso(*[iso(f.retrieved_at) for f in rows])
     )
 
 

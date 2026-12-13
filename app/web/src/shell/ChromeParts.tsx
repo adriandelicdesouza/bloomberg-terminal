@@ -4,7 +4,7 @@ import { missingVal } from "../pages/shared/data";
 import type { Val } from "../api/val";
 import { ValueCell } from "../design/ValueCell";
 import { quoteTime, type Delay } from "../format/dates";
-import { money, price, pctChg, qty, ratePct } from "../format/numbers";
+import { fxRate, money, price, pctChg, qty, ratePct } from "../format/numbers";
 import { cssVar } from "../theme/tokens";
 import { TradingSessions } from "./TradingSessions";
 
@@ -195,6 +195,9 @@ export interface PortfolioSummary {
   dayPct: string;
   totalPnl: string;
   cash: string;
+  /** Holdings market value in USD. NAV = Holdings + Cash + Other. */
+  holdings?: string | null;
+  other?: string | null;
   positions: string;
   asOf: string;
   rates: { key: string; value: Val<string> }[];
@@ -234,13 +237,23 @@ export function PortfolioStrip({ summary }: PortfolioStripProps) {
       <div style={{ fontSize: "14px" }}>
         <span style={{ color: cssVar("text.label") }}>At</span> {s.asOf}{" "}
         <span style={{ color: cssVar("text.label") }}>Tot P&amp;L</span> {s.totalPnl === "" ? "n/a" : money(s.totalPnl)}{" "}
+        {s.holdings != null && (
+          <>
+            <span style={{ color: cssVar("text.label") }}>Holdings</span> {money(s.holdings)}{" "}
+          </>
+        )}
         <span style={{ color: cssVar("text.label") }}>Cash</span> {s.cash === "" ? "n/a" : money(s.cash)}{" "}
+        {s.other != null && !/^-?0\.00$/.test(money(s.other)) && (
+          <>
+            <span style={{ color: cssVar("text.label") }}>Other</span> {money(s.other)}{" "}
+          </>
+        )}
         <span style={{ color: cssVar("text.label") }}>Pos</span> {s.positions}
         {s.rates.map((r) => (
           <span key={r.key}>
             {" "}
             <span style={{ color: cssVar("text.label") }}>{r.key}</span>{" "}
-            {"value" in r.value ? ratePct(r.value.value) : <span style={{ color: cssVar("text.muted") }}>n/a</span>}
+            {"value" in r.value ? (r.key === "EURUSD" ? fxRate(r.value.value, r.key) : ratePct(r.value.value)) : <span style={{ color: cssVar("text.muted") }}>n/a</span>}
           </span>
         ))}
       </div>

@@ -25,7 +25,7 @@ test("each HELP link dispatches the same command string as typing it", async ({ 
 
     // Typed command string.
     await page.goto("/HELP");
-    const line = page.getByRole("textbox", { name: "Terminal command line" });
+    const line = page.getByRole("combobox", { name: "Terminal command line" });
     await line.fill(cmd);
     await line.press("Enter");
     await page.waitForTimeout(300);

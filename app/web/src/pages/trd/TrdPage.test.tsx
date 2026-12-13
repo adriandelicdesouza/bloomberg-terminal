@@ -103,8 +103,13 @@ describe("TRD trades table", () => {
 
 describe("TRD helpers", () => {
   it("requires a price on the client and nothing else", () => {
-    expect(clientErrors({ ...emptyForm("2026-12-06") }).price).toBeDefined();
-    expect(clientErrors({ ...emptyForm("2026-12-06"), price: "445.20" })).toEqual({});
+    expect(clientErrors({ ...emptyForm("2026-12-06"), side: "BUY" }).price).toBeDefined();
+    expect(clientErrors({ ...emptyForm("2026-12-06"), side: "BUY", price: "445.20" })).toEqual({});
+  });
+
+  it("never books a trade with no side chosen (a blank default was saved as a buy)", () => {
+    expect(emptyForm("2026-12-06").side).toBe("");
+    expect(clientErrors({ ...emptyForm("2026-12-06"), price: "445.20" })).toEqual({ side: "Choose BUY or SELL" });
   });
 
   it("maps server field errors", () => {

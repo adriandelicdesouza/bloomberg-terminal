@@ -7,7 +7,7 @@ test.describe("typing a code opens its page", () => {
     test(`${entry.code} + Enter`, async ({ page }) => {
       await mockApi(page);
       await page.goto("/HELP");
-      const line = page.getByRole("textbox", { name: "Terminal command line" });
+      const line = page.getByRole("combobox", { name: "Terminal command line" });
       await line.fill(entry.code);
       await line.press("Enter");
       await expect(page).toHaveURL(new RegExp(`/${entry.code}(\\?|$)`));
@@ -19,7 +19,7 @@ test.describe("typing a code opens its page", () => {
 test("a row number with no numbered rows on screen does not navigate", async ({ page }) => {
   await mockApi(page);
   await page.goto("/HELP");
-  const line = page.getByRole("textbox", { name: "Terminal command line" });
+  const line = page.getByRole("combobox", { name: "Terminal command line" });
   await line.fill("3");
   await line.press("Enter");
   await expect(page).toHaveURL(/\/HELP$/);

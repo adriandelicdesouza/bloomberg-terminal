@@ -94,7 +94,7 @@ describe("grammar productions and resolution order", () => {
     ["WL FOO", onPort, "error: WL expects ADD <TICKER> or DEL <TICKER> (type HELP)"],
     ["ECO A B", onPort, "error: ECO expects <SERIES> (type HELP)"],
     ["ALRT", onPort, "nav /ALRT"],
-    ["AI", onPort, "info: AI is planned for a later milestone (M6)"],
+    ["AI", onPort, "nav /AI"],
     ["SURF", onPort, "error: SURF needs a security (type <TICKER> SURF)"],
     ["SURF", { route: sec("AAPL") }, "nav /AAPL/SURF"],
     ["GP", { route: sec("SHOP CN") }, "nav /SHOP%20CN/GP"],
@@ -107,6 +107,9 @@ describe("grammar productions and resolution order", () => {
     ["SHOP CN VAL", onPort, "lookup SHOP CN VAL"],
     ["SHOP.TO", onPort, "lookup SHOP.TO VAL"],
     ["^GSPC", onPort, "lookup ^GSPC VAL"],
+    ["AAPL261216C00295000", onPort, "lookup AAPL261216C00295000 DES"],
+    ["AAPL261216C00295000 DES", onPort, "lookup AAPL261216C00295000 DES"],
+    ["AAPL261216C00295000 GP", onPort, "lookup AAPL261216C00295000 GP"],
     ["EURUSD=X GP", onPort, "lookup EURUSD=X GP"],
     ["AAPL NEWS", onPort, "lookup AAPL NEWS"],
     ["AAPL FOO", onPort, "error: Unknown code FOO (type HELP)"],
@@ -176,5 +179,16 @@ describe("page-local word commands and query keys (M3 markets pages)", () => {
     const rates: ResolveCtx = { route: { kind: "global", code: "RATES", query: "" } };
     expect(resolve("M", rates, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "RATES", query: "compare=1M" } });
     expect(resolve("0", rates, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "RATES", query: "" } });
+  });
+});
+
+describe("OCC option lookup with an exchange suffix", () => {
+  it("keeps the OCC symbol as the security, so DES detects an option", () => {
+    const cmd = resolve("AAPL260116C00150000", { route: null }, reg());
+    expect(cmd?.kind).toBe("lookup");
+    if (cmd?.kind !== "lookup") return;
+    const nav = afterLookup(cmd, { kind: "found", sec: "AAPL260116C00150000 OPRA" });
+    expect(nav.kind).toBe("nav");
+    if (nav.kind === "nav" && nav.route.kind === "security") expect(nav.route.func).toBe("DES");
   });
 });

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiFetch, getJson, READ_ONLY_MESSAGE, TOKEN_KEY } from "../../api/client";
 import type { Val } from "../../api/val";
 import { Banner, DataTable, FormField, Panel, type Column, type MenuItem, type PanelState } from "../../design";
-import { money } from "../../format";
+import { money, price, qty } from "../../format";
 import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
 import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
@@ -57,6 +57,7 @@ export interface TradeItem {
   settle_date: string | null;
   fx_to_usd: string | null;
   fx_source: string | null;
+  value_usd?: string | null;
   note: string | null;
 }
 export interface TradesBody {
@@ -91,7 +92,7 @@ export function toTradeRow(t: TradeItem): TradeRow {
     price: t.price,
     currency: t.currency ?? "",
     fx_usd: t.fx_to_usd === null ? NOT_IN_ROUTE("no FX rate on this trade") : { status: "ok", value: t.fx_to_usd, source: t.fx_source ?? "", as_of: t.trade_date },
-    value_usd: NOT_IN_ROUTE("not in /api/trades"),
+    value_usd: t.value_usd == null ? NOT_IN_ROUTE("no FX rate on this trade") : { status: "ok", value: t.value_usd, source: t.fx_source ?? "", as_of: t.trade_date },
     fees: t.fees,
     source: t.fx_source,
     status: "booked",
@@ -112,7 +113,8 @@ interface ContractValue {
 type ContractResponse = { status: "ok"; value: ContractValue } | { status: "unavailable"; reason: string };
 
 export interface TradeForm {
-  side: "BUY" | "SELL";
+  /** Blank until the person picks BUY or SELL; a blank side is never booked. */
+  side: "BUY" | "SELL" | "";
   instrument: string;
   qty: string;
   price: string;
@@ -230,7 +232,7 @@ export function previewText(p: TradePreview): string {
 
 export function emptyForm(today: string): TradeForm {
   return {
-    side: "BUY",
+    side: "",
     instrument: "",
     qty: "",
     price: "",
@@ -253,6 +255,7 @@ export function emptyForm(today: string): TradeForm {
 /** Client checks only the required price (no back-dated fill). Everything else is validated by the server. */
 export function clientErrors(f: TradeForm): FieldErrors {
   const e: FieldErrors = {};
+  if (f.side === "") e.side = "Choose BUY or SELL";
   if (f.price.trim() === "") e.price = "Price is required: enter the fill price";
   return e;
 }
@@ -298,8 +301,8 @@ const tradeColumns: Column<TradeRow>[] = [
   { key: "date", label: "Date", field: (r) => asVal(r.trade_date), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => (r.rowNo ? String(r.rowNo) : "") },
   { key: "side", label: "Side", field: (r) => asVal(r.side), format: (s) => s, sortable: true, sortAs: "text" },
   { key: "security", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, sortable: true, sortAs: "text", command: (r) => r.ticker ?? "" },
-  { key: "qty", label: "Qty", field: (r) => asVal(r.qty), format: (s) => s },
-  { key: "price", label: "Price", field: (r) => asVal(r.price), format: (s) => s },
+  { key: "qty", label: "Qty", field: (r) => asVal(r.qty), format: qty },
+  { key: "price", label: "Price", field: (r) => asVal(r.price), format: price },
   { key: "ccy", label: "Ccy", field: (r) => asVal(r.currency), format: (s) => s },
   { key: "fx", label: "FX to USD", field: (r) => r.fx_usd, format: (s) => s },
   { key: "usd", label: "USD Value", field: (r) => r.value_usd, format: (s) => money(s, 2), sortable: true },
@@ -420,7 +423,7 @@ export function TradeFormView(p: TradeFormViewProps) {
       <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "4px 8px" }}>
         {p.readOnly && <Banner text="Read only: write token needed for changes" kind="problem" />}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end" }}>
-          <FormField n={1} label="Side" name="side" type="select" value={form.side} onChange={(v) => set("side", v as "BUY" | "SELL")} options={[{ value: "BUY", label: "BUY" }, { value: "SELL", label: "SELL" }]} error={errors.side} />
+          <FormField n={1} label="Side" name="side" type="select" value={form.side} onChange={(v) => set("side", v as "BUY" | "SELL")} options={[{ value: "", label: "Choose BUY or SELL" }, { value: "BUY", label: "BUY" }, { value: "SELL", label: "SELL" }]} error={errors.side} />
           <FormField n={2} label="Security" name="instrument" type="text" value={form.instrument} onChange={(v) => set("instrument", v)} onBlur={p.onResolve} error={errors.instrument} hint={p.resolved || undefined} />
           {p.onOpenPicker && (
             <button type="button" aria-label="Search securities" title="Search securities" onClick={p.onOpenPicker} style={{ alignSelf: "flex-end" }}>

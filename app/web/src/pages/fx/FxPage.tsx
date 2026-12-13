@@ -63,10 +63,8 @@ export function LedgerTable({ body }: { body: LedgerBody }) {
   return (
     <Table caption="Research ledger" head={["Run", "Stage", "Test Block", "LL vs Base", "Brier vs Base", "Status", "Date"]}>
       {body.rows.map((r, i) => (
-        <tr key={i} data-row={11 + i}>
-          <Text>
-            {String(11 + i).padStart(2, "0")}) {"value" in r.run_id ? r.run_id.value : "n/a"}
-          </Text>
+        <tr key={i}>
+          <Text>{"value" in r.run_id ? r.run_id.value : "n/a"}</Text>
           <Cell v={r.stage} fmt={(s) => s} />
           <Cell v={r.test_block} fmt={(s) => s} />
           <Cell v={r.logloss_vs_base} fmt={signed} />
@@ -181,7 +179,7 @@ export default function FxPage({ route }: PageProps) {
   const store = useBodyLoaded<StoreBody>("fx-status", "/api/fx/status", { staleTime: MIN, refetchInterval: 5 * MIN });
   return (
     <>
-      <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>FX research: read only. B bars · 0 reset · 11-39 run detail.</p>
+      <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>FX research: read only. B bars · 0 reset.</p>
       <FxView candles={candles} ledger={ledger} store={store} bars={bars} range={range} resetKey={resetKey} />
     </>
   );

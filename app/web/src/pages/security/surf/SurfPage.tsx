@@ -49,7 +49,11 @@ function ToggleBtn({ label, on, onToggle, disabledReason }: { label: string; on:
 /** Header values: each one is shown only when ok, otherwise n/a or the warming-up reason. */
 export function HeaderValue({ label, v, fmt }: { label: string; v: Val<string> | undefined; fmt: (s: string) => string }) {
   if (!v) return <span>{label} n/a</span>;
-  if (v.status === "warming_up") return <span title={v.reason}>{label} warming up ({v.reason})</span>;
+  if (v.status === "warming_up") {
+    // The API reason often already names the indicator ("IV rank warming up (4 of 252 days)"). Show it once.
+    const text = v.reason.startsWith(label) && v.reason.includes("warming up") ? v.reason : `${label} warming up (${v.reason})`;
+    return <span title={v.reason}>{text}</span>;
+  }
   return <span title={"reason" in v ? v.reason : undefined}>{label} {display(v, fmt)}</span>;
 }
 
@@ -118,7 +122,8 @@ export function SurfPage({ route }: PageProps) {
   const storedDates = useApi<{ dates: string[] }>(["surface", sec, "dates"], base ? `${base}/dates` : null);
   const grid = useApi<SurfaceGridResponse>(
     ["surface", sec, { axis, exp, side, asof }],
-    base && (sub === "3.1" || sub === "3.2") ? `${base}?axis=${axis === "mny" ? "moneyness" : axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
+    // Every sub-tab reads the grid: its header carries the toolbar's IV30, IV rank, IV pctl, source and as-of.
+    base ? `${base}?axis=${axis === "mny" ? "moneyness" : axis}&exp=${exp}&side=${side}${asofQuery(asof)}` : null,
   );
   const forwards = useApi<RowsResponse>(["surface", sec, "forwards", asof], base && sub === "3.6" ? `${base}/forwards${asof ? `?asof=${enc(asof)}` : ""}` : null);
   const dividends = useApi<DividendsResponse>(["surface", sec, "dividends"], base && sub === "3.7" ? `${base}/dividends` : null);
@@ -225,7 +230,7 @@ export function SurfPage({ route }: PageProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "8px" }}>
         <RichCheapPanel state={richState} rows={rich.data?.rows ?? []} />
         <div style={{ display: "flex", flex: "2 1 380px", flexDirection: "column" }}>
-          <Calculator key={calc || "none"} calc={calc || undefined} />
+          <Calculator key={`${calc || "none"}|${expiryParam}`} calc={calc || undefined} sec={sec || undefined} expiry={expiryParam || undefined} />
         </div>
       </div>
     </div>

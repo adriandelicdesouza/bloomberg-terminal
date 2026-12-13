@@ -82,7 +82,7 @@ export const radius = "0";
 export const borderWidth = "1px";
 
 export const layout = {
-  minWidth: "1280px",
+  // No fixed page width: the layout wraps on tablet and phone widths (#603).
   panelGap: "8px",
   functionBlockMinWidth: "220px",
 } as const;
