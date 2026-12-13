@@ -3,11 +3,12 @@
 //   GET /api/market/quotes?symbols=...           (last, previous close, market cap, chg %)
 // Filtering, sizing and grouping happen here; no financial maths beyond the % change the API returns.
 // Period changes (1D, 1W, 1M) come from batched daily closes; the API computes them.
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 
 import type { PageProps } from "../../codes/registry";
-import { pctChg } from "../../format";
+import { moneyAbbr, pctChg, price } from "../../format";
 import { plotNumber } from "../../charts/geometry";
+import { ShellContext } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 import { useLoaded } from "../shared/apiData";
 import { colourFor, groupedSquarify, type LayoutItem } from "./heatLayout";
@@ -54,6 +55,7 @@ const BOX = 1000;
 
 export function HeatPage(props: Partial<PageProps> & { embedded?: boolean } = {}) {
   void props;
+  const shell = useContext(ShellContext);
   const [sector, setSector] = useState<string>("ALL");
   const [query, setQuery] = useState("");
   const [size, setSize] = useState<SizeMode>("cap");
@@ -222,7 +224,8 @@ export function HeatPage(props: Partial<PageProps> & { embedded?: boolean } = {}
               key={r.id}
               type="button"
               onClick={() => setPicked(r.id)}
-              title={c ? `${c.symbol} ${c.name}` : r.id}
+              onDoubleClick={() => shell?.run(`${r.id} VAL`)}
+              title={c ? `${c.symbol} ${c.name} (double-click for VAL)` : r.id}
               style={{
                 position: "absolute",
                 left: `${(r.x / BOX) * 100}%`,
@@ -246,15 +249,24 @@ export function HeatPage(props: Partial<PageProps> & { embedded?: boolean } = {}
         })}
       </div>
 
-      <div style={{ fontSize: 12, minHeight: 36, color: cssVar("text.secondary") }}>
+      <div style={{ fontSize: 12, minHeight: 36, color: cssVar("text.secondary"), display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         {pick ? (
           <>
-            <strong>{pick.symbol}</strong> {pick.name} · {pick.sector ?? UNSET_SECTOR} · last{" "}
-            {pickedQuote?.last ?? "n/a"} {pickedQuote?.currency ?? ""} · mkt cap {pickedQuote?.market_cap ?? "n/a"} ·{" "}
-            {pickedQuote?.source ?? "source n/a"} (delayed, unofficial)
+            <span>
+              <strong>{pick.symbol}</strong> {pick.name} · {pick.sector ?? UNSET_SECTOR} · last{" "}
+              {pickedQuote?.last != null ? price(pickedQuote.last) : "n/a"} {pickedQuote?.currency ?? ""} · mkt cap{" "}
+              {pickedQuote?.market_cap != null ? moneyAbbr(pickedQuote.market_cap) : "n/a"} ·{" "}
+              {pickedQuote?.source ?? "source n/a"} (delayed, unofficial)
+            </span>
+            <button type="button" onClick={() => shell?.run(`${pick.symbol} VAL`)} style={{ cursor: "pointer" }}>
+              Open {pick.symbol} VAL
+            </button>
+            <button type="button" onClick={() => shell?.run(`${pick.symbol} GP`)} style={{ cursor: "pointer" }}>
+              Open {pick.symbol} GP
+            </button>
           </>
         ) : (
-          <span style={{ color: cssVar("text.muted") }}>Click a tile for details. Source: Wikipedia constituents; yfinance prices (delayed).</span>
+          <span style={{ color: cssVar("text.muted") }}>Click a tile for details or double-click to open VAL. Source: Wikipedia constituents; yfinance prices (delayed).</span>
         )}
       </div>
     </div>
