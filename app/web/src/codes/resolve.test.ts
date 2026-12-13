@@ -181,3 +181,14 @@ describe("page-local word commands and query keys (M3 markets pages)", () => {
     expect(resolve("0", rates, reg())).toEqual({ kind: "nav", route: { kind: "global", code: "RATES", query: "" } });
   });
 });
+
+describe("OCC option lookup with an exchange suffix", () => {
+  it("keeps the OCC symbol as the security, so DES detects an option", () => {
+    const cmd = resolve("AAPL260116C00150000", { route: null }, reg());
+    expect(cmd?.kind).toBe("lookup");
+    if (cmd?.kind !== "lookup") return;
+    const nav = afterLookup(cmd, { kind: "found", sec: "AAPL260116C00150000 OPRA" });
+    expect(nav.kind).toBe("nav");
+    if (nav.kind === "nav" && nav.route.kind === "security") expect(nav.route.func).toBe("DES");
+  });
+});
