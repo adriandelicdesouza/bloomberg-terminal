@@ -1,4 +1,5 @@
 // Client URL -> route (commands.md, "URLs"). First segment: global codes first, else a security.
+import { OCC_OPTION } from "../codes/grammar";
 import type { Registry } from "../codes/registry";
 import type { RouteCtx } from "../codes/route";
 
@@ -17,7 +18,7 @@ export function parseUrl(pathname: string, search: string, reg: Registry): Parse
     if (third !== undefined) return unknown();
     return { route: { kind: "global", code: entry.code, arg: second, query }, redirect: entry.code !== first };
   }
-  if (!/^[A-Z0-9.^=-]{1,12}( [A-Z]{2})?$/.test(first)) return unknown();
+  if (!/^[A-Z0-9.^=-]{1,12}( [A-Z]{2})?$/.test(first) && !OCC_OPTION.test(first)) return unknown();
   const func = second ?? "VAL";
   const fn = reg.lookup(func);
   if (!fn || !reg.isSecurityFunc(func)) return unknown();
