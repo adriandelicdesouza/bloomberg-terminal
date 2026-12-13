@@ -14,6 +14,7 @@ import pytest
 from options_platform.domain import OptionType
 from options_platform.pricing.bsm import bsm_price
 
+from app.api.db.models_ref import Instrument, OptionContract
 from tests.api.conftest import (
     add_close,
     add_contract,
@@ -391,3 +392,185 @@ def test_price_invalid_vol_is_422_not_a_value(client):
     )
     assert r.status_code == 422
     assert r.json()["detail"]["code"] == "invalid_input"
+
+
+# ---- P90 band filter and contract detail ----
+
+WIDE = (60, 80, 95, 100, 105, 120, 150)
+
+
+def _chain(client, sym, expiry, **q):
+    extra = "".join(f"&{k}={v}" for k, v in q.items())
+    return client.get(
+        f"/api/options/{sym}/chain?expiry={expiry.isoformat()}&side=calls{extra}"
+    ).json()
+
+
+def _labels(body):
+    return [r["label"] for r in body["rows"]]
+
+
+def test_chain_p90_is_default_and_drops_far_strikes(client, session_factory, expiry):
+    _seed_chain(session_factory, "P90DEF", expiry, strikes=WIDE)
+    body = _chain(client, "P90DEF", expiry)
+    meta = body["band_meta"]
+    assert meta["band"] == "p90"
+    assert meta["total_count"] == len(WIDE)
+    assert meta["filtered_count"] == len(body["rows"]) < len(WIDE)
+    k_low, k_high = Decimal(meta["k_low"]), Decimal(meta["k_high"])
+    assert k_low < Decimal(SPOT) < k_high
+    for r in body["rows"]:
+        assert k_low <= Decimal(r["label"][:-1]) <= k_high
+        assert isinstance(r["contract_id"], int)
+    assert "60C" not in _labels(body)
+    assert "100C" in _labels(body)
+    assert meta["sigma_source"] == "VolSurface ATM"
+
+
+def test_chain_p90_bounds_follow_formula(client, session_factory, expiry):
+    _seed_chain(session_factory, "P90MATH", expiry, strikes=WIDE)
+    meta = _chain(client, "P90MATH", expiry)["band_meta"]
+    t = DAYS / 365
+    forward = SPOT * math.exp((RATE - DIVIDEND_YIELD) * t)
+    spot_px = forward * math.exp(-RATE * t)  # parity-aligned spot
+    sigma = float(meta["sigma_used"])
+    drift = (RATE - 0.5 * sigma**2) * t
+    spread = 1.645 * sigma * math.sqrt(t)
+    assert float(meta["k_low"]) == pytest.approx(
+        spot_px * math.exp(drift - spread), rel=1e-6
+    )
+    assert float(meta["k_high"]) == pytest.approx(
+        spot_px * math.exp(drift + spread), rel=1e-6
+    )
+
+
+def test_chain_outside_p90_is_the_complement(client, session_factory, expiry):
+    _seed_chain(session_factory, "P90OUT", expiry, strikes=WIDE)
+    inside = _chain(client, "P90OUT", expiry, band="p90")
+    outside = _chain(client, "P90OUT", expiry, band="outside_p90")
+    everything = _chain(client, "P90OUT", expiry, band="all")
+    assert set(_labels(inside)).isdisjoint(_labels(outside))
+    assert sorted(_labels(inside) + _labels(outside)) == sorted(_labels(everything))
+    assert len(_labels(everything)) == len(WIDE)
+    assert everything["band_meta"]["filtered_count"] == len(WIDE)
+
+
+def test_chain_custom_strike_bounds(client, session_factory, expiry):
+    _seed_chain(session_factory, "P90CUST", expiry, strikes=WIDE)
+    body = _chain(
+        client, "P90CUST", expiry, band="all", min_strike="95", max_strike="105"
+    )
+    assert _labels(body) == ["95C", "100C", "105C"]
+    assert body["band_meta"]["total_count"] == len(WIDE)
+
+
+def test_chain_empty_band_is_unavailable_with_meta(client, session_factory, expiry):
+    _seed_chain(session_factory, "P90EMPTY", expiry, strikes=WIDE)
+    body = _chain(client, "P90EMPTY", expiry, min_strike="1000")
+    assert body["status"] == "unavailable"
+    assert "strike band" in body["reason"]
+    assert body["band_meta"]["filtered_count"] == 0
+    assert body["band_meta"]["total_count"] == len(WIDE)
+
+
+def test_chain_rejects_unknown_band(client, expiry):
+    r = client.get(f"/api/options/X/chain?expiry={expiry.isoformat()}&band=nope")
+    assert r.status_code == 422
+
+
+def test_chain_band_sigma_falls_back_to_default(client, session_factory, expiry):
+    now = dt.datetime.now(dt.UTC)
+    with session_factory() as s:
+        stock = add_stock(s, "P90DFLT")
+        add_close(s, stock, _today() - dt.timedelta(days=1), "100")
+        for k in (50, 100, 200):
+            c = add_contract(s, stock, str(k), "C", expiry)
+            add_snapshot(s, stock, c, now, "1.00", "1.10")
+        s.commit()
+    body = _chain(client, "P90DFLT", expiry)
+    meta = body["band_meta"]
+    assert meta["sigma_source"].startswith("default")
+    assert float(meta["sigma_used"]) == pytest.approx(0.30)
+    assert _labels(body) == ["100C"]
+
+
+def _contract_id(client, sym, expiry, label):
+    body = _chain(client, sym, expiry, band="all")
+    return next(r["contract_id"] for r in body["rows"] if r["label"] == label)
+
+
+def test_contract_detail_ok(client, session_factory, expiry):
+    _seed_chain(session_factory, "DETOK", expiry, style="American")
+    cid = _contract_id(client, "DETOK", expiry, "100C")
+    body = client.get(f"/api/options/contract/{cid}?model=crr").json()
+    assert body["status"] == "ok"
+    c = body["contract"]
+    assert c["contract_id"] == cid
+    assert (c["right"], c["strike"], c["exercise_style"]) == (
+        "C",
+        "100.0000000000",
+        "American",
+    )
+    assert c["expiry"] == expiry.isoformat()
+    assert body["quote"]["mid"]["status"] == "ok"
+    a = body["analytics"]
+    for k in ("iv", "model_price", "delta", "gamma", "theta", "vega", "rho"):
+        assert a[k]["status"] == "ok", (k, a[k])
+    assert 0.3 < float(a["delta"]["value"]) < 0.7
+    assert float(a["theta"]["value"]) < 0
+    assert float(a["vega"]["value"]) > 0
+    assert len(body["history"]) == 1
+    v = body["variance_curves"]
+    assert len(v["vs_spot"]) == 9 and len(v["vs_vol"]) == 9 and v["vs_days"]
+    prices = [float(p["price"]) for p in v["vs_spot"]]
+    assert prices == sorted(prices)  # call price rises with spot
+    deltas = [float(p["delta"]) for p in v["vs_spot"]]
+    assert deltas == sorted(deltas)
+    assert all(float(p["vega"]) > 0 for p in v["vs_vol"])
+    assert all(float(p["theta"]) < 0 for p in v["vs_days"])
+
+
+def test_contract_detail_bs_matches_slice_iv(client, session_factory, expiry):
+    _seed_chain(session_factory, "DETBS", expiry)
+    cid = _contract_id(client, "DETBS", expiry, "100C")
+    body = client.get(f"/api/options/contract/{cid}?model=bs").json()
+    t = DAYS / 365
+    forward = SPOT * math.exp((RATE - DIVIDEND_YIELD) * t)
+    assert float(body["analytics"]["iv"]["value"]) == pytest.approx(
+        _svi_vol(100, forward, t), abs=1e-4
+    )
+    assert "BSM" in body["analytics"]["delta"]["source"]
+
+
+def test_contract_detail_history_has_mid_series(client, session_factory, expiry):
+    _seed_chain(session_factory, "DETHIST", expiry)
+    cid = _contract_id(client, "DETHIST", expiry, "100C")
+    with session_factory() as s:
+        oc = s.get(OptionContract, cid)
+        stock = s.get(Instrument, oc.underlying_instrument_id)
+        add_snapshot(
+            s, stock, oc, dt.datetime.now(dt.UTC) - dt.timedelta(days=1), "2.00", "2.20"
+        )
+        s.commit()
+    body = client.get(f"/api/options/contract/{cid}").json()
+    assert len(body["history"]) == 2
+    assert body["history"][0]["ts"] < body["history"][1]["ts"]
+    assert Decimal(body["history"][0]["mid"]) == Decimal("2.1")
+
+
+def test_contract_detail_unknown_and_no_inputs(client, session_factory, expiry):
+    body = client.get("/api/options/contract/99999999").json()
+    assert body["status"] == "unavailable"
+    assert "unknown contract" in body["reason"]
+    now = dt.datetime.now(dt.UTC)
+    with session_factory() as s:
+        stock = add_stock(s, "DETNOIN")
+        c = add_contract(s, stock, "100", "C", expiry)
+        add_snapshot(s, stock, c, now, "1.00", "1.10")
+        s.commit()
+        cid = c.instrument_id
+    body = client.get(f"/api/options/contract/{cid}").json()
+    assert body["status"] == "ok"
+    assert body["quote"]["mid"]["status"] == "ok"
+    assert body["analytics"]["iv"]["status"] == "unavailable"
+    assert body["variance_curves"]["vs_spot"] == []

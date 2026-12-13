@@ -27,8 +27,13 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.db.models_market import OptionChainSnapshot, VolSurface, YieldCurve
-from app.api.db.models_ref import OptionContract
+from app.api.db.models_market import (
+    OptionChainSnapshot,
+    PriceDaily,
+    VolSurface,
+    YieldCurve,
+)
+from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec
 from app.api.slice_iv import nearest_slice, slice_iv
 from app.api.vals import (
@@ -54,7 +59,15 @@ TRADING_YEAR_DAYS = Decimal("365")
 CHAIN_TREE_STEPS = 251
 MODEL_NOT_FITTED = "model needs a stored fitted surface slice for this expiry"
 
+# P90 band: 90% two-sided interval is +/-1.645 sd of the lognormal.
+P90_Z = 1.645
+DEFAULT_SIGMA = 0.30
+REALIZED_VOL_WINDOW = 61  # closes -> 60 returns
+HISTORY_LIMIT = 200
+CURVE_POINTS = 9
+
 Side = Literal["both", "calls", "puts"]
+Band = Literal["p90", "outside_p90", "all"]
 Model = Literal["crr", "bs"]
 
 
@@ -76,6 +89,7 @@ class ExpiriesResponse(BaseModel):
 
 
 class ChainRow(BaseModel):
+    contract_id: int
     label: str
     bid: Val
     ask: Val
@@ -102,6 +116,16 @@ class SummaryRow(BaseModel):
     value: Val
 
 
+class BandMeta(BaseModel):
+    band: Band
+    k_low: str | None = None
+    k_high: str | None = None
+    sigma_used: str | None = None
+    sigma_source: str | None = None
+    total_count: int
+    filtered_count: int
+
+
 class ChainResponse(BaseModel):
     status: Literal["ok", "unavailable"]
     reason: str | None = None
@@ -110,6 +134,76 @@ class ChainResponse(BaseModel):
     summary: list[SummaryRow]
     as_of: str | None = None
     delayed: bool = True
+    band_meta: BandMeta | None = None
+
+
+class ContractInfo(BaseModel):
+    contract_id: int
+    underlying_id: int
+    symbol: str
+    strike: str
+    right: str
+    expiry: str
+    exercise_style: str
+
+
+class ContractQuote(BaseModel):
+    bid: Val
+    ask: Val
+    mid: Val
+    quote_status: Val
+    as_of: str | None = None
+
+
+class ContractAnalytics(BaseModel):
+    iv: Val
+    model_price: Val
+    delta: Val
+    gamma: Val
+    theta: Val
+    vega: Val
+    rho: Val
+
+
+class HistoryPoint(BaseModel):
+    ts: str
+    mid: str | None = None
+    iv: str | None = None
+
+
+class SpotPoint(BaseModel):
+    spot: str
+    price: str
+    delta: str
+    gamma: str
+
+
+class VolPoint(BaseModel):
+    vol: str
+    price: str
+    vega: str
+
+
+class DaysPoint(BaseModel):
+    days: int
+    price: str
+    theta: str
+
+
+class VarianceCurves(BaseModel):
+    vs_spot: list[SpotPoint] = []
+    vs_vol: list[VolPoint] = []
+    vs_days: list[DaysPoint] = []
+
+
+class ContractDetailResponse(BaseModel):
+    status: Literal["ok", "unavailable"]
+    reason: str | None = None
+    contract: ContractInfo | None = None
+    quote: ContractQuote | None = None
+    analytics: ContractAnalytics | None = None
+    history: list[HistoryPoint] = []
+    variance_curves: VarianceCurves = VarianceCurves()
 
 
 class PriceResponse(BaseModel):
@@ -307,8 +401,58 @@ def _model_price(
     return bsm_price(spot, strike, t, rate, vol, right, q)
 
 
-def _chain_unavailable(reason: str, as_of: dt.datetime | None = None) -> dict:
+def _realized_vol(session: Session, instrument_id: int, today: dt.date) -> float | None:
+    """Annualised stdev of daily log returns of the stored closes, or None."""
+    closes = session.scalars(
+        select(PriceDaily.close)
+        .where(
+            PriceDaily.instrument_id == instrument_id, PriceDaily.trade_date <= today
+        )
+        .order_by(PriceDaily.trade_date.desc())
+        .limit(REALIZED_VOL_WINDOW)
+    ).all()
+    px = [float(c) for c in reversed(closes) if c is not None and c > 0]
+    if len(px) < 3:
+        return None
+    rets = [math.log(b / a) for a, b in zip(px, px[1:], strict=False)]
+    mean = sum(rets) / len(rets)
+    var = sum((x - mean) ** 2 for x in rets) / (len(rets) - 1)
+    vol = math.sqrt(var * 252)
+    return vol if vol > 0 else None
+
+
+def p90_bounds(spot: float, rate: float, sigma: float, t: float) -> tuple[float, float]:
+    """K_low, K_high = S exp((r - sigma^2/2) T -/+ 1.645 sigma sqrt(T))."""
+    drift = (rate - 0.5 * sigma * sigma) * t
+    spread = P90_Z * sigma * math.sqrt(t)
+    return spot * math.exp(drift - spread), spot * math.exp(drift + spread)
+
+
+def _band_sigma(
+    session: Session,
+    underlying_id: int,
+    fit_slice: dict | None,
+    t: float,
+    today: dt.date,
+) -> tuple[float, str]:
+    """ATM sigma: stored VolSurface slice, else realized vol, else the default."""
+    if fit_slice is not None:
+        atm = slice_iv(fit_slice, 0.0, t)
+        if atm is not None and atm > 0:
+            return atm, "VolSurface ATM"
+    rv = _realized_vol(session, underlying_id, today)
+    if rv is not None:
+        return rv, "realized vol (stored closes)"
+    return DEFAULT_SIGMA, f"default {DEFAULT_SIGMA:.2f}"
+
+
+def _chain_unavailable(
+    reason: str,
+    as_of: dt.datetime | None = None,
+    band_meta: dict | None = None,
+) -> dict:
     return {
+        "band_meta": band_meta,
         "status": "unavailable",
         "reason": reason,
         "rows": [],
@@ -396,8 +540,16 @@ def chain(
     expiry: dt.date,
     side: Side = "both",
     model: Model = "crr",
+    band: Band = "p90",
+    min_strike: DecimalStr | None = None,
+    max_strike: DecimalStr | None = None,
 ) -> dict:
-    """Model vs market rows for one expiry from the newest stored snapshot."""
+    """Model vs market rows for one expiry from the newest stored snapshot.
+
+    ``band`` limits the strikes before any pricing: ``p90`` keeps strikes inside the
+    90% lognormal interval, ``outside_p90`` the rest, ``all`` keeps every strike.
+    ``min_strike`` and ``max_strike`` further bound the strike in any band.
+    """
     u = resolve_underlying(session, id)
     if u is None:
         return _chain_unavailable(f"unknown security {id}")
@@ -415,28 +567,6 @@ def chain(
         return _chain_unavailable(
             loaded.reason or f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet"
         )
-    stmt = (
-        select(OptionChainSnapshot, OptionContract)
-        .join(
-            OptionContract,
-            OptionContract.instrument_id == OptionChainSnapshot.contract_id,
-        )
-        .where(
-            OptionChainSnapshot.underlying_id == u.id,
-            OptionChainSnapshot.snapshot_ts == last_ts,
-            OptionContract.expiry == expiry,
-        )
-    )
-    if side != "both":
-        stmt = stmt.where(OptionContract.right == ("C" if side == "calls" else "P"))
-    pairs = session.execute(
-        stmt.order_by(OptionContract.strike, OptionContract.right)
-    ).all()
-    if not pairs:
-        return _chain_unavailable(
-            f"no chain snapshot stored for {expiry.isoformat()}", last_ts
-        )
-
     # Inputs. Each one is a Val; an absent input is unavailable, never zero.
     spot_row = latest_close(session, u.id, today)
     spot_val = (
@@ -536,6 +666,67 @@ def chain(
             "as_of": fitted.as_of_ts.date().isoformat() if fitted else None,
         },
     ]
+
+    # Strike filtering happens in SQL, before the IV solve and the CRR tree.
+    base = (
+        select(OptionChainSnapshot, OptionContract)
+        .join(
+            OptionContract,
+            OptionContract.instrument_id == OptionChainSnapshot.contract_id,
+        )
+        .where(
+            OptionChainSnapshot.underlying_id == u.id,
+            OptionChainSnapshot.snapshot_ts == last_ts,
+            OptionContract.expiry == expiry,
+        )
+    )
+    if side != "both":
+        base = base.where(OptionContract.right == ("C" if side == "calls" else "P"))
+    total_count = session.scalar(select(func.count()).select_from(base.subquery())) or 0
+    if total_count == 0:
+        return _chain_unavailable(
+            f"no chain snapshot stored for {expiry.isoformat()}", last_ts
+        )
+    k_low: Decimal | None = None
+    k_high: Decimal | None = None
+    sigma_used, sigma_source = _band_sigma(session, u.id, fit_slice, t_float, today)
+    s_ref = (
+        spot_px
+        if spot_px is not None
+        else (float(spot_row.close) if spot_row else None)
+    )
+    stmt = base
+    if band != "all" and s_ref is not None:
+        lo, hi = p90_bounds(s_ref, r_cont or 0.0, sigma_used, t_float)
+        k_low, k_high = Decimal(dec_str(lo)), Decimal(dec_str(hi))
+        if band == "p90":
+            stmt = stmt.where(OptionContract.strike.between(k_low, k_high))
+        else:
+            stmt = stmt.where(
+                (OptionContract.strike < k_low) | (OptionContract.strike > k_high)
+            )
+    if min_strike is not None:
+        stmt = stmt.where(OptionContract.strike >= dec(min_strike))
+    if max_strike is not None:
+        stmt = stmt.where(OptionContract.strike <= dec(max_strike))
+    pairs = session.execute(
+        stmt.order_by(OptionContract.strike, OptionContract.right)
+    ).all()
+    band_meta = {
+        "band": band,
+        "k_low": dec_str(k_low) if k_low is not None else None,
+        "k_high": dec_str(k_high) if k_high is not None else None,
+        "sigma_used": dec_str(sigma_used),
+        "sigma_source": sigma_source,
+        "total_count": total_count,
+        "filtered_count": len(pairs),
+    }
+    if not pairs:
+        return _chain_unavailable(
+            f"no contracts in the {band} strike band for {expiry.isoformat()}",
+            last_ts,
+            band_meta,
+        )
 
     t_years = Decimal(days) / TRADING_YEAR_DAYS
     rows: list[dict] = []
@@ -666,6 +857,7 @@ def chain(
                     priced += 1
         rows.append(
             {
+                "contract_id": c.instrument_id,
                 "label": _label(c.strike, c.right),
                 "bid": ok(snap.bid, src, last_ts)
                 if snap.bid is not None
@@ -695,7 +887,235 @@ def chain(
         "summary": summary,
         "as_of": last_ts.isoformat(),
         "delayed": True,
+        "band_meta": band_meta,
     }
+
+
+def _greeks_at(
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    vol: float,
+    q: float,
+    right: OptionType,
+    style: str,
+    model: str,
+) -> Greeks:
+    if model == "crr" and style == "American":
+        return _crr_greeks(spot, strike, t, rate, vol, right, q)
+    return bsm_greeks(spot, strike, t, rate, vol, right, q)
+
+
+def _contract_unavailable(reason: str, contract: dict | None = None) -> dict:
+    return {
+        "status": "unavailable",
+        "reason": reason,
+        "contract": contract,
+        "quote": None,
+        "analytics": None,
+        "history": [],
+        "variance_curves": {"vs_spot": [], "vs_vol": [], "vs_days": []},
+    }
+
+
+def _curves(
+    spot: float,
+    strike: float,
+    t: float,
+    rate: float,
+    vol: float,
+    q: float,
+    right: OptionType,
+    style: str,
+    model: str,
+    days: int,
+) -> dict:
+    """Price and one Greek over spot, vol and days, all by the page's pricer."""
+    n = CURVE_POINTS
+
+    def px(s_: float, v_: float, t_: float) -> float:
+        return _model_price(s_, strike, t_, rate, v_, q, right, style, model)
+
+    vs_spot, vs_vol, vs_days = [], [], []
+    for i in range(n):
+        s_ = spot * (0.8 + 0.4 * i / (n - 1))
+        g = _greeks_at(s_, strike, t, rate, vol, q, right, style, model)
+        vs_spot.append(
+            {
+                "spot": dec_str(s_),
+                "price": dec_str(px(s_, vol, t)),
+                "delta": dec_str(g.delta),
+                "gamma": dec_str(g.gamma),
+            }
+        )
+        v_ = max(vol * (0.5 + i / (n - 1)), 1e-3)
+        g = _greeks_at(spot, strike, t, rate, v_, q, right, style, model)
+        vs_vol.append(
+            {
+                "vol": dec_str(v_),
+                "price": dec_str(px(spot, v_, t)),
+                "vega": dec_str(g.vega / 100.0),
+            }
+        )
+    for d in sorted({max(1, round(days * (i + 1) / n)) for i in range(n)}):
+        t_ = d / 365
+        g = _greeks_at(spot, strike, t_, rate, vol, q, right, style, model)
+        vs_days.append(
+            {
+                "days": d,
+                "price": dec_str(px(spot, vol, t_)),
+                "theta": dec_str(g.theta / 365.0),
+            }
+        )
+    return {"vs_spot": vs_spot, "vs_vol": vs_vol, "vs_days": vs_days}
+
+
+@router.get("/contract/{contract_id}", response_model=ContractDetailResponse)
+def contract_detail(
+    contract_id: int, session: SessionDep, model: Model = "crr"
+) -> dict:
+    """One contract: quote, IV, model price, Greeks, mid/IV history and curves.
+
+    ``history.iv`` is the vendor IV stored on each snapshot (null when absent);
+    the analytics IV is solved here from the newest quote.
+    """
+    oc = session.get(OptionContract, contract_id)
+    inst = session.get(Instrument, contract_id) if oc is not None else None
+    if oc is None or inst is None:
+        return _contract_unavailable(f"unknown contract {contract_id}")
+    info = {
+        "contract_id": oc.instrument_id,
+        "underlying_id": oc.underlying_instrument_id,
+        "symbol": inst.display_symbol,
+        "strike": dec_str(oc.strike),
+        "right": oc.right,
+        "expiry": oc.expiry.isoformat(),
+        "exercise_style": oc.style,
+    }
+    snaps = session.scalars(
+        select(OptionChainSnapshot)
+        .where(OptionChainSnapshot.contract_id == contract_id)
+        .order_by(OptionChainSnapshot.snapshot_ts.desc())
+        .limit(HISTORY_LIMIT)
+    ).all()
+    if not snaps:
+        return _contract_unavailable(
+            f"{NO_CHAIN_SOURCE}: no snapshot stored for this contract", info
+        )
+    snap = snaps[0]
+    src, ts = snap.source, snap.snapshot_ts
+    as_of = ts.isoformat()
+    mid, reject = quote_reason(snap.bid, snap.ask)
+    quote = {
+        "bid": ok(snap.bid, src, ts)
+        if snap.bid is not None
+        else missing("no bid stored", src, as_of),
+        "ask": ok(snap.ask, src, ts)
+        if snap.ask is not None
+        else missing("no ask stored", src, as_of),
+        "mid": ok(mid, src, ts)
+        if mid is not None
+        else missing("no two-sided quote", src, as_of),
+        "quote_status": ok(f"rejected: {reject}" if reject else "ok", src, ts),
+        "as_of": as_of,
+    }
+    history = []
+    for h in reversed(snaps):
+        h_mid = quote_reason(h.bid, h.ask)[0]
+        history.append(
+            {
+                "ts": h.snapshot_ts.isoformat(),
+                "mid": dec_str(h_mid) if h_mid is not None else None,
+                "iv": dec_str(h.iv_vendor) if h.iv_vendor is not None else None,
+            }
+        )
+
+    def no_analytics(reason: str) -> dict:
+        m = missing(reason, src, as_of)
+        return dict.fromkeys(
+            ("iv", "model_price", "delta", "gamma", "theta", "vega", "rho"), m
+        )
+
+    out = {
+        "status": "ok",
+        "reason": None,
+        "contract": info,
+        "quote": quote,
+        "analytics": no_analytics("needs an identified IV"),
+        "history": history,
+        "variance_curves": {"vs_spot": [], "vs_vol": [], "vs_days": []},
+    }
+    days = (oc.expiry - dt.date.today()).days
+    if days <= 0:
+        out["analytics"] = no_analytics("contract has expired")
+        return out
+    t_float = days / 365
+    rate = _rate_for(session, days)
+    r_cont = math.log1p(float(rate[0]) / 100) if rate else None
+    surf = latest_surface_input(session, oc.underlying_instrument_id, oc.expiry)
+    if r_cont is None or surf is None:
+        out["analytics"] = no_analytics(
+            "IV needs a stored " + ("rate curve" if r_cont is None else "forward")
+        )
+        return out
+    q_cont = 0.0
+    spot_px = float(surf.forward) * math.exp(-r_cont * t_float)
+    if mid is None or reject:
+        out["analytics"] = no_analytics(
+            f"not identified: quote {reject or 'has no mid'}"
+        )
+        return out
+    right = OptionType.CALL if oc.right == "C" else OptionType.PUT
+    strike = float(oc.strike)
+    try:
+        iv = _implied_vol(
+            mid, spot_px, strike, t_float, r_cont, q_cont, right, oc.style, model
+        )
+    except ValueError as exc:
+        out["analytics"] = no_analytics(f"not identified: {exc}")
+        return out
+    how = "CRR, bumped" if model == "crr" and oc.style == "American" else "BSM"
+    g = _greeks_at(spot_px, strike, t_float, r_cont, iv, q_cont, right, oc.style, model)
+    derived = f"derived from {src} ({how})"
+    model_val = missing(MODEL_NOT_FITTED, src, as_of)
+    fitted = session.scalar(
+        select(VolSurface)
+        .where(VolSurface.underlying_id == oc.underlying_instrument_id)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    fit_slice = (
+        nearest_slice((fitted.params or {}).get("slices") or [], t_float)
+        if fitted is not None
+        else None
+    )
+    if fit_slice is not None and fitted is not None:
+        mv = slice_iv(fit_slice, math.log(strike / float(surf.forward)), t_float)
+        if mv is None:
+            model_val = missing(
+                "strike outside the fitted slice's quoted range", src, as_of
+            )
+        else:
+            mp = _model_price(
+                spot_px, strike, t_float, r_cont, mv, q_cont, right, oc.style, model
+            )
+            model_val = ok(
+                dec_str(mp), f"derived from {fitted.source} (fitted slice)", ts
+            )
+    out["analytics"] = {
+        "iv": ok(dec_str(iv), f"derived from {src} (IV solve)", ts),
+        "model_price": model_val,
+        "delta": ok(dec_str(g.delta), derived, ts),
+        "gamma": ok(dec_str(g.gamma), derived, ts),
+        "theta": ok(dec_str(g.theta / 365.0), derived, ts),
+        "vega": ok(dec_str(g.vega / 100.0), derived, ts),
+        "rho": ok(dec_str(g.rho / 100.0), derived, ts),
+    }
+    out["variance_curves"] = _curves(
+        spot_px, strike, t_float, r_cont, iv, q_cont, right, oc.style, model, days
+    )
+    return out
 
 
 def _summary(
