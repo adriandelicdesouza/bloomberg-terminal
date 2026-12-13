@@ -69,15 +69,27 @@ const pts = <T,>(
     return a !== null && b !== null ? [[a, b] as [string, string]] : [];
   });
 
+/** Two-point dashed line at the quote mid, across the x range of the points it is drawn over. */
+function quoteLine(points: [string, string][], mid: string | null): [string, string][] {
+  if (mid === null || points.length === 0) return [];
+  const first = points[0]?.[0];
+  const last = points[points.length - 1]?.[0];
+  return first === undefined || last === undefined ? [] : [[first, mid], [last, mid]];
+}
+
 function Curve({
   label,
   series,
+  secondaryName,
 }: {
   label: string;
+  secondaryName?: string;
   series: {
     name: string;
     points: [string, string][];
-    token: "chart.s1" | "chart.s3";
+    token: "chart.s1" | "chart.s2" | "chart.s3";
+    axis?: "primary" | "secondary";
+    style?: "solid" | "dashed";
   }[];
 }) {
   if (series.every((x) => x.points.length === 0))
@@ -88,21 +100,29 @@ function Curve({
       height={160}
       xType={label.startsWith("History") ? "time" : "value"}
       yFormat={(v) => v}
+      yNameSecondary={secondaryName}
       series={series.map((x) => ({
         name: x.name,
         points: x.points,
         colourToken: x.token,
+        axis: x.axis,
+        style: x.style,
       }))}
     />
   );
 }
 
+/** GP shows the historical quote and IV. VAL shows the valuation: model price, IV, Greeks and curves. */
+export type ContractView = "history" | "valuation";
+
 export function ContractDetailView({
   data,
   onClose,
+  view = "valuation",
 }: {
   data: ContractResponse;
   onClose?: () => void;
+  view?: ContractView;
 }) {
   const c = data.contract;
   const q = data.quote;
@@ -120,6 +140,7 @@ export function ContractDetailView({
     ["Vega", show(a?.vega, (x) => greek(x, 2))],
     ["Rho", show(a?.rho, (x) => greek(x, 2, true))],
   ];
+  const shown = view === "history" ? rows.slice(0, 3) : rows.slice(3);
   return (
     <section aria-label="Contract detail" style={{ fontSize: "12px" }}>
       <header style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -143,7 +164,7 @@ export function ContractDetailView({
       </header>
       <table aria-label="Contract greeks">
         <tbody>
-          {rows.map(([k, val]) => (
+          {shown.map(([k, val]) => (
             <tr key={k}>
               <th scope="row" style={{ textAlign: "left" }}>
                 {k}
@@ -153,6 +174,8 @@ export function ContractDetailView({
           ))}
         </tbody>
       </table>
+      {view === "history" && (
+        <>
       <Curve
         label="History mid"
         series={[
@@ -181,8 +204,13 @@ export function ContractDetailView({
           },
         ]}
       />
+        </>
+      )}
+      {view === "valuation" && (
+        <>
       <Curve
         label="Price and delta vs spot"
+        secondaryName="Delta"
         series={[
           {
             name: "Price",
@@ -192,6 +220,12 @@ export function ContractDetailView({
               (r) => r.price,
             ),
             token: "chart.s1",
+          },
+          {
+            name: "Quote",
+            points: quoteLine(pts(v?.vs_spot, (r) => r.spot, (r) => r.price), s(q?.mid)),
+            token: "chart.s2",
+            style: "dashed",
           },
           {
             name: "Delta",
@@ -201,11 +235,13 @@ export function ContractDetailView({
               (r) => r.delta,
             ),
             token: "chart.s3",
+            axis: "secondary",
           },
         ]}
       />
       <Curve
         label="Price and vega vs vol"
+        secondaryName="Vega"
         series={[
           {
             name: "Price",
@@ -215,6 +251,12 @@ export function ContractDetailView({
               (r) => r.price,
             ),
             token: "chart.s1",
+          },
+          {
+            name: "Quote",
+            points: quoteLine(pts(v?.vs_vol, (r) => r.vol, (r) => r.price), s(q?.mid)),
+            token: "chart.s2",
+            style: "dashed",
           },
           {
             name: "Vega",
@@ -224,11 +266,13 @@ export function ContractDetailView({
               (r) => r.vega,
             ),
             token: "chart.s3",
+            axis: "secondary",
           },
         ]}
       />
       <Curve
         label="Price and theta vs days"
+        secondaryName="Theta"
         series={[
           {
             name: "Price",
@@ -240,6 +284,12 @@ export function ContractDetailView({
             token: "chart.s1",
           },
           {
+            name: "Quote",
+            points: quoteLine(pts(v?.vs_days, (r) => r.days, (r) => r.price), s(q?.mid)),
+            token: "chart.s2",
+            style: "dashed",
+          },
+          {
             name: "Theta",
             points: pts(
               v?.vs_days,
@@ -247,9 +297,12 @@ export function ContractDetailView({
               (r) => r.theta,
             ),
             token: "chart.s3",
+            axis: "secondary",
           },
         ]}
       />
+        </>
+      )}
     </section>
   );
 }
@@ -257,9 +310,13 @@ export function ContractDetailView({
 export function ContractDetailPanel({
   contractId,
   onClose,
+  view = "valuation",
+  title = "Contract DES / GP / Greeks ▾",
 }: {
   contractId: string;
   onClose?: () => void;
+  view?: ContractView;
+  title?: string;
 }) {
   const q = useApi<ContractResponse>(
     ["options", "contract", contractId],
@@ -271,9 +328,9 @@ export function ContractDetailPanel({
   else if (q.data.status === "unavailable")
     state = { kind: "empty", message: q.data.reason ?? "Contract unavailable" };
   return (
-    <Panel title="Contract DES / GP / Greeks ▾" state={state} flex="1 1 100%">
+    <Panel title={title} state={state} flex="1 1 100%">
       {state.kind === "default" && q.data && (
-        <ContractDetailView data={q.data} onClose={onClose} />
+        <ContractDetailView data={q.data} onClose={onClose} view={view} />
       )}
     </Panel>
   );

@@ -239,6 +239,6 @@ export default function GpPage({ route }: PageProps) {
     [api, query, indicators],
   );
   const onCompare = useCallback((s: string) => api.setQuery(queryWith(query, "cmp", s || null)), [api, query]);
-  if (optId) return <ContractDetailPanel contractId={optId} />;
+  if (optId) return <ContractDetailPanel contractId={optId} view="history" title="Contract GP (historical) ▾" />;
   return <GpView data={data} type={type} range={range} sec={sec} more={more} volume={volume} indicators={indicators} compare={cmp ? { label: cmp, data: cmpData } : undefined} onToggleIndicator={onToggleIndicator} onCompare={onCompare} onRange={onRange} onMore={onMore} />;
 }
