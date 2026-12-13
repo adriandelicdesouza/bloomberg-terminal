@@ -57,6 +57,10 @@ TRADING_YEAR_DAYS = Decimal("365")
 # so the tree runs at 251 steps (about 16x faster than the 1001 default, with prices
 # within about 0.2% of it). The same tree prices the IV, model and Greeks of a row.
 CHAIN_TREE_STEPS = 251
+# Upper vol bound for the IV solve. Deep in-the-money short-dated calls only reach their
+# market price at high vols (an AAL $1 call, 7 days, needs about 11.5), so the bound
+# is 20.0. Above that the price is not identified.
+IV_HIGH = 20.0
 MODEL_NOT_FITTED = "model needs a stored fitted surface slice for this expiry"
 
 # P90 band: 90% two-sided interval is +/-1.645 sd of the lognormal.
@@ -334,7 +338,7 @@ def _implied_vol(
         def pricer(v: float) -> float:
             return bsm_price(spot, strike, t, rate, v, right, q)
 
-    return solve_implied_vol(float(price), pricer)
+    return solve_implied_vol(float(price), pricer, high=IV_HIGH)
 
 
 def _crr_greeks(
@@ -1046,7 +1050,8 @@ def contract_detail(
         "history": history,
         "variance_curves": {"vs_spot": [], "vs_vol": [], "vs_days": []},
     }
-    days = (oc.expiry - dt.date.today()).days
+    # Time runs from the quote's as-of date, not today.
+    days = (oc.expiry - ts.date()).days
     if days <= 0:
         out["analytics"] = no_analytics("contract has expired")
         return out
@@ -1068,6 +1073,22 @@ def contract_detail(
         return out
     right = OptionType.CALL if oc.right == "C" else OptionType.PUT
     strike = float(oc.strike)
+    # No-arbitrage bounds on the mid: a call lies between intrinsic value and spot,
+    # a put between intrinsic value and strike. Outside them the quote is bad.
+    if right is OptionType.CALL:
+        lower, upper = max(spot_px - strike, 0.0), spot_px
+    else:
+        lower, upper = max(strike - spot_px, 0.0), strike
+    if float(mid) < lower - 1e-9:
+        out["analytics"] = no_analytics(
+            "quote below intrinsic value (stale or crossed)"
+        )
+        return out
+    if float(mid) > upper + 1e-9:
+        out["analytics"] = no_analytics(
+            "quote above the no-arbitrage bound (stale or crossed)"
+        )
+        return out
     try:
         iv = _implied_vol(
             mid, spot_px, strike, t_float, r_cont, q_cont, right, oc.style, model
