@@ -344,6 +344,11 @@ def create_trade(body: TradeIn, session: SessionDep) -> dict:
             409, {"code": "constraint", "detail": str(exc.orig)[:300]}
         ) from exc
     session.refresh(trade)
+    inst = session.get(Instrument, trade.instrument_id)
+    if inst is not None and inst.kind == "option":
+        from app.api.option_marks import ensure_option_snapshot_and_mark
+
+        ensure_option_snapshot_and_mark(session, trade.instrument_id)
     return {"status": "ok", "item": _trade_json(trade, acct_name)}
 
 

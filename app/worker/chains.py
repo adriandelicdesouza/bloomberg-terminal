@@ -60,7 +60,7 @@ from options_platform.surface.svi import SliceInput, fit_surface
 from platform_data.provider import ErrorKind, ProviderError
 from platform_data.records import OptionQuote
 from platform_data.result import Err
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -74,6 +74,7 @@ from app.api.db.models_market import (
 from app.api.db.models_market import VolSurfaceInput as VolSurfaceInputRow
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.db.vol_surface_store import store_vol_surface
+from app.api.option_marks import mark_and_store_option
 from app.worker import prices as _prices_mod  # cycle: prices imports jobs
 from app.worker.config import conninfo
 from app.worker.jobs import Job, TransientError, register, slot_key, slot_trading_date
@@ -587,6 +588,16 @@ def run_chain_snapshot(
     curve = load_curve(session, sources, day, flags)
     session.commit()
     for iid, symbol, currency in universe:
+        traded_contracts = session.execute(
+            text(
+                "SELECT oc.instrument_id, oc.expiry "
+                "FROM ref.option_contracts oc "
+                "WHERE oc.underlying_instrument_id = :u AND oc.expiry >= :d "
+                "AND EXISTS ("
+                "SELECT 1 FROM pf.trades t WHERE t.instrument_id = oc.instrument_id)"
+            ),
+            {"u": iid, "d": day},
+        ).all()
         try:
             expiries = _expiries(sources, symbol, day, min_days, max_expiries)
         except ProviderError as exc:
@@ -596,6 +607,9 @@ def run_chain_snapshot(
                 continue
             _raise_for(exc)
             continue
+        held_expiries = {r[1] for r in traded_contracts}
+        if held_expiries:
+            expiries = sorted(set(expiries) | held_expiries)
         if not expiries:
             counts["skipped"] += 1
             flags.append((iid, "missing", f"no usable expiries for {symbol}"))
@@ -641,6 +655,9 @@ def run_chain_snapshot(
                 session, iid, day, snapshot_ts, fits, spot[0], source, flags, symbol
             )
             counts["surfaces"] += 1
+        session.flush()
+        for cid, _ in traded_contracts:
+            mark_and_store_option(session, int(cid), as_of=day)
         session.commit()
     counts["flags"] = record_flags(conn, params.get("run_id"), flags)
     return counts

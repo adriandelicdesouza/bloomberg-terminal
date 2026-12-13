@@ -22,9 +22,13 @@ from sqlalchemy import select, text
 from app.api.db.fx_daily import fx_to_usd, stored_rate_on
 from app.api.db.models_market import Mark
 from app.api.db.models_pf import Account, CashLedgerEntry, NavDaily, Target
-from app.api.db.pf_loader import LoaderError, load_events
+from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found, unavailable
 from app.api.integrity import log_change
+from app.api.option_marks import (
+    ensure_option_snapshot_and_mark,
+    mark_option_from_snapshot,
+)
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
 
@@ -80,7 +84,8 @@ def overview(session: SessionDep, account: str = "MAIN") -> dict:
     ledger = build_ledger(events)
 
     instrument_ids = [int(p.instrument) for p in ledger.positions]
-    latest: dict[int, Mark] = {}
+    terms = instrument_terms(session, set(instrument_ids))
+    latest: dict[int, SimpleNamespace] = {}
     if instrument_ids:
         marks = session.scalars(
             select(Mark)
@@ -88,18 +93,32 @@ def overview(session: SessionDep, account: str = "MAIN") -> dict:
             .order_by(Mark.instrument_id, Mark.mark_date.desc(), Mark.id.desc())
         ).all()
         for m in marks:
-            latest.setdefault(m.instrument_id, m)
+            if m.instrument_id not in latest:
+                latest[m.instrument_id] = SimpleNamespace(
+                    value=m.value,
+                    currency=m.currency,
+                    mark_date=m.mark_date,
+                    method=m.method,
+                    source=m.source,
+                )
 
     items = []
     for p in ledger.positions:
+        iid = int(p.instrument)
+        kind, mult = terms.get(iid, ("", Decimal(1)))
         sign = Decimal(1) if p.direction == "long" else Decimal(-1)
-        mark = latest.get(int(p.instrument))
+        mark = latest.get(iid)
         if mark is None:
-            # No stored mark: use the latest daily close (the NAV revalue's price).
-            # The close keeps its own date and source.
-            mark = _latest_close(session, int(p.instrument))
+            if kind == "option":
+                mark = mark_option_from_snapshot(session, iid)
+                if mark is None and ensure_option_snapshot_and_mark(session, iid):
+                    mark = mark_option_from_snapshot(session, iid)
+            else:
+                # No stored mark: use the latest daily close (the NAV revalue's price).
+                # The close keeps its own date and source.
+                mark = _latest_close(session, iid)
         row = {
-            "instrument_id": int(p.instrument),
+            "instrument_id": iid,
             "direction": p.direction,
             "quantity": money(p.quantity),
             "currency": p.currency,
@@ -114,7 +133,7 @@ def overview(session: SessionDep, account: str = "MAIN") -> dict:
             row["unrealized_usd"] = unavailable("no mark stored for this instrument")
             items.append(row)
             continue
-        mv_native = mark.value * p.quantity
+        mv_native = mark.value * p.quantity * mult
         fx = Decimal(1)
         if mark.currency != "USD":
             rate = fx_to_usd(session, mark.currency, mark.mark_date)

@@ -1004,6 +1004,16 @@ def contract_detail(
         .limit(HISTORY_LIMIT)
     ).all()
     if not snaps:
+        from app.api.option_marks import ensure_option_snapshot_and_mark
+
+        if ensure_option_snapshot_and_mark(session, contract_id):
+            snaps = session.scalars(
+                select(OptionChainSnapshot)
+                .where(OptionChainSnapshot.contract_id == contract_id)
+                .order_by(OptionChainSnapshot.snapshot_ts.desc())
+                .limit(HISTORY_LIMIT)
+            ).all()
+    if not snaps:
         return _contract_unavailable(
             f"{NO_CHAIN_SOURCE}: no snapshot stored for this contract", info
         )
