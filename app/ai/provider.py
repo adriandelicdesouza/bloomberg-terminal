@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from app.ai.config import RunnerConfig
+from app.ai.providers.api import AnthropicApiProvider as AnthropicApiProvider
 
 ALLOWED_TOOLS = "mcp__platform__*"
 
@@ -87,12 +88,3 @@ def _parse(code: int, out: str, err: str) -> AIRunResult:
     return AIRunResult(
         code or (1 if failed else 0), str(data.get("result", "")), json.dumps(note)
     )
-
-
-class AnthropicApiProvider:
-    """Disabled. Enabling needs Adrian's approval, a secrets-dir key, the dependency."""
-
-    name = "api"
-
-    def run(self, prompt: str, cfg: RunnerConfig) -> AIRunResult:
-        raise RuntimeError("AI_API_ADAPTER_ENABLED=0: the API adapter is disabled")
