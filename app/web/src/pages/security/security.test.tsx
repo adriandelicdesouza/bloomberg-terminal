@@ -25,7 +25,7 @@ const sec: RouteCtx = { kind: "security", sec: "AAPL US", func: "OPT", query: ""
 const surf = (query = "", sub?: string): RouteCtx => ({ kind: "security", sec: "AAPL US", func: "SURF", sub, query });
 
 const row: ChainRow = {
-  contract_id: "AAPL-20261218-230C",
+  contract_id: 1001,
   label: "230C",
   bid: ok("6.40"),
   ask: ok("6.55"),
