@@ -1,6 +1,6 @@
 // MKT: Market Overview (docs/spec/frontend/pages/MKT.md, issue 225, FQ9(a) approved). Reads the market overview
 // route. No sample values outside fixtures: every number is a Val from the API.
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type {
   IndexRow,
   MoverRow,
@@ -10,7 +10,7 @@ import type {
 import { display, fromWire } from "../../api/val";
 import { price, pctChg } from "../../format";
 import type { Command } from "../../codes/route";
-import { useRowNumbers } from "../../shell/context";
+import { ShellContext, useRowNumbers } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 import {
   Cell,
@@ -41,10 +41,16 @@ export function IndicesTable({ rows }: { rows: IndexRow[] }) {
 }
 
 export function MoversTable({ rows }: { rows: MoverRow[] }) {
+  const shell = useContext(ShellContext);
   return (
     <Table caption="Movers" head={["Symbol", "Name", "Chg %"]}>
       {rows.map((r, i) => (
-        <tr key={`${r.kind}-${r.symbol}`} data-row={21 + i}>
+        <tr
+          key={`${r.kind}-${r.symbol}`}
+          data-row={21 + i}
+          onClick={() => shell?.run(`${r.symbol} GP`)}
+          style={{ cursor: shell ? "pointer" : undefined }}
+        >
           <Text>
             {String(21 + i).padStart(2, "0")}) {r.symbol}
           </Text>
@@ -57,10 +63,15 @@ export function MoversTable({ rows }: { rows: MoverRow[] }) {
 }
 
 export function SectorsTable({ rows }: { rows: SectorRow[] }) {
+  const shell = useContext(ShellContext);
   return (
     <Table caption="Sectors" head={["Sector", "Chg %"]}>
       {rows.map((r) => (
-        <tr key={r.name}>
+        <tr
+          key={r.name}
+          onClick={() => shell?.run("HEAT")}
+          style={{ cursor: shell ? "pointer" : undefined }}
+        >
           <Text>{r.name}</Text>
           <Cell v={fromWire(r.chg_pct)} fmt={pctChg} colour="sign" />
         </tr>
