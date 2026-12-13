@@ -6,6 +6,7 @@ import { ValueCell } from "../design/ValueCell";
 import { quoteTime, type Delay } from "../format/dates";
 import { money, price, pctChg, qty, ratePct } from "../format/numbers";
 import { cssVar } from "../theme/tokens";
+import { TradingSessions } from "./TradingSessions";
 
 export interface TitleBarProps {
   context: string;
@@ -31,21 +32,23 @@ export function TitleBar({ context, fn, onBack, onExport, onSettings, exportAvai
       <button type="button" data-cmd="96" onClick={onSettings} style={{ ...btn, color: cssVar("text.action") }}>
         96) Settings
       </button>
-      <h1
-        style={{
-          marginLeft: "auto",
-          background: cssVar("bg.functionBlock"),
-          color: cssVar("text.onFunction"),
-          fontWeight: 700,
-          fontSize: "14px",
-          minWidth: "220px",
-          textAlign: "right",
-          padding: "2px 10px",
-          margin: 0,
-        }}
-      >
-        {fn}
-      </h1>
+      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px" }}>
+        <TradingSessions />
+        <h1
+          style={{
+            background: cssVar("bg.functionBlock"),
+            color: cssVar("text.onFunction"),
+            fontWeight: 700,
+            fontSize: "14px",
+            minWidth: "220px",
+            textAlign: "right",
+            padding: "2px 10px",
+            margin: 0,
+          }}
+        >
+          {fn}
+        </h1>
+      </div>
     </header>
   );
 }

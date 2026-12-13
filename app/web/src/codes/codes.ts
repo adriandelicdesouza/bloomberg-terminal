@@ -6,7 +6,14 @@ import type { Command, RouteCtx } from "./route";
 import { nearestExpiry, nextExpiry, nextSide } from "../pages/security/opt/keys";
 import { resetView, storedDates, toChain, toggleAxis, toggleExp, toPrices } from "../pages/security/surf/keys";
 
-const secContext = (r: RouteCtx) => (r.kind === "security" ? `${r.sec}${r.sec.includes(" ") ? "" : " US"} Equity` : "");
+const CCY_CODE_RE = /^(EUR|GBP|AUD|NZD|USD|CAD|CHF|JPY|SEK|NOK|MXN|CNY|HKD|SGD)$/;
+const FX_PAIR_RE = /^(EUR|GBP|AUD|NZD|USD|CAD|CHF|JPY|SEK|NOK|MXN|CNY|HKD|SGD){2}$/;
+const secContext = (r: RouteCtx) => {
+  if (r.kind !== "security") return "";
+  const sym = r.sec.toUpperCase();
+  if (FX_PAIR_RE.test(sym) || CCY_CODE_RE.test(sym)) return `${sym} Curncy`;
+  return `${r.sec}${r.sec.includes(" ") ? "" : " US"} Equity`;
+};
 const fixed = (text: string) => () => text;
 
 const FX_BARS = ["15M", "1H", "4H", "1D"];

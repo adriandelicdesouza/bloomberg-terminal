@@ -27,7 +27,7 @@ _KIND_CLASS = {
     "option": "OPTION",
     "bond": "BOND",
     "fx_pair": "FX",
-    "cash": "CASH",
+    "cash": "FX",
 }
 
 

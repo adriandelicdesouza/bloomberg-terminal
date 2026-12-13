@@ -21,6 +21,7 @@ import os
 from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import psycopg
 
@@ -131,7 +132,7 @@ def run_holding_checks(
 ) -> dict[str, int]:
     env = env if env is not None else os.environ
     lim = _limits(env)
-    today = dt.datetime.now(dt.UTC).date()
+    today = dt.datetime.now(ZoneInfo("America/Toronto")).date()
     counts = {"positions": 0, "warnings": 0, "unavailable": 0}
     for account_id, iid, symbol, _kind, currency, qty in _positions(conn):
         counts["positions"] += 1

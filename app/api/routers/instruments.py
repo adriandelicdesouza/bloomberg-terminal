@@ -11,19 +11,43 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from platform_data.zero_curve import bootstrap as bootstrap_zero_curve
+from platform_data.zero_curve import zero_rate
+from portfolio.bonds import DAY_COUNTS, BondPricer
+from portfolio.bonds import BondTerms as PortfolioBondTerms
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.cik import SEC_SOURCE, resolve_cik, stored_cik
-from app.api.db.models_market import PriceDaily, QuoteSnapshot
-from app.api.db.models_ref import Exchange, Instrument, OptionContract
+from app.api.db.models_market import FxDaily, PriceDaily, QuoteSnapshot, YieldCurve
+from app.api.db.models_ref import (
+    BondTerms,
+    Currency,
+    Exchange,
+    FxPair,
+    Instrument,
+    OptionContract,
+)
 from app.api.deps import SessionDep, iso, money, not_found
 from app.api.val import Val, ok_val, unavailable_val
 from app.worker import ondemand
 
 router = APIRouter(prefix="/api/instruments", tags=["instruments"])
+
+
+class BondTermsIn(BaseModel):
+    issuer: str = Field(min_length=1)
+    coupon_rate: Decimal
+    coupon_frequency: Literal[1, 2, 4, 12] = 2
+    day_count: Literal["ACT/ACT", "30/360", "ACT/360", "ACT/365"] = "30/360"
+    issue_date: dt.date
+    maturity_date: dt.date
+    face: Decimal = Field(default=Decimal("100"), gt=0)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    callable: bool = False
+    credit_spread: Decimal | None = None
 
 
 class InstrumentIn(BaseModel):
@@ -33,6 +57,102 @@ class InstrumentIn(BaseModel):
     native_currency: str = Field(default="USD", min_length=3, max_length=3)
     exchange_id: int | None = None
     source: str = Field(min_length=1, description="where this record came from")
+    base_currency: str | None = Field(default=None, min_length=3, max_length=3)
+    quote_currency: str | None = Field(default=None, min_length=3, max_length=3)
+    bond_terms: BondTermsIn | None = None
+
+
+def _parse_fx_pair(raw: str) -> tuple[str, str] | None:
+    """Parse 'EURUSD', 'EUR/USD', 'EUR-USD', or 'EURUSD=X' into ('EUR', 'USD')."""
+    s = raw.strip().upper()
+    if s.endswith("=X"):
+        s = s[:-2]
+    s = s.replace("/", "").replace("-", "")
+    if len(s) == 6 and s.isalpha() and s[:3] != s[3:]:
+        return s[:3], s[3:]
+    return None
+
+
+def _fx_pair_currencies(session: Session, inst: Instrument) -> tuple[str, str] | None:
+    fp = session.get(FxPair, inst.id)
+    if fp is not None:
+        return fp.base_currency, fp.quote_currency
+    return _parse_fx_pair(inst.display_symbol)
+
+
+def _price_bond_from_curve(
+    session: Session, bt: BondTerms, on: dt.date | None = None
+) -> dict:
+    """Price a stored BondTerms row on the latest stored ``ust_par`` zero curve."""
+    curve_date = session.scalar(
+        select(func.max(YieldCurve.curve_date)).where(YieldCurve.curve_id == "ust_par")
+    )
+    if curve_date is None:
+        return unavailable_val("no stored ust_par yield curve")
+    rows = session.scalars(
+        select(YieldCurve).where(
+            YieldCurve.curve_id == "ust_par", YieldCurve.curve_date == curve_date
+        )
+    ).all()
+    par_percent = {Decimal(r.tenor_months) / Decimal(12): r.yield_pct for r in rows}
+    if len(par_percent) < 2:
+        return unavailable_val("ust_par yield curve has fewer than two tenors")
+    curve_src = rows[0].source
+    try:
+        zc = bootstrap_zero_curve(par_percent, curve_date, curve_src)
+        pricing_on = on or curve_date
+        p = BondPricer(zc, zero_rate).price(
+            PortfolioBondTerms(
+                coupon_rate=bt.coupon_rate,
+                coupon_frequency=bt.coupon_frequency,
+                day_count=bt.day_count,
+                issue_date=bt.issue_date,
+                maturity_date=bt.maturity_date,
+                credit_spread=bt.credit_spread,
+            ),
+            pricing_on,
+        )
+    except ValueError as exc:
+        return unavailable_val(str(exc))
+    return ok_val(
+        {
+            "clean": str(p.clean),
+            "dirty": str(p.dirty),
+            "accrued": str(p.accrued),
+            "ytm": str(p.ytm),
+            "modified_duration": str(p.modified_duration),
+            "convexity": str(p.convexity),
+            "dv01": str(p.dv01),
+            "labels": sorted(p.labels),
+            "flags": sorted(p.flags),
+            "curve_date": curve_date.isoformat(),
+        },
+        f"model_bond:{curve_src}",
+        f"{curve_date.isoformat()}T00:00:00Z",
+    )
+
+
+def _fx_daily_latest(
+    session: Session, base: str, quote: str
+) -> tuple[Decimal, dt.date, str, dt.datetime] | None:
+    """Latest rate for base/quote from market.fx_daily (direct or inverse)."""
+    row = session.scalars(
+        select(FxDaily)
+        .where(FxDaily.base == base, FxDaily.quote == quote)
+        .order_by(FxDaily.rate_date.desc())
+        .limit(1)
+    ).first()
+    if row is not None:
+        return row.rate, row.rate_date, row.source, row.retrieved_at
+    inv = session.scalars(
+        select(FxDaily)
+        .where(FxDaily.base == quote, FxDaily.quote == base)
+        .order_by(FxDaily.rate_date.desc())
+        .limit(1)
+    ).first()
+    if inv is not None and inv.rate > 0:
+        return Decimal(1) / inv.rate, inv.rate_date, inv.source, inv.retrieved_at
+    return None
 
 
 def _json(i: Instrument) -> dict:
@@ -239,10 +359,131 @@ def resolve_instrument(
     """
     matches = _resolve_rows(session, q, exch)
     if not matches and not exch:
-        added = _add_from_yahoo(session, q)
-        if added is not None:
-            matches = [added]
+        cash_added = _add_cash_currency(session, q)
+        if cash_added is not None:
+            matches = [cash_added]
+        else:
+            fx_added = _add_fx_pair(session, q)
+            if fx_added is not None:
+                matches = [fx_added]
+            else:
+                added = _add_from_yahoo(session, q)
+                if added is not None:
+                    matches = [added]
     return ResolveResponse(matches=matches)
+
+
+def _add_cash_currency(session: Session, q: str) -> ResolveMatch | None:
+    ccy = q.strip().upper()
+    if len(ccy) != 3 or not ccy.isalpha():
+        return None
+    if session.get(Currency, ccy) is None:
+        return None
+    existing = session.scalar(
+        select(Instrument)
+        .where(
+            Instrument.kind == "cash",
+            func.upper(Instrument.display_symbol) == ccy,
+        )
+        .limit(1)
+    )
+    if existing is not None:
+        return ResolveMatch(
+            id=existing.id,
+            ticker=existing.display_symbol,
+            exchange=None,
+            name=existing.name,
+            kind=existing.kind,
+            currency=existing.native_currency,
+        )
+    inst = Instrument(
+        kind="cash",
+        display_symbol=ccy,
+        name=f"{ccy} Cash",
+        native_currency=ccy,
+        exchange_id=None,
+        source="ref:currencies",
+    )
+    session.add(inst)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return None
+    session.refresh(inst)
+    return ResolveMatch(
+        id=inst.id,
+        ticker=inst.display_symbol,
+        exchange=None,
+        name=inst.name,
+        kind=inst.kind,
+        currency=inst.native_currency,
+    )
+
+
+def _add_fx_pair(session: Session, q: str) -> ResolveMatch | None:
+    parsed = _parse_fx_pair(q)
+    if parsed is None:
+        return None
+    base, quote = parsed
+    # Check if an FxPair already exists for this base/quote under any symbol.
+    existing = session.scalar(
+        select(Instrument)
+        .join(FxPair, FxPair.instrument_id == Instrument.id)
+        .where(FxPair.base_currency == base, FxPair.quote_currency == quote)
+        .limit(1)
+    )
+    if existing is not None:
+        return ResolveMatch(
+            id=existing.id,
+            ticker=existing.display_symbol,
+            exchange=None,
+            name=existing.name,
+            kind=existing.kind,
+            currency=existing.native_currency,
+        )
+    if session.get(Currency, base) is None or session.get(Currency, quote) is None:
+        return None
+    from platform_data.adapters.yahoo_quote import SOURCE, fetch_quote
+
+    fx_rate = _fx_daily_latest(session, base, quote)
+    yahoo_sym = f"{base}{quote}=X"
+    live_q = None if fx_rate is not None else fetch_quote(yahoo_sym)
+    if fx_rate is None and live_q is None:
+        return None
+    src = fx_rate[2] if fx_rate is not None else SOURCE
+    inst = Instrument(
+        kind="fx_pair",
+        display_symbol=f"{base}{quote}",
+        name=f"{base}/{quote} Spot FX",
+        native_currency=quote,
+        exchange_id=None,
+        source=src,
+    )
+    session.add(inst)
+    try:
+        session.flush()
+        session.add(
+            FxPair(
+                instrument_id=inst.id,
+                base_currency=base,
+                quote_currency=quote,
+                source=src,
+            )
+        )
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return None
+    session.refresh(inst)
+    return ResolveMatch(
+        id=inst.id,
+        ticker=inst.display_symbol,
+        exchange=None,
+        name=inst.name,
+        kind=inst.kind,
+        currency=inst.native_currency,
+    )
 
 
 def _add_from_yahoo(session, q: str) -> ResolveMatch | None:
@@ -304,7 +545,52 @@ def quote_symbol(session, inst: Instrument) -> str:
         ),
         {"i": inst.id},
     ).scalar()
-    return stored or inst.display_symbol
+    if stored:
+        return stored
+    if inst.kind == "bond":
+        bt = session.get(BondTerms, inst.id)
+        src = inst.source
+        inst_as_of = iso(inst.retrieved_at)
+        if bt is None:
+            return ok_val(
+                {
+                    "name": ok_val(inst.name, src, inst_as_of),
+                    "currency": ok_val(inst.native_currency, src, inst_as_of),
+                    "sector": ok_val("Fixed Income", src, inst_as_of),
+                    "industry": ok_val("Bond", src, inst_as_of),
+                    "description": unavailable_val("no bond terms stored"),
+                },
+                src,
+                inst_as_of,
+            )
+        return ok_val(
+            {
+                "name": ok_val(inst.name, src, inst_as_of),
+                "currency": ok_val(bt.currency, src, inst_as_of),
+                "sector": ok_val("Fixed Income", src, inst_as_of),
+                "industry": ok_val(bt.issuer, src, inst_as_of),
+                "exchange": ok_val("OTC Fixed Income", src, inst_as_of),
+                "fiscal_year_end": ok_val(
+                    bt.maturity_date.isoformat(), src, inst_as_of
+                ),
+                "employees": unavailable_val("not applicable to bonds"),
+                "description": ok_val(
+                    f"{bt.issuer} {bt.coupon_rate * 100:.3f}% due "
+                    f"{bt.maturity_date.isoformat()} ({bt.day_count}, "
+                    f"{bt.coupon_frequency}x/yr)",
+                    src,
+                    inst_as_of,
+                ),
+                "website": unavailable_val("not applicable to bonds"),
+            },
+            src,
+            inst_as_of,
+        )
+    if inst.kind == "fx_pair":
+        parsed = _parse_fx_pair(inst.display_symbol)
+        if parsed is not None:
+            return f"{parsed[0]}{parsed[1]}=X"
+    return inst.display_symbol
 
 
 def _fill_quote(session, inst: Instrument) -> QuoteSnapshot | None:
@@ -364,6 +650,62 @@ def instrument_quote(ref: str, session: SessionDep) -> dict:
         fetched = _fill_quote(session, inst)
         if fetched is not None:
             snap = fetched
+    if snap is None and inst.kind == "fx_pair":
+        pair = _fx_pair_currencies(session, inst)
+        if pair is not None:
+            latest_fx = _fx_daily_latest(session, pair[0], pair[1])
+            if latest_fx is not None:
+                rate, rate_date, fx_source, retrieved_at = latest_fx
+                value = Quote(
+                    instrument_id=inst.id,
+                    last=money(rate),
+                    bid=None,
+                    ask=None,
+                    bid_size=None,
+                    ask_size=None,
+                    venue=None,
+                    currency=pair[1],
+                    source=fx_source,
+                    **_day_fields(session, inst.id),
+                )
+                return ok_val(
+                    value.model_dump(),
+                    fx_source,
+                    f"{rate_date.isoformat()}T00:00:00Z",
+                )
+    if snap is None and inst.kind == "cash":
+        value = Quote(
+            instrument_id=inst.id,
+            last="1.0000",
+            bid=None,
+            ask=None,
+            bid_size=None,
+            ask_size=None,
+            venue=None,
+            currency=inst.native_currency,
+            source=inst.source,
+            **_day_fields(session, inst.id),
+        )
+        return ok_val(value.model_dump(), inst.source, iso(inst.retrieved_at))
+    if snap is None and inst.kind == "bond":
+        bt = session.get(BondTerms, inst.id)
+        if bt is not None:
+            priced = _price_bond_from_curve(session, bt)
+            if priced.get("status") == "ok" and priced.get("value"):
+                pv = priced["value"]
+                value = Quote(
+                    instrument_id=inst.id,
+                    last=pv["clean"],
+                    bid=None,
+                    ask=None,
+                    bid_size=None,
+                    ask_size=None,
+                    venue=None,
+                    currency=bt.currency,
+                    source=priced["source"],
+                    **_day_fields(session, inst.id),
+                )
+                return ok_val(value.model_dump(), priced["source"], priced["as_of"])
     if snap is None:
         return unavailable_val(
             "no quote stored for this instrument "
@@ -448,6 +790,90 @@ def option_contract(instrument_id: int, session: SessionDep) -> dict:
     }
 
 
+@router.get("/{instrument_id}/fx-pair")
+def fx_pair_details(instrument_id: int, session: SessionDep) -> dict:
+    """Stored FX pair (or cash currency vs USD) metadata and latest spot rate."""
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    if inst.kind == "cash":
+        ccy = inst.native_currency.upper()
+        if ccy == "USD":
+            return {
+                "status": "ok",
+                "value": {
+                    "base_currency": "USD",
+                    "quote_currency": "USD",
+                    "pair": "USD/USD",
+                    "spot_rate": "1.0000",
+                    "rate_date": None,
+                    "source": inst.source,
+                },
+            }
+        latest = _fx_daily_latest(session, ccy, "USD")
+        return {
+            "status": "ok",
+            "value": {
+                "base_currency": ccy,
+                "quote_currency": "USD",
+                "pair": f"{ccy}/USD",
+                "spot_rate": str(latest[0]) if latest else None,
+                "rate_date": latest[1].isoformat() if latest else None,
+                "source": latest[2] if latest else inst.source,
+            },
+        }
+    if inst.kind != "fx_pair":
+        return {"status": "unavailable", "reason": "not an fx_pair"}
+    pair = _fx_pair_currencies(session, inst)
+    if pair is None:
+        return {"status": "unavailable", "reason": "no fx_pair terms stored"}
+    base, quote = pair
+    latest = _fx_daily_latest(session, base, quote)
+    return {
+        "status": "ok",
+        "value": {
+            "base_currency": base,
+            "quote_currency": quote,
+            "pair": f"{base}/{quote}",
+            "spot_rate": str(latest[0]) if latest else None,
+            "rate_date": latest[1].isoformat() if latest else None,
+            "source": latest[2] if latest else inst.source,
+        },
+    }
+
+
+@router.get("/{instrument_id}/bond")
+def bond_details(instrument_id: int, session: SessionDep) -> dict:
+    """Stored bond terms and model valuation (D9) for TRD & DES."""
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    if inst.kind != "bond":
+        return {"status": "unavailable", "reason": "not a bond"}
+    bt = session.get(BondTerms, instrument_id)
+    if bt is None:
+        return {"status": "unavailable", "reason": "no bond terms stored"}
+    valuation = _price_bond_from_curve(session, bt)
+    return {
+        "status": "ok",
+        "value": {
+            "issuer": bt.issuer,
+            "coupon_rate": str(bt.coupon_rate),
+            "coupon_frequency": bt.coupon_frequency,
+            "day_count": bt.day_count,
+            "issue_date": bt.issue_date.isoformat(),
+            "maturity_date": bt.maturity_date.isoformat(),
+            "face": str(bt.face),
+            "currency": bt.currency,
+            "callable": bt.callable,
+            "credit_spread": (
+                str(bt.credit_spread) if bt.credit_spread is not None else None
+            ),
+            "valuation": valuation,
+        },
+    }
+
+
 @router.get("/{instrument_id}/profile", response_model=Val[dict])
 def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
     """Company profile for the DES page, from Yahoo (yfinance) for now.
@@ -462,6 +888,104 @@ def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
     if inst is None:
         raise not_found(f"instrument {instrument_id}")
     as_of = iso(dt.datetime.now(dt.UTC))
+    if inst.kind == "cash":
+        src = inst.source
+        inst_as_of = iso(inst.retrieved_at)
+        return ok_val(
+            {
+                "name": ok_val(inst.name, src, inst_as_of),
+                "currency": ok_val(inst.native_currency, src, inst_as_of),
+                "sector": ok_val("Cash & Currencies", src, inst_as_of),
+                "industry": ok_val(f"{inst.native_currency} Currency", src, inst_as_of),
+                "exchange": ok_val("Cash", src, inst_as_of),
+                "fiscal_year_end": unavailable_val("not applicable to cash"),
+                "employees": unavailable_val("not applicable to cash"),
+                "description": ok_val(
+                    f"Cash currency holding in {inst.native_currency}.",
+                    src,
+                    inst_as_of,
+                ),
+                "website": unavailable_val("not applicable to cash"),
+            },
+            src,
+            inst_as_of,
+        )
+    if inst.kind == "bond":
+        bt = session.get(BondTerms, inst.id)
+        src = inst.source
+        inst_as_of = iso(inst.retrieved_at)
+        if bt is None:
+            return ok_val(
+                {
+                    "name": ok_val(inst.name, src, inst_as_of),
+                    "currency": ok_val(inst.native_currency, src, inst_as_of),
+                    "sector": ok_val("Fixed Income", src, inst_as_of),
+                    "industry": ok_val("Bond", src, inst_as_of),
+                    "description": unavailable_val("no bond terms stored"),
+                },
+                src,
+                inst_as_of,
+            )
+        return ok_val(
+            {
+                "name": ok_val(inst.name, src, inst_as_of),
+                "currency": ok_val(bt.currency, src, inst_as_of),
+                "sector": ok_val("Fixed Income", src, inst_as_of),
+                "industry": ok_val(bt.issuer, src, inst_as_of),
+                "exchange": ok_val("OTC Fixed Income", src, inst_as_of),
+                "fiscal_year_end": ok_val(
+                    bt.maturity_date.isoformat(), src, inst_as_of
+                ),
+                "employees": unavailable_val("not applicable to bonds"),
+                "description": ok_val(
+                    f"{bt.issuer} {bt.coupon_rate * 100:.3f}% due "
+                    f"{bt.maturity_date.isoformat()} ({bt.day_count}, "
+                    f"{bt.coupon_frequency}x/yr)",
+                    src,
+                    inst_as_of,
+                ),
+                "website": unavailable_val("not applicable to bonds"),
+            },
+            src,
+            inst_as_of,
+        )
+    if inst.kind == "fx_pair":
+        pair = _fx_pair_currencies(session, inst)
+        base, quote = pair if pair else ("", "")
+        src = inst.source
+        inst_as_of = iso(inst.retrieved_at)
+        return ok_val(
+            {
+                "name": ok_val(inst.name, src, inst_as_of),
+                "currency": ok_val(inst.native_currency, src, inst_as_of),
+                "sector": ok_val("Foreign Exchange", src, inst_as_of),
+                "industry": ok_val(
+                    f"Spot FX ({base}/{quote})" if base else "Spot FX",
+                    src,
+                    inst_as_of,
+                ),
+                "exchange": ok_val("OTC FX", src, inst_as_of),
+                "fiscal_year_end": unavailable_val("not applicable to FX pairs"),
+                "employees": unavailable_val("not applicable to FX pairs"),
+                "description": ok_val(
+                    f"Spot foreign exchange pair {base}/{quote} "
+                    f"(1 {base} quoted in {quote})."
+                    if base
+                    else inst.name,
+                    src,
+                    inst_as_of,
+                ),
+                "website": unavailable_val("not applicable to FX pairs"),
+                "base_currency": ok_val(base, src, inst_as_of)
+                if base
+                else unavailable_val("no base currency"),
+                "quote_currency": ok_val(quote, src, inst_as_of)
+                if quote
+                else unavailable_val("no quote currency"),
+            },
+            src,
+            inst_as_of,
+        )
     raw = lookup_profile(inst.display_symbol) or {}
     fields = (
         "sector",
@@ -497,6 +1021,47 @@ def instrument_locations(instrument_id: int, session: SessionDep) -> dict:
 
 @router.post("", status_code=201)
 def create_instrument(body: InstrumentIn, session: SessionDep) -> dict:
+    fx_currencies: tuple[str, str] | None = None
+    if body.kind == "fx_pair":
+        if body.base_currency and body.quote_currency:
+            b, q = body.base_currency.upper(), body.quote_currency.upper()
+            if b == q:
+                raise HTTPException(
+                    422,
+                    {
+                        "code": "bad_fx_pair",
+                        "detail": "base_currency and quote_currency must differ",
+                    },
+                )
+            fx_currencies = (b, q)
+        else:
+            fx_currencies = _parse_fx_pair(body.display_symbol)
+            if fx_currencies is None:
+                raise HTTPException(
+                    422,
+                    {
+                        "code": "bad_fx_pair",
+                        "detail": "fx_pair requires base_currency and quote_currency",
+                    },
+                )
+    if body.kind == "bond" and body.bond_terms is not None:
+        bt_in = body.bond_terms
+        if bt_in.maturity_date <= bt_in.issue_date:
+            raise HTTPException(
+                422,
+                {
+                    "code": "bad_bond_terms",
+                    "detail": "maturity_date must be after issue_date",
+                },
+            )
+        if bt_in.day_count not in DAY_COUNTS:
+            raise HTTPException(
+                422,
+                {
+                    "code": "bad_bond_terms",
+                    "detail": f"day_count must be one of {DAY_COUNTS}",
+                },
+            )
     inst = Instrument(
         kind=body.kind,
         display_symbol=body.display_symbol,
@@ -507,6 +1072,34 @@ def create_instrument(body: InstrumentIn, session: SessionDep) -> dict:
     )
     session.add(inst)
     try:
+        session.flush()
+        if fx_currencies is not None:
+            session.add(
+                FxPair(
+                    instrument_id=inst.id,
+                    base_currency=fx_currencies[0],
+                    quote_currency=fx_currencies[1],
+                    source=body.source,
+                )
+            )
+        if body.kind == "bond" and body.bond_terms is not None:
+            bt_in = body.bond_terms
+            session.add(
+                BondTerms(
+                    instrument_id=inst.id,
+                    issuer=bt_in.issuer,
+                    coupon_rate=bt_in.coupon_rate,
+                    coupon_frequency=bt_in.coupon_frequency,
+                    day_count=bt_in.day_count,
+                    issue_date=bt_in.issue_date,
+                    maturity_date=bt_in.maturity_date,
+                    face=bt_in.face,
+                    currency=bt_in.currency.upper(),
+                    callable=bt_in.callable,
+                    credit_spread=bt_in.credit_spread,
+                    source=body.source,
+                )
+            )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -545,6 +1138,59 @@ def instrument_prices(
     rows = session.scalars(
         stmt.order_by(PriceDaily.trade_date.desc()).limit(max_points)
     ).all()
+    if not rows and (
+        inst.kind == "fx_pair"
+        or (inst.kind == "cash" and inst.native_currency.upper() != "USD")
+    ):
+        pair = (
+            _fx_pair_currencies(session, inst)
+            if inst.kind == "fx_pair"
+            else (inst.native_currency.upper(), "USD")
+        )
+        if pair is not None:
+            base, quote = pair
+            fx_stmt = select(FxDaily).where(
+                FxDaily.base == base, FxDaily.quote == quote
+            )
+            inv_stmt = select(FxDaily).where(
+                FxDaily.base == quote, FxDaily.quote == base
+            )
+            if days is not None:
+                since = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=days)
+                fx_stmt = fx_stmt.where(FxDaily.rate_date >= since)
+                inv_stmt = inv_stmt.where(FxDaily.rate_date >= since)
+            fx_rows = session.scalars(
+                fx_stmt.order_by(FxDaily.rate_date.desc()).limit(max_points)
+            ).all()
+            invert = False
+            if not fx_rows:
+                fx_rows = session.scalars(
+                    inv_stmt.order_by(FxDaily.rate_date.desc()).limit(max_points)
+                ).all()
+                invert = True
+            if fx_rows:
+                fx_rows.reverse()
+                bars = [
+                    [
+                        r.rate_date.isoformat(),
+                        None,
+                        None,
+                        None,
+                        str(Decimal(1) / r.rate if invert else r.rate),
+                        None,
+                    ]
+                    for r in fx_rows
+                ]
+                return ok_val(
+                    {
+                        "bars": bars,
+                        "source": fx_rows[-1].source,
+                        "adjusted": False,
+                        "as_of": iso(fx_rows[-1].retrieved_at),
+                    },
+                    fx_rows[-1].source,
+                    iso(fx_rows[-1].retrieved_at),
+                )
     if not rows:
         return unavailable_val(
             loaded.reason or f"no daily prices stored for {inst.display_symbol}"

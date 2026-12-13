@@ -1,22 +1,94 @@
 // PORT: Portfolio Overview (docs/spec/frontend/pages/PORT.md). Tab 1 Holdings; tabs 2-4 (#226) are in PortExtras.tsx.
 // Tabs are the `tab` query value: PORT 2 opens Stats (the shell writes it; see codes/resolve.ts).
-import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
 import { registry } from "../../codes/registry";
 import { resolve } from "../../codes/resolve";
 import type { Command } from "../../codes/route";
-import { getJson } from "../../api/client";
+import { ApiError, apiFetch, getJson } from "../../api/client";
 import { useQueryParam, useRowNumbers } from "../../shell/context";
 import { queryState } from "../shared/data";
 import { ALLOC_BY, AllocationPanel, type AllocBy, GROUP_BY, type GroupBy, HOLDINGS_FIRST, HoldingsPanel, type HoldingsResponse, type AllocationResponse, WARN_FIRST, WarningsPanel, type WarningsResponse } from "./PortViews";
-import type { MenuItem } from "../../design";
+import { FormField, Panel, type MenuItem } from "../../design";
+import { cssVar } from "../../theme/tokens";
 import { ChecksTab, HistoryTab } from "./PortExtras";
 import { StatsTab } from "./PortStats";
 
 const REFRESH_MS = 60_000;
 /** Holdings rows 11-39 are numbered; 40 and above are not typeable. */
 const HOLDINGS_ROWS = 29;
+
+function FundingPanel() {
+  const queryClient = useQueryClient();
+  const [kind, setKind] = useState<"deposit" | "withdrawal">("deposit");
+  const [currency, setCurrency] = useState("USD");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const submit = async () => {
+    if (busy || !amount.trim()) {
+      if (!amount.trim()) setMsg("Amount is required");
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      const res = await apiFetch("/api/pf/cash", {
+        method: "POST",
+        body: JSON.stringify({
+          account: "MAIN",
+          kind,
+          currency: currency.trim().toUpperCase() || "USD",
+          amount: amount.trim(),
+          entry_date: date,
+        }),
+      });
+      const body = (await res.json()) as { item: { id: number; kind: string; currency: string; amount: string } };
+      setMsg(`${body.item.kind} ${body.item.currency} ${body.item.amount} booked (#${body.item.id})`);
+      setAmount("");
+      void Promise.all(["pf", "portfolio-summary"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : "Funding entry failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="Funding (Deposit / Withdrawal)">
+      <div aria-label="Funding" style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "4px 8px" }}>
+        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "flex-end" }}>
+          <FormField
+            n={0}
+            label="Type"
+            name="funding_kind"
+            type="select"
+            value={kind}
+            onChange={(v) => setKind(v as "deposit" | "withdrawal")}
+            options={[
+              { value: "deposit", label: "Deposit" },
+              { value: "withdrawal", label: "Withdrawal" },
+            ]}
+          />
+          <FormField n={0} label="Ccy" name="funding_ccy" type="text" value={currency} onChange={setCurrency} />
+          <FormField n={0} label="Amount" name="funding_amt" type="decimal" value={amount} onChange={setAmount} />
+          <FormField n={0} label="Date" name="funding_date" type="date" value={date} onChange={setDate} />
+          <button type="button" disabled={busy} onClick={() => void submit()}>
+            {busy ? "Saving…" : "Submit"}
+          </button>
+        </div>
+        {msg && (
+          <p role="status" style={{ margin: 0, color: cssVar(msg.includes("booked") ? "text.value" : "text.message") }}>
+            {msg}
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
 
 /** The Holdings tab: holdings, allocation and warnings, with the row numbers 11-39 and 51-59. */
 export function HoldingsTab() {
@@ -61,6 +133,7 @@ export function HoldingsTab() {
         <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: "8px" }}>
           <AllocationPanel state={queryState(alloc)} data={alloc.data} by={by} menu={allocMenu} />
           <WarningsPanel state={queryState(warnings)} data={warnings.data} />
+          <FundingPanel />
         </div>
       </div>
     </>
