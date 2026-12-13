@@ -1,4 +1,4 @@
-"""Platform MCP server (#153, D22 part a): read tools only, no proposal tools."""
+"""Platform MCP server (#153, #154, D22 part a): read and proposal tools."""
 
 from app.api.mcp.server import build_server, mount_mcp
 

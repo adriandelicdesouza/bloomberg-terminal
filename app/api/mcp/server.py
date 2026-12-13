@@ -191,6 +191,10 @@ def build_server(asgi_app=None) -> MCPServer:
         """GIS context. Unavailable until the GIS research issue approves the link."""
         return unavailable("/api/geo", "GIS link not approved yet; GIS unavailable")
 
+    from app.api.mcp.proposals import register_proposal_tools
+
+    register_proposal_tools(mcp, f, asgi_app)
+
     return mcp
 
 
