@@ -109,6 +109,25 @@ def _marks(
         out[str(iid)] = Decimal(close)
         if (end - as_of).days > STALE_DAYS:
             _flag(session, run_id, iid, "stale", f"close from {as_of} used for {end}")
+    missing = [i for i in ids if str(i) not in out]
+    if missing:
+        mark_rows = session.execute(
+            text(
+                """
+                SELECT DISTINCT ON (instrument_id) instrument_id, mark_date, value
+                FROM market.marks
+                WHERE instrument_id = ANY(:ids) AND mark_date <= :end
+                ORDER BY instrument_id, mark_date DESC, id DESC
+                """
+            ),
+            {"ids": missing, "end": end},
+        ).all()
+        for iid, as_of, val in mark_rows:
+            out[str(iid)] = Decimal(val)
+            if (end - as_of).days > STALE_DAYS:
+                _flag(
+                    session, run_id, iid, "stale", f"mark from {as_of} used for {end}"
+                )
     return out
 
 
