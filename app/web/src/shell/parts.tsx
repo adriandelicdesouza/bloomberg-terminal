@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useEffect, useRef } from "react";
 
 import type { Registry } from "../codes/registry";
 import { url, type RouteCtx } from "../codes/route";
@@ -23,6 +23,10 @@ export const CommandLine = forwardRef<HTMLInputElement, CommandLineProps>(functi
   ref,
 ) {
   const open = suggestions.length > 0;
+  const activeRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (open && active >= 0) activeRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active]);
   return (
     <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "6px", padding: "2px 8px", borderBottom: `1px solid ${cssVar("border.divider")}` }}>
       <label htmlFor="cmdline" style={{ color: cssVar("text.label"), fontWeight: 700 }}>
@@ -60,12 +64,13 @@ export const CommandLine = forwardRef<HTMLInputElement, CommandLineProps>(functi
           id="cmdline-suggestions"
           role="listbox"
           aria-label="Suggestions"
-          style={{ position: "absolute", top: "100%", left: 8, right: 8, margin: 0, padding: 0, listStyle: "none", zIndex: 50, background: cssVar("bg.base"), border: `1px solid ${cssVar("border.divider")}` }}
+          style={{ position: "absolute", top: "100%", left: 8, right: 8, margin: 0, padding: 0, listStyle: "none", zIndex: 50, maxHeight: "320px", overflowY: "auto", background: cssVar("bg.base"), border: `1px solid ${cssVar("border.divider")}` }}
         >
           {suggestions.map((s, i) => (
             <li
               key={`${s.kind}-${s.fill}`}
               id={`cmdline-opt-${i}`}
+              ref={i === active ? activeRef : undefined}
               role="option"
               aria-selected={i === active}
               onMouseDown={(e) => {
