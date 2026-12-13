@@ -69,12 +69,10 @@ const pts = <T,>(
     return a !== null && b !== null ? [[a, b] as [string, string]] : [];
   });
 
-/** Two-point dashed line at the quote mid, across the x range of the points it is drawn over. */
+/** Flat dashed line at the quote mid, one point per x of the curve, so the table has no gaps. */
 function quoteLine(points: [string, string][], mid: string | null): [string, string][] {
-  if (mid === null || points.length === 0) return [];
-  const first = points[0]?.[0];
-  const last = points[points.length - 1]?.[0];
-  return first === undefined || last === undefined ? [] : [[first, mid], [last, mid]];
+  if (mid === null) return [];
+  return points.map(([x]) => [x, mid]);
 }
 
 function Curve({
