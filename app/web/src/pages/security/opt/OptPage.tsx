@@ -47,13 +47,13 @@ export function chainColumns(numberOf: (label: string) => number | undefined = (
         {
           key: "detail",
           label: "Detail",
-          field: (r) => text(r.contract_id ?? ""),
+          field: (r) => text(r.contract_id != null ? String(r.contract_id) : ""),
           format: (s) => s,
           colour: "none",
           sortable: false,
           render: (r) =>
-            r.contract_id ? (
-              <button type="button" aria-label={`Open contract ${r.label}`} onClick={() => onSelect(r.contract_id as string)}>
+            r.contract_id != null ? (
+              <button type="button" aria-label={`Open contract ${r.label}`} onClick={() => onSelect(String(r.contract_id))}>
                 DES
               </button>
             ) : (
