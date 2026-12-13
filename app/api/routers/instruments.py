@@ -62,13 +62,16 @@ def list_instruments(
     if q:
         tokens = [t for t in q.strip().split() if t]
         for tok in tokens:
-            pattern = f"%{tok}%"
-            stmt = stmt.where(
-                or_(
-                    Instrument.display_symbol.ilike(pattern),
-                    Instrument.name.ilike(pattern),
+            if len(tokens) > 1 and tok.upper() in ("C", "P"):
+                stmt = stmt.where(Instrument.name.ilike(f"% {tok}"))
+            else:
+                pattern = f"%{tok}%"
+                stmt = stmt.where(
+                    or_(
+                        Instrument.display_symbol.ilike(pattern),
+                        Instrument.name.ilike(pattern),
+                    )
                 )
-            )
         first = tokens[0].upper() if tokens else ""
         stmt = stmt.order_by(
             (func.upper(Instrument.display_symbol) == first).desc(),
