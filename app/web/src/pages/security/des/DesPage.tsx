@@ -2,9 +2,11 @@
 import type { Val } from "../../../api/val";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
 import type { PageProps } from "../../../codes/registry";
+import { OCC_OPTION } from "../../../codes/grammar";
 import { cssVar } from "../../../theme/tokens";
 import { ivPct, moneyAbbr, price } from "../../../format";
 import { ONE_DAY, panelState, useSecData, useSecurityId } from "../common";
+import { ContractDetailPanel } from "../opt/ContractDetail";
 import type { EtfHolding, EtfMetrics, EtfSector, Instrument, Locations, Profile } from "../types";
 
 const HINTS = [
@@ -209,10 +211,14 @@ export function DesView({ profile, instrument, locations, etf }: DesViewProps) {
 export default function DesPage({ route }: PageProps) {
   const sec = route.kind === "security" ? route.sec : "";
   const id = useSecurityId(sec);
-  const profile = useSecData<Profile>(id, "des-profile", (i) => `/api/instruments/${i}/profile`, ONE_DAY);
-  const instrument = useSecData<Instrument>(id, "des-instrument", (i) => `/api/instruments/${i}`, ONE_DAY);
-  const locations = useSecData<Locations>(id, "des-locations", (i) => `/api/instruments/${i}/locations`, ONE_DAY);
-  const etf = useSecData<EtfMetrics>(id, "des-etf", (i) => `/api/instruments/${i}/etf`, ONE_DAY);
+  const isOption = OCC_OPTION.test(sec.trim().toUpperCase());
+  const optId = isOption && id.kind === "found" ? String(id.id) : null;
+  const skipId = isOption ? ({ kind: "unavailable", reason: "option" } as const) : id;
+  const profile = useSecData<Profile>(skipId, "des-profile", (i) => `/api/instruments/${i}/profile`, ONE_DAY);
+  const instrument = useSecData<Instrument>(skipId, "des-instrument", (i) => `/api/instruments/${i}`, ONE_DAY);
+  const locations = useSecData<Locations>(skipId, "des-locations", (i) => `/api/instruments/${i}/locations`, ONE_DAY);
+  const etf = useSecData<EtfMetrics>(skipId, "des-etf", (i) => `/api/instruments/${i}/etf`, ONE_DAY);
+  if (optId) return <ContractDetailPanel contractId={optId} />;
   return <DesView profile={profile} instrument={instrument} locations={locations} etf={etf} />;
 }
 

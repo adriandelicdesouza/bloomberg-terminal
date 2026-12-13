@@ -1,18 +1,19 @@
 // Options contract detail: DES (contract and quote), GP (mid and IV history, variance curves) and Greeks.
 // Every number comes from the API and is formatted here; the browser computes nothing.
+import type { Val } from "../../../api/val";
 import { LineChart } from "../../../charts";
 import { Panel, type PanelState } from "../../../design";
 import { greek, ivPct, price } from "../../../format";
 import { requestState } from "../shared/state";
 import { enc, useApi } from "../shared/request";
 
-type N = string | number | null | undefined;
+type N = string | number | Val<string> | null | undefined;
 export interface ContractResponse {
   status: "ok" | "unavailable";
   reason?: string | null;
   contract?: {
-    contract_id: string;
-    underlying_id: string;
+    contract_id: string | number;
+    underlying_id: string | number;
     symbol: string;
     strike: N;
     right: string;
@@ -23,7 +24,7 @@ export interface ContractResponse {
     bid: N;
     ask: N;
     mid: N;
-    quote_status: string;
+    quote_status: N;
     as_of?: string | null;
   };
   analytics?: Record<
@@ -38,8 +39,16 @@ export interface ContractResponse {
   };
 }
 
-const s = (v: N): string | null =>
-  v === null || v === undefined || v === "" ? null : String(v);
+const s = (v: N): string | null => {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "object") {
+    if ("value" in v && (v.status === "ok" || v.status === "stale")) {
+      return v.value === null || v.value === undefined || v.value === "" ? null : String(v.value);
+    }
+    return null;
+  }
+  return String(v);
+};
 const show = (v: N, f: (x: string) => string) => {
   const x = s(v);
   return x === null ? "n/a" : f(x);
@@ -117,7 +126,7 @@ export function ContractDetailView({
         {c && <span>{c.exercise_style}</span>}
         {q && (
           <span>
-            Quote: {q.quote_status}
+            Quote: {s(q.quote_status) ?? "n/a"}
             {q.as_of ? ` as of ${q.as_of}` : ""}
           </span>
         )}
@@ -245,7 +254,7 @@ export function ContractDetailPanel({
   onClose,
 }: {
   contractId: string;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const q = useApi<ContractResponse>(
     ["options", "contract", contractId],
