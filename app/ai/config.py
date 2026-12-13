@@ -19,6 +19,7 @@ class RunnerConfig:
     max_runs_per_day: int = 6
     max_runs_per_prompt_per_day: int = 2
     timeout_s: int = 600
+    api_adapter_enabled: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> RunnerConfig:
@@ -35,4 +36,5 @@ class RunnerConfig:
                 e.get("AI_MAX_RUNS_PER_PROMPT_PER_DAY", d.max_runs_per_prompt_per_day)
             ),
             timeout_s=int(e.get("AI_TIMEOUT_S", d.timeout_s)),
+            api_adapter_enabled=e.get("AI_API_ADAPTER_ENABLED", "0").strip() == "1",
         )
