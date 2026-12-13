@@ -1,7 +1,6 @@
 // Client URL -> route (commands.md, "URLs"). First segment: global codes first, else a security.
 import { OCC_OPTION } from "../codes/grammar";
 import type { Registry } from "../codes/registry";
-import { OCC_OPTION } from "../codes/grammar";
 import type { RouteCtx } from "../codes/route";
 
 export type Parsed = { route: RouteCtx; redirect?: boolean; message?: string };
