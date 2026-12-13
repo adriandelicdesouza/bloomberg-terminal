@@ -31,6 +31,14 @@ READ_TOOLS = {
 }
 
 
+PROPOSAL_TOOLS = {
+    "draft_narrative",
+    "propose_trade",
+    "propose_order_levels",
+    "propose_watchlist_change",
+}
+
+
 def _stub_app() -> FastAPI:
     stub = FastAPI()
 
@@ -45,10 +53,9 @@ def _stub_app() -> FastAPI:
     return stub
 
 
-def test_exactly_the_read_tools_and_no_proposals():
+def test_exactly_the_read_and_proposal_tools():
     names = {t.name for t in asyncio.run(build_server(_stub_app()).list_tools())}
-    assert names == READ_TOOLS
-    assert not any(n.startswith(("propose", "draft")) for n in names)
+    assert names == READ_TOOLS | PROPOSAL_TOOLS
 
 
 def _call(server, name, args):
