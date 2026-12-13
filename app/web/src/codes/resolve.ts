@@ -127,7 +127,7 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
     let i = 0;
     let exch: string | undefined;
     if (rest[i] !== undefined && EXCHANGES.has(rest[i] as string)) exch = rest[i++];
-    let func = "VAL";
+    let func = OCC_OPTION.test(first) ? "DES" : "VAL";
     let sub: string | undefined;
     const fn = rest[i];
     // `<TICKER> ALRT`: a global page that takes the ticker as its argument.

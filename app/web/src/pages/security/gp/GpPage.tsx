@@ -8,9 +8,11 @@ import { CandleChart, LineChart, VolumeChart } from "../../../charts";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
 import { price, qty, shortDate } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
+import { OCC_OPTION } from "../../../codes/grammar";
 import { useShellApi } from "../../../shell/context";
 import { cssVar } from "../../../theme/tokens";
 import { panelState, queryWith, useSecData, useSecurityId, usePageKey } from "../common";
+import { ContractDetailPanel } from "../opt/ContractDetail";
 import type { Bar, PriceBars } from "../types";
 
 export const RANGES = ["1M", "3M", "6M", "1Y", "5Y", "Max"] as const;
@@ -214,7 +216,10 @@ export default function GpPage({ route }: PageProps) {
   const cmpId = useSecurityId(cmp);
   const cmpData = useSecData<PriceBars>(cmpId, `gp-cmp-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const id = useSecurityId(sec);
-  const data = useSecData<PriceBars>(id, `gp-prices-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
+  const isOption = OCC_OPTION.test(sec.trim().toUpperCase());
+  const optId = isOption && id.kind === "found" ? String(id.id) : null;
+  const skipId = isOption ? ({ kind: "unavailable", reason: "option" } as const) : id;
+  const data = useSecData<PriceBars>(skipId, `gp-prices-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const api = useShellApi();
   const onKey = useCallback(
     (key: string) => {
@@ -234,5 +239,6 @@ export default function GpPage({ route }: PageProps) {
     [api, query, indicators],
   );
   const onCompare = useCallback((s: string) => api.setQuery(queryWith(query, "cmp", s || null)), [api, query]);
+  if (optId) return <ContractDetailPanel contractId={optId} />;
   return <GpView data={data} type={type} range={range} sec={sec} more={more} volume={volume} indicators={indicators} compare={cmp ? { label: cmp, data: cmpData } : undefined} onToggleIndicator={onToggleIndicator} onCompare={onCompare} onRange={onRange} onMore={onMore} />;
 }
