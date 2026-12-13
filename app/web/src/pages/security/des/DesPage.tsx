@@ -2,7 +2,7 @@
 import type { Val } from "../../../api/val";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
 import type { PageProps } from "../../../codes/registry";
-import { OCC_OPTION } from "../../../codes/grammar";
+import { occSymbol } from "../../../codes/grammar";
 import { cssVar } from "../../../theme/tokens";
 import { ivPct, moneyAbbr, price } from "../../../format";
 import { ONE_DAY, panelState, useSecData, useSecurityId } from "../common";
@@ -211,7 +211,7 @@ export function DesView({ profile, instrument, locations, etf }: DesViewProps) {
 export default function DesPage({ route }: PageProps) {
   const sec = route.kind === "security" ? route.sec : "";
   const id = useSecurityId(sec);
-  const isOption = OCC_OPTION.test(sec.trim().toUpperCase());
+  const isOption = occSymbol(sec) !== null;
   const optId = isOption && id.kind === "found" ? String(id.id) : null;
   const skipId = isOption ? ({ kind: "unavailable", reason: "option" } as const) : id;
   const profile = useSecData<Profile>(skipId, "des-profile", (i) => `/api/instruments/${i}/profile`, ONE_DAY);

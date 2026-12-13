@@ -8,7 +8,7 @@ import { CandleChart, LineChart, VolumeChart } from "../../../charts";
 import { DataTable, KeyHints, Panel, type Column } from "../../../design";
 import { price, qty, shortDate } from "../../../format";
 import type { PageProps } from "../../../codes/registry";
-import { OCC_OPTION } from "../../../codes/grammar";
+import { occSymbol } from "../../../codes/grammar";
 import { useShellApi } from "../../../shell/context";
 import { cssVar } from "../../../theme/tokens";
 import { panelState, queryWith, useSecData, useSecurityId, usePageKey } from "../common";
@@ -216,7 +216,7 @@ export default function GpPage({ route }: PageProps) {
   const cmpId = useSecurityId(cmp);
   const cmpData = useSecData<PriceBars>(cmpId, `gp-cmp-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
   const id = useSecurityId(sec);
-  const isOption = OCC_OPTION.test(sec.trim().toUpperCase());
+  const isOption = occSymbol(sec) !== null;
   const optId = isOption && id.kind === "found" ? String(id.id) : null;
   const skipId = isOption ? ({ kind: "unavailable", reason: "option" } as const) : id;
   const data = useSecData<PriceBars>(skipId, `gp-prices-${range}`, (i) => `/api/instruments/${i}/prices?range=${range}&max_points=5000`, 10 * 60 * 1000);
