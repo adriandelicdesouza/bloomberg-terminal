@@ -107,6 +107,8 @@ describe("grammar productions and resolution order", () => {
     ["SHOP CN VAL", onPort, "lookup SHOP CN VAL"],
     ["SHOP.TO", onPort, "lookup SHOP.TO VAL"],
     ["^GSPC", onPort, "lookup ^GSPC VAL"],
+    ["AAPL261216C00295000", onPort, "lookup AAPL261216C00295000 VAL"],
+    ["AAPL261216C00295000 DES", onPort, "lookup AAPL261216C00295000 DES"],
     ["EURUSD=X GP", onPort, "lookup EURUSD=X GP"],
     ["AAPL NEWS", onPort, "lookup AAPL NEWS"],
     ["AAPL FOO", onPort, "error: Unknown code FOO (type HELP)"],

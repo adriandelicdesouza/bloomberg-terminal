@@ -1,5 +1,5 @@
 // Resolution (commands.md, "Resolution order"): a pure function of (line, context, registry).
-import { ACTIONS, CODE, EXCHANGES, PAGE_KEY, ROW_REF, TAB_REF, TICKER, tokens } from "./grammar";
+import { ACTIONS, CODE, EXCHANGES, OCC_OPTION, PAGE_KEY, ROW_REF, TAB_REF, TICKER, tokens } from "./grammar";
 import type { Registry } from "./registry";
 import type { Command, RouteCtx } from "./route";
 
@@ -122,8 +122,8 @@ export function resolve(line: string, ctx: ResolveCtx, reg: Registry): Command |
     if (fx) return nav({ kind: "global", code: fx.code, arg: pair, query: "" });
   }
 
-  // 4. Securities
-  if (TICKER.test(first)) {
+  // 4. Securities (tickers and OCC option symbols)
+  if (TICKER.test(first) || OCC_OPTION.test(first)) {
     let i = 0;
     let exch: string | undefined;
     if (rest[i] !== undefined && EXCHANGES.has(rest[i] as string)) exch = rest[i++];
