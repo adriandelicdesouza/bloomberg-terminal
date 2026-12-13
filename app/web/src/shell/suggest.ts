@@ -20,7 +20,7 @@ const ASSET_CLASSES: { word: string; code: string; detail: string }[] = [
   { word: "RATES", code: "RATES", detail: "Asset class: rates and curves" },
 ];
 
-const MAX = 8;
+const MAX = 25;
 
 /** Matches that need no network: codes, FX pairs, asset classes. */
 export function localSuggestions(line: string, registry: Registry): Suggestion[] {
@@ -46,10 +46,10 @@ interface InstrumentWire {
 /** Tickers and company names from GET /api/instruments?q=. Failures return nothing: the line still works. */
 export async function instrumentSuggestions(q: string, signal?: AbortSignal): Promise<Suggestion[]> {
   try {
-    const res = await fetch(`/api/instruments?${new URLSearchParams({ q, limit: "6" })}`, { signal });
+    const res = await fetch(`/api/instruments?${new URLSearchParams({ q, limit: "25" })}`, { signal });
     if (!res.ok) return [];
     const body = (await res.json()) as { items?: InstrumentWire[] };
-    return (body.items ?? []).slice(0, 6).map((i) => ({ fill: i.display_symbol.toUpperCase(), label: i.display_symbol, detail: i.name, kind: i.kind }));
+    return (body.items ?? []).slice(0, 25).map((i) => ({ fill: i.display_symbol.toUpperCase(), label: i.display_symbol, detail: i.name, kind: i.kind }));
   } catch {
     return [];
   }
@@ -60,7 +60,7 @@ export function useSuggestions(line: string, registry: Registry, enabled = true)
   const [remote, setRemote] = useState<{ q: string; items: Suggestion[] }>({ q: "", items: [] });
   const q = line.trim();
   useEffect(() => {
-    if (!enabled || q.length < 2 || q.includes(" ") || typeof fetch === "undefined") return undefined;
+    if (!enabled || q.length < 2 || typeof fetch === "undefined") return undefined;
     const ctl = new AbortController();
     const t = setTimeout(() => {
       void instrumentSuggestions(q, ctl.signal).then((items) => {

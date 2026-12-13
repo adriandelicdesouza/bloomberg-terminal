@@ -58,15 +58,26 @@ def list_instruments(
 ) -> dict:
     """Browse or search securities. ``q`` matches the ticker or the name (the picker
     on the trade form), and ``kind`` keeps one asset class."""
-    stmt = select(Instrument).order_by(Instrument.display_symbol, Instrument.id)
+    stmt = select(Instrument)
     if q:
-        pattern = f"%{q.strip()}%"
-        stmt = stmt.where(
-            or_(
-                Instrument.display_symbol.ilike(pattern),
-                Instrument.name.ilike(pattern),
+        tokens = [t for t in q.strip().split() if t]
+        for tok in tokens:
+            pattern = f"%{tok}%"
+            stmt = stmt.where(
+                or_(
+                    Instrument.display_symbol.ilike(pattern),
+                    Instrument.name.ilike(pattern),
+                )
             )
+        first = tokens[0].upper() if tokens else ""
+        stmt = stmt.order_by(
+            (func.upper(Instrument.display_symbol) == first).desc(),
+            Instrument.display_symbol.ilike(f"{first}%").desc(),
+            Instrument.display_symbol,
+            Instrument.id,
         )
+    else:
+        stmt = stmt.order_by(Instrument.display_symbol, Instrument.id)
     if kind:
         stmt = stmt.where(Instrument.kind == kind)
     rows = session.scalars(stmt.limit(min(max(limit, 1), 1000))).all()
