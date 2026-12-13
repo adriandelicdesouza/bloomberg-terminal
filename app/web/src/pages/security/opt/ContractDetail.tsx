@@ -49,9 +49,14 @@ const s = (v: N): string | null => {
   }
   return String(v);
 };
+/** The server's reason when a value is unavailable, so the panel says why instead of a bare n/a. */
+const why = (v: N): string => {
+  if (v && typeof v === "object" && "reason" in v && typeof v.reason === "string" && v.reason) return v.reason;
+  return "n/a";
+};
 const show = (v: N, f: (x: string) => string) => {
   const x = s(v);
-  return x === null ? "n/a" : f(x);
+  return x === null ? why(v) : f(x);
 };
 const pts = <T,>(
   rows: T[] | undefined,
