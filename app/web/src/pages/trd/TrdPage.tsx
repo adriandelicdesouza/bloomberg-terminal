@@ -338,6 +338,53 @@ export function TradesPanel({ state, rows, menu = [], footer }: { state: PanelSt
   );
 }
 
+interface FxPairResponse {
+  status: "ok" | "unavailable";
+  value?: {
+    base_currency: string;
+    quote_currency: string;
+    pair: string;
+    spot_rate: string | null;
+    rate_date: string | null;
+    source: string;
+  };
+}
+
+interface BondDetailsResponse {
+  status: "ok" | "unavailable";
+  value?: {
+    issuer: string;
+    coupon_rate: string;
+    coupon_frequency: number;
+    day_count: string;
+    issue_date: string;
+    maturity_date: string;
+    face: string;
+    currency: string;
+    callable: boolean;
+    valuation?: {
+      status: string;
+      value?: {
+        clean: string;
+        dirty: string;
+        accrued: string;
+        ytm: string;
+        modified_duration: string;
+      };
+    };
+  };
+}
+
+interface BondInfo {
+  issuer: string;
+  coupon_rate: string;
+  maturity_date: string;
+  clean: string | null;
+  dirty: string | null;
+  accrued: string | null;
+  ytm: string | null;
+}
+
 export interface TradeFormViewProps {
   form: TradeForm;
   set: <K extends keyof TradeForm>(k: K, v: TradeForm[K]) => void;
@@ -359,6 +406,12 @@ export interface TradeFormViewProps {
   menu?: MenuItem[];
   /** True when the resolved security is an option: shows the contract fields. */
   isOption?: boolean;
+  /** Populated when the resolved security is an FX pair. */
+  fxPairInfo?: { pair: string; spot_rate: string | null; rate_date: string | null } | null;
+  /** Populated when the resolved security is a bond. */
+  bondInfo?: BondInfo | null;
+  /** Populated when the resolved security is a cash currency holding. */
+  cashInfo?: { currency: string } | null;
 }
 
 /** The New Trade panel: fields 1-7 then the second line (docs/spec/frontend/pages/TRD.md). */
@@ -394,6 +447,52 @@ export function TradeFormView(p: TradeFormViewProps) {
             <FormField n={0} label="Expiry" name="expiry" type="date" value={form.expiry} onChange={(v) => set("expiry", v)} error={errors.expiry} required />
             <FormField n={0} label="Style" name="style" type="select" value={form.style} onChange={(v) => set("style", v as "American" | "European")} options={[{ value: "American", label: "American (equity)" }, { value: "European", label: "European (index)" }]} error={errors.style} />
             <FormField n={0} label="Fee per contract" name="fee_per_contract" type="decimal" value={form.fee_per_contract} onChange={(v) => set("fee_per_contract", v)} error={errors.fee_per_contract} />
+          </div>
+        )}
+        {p.fxPairInfo && (
+          <div aria-label="FX pair" style={{ display: "flex", gap: "12px", fontSize: "12px", color: cssVar("text.secondary") }}>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Pair</strong> {p.fxPairInfo.pair}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Spot</strong> {p.fxPairInfo.spot_rate ?? "n/a"}
+              {p.fxPairInfo.rate_date ? ` (${p.fxPairInfo.rate_date})` : ""}
+            </span>
+          </div>
+        )}
+        {p.bondInfo && (
+          <div aria-label="Bond terms" style={{ display: "flex", gap: "12px", flexWrap: "wrap", fontSize: "12px", color: cssVar("text.secondary") }}>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Issuer</strong> {p.bondInfo.issuer}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Coupon</strong> {p.bondInfo.coupon_rate}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Mat</strong> {p.bondInfo.maturity_date}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Clean</strong> {p.bondInfo.clean ?? "n/a"}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Accrued</strong> {p.bondInfo.accrued ?? "n/a"}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Dirty</strong> {p.bondInfo.dirty ?? "n/a"}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>YTM</strong> {p.bondInfo.ytm ?? "n/a"}
+            </span>
+          </div>
+        )}
+        {p.cashInfo && (
+          <div aria-label="Cash holding" style={{ display: "flex", gap: "12px", fontSize: "12px", color: cssVar("text.secondary") }}>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Cash Currency</strong> {p.cashInfo.currency}
+            </span>
+            <span>
+              <strong style={{ color: cssVar("text.label") }}>Unit</strong> 1.0000 {p.cashInfo.currency}
+            </span>
           </div>
         )}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end", color: cssVar("text.label") }}>
@@ -507,6 +606,9 @@ export function TrdPage() {
   const [resolved, setResolved] = useState("");
   const [resolvedId, setResolvedId] = useState<number | null>(null);
   const [resolvedKind, setResolvedKind] = useState("");
+  const [fxPairInfo, setFxPairInfo] = useState<{ pair: string; spot_rate: string | null; rate_date: string | null } | null>(null);
+  const [bondInfo, setBondInfo] = useState<BondInfo | null>(null);
+  const [cashInfo, setCashInfo] = useState<{ currency: string } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickSeq = useRef(0);
   const [marketHint, setMarketHint] = useState("");
@@ -551,15 +653,81 @@ export function TrdPage() {
       // No contract to fill: the option fields stay as typed, and booking still checks them.
     }
   };
+  const fillFxPair = async (id: number) => {
+    try {
+      const fx = await queryClient.fetchQuery({
+        queryKey: ["fx-pair", id],
+        queryFn: () => getJson<FxPairResponse>(`/api/instruments/${id}/fx-pair`),
+        staleTime: 300_000,
+      });
+      if (fx.status === "ok" && fx.value) {
+        const { pair, spot_rate, rate_date, quote_currency } = fx.value;
+        setFxPairInfo({ pair, spot_rate, rate_date });
+        setForm((f) => ({
+          ...f,
+          currency: quote_currency || f.currency,
+          price: f.price === "" && spot_rate ? spot_rate : f.price,
+        }));
+      }
+    } catch {
+      setFxPairInfo(null);
+    }
+  };
+  const fillBond = async (id: number) => {
+    try {
+      const b = await queryClient.fetchQuery({
+        queryKey: ["bond-details", id],
+        queryFn: () => getJson<BondDetailsResponse>(`/api/instruments/${id}/bond`),
+        staleTime: 300_000,
+      });
+      if (b.status === "ok" && b.value) {
+        const val = b.value.valuation?.status === "ok" ? b.value.valuation.value : undefined;
+        setBondInfo({
+          issuer: b.value.issuer,
+          coupon_rate: b.value.coupon_rate,
+          maturity_date: b.value.maturity_date,
+          clean: val?.clean ?? null,
+          dirty: val?.dirty ?? null,
+          accrued: val?.accrued ?? null,
+          ytm: val?.ytm ?? null,
+        });
+        setForm((f) => ({
+          ...f,
+          currency: b.value?.currency || f.currency,
+          price: f.price === "" && val?.clean ? val.clean : f.price,
+        }));
+      }
+    } catch {
+      setBondInfo(null);
+    }
+  };
+  const fillCash = (ccy: string) => {
+    const code = ccy.trim().toUpperCase() || "USD";
+    setCashInfo({ currency: code });
+    setForm((f) => ({
+      ...f,
+      currency: code,
+      price: f.price === "" ? "1.0000" : f.price,
+    }));
+  };
   const pick = (s: PickedSecurity) => {
     pickSeq.current += 1;
     set("instrument", s.ticker);
     setResolvedId(s.id);
     setResolvedKind(s.kind);
+    setFxPairInfo(null);
+    setBondInfo(null);
+    setCashInfo(null);
     setResolved([s.name, s.currency].filter((part) => part).join(" · "));
     setPickerOpen(false);
     void fillMarket(s.id);
     if (s.kind === "option") void fillContract(s.id);
+    if (s.kind === "fx_pair") void fillFxPair(s.id);
+    if (s.kind === "bond") void fillBond(s.id);
+    if (s.kind === "cash") {
+      fillCash(s.currency || s.ticker);
+      void fillFxPair(s.id);
+    }
   };
   const [show, setShow] = useQueryParam("show", "all");
   const [page, setPage] = useState(0);
@@ -662,12 +830,21 @@ export function TrdPage() {
       if (seq !== pickSeq.current) return; // a pick made while this lookup ran wins
       setResolvedId(null);
       setResolvedKind("");
+      setFxPairInfo(null);
+      setBondInfo(null);
+      setCashInfo(null);
       if (body.matches.length === 1) {
         const m = body.matches[0] as InstrumentMatch;
         setResolvedId(m.id);
         setResolvedKind(m.kind);
         void fillMarket(m.id);
         if (m.kind === "option") void fillContract(m.id);
+        if (m.kind === "fx_pair") void fillFxPair(m.id);
+        if (m.kind === "bond") void fillBond(m.id);
+        if (m.kind === "cash") {
+          fillCash(m.currency || m.ticker);
+          void fillFxPair(m.id);
+        }
         setResolved([m.name, m.exchange, m.currency].filter((part) => part).join(" · "));
       } else if (body.matches.length > 1) setResolved(`Choices: ${body.matches.map((m) => `${m.name} (${m.exchange ?? "n/a"})`).join(", ")}`);
       else setResolved("No match");
@@ -800,6 +977,9 @@ export function TrdPage() {
         onOpenPicker={() => setPickerOpen(true)}
         menu={clearMenu}
         isOption={resolvedKind === "option"}
+        fxPairInfo={fxPairInfo}
+        bondInfo={bondInfo}
+        cashInfo={cashInfo}
       />
       {pickerOpen && <SecurityPicker onPick={pick} onClose={() => setPickerOpen(false)} />}
       <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />

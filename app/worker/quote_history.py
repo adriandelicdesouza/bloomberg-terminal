@@ -16,6 +16,7 @@ from typing import Any
 
 import psycopg
 
+from app.api.market_hours import is_us_extended_open
 from app.worker.config import conninfo
 from app.worker.jobs import Job, register, slot_key
 
@@ -74,6 +75,12 @@ def record_quotes(
 
 def make_job(fetch: FetchFn = _default_fetch) -> Callable[[Mapping[str, Any]], dict]:
     def _job(params: Mapping[str, Any]) -> dict[str, int]:
+        slot = params.get("slot")
+        now = slot if isinstance(slot, dt.datetime) else None
+        if params.get("if_open", True) and not is_us_extended_open(
+            now, inclusive_close=True
+        ):
+            return {"market_closed": 1}
         with psycopg.connect(conninfo()) as conn:
             return record_quotes(conn, fetch)
 

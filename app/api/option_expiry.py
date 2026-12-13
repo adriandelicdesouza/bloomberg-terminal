@@ -39,6 +39,7 @@ from app.api.db.fx_daily import stored_rate_on
 from app.api.db.models_pf import Account, CashLedgerEntry, OptionEvent
 from app.api.db.models_ref import OptionContract
 from app.api.integrity import log_change
+from app.api.market_hours import next_trading_day
 
 ACTOR = "system:expiry"
 AUTO_EXERCISE_THRESHOLD = Decimal("0.01")
@@ -69,11 +70,8 @@ def is_in_the_money(right: str, strike: Decimal, spot: Decimal) -> bool:
 
 
 def next_business_day(day: dt.date) -> dt.date:
-    """The next Monday to Friday after ``day``. Exchange holidays are not modelled."""
-    nxt = day + dt.timedelta(days=1)
-    while nxt.weekday() >= 5:
-        nxt += dt.timedelta(days=1)
-    return nxt
+    """Next US equity trading day strictly after ``day`` (weekends & holidays)."""
+    return next_trading_day(day)
 
 
 def settlement_action(

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Val } from "../api/val";
 import { toCsv, csvField, exportFilename } from "./export";
 import { PortfolioStrip, QuoteStrip, Subtitle, TitleBar, type PortfolioSummary, type QuoteData } from "./ChromeParts";
+import { TradingSessions, computeTradingSessions } from "./TradingSessions";
 import { SetPage } from "../pages/set/SetPage";
 
 const noop = () => undefined;
@@ -34,6 +35,7 @@ describe("TitleBar", () => {
     expect(html).toContain('data-cmd="94"');
     expect(html).toContain('data-cmd="95"');
     expect(html).toContain('data-cmd="96"');
+    expect(html).toContain('aria-label="Trading sessions"');
     expect(html).toContain("<h1");
     expect(html).toContain("Valuation");
     expect(html).not.toContain("disabled");
@@ -173,5 +175,58 @@ describe("QuoteStrip change", () => {
     expect(out).toContain("↓");
     expect(out).not.toContain("↑");
     expect(out).toContain("902,973,801.05");
+  });
+});
+
+describe("TradingSessions", () => {
+  it("computes PRE, REG, AFT, CLSD, and FX sessions in ET including holidays", () => {
+    // 2026-05-26 is Tuesday (EDT = UTC-4)
+    const pre = computeTradingSessions(new Date("2026-05-26T12:00:00Z")); // 08:00 ET
+    expect(pre.etClock).toBe("08:00 ET");
+    expect(pre.sessions.map((s) => [s.key, s.phase])).toEqual([
+      ["EQ", "PRE"],
+      ["OPT", "CLSD"],
+      ["FX", "OPEN"],
+    ]);
+
+    const reg = computeTradingSessions(new Date("2026-05-26T14:30:00Z")); // 10:30 ET
+    expect(reg.sessions.map((s) => [s.key, s.phase])).toEqual([
+      ["EQ", "REG"],
+      ["OPT", "REG"],
+      ["FX", "OPEN"],
+    ]);
+
+    const aft = computeTradingSessions(new Date("2026-05-26T21:00:00Z")); // 17:00 ET
+    expect(aft.sessions.map((s) => [s.key, s.phase])).toEqual([
+      ["EQ", "AFT"],
+      ["OPT", "CLSD"],
+      ["FX", "OPEN"],
+    ]);
+
+    // Memorial Day 2026-05-25 at 12:00 ET -> EQ/OPT closed, FX open
+    const holiday = computeTradingSessions(new Date("2026-05-25T16:00:00Z"));
+    expect(holiday.sessions.map((s) => [s.key, s.phase])).toEqual([
+      ["EQ", "CLSD"],
+      ["OPT", "CLSD"],
+      ["FX", "OPEN"],
+    ]);
+
+    // Saturday 2026-05-23 at 12:00 ET -> FX WKND
+    const sat = computeTradingSessions(new Date("2026-05-23T16:00:00Z"));
+    expect(sat.sessions.map((s) => [s.key, s.phase])).toEqual([
+      ["EQ", "CLSD"],
+      ["OPT", "CLSD"],
+      ["FX", "WKND"],
+    ]);
+  });
+
+  it("renders EQ, OPT, and FX session bars", () => {
+    const html = renderToStaticMarkup(<TradingSessions now={new Date("2026-05-26T14:30:00Z")} />);
+    expect(html).toContain("EQ");
+    expect(html).toContain("OPT");
+    expect(html).toContain("FX");
+    expect(html).toContain("REG");
+    expect(html).toContain("OPEN");
+    expect(html).toContain("10:30 ET");
   });
 });

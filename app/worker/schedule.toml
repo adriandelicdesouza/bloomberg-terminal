@@ -70,16 +70,16 @@ cron = "*/15 * * * *"
 cron = "30 18 * * 1-5"
 
 # Intraday quote history for every security in PORT (TRD, D52). Every 15 minutes on
-# market days, 09:00 to 16:45 Toronto (the US session in Eastern time). Delayed Yahoo quotes.
-# Not caught up after downtime: an intraday slot is not worth replaying.
+# market days, 04:00 to 20:00 ET (pre-market, regular, and after-hours). Delayed Yahoo
+# quotes. Gated by is_us_extended_open for US holidays and 20:15-20:45 slots.
 [jobs.quote_history_record]
-cron = "*/15 9-16 * * 1-5"
+cron = "*/15 4-20 * * 1-5"
 daily = false
 
 # TP/SL paper close against the stored quotes (TRD, D52). Three minutes after each
-# recording run, so the check sees the newest quotes. Closes only, with no notification.
+# recording run, so the check sees the newest quotes across 04:00-20:00 ET.
 [jobs.tp_sl_check]
-cron = "3,18,33,48 9-16 * * 1-5"
+cron = "3,18,33,48 4-20 * * 1-5"
 daily = false
 
 # Option expiry, exercise and cash settlement (TRD, options). Once per weekday after the

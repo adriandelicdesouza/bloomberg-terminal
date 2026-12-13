@@ -173,4 +173,39 @@ describe("TRD booking body and preview", () => {
     expect(errorDetail(body)).toBe("no stored CAD/USD rate for 2026-12-03: enter fx_usd");
     expect(errorDetail({ detail: "nope" })).toBeUndefined();
   });
+
+  it("renders FX pair details, Bond terms, and CashEntryPanel", () => {
+    const fxHtml = renderToStaticMarkup(
+      <TradeFormView
+        {...baseView}
+        fxPairInfo={{ pair: "EUR/USD", spot_rate: "1.0850", rate_date: "2026-12-10" }}
+      />,
+    );
+    expect(fxHtml).toContain('aria-label="FX pair"');
+    expect(fxHtml).toContain("EUR/USD");
+    expect(fxHtml).toContain("1.0850");
+
+    const bondHtml = renderToStaticMarkup(
+      <TradeFormView
+        {...baseView}
+        bondInfo={{
+          issuer: "US Treasury",
+          coupon_rate: "0.0425",
+          maturity_date: "2036-05-15",
+          clean: "99.1250",
+          dirty: "99.4500",
+          accrued: "0.3250",
+          ytm: "0.0436",
+        }}
+      />,
+    );
+    expect(bondHtml).toContain('aria-label="Bond terms"');
+    expect(bondHtml).toContain("US Treasury");
+    expect(bondHtml).toContain("99.1250");
+
+    const cashHtml = renderToStaticMarkup(<TradeFormView {...baseView} cashInfo={{ currency: "GBP" }} />);
+    expect(cashHtml).toContain('aria-label="Cash holding"');
+    expect(cashHtml).toContain("GBP");
+    expect(cashHtml).toContain("1.0000 GBP");
+  });
 });

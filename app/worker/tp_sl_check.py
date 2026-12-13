@@ -8,9 +8,11 @@ wrong ones. Each order is closed in its own transaction and the rules are in
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Mapping
 from typing import Any
 
+from app.api.market_hours import is_us_tp_sl_window
 from app.api.valuation.tp_sl import check_active_orders
 from app.worker.dburl import database_url, make_session_factory
 from app.worker.jobs import Job, register, slot_key
@@ -19,6 +21,9 @@ NAME = "tp_sl_check"
 
 
 def _job(params: Mapping[str, Any]) -> Mapping[str, int]:
+    now = params.get("slot") if isinstance(params.get("slot"), dt.datetime) else None
+    if params.get("if_open", True) and not is_us_tp_sl_window(now):
+        return {"market_closed": 1}
     factory = make_session_factory(database_url())
     with factory() as session:
         return check_active_orders(session)

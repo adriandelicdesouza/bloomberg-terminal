@@ -10,19 +10,21 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from platform_data.result import Err
 from portfolio.ledger import build_ledger
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 
-from app.api.db.fx_daily import fx_to_usd
+from app.api.db.fx_daily import fx_to_usd, stored_rate_on
 from app.api.db.models_market import Mark
-from app.api.db.models_pf import Account, NavDaily, Target
+from app.api.db.models_pf import Account, CashLedgerEntry, NavDaily, Target
 from app.api.db.pf_loader import LoaderError, load_events
-from app.api.deps import DecimalStr, SessionDep, dec, money, not_found, unavailable
+from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found, unavailable
+from app.api.integrity import log_change
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
 
@@ -235,4 +237,138 @@ def nav_history(session: SessionDep, account: str = "MAIN", limit: int = 365) ->
             }
             for r in rows
         ],
+    }
+
+
+MANUAL_CASH_KINDS = (
+    "deposit",
+    "withdrawal",
+    "fee",
+    "coupon",
+    "interest",
+    "fx_conversion",
+)
+
+
+class CashEntryIn(BaseModel):
+    account: str = "MAIN"
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    kind: Literal["deposit", "withdrawal", "fee", "coupon", "interest", "fx_conversion"]
+    amount: DecimalStr
+    entry_date: dt.date
+    fx_usd: DecimalStr | None = None
+
+
+@router.get("/cash")
+def list_cash_entries(
+    session: SessionDep, account: str = "MAIN", limit: int = 200
+) -> dict:
+    """List cash ledger entries for an account."""
+    acct = session.scalar(select(Account).where(Account.name == account))
+    if acct is None:
+        raise not_found(f"account {account}")
+    rows = session.scalars(
+        select(CashLedgerEntry)
+        .where(CashLedgerEntry.account_id == acct.id)
+        .order_by(CashLedgerEntry.entry_date.desc(), CashLedgerEntry.id.desc())
+        .limit(min(max(limit, 1), 1000))
+    ).all()
+    return {
+        "status": "ok",
+        "account": acct.name,
+        "items": [
+            {
+                "id": r.id,
+                "currency": r.currency,
+                "amount": money(r.amount),
+                "kind": r.kind,
+                "entry_date": r.entry_date.isoformat(),
+                "fx_to_usd": money(r.fx_to_usd) if r.fx_to_usd is not None else None,
+                "created_at": iso(r.created_at),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/cash", status_code=201)
+def create_cash_entry(body: CashEntryIn, session: SessionDep) -> dict:
+    """Book a manual cash ledger entry."""
+    acct = session.scalar(select(Account).where(Account.name == body.account))
+    if acct is None:
+        raise not_found(f"account {body.account}")
+    raw_amt = dec(body.amount)
+    if raw_amt == 0:
+        raise HTTPException(
+            422, {"code": "bad_amount", "detail": "cash amount must be non-zero"}
+        )
+    if body.kind in ("withdrawal", "fee"):
+        signed_amt = -abs(raw_amt)
+    elif body.kind in ("deposit", "coupon", "interest"):
+        signed_amt = abs(raw_amt)
+    else:
+        signed_amt = raw_amt
+
+    ccy = body.currency.upper()
+    fx: Decimal | None
+    if ccy == "USD":
+        fx = Decimal(1)
+    else:
+        fx = dec(body.fx_usd) if body.fx_usd is not None else None
+        if fx is None:
+            stored = stored_rate_on(session, ccy, body.entry_date)
+            if stored is None:
+                raise HTTPException(
+                    422,
+                    {
+                        "code": "fx_required",
+                        "detail": (
+                            f"no stored {ccy}/USD rate for {body.entry_date}: "
+                            "enter fx_usd"
+                        ),
+                    },
+                )
+            fx = stored.rate
+        elif fx <= 0:
+            raise HTTPException(
+                422, {"code": "fx_required", "detail": "fx_usd must be positive"}
+            )
+
+    entry = CashLedgerEntry(
+        account_id=acct.id,
+        currency=ccy,
+        amount=signed_amt,
+        kind=body.kind,
+        entry_date=body.entry_date,
+        fx_to_usd=fx,
+    )
+    session.add(entry)
+    session.flush()
+    log_change(
+        session,
+        actor="ui:trd",
+        action="cash.book",
+        table_name="pf.cash_ledger",
+        row_id=entry.id,
+        summary={
+            "account": acct.name,
+            "kind": body.kind,
+            "currency": ccy,
+            "amount": str(signed_amt),
+            "entry_date": body.entry_date.isoformat(),
+        },
+    )
+    session.commit()
+    session.refresh(entry)
+    return {
+        "status": "ok",
+        "item": {
+            "id": entry.id,
+            "account": acct.name,
+            "currency": entry.currency,
+            "amount": money(entry.amount),
+            "kind": entry.kind,
+            "entry_date": entry.entry_date.isoformat(),
+            "fx_to_usd": money(entry.fx_to_usd),
+        },
     }
