@@ -93,7 +93,7 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
         if only and source.id != only:
             continue
         label = FEED.get(source.id, source.id)
-        # The RSS feed is fixed and ignores the query: fetch it once, filter below.
+        # The RSS feed is fixed and ignores the query: fetch it once; news() filters it.
         calls = [queries[0]] if source.id == "rss" else queries
         for query in calls:
             result = source.headlines(query, since)
@@ -106,7 +106,6 @@ def _collect(queries: list[str], since: dt.date, only: str | None) -> dict[str, 
                 status[label] = {"ok": False, "reason": reason}
                 break
             status.setdefault(label, {"ok": True, "reason": None})
-            # RSS is general headlines, not a query match: every item is kept.
             for h in result.value:
                 rows.setdefault(
                     h.link,
@@ -144,9 +143,17 @@ def news(
             data = _collect(queries, start, source)
             _cache[key] = (now, data)
     symbols = _known_symbols(request)
-    rows = [
-        {**r, "tickers": tag_tickers(r["title"], symbols)} for r in data["rows"][:limit]
-    ]
+    picked = data["rows"]
+    if q and q.strip():
+        # RSS is general headlines; a typed query filters it to titles containing
+        # every word of the query. GDELT rows are already query matches.
+        words = [w.lower() for w in q.split() if w.strip()]
+        picked = [
+            r
+            for r in picked
+            if r["feed"] != "RSS" or all(w in r["title"].lower() for w in words)
+        ]
+    rows = [{**r, "tickers": tag_tickers(r["title"], symbols)} for r in picked[:limit]]
     statuses = data["sources_status"]
     if statuses and all(not s["ok"] for s in statuses.values()):
         reason = "; ".join(f"{k}: {v['reason']}" for k, v in statuses.items())
