@@ -38,8 +38,6 @@ export interface Prefs {
   /** Seconds between automatic refreshes; 0 = manual only. */
   refreshSeconds: (typeof REFRESH_SECONDS)[number];
   theme: (typeof THEMES)[number];
-  headerColor?: string;
-  textColor?: string;
   accentPreset: AccentPreset;
   colors: ColorOverrides;
   layout: LayoutPrefs;
@@ -109,8 +107,6 @@ export function normalizePrefs(raw: unknown): Prefs {
     baseCurrency: pick(BASE_CURRENCIES, r.baseCurrency, DEFAULT_PREFS.baseCurrency),
     refreshSeconds: pick(REFRESH_SECONDS, r.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
     theme: pick(THEMES, r.theme, DEFAULT_PREFS.theme),
-    headerColor: typeof r.headerColor === "string" && /^#[0-9a-fA-F]{6}$/.test(r.headerColor) ? r.headerColor : undefined,
-    textColor: typeof r.textColor === "string" && /^#[0-9a-fA-F]{6}$/.test(r.textColor) ? r.textColor : undefined,
     accentPreset: pick(ACCENT_PRESETS, r.accentPreset, DEFAULT_PREFS.accentPreset),
     colors: normalizeColors(r.colors),
     layout: normalizeLayout(r.layout),
@@ -136,14 +132,9 @@ export function savePrefs(p: Prefs): boolean {
   }
 }
 
-export function applyTheme(theme: Prefs["theme"], headerColor?: string, textColor?: string): void {
+export function applyTheme(theme: Prefs["theme"]): void {
   if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.dataset.theme = theme;
-  if (headerColor) root.style.setProperty("--bg-context-block", headerColor);
-  else root.style.removeProperty("--bg-context-block");
-  if (textColor) root.style.setProperty("--text-primary", textColor);
-  else root.style.removeProperty("--text-primary");
+  document.documentElement.dataset.theme = theme;
 }
 
 const GAP_PX: Record<LayoutPrefs["panelGap"], string> = {
@@ -160,7 +151,7 @@ function setOrClearVar(el: HTMLElement, name: string, value: string | undefined)
 export function applyPrefs(p: Prefs): void {
   if (typeof document === "undefined") return;
   const el = document.documentElement;
-  applyTheme(p.theme, p.headerColor, p.textColor);
+  applyTheme(p.theme);
   el.dataset.density = p.layout.density;
   el.dataset.fontSize = p.layout.fontSize;
   el.dataset.panelColumns = p.layout.panelColumns;

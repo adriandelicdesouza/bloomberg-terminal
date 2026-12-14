@@ -140,6 +140,10 @@ describe("SET page", () => {
     expect(html).toContain('aria-label="Base currency"');
     expect(html).toContain('aria-label="Refresh rate"');
     expect(html).toContain('aria-label="Theme"');
+    expect(html).not.toContain('aria-label="Header colour"');
+    expect(html).not.toContain('aria-label="Text colour"');
+    expect(html).toContain('aria-label="Accent color"');
+    expect(html).toContain('aria-label="Text color"');
     expect(html).toContain('href="https://github.com/adriandelicdesouza/bloomberg-terminal/blob/main/docs/spec/README.md"');
     expect(html).not.toContain(">unknown<");
     expect(html).toContain("11) Token");
