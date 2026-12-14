@@ -147,6 +147,30 @@ class ChainResponse(BaseModel):
     arbitrage: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class DisparityRow(BaseModel):
+    contract_id: int
+    symbol: str
+    occ_symbol: str
+    label: str
+    expiry: str
+    bid: Val
+    ask: Val
+    mid: Val
+    model: Val
+    gap: Val
+    gap_pct: Val
+    edge_over_spread: Val
+    signal: Val
+    actionable: bool
+
+
+class DisparitiesResponse(BaseModel):
+    status: Literal["ok", "unavailable"]
+    reason: str | None = None
+    rows: list[DisparityRow]
+    as_of: str | None = None
+
+
 class ContractInfo(BaseModel):
     contract_id: int
     underlying_id: int
@@ -475,6 +499,264 @@ def _chain_unavailable(
 
 
 # ---- routes ----
+
+
+def _disparities_for_underlying(
+    session: Session,
+    u: Any,
+    *,
+    today: dt.date,
+    model: Model = "crr",
+) -> tuple[list[tuple[bool, Decimal, dict]], dt.datetime | None, str | None]:
+    """Score non-expired contracts at the latest snapshot against VolSurface."""
+    last_ts = session.scalar(
+        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
+            OptionChainSnapshot.underlying_id == u.id
+        )
+    )
+    if last_ts is None:
+        return [], None, "no chain snapshot stored yet"
+    fitted = session.scalar(
+        select(VolSurface)
+        .where(VolSurface.underlying_id == u.id)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    if fitted is None:
+        return [], last_ts, "no fitted vol surface stored yet"
+
+    pairs = session.execute(
+        select(OptionChainSnapshot, OptionContract, Instrument.display_symbol)
+        .join(
+            OptionContract,
+            OptionContract.instrument_id == OptionChainSnapshot.contract_id,
+        )
+        .join(Instrument, Instrument.id == OptionContract.instrument_id)
+        .where(
+            OptionChainSnapshot.underlying_id == u.id,
+            OptionChainSnapshot.snapshot_ts == last_ts,
+            OptionContract.expiry > today,
+        )
+        .order_by(OptionContract.expiry, OptionContract.strike, OptionContract.right)
+    ).all()
+    if not pairs:
+        return [], last_ts, None
+
+    spot_row = latest_close(session, u.id, today)
+    slices = (fitted.params or {}).get("slices") or []
+    expiry_ctx: dict[
+        dt.date, tuple[float, float, float, float, dict, float] | None
+    ] = {}
+    scored: list[tuple[bool, Decimal, dict]] = []
+
+    for snap, c, occ_symbol in pairs:
+        if c.expiry not in expiry_ctx:
+            days = (c.expiry - today).days
+            if days <= 0:
+                expiry_ctx[c.expiry] = None
+            else:
+                t_float = days / 365
+                rate = _rate_for(session, days)
+                r_cont = math.log1p(float(rate[0]) / 100) if rate else None
+                surf = latest_surface_input(session, u.id, c.expiry)
+                spot_px = (
+                    float(surf.forward) * math.exp(-r_cont * t_float)
+                    if r_cont is not None and surf is not None
+                    else (float(spot_row.close) if spot_row is not None else None)
+                )
+                q_cont = (
+                    0.0
+                    if r_cont is not None and (surf is not None or spot_row is not None)
+                    else None
+                )
+                fit_slice = nearest_slice(slices, t_float)
+                if (
+                    fit_slice is None
+                    or spot_px is None
+                    or r_cont is None
+                    or q_cont is None
+                ):
+                    expiry_ctx[c.expiry] = None
+                else:
+                    forward_px = (
+                        float(surf.forward)
+                        if surf is not None
+                        else spot_px * math.exp(r_cont * t_float)
+                    )
+                    expiry_ctx[c.expiry] = (
+                        t_float,
+                        spot_px,
+                        r_cont,
+                        q_cont,
+                        fit_slice,
+                        forward_px,
+                    )
+        ctx = expiry_ctx[c.expiry]
+        if ctx is None:
+            continue
+        t_float, spot_px, r_cont, q_cont, fit_slice, forward_px = ctx
+        mid, _reject = quote_reason(snap.bid, snap.ask)
+        if mid is None:
+            continue
+        mv = slice_iv(
+            fit_slice,
+            math.log(float(c.strike) / forward_px),
+            t_float,
+        )
+        if mv is None:
+            continue
+        right = OptionType.CALL if c.right == "C" else OptionType.PUT
+        mp = _model_price(
+            spot_px,
+            float(c.strike),
+            t_float,
+            r_cont,
+            mv,
+            q_cont,
+            right,
+            c.style,
+            model,
+        )
+        model_dec = Decimal(dec_str(mp))
+        gap = mid - model_dec
+        src = snap.source
+        as_of_str = last_ts.isoformat()
+        gap_pct_val = (
+            ok(
+                dec_str(gap / model_dec * Decimal("100")),
+                "derived: gap / model * 100",
+                last_ts,
+            )
+            if model_dec > 0
+            else missing("model price is zero", src, as_of_str)
+        )
+        half_spread = (
+            (snap.ask - snap.bid) / 2
+            if snap.bid is not None and snap.ask is not None
+            else None
+        )
+        edge_val = (
+            ok(
+                dec_str(abs(gap) / half_spread),
+                "derived: |gap| / half_spread",
+                last_ts,
+            )
+            if half_spread is not None and half_spread > 0
+            else missing("needs positive bid-ask spread", src, as_of_str)
+        )
+        signal_str = "CHEAP" if mid < model_dec else "RICH"
+        actionable = (
+            signal_str == "CHEAP" and snap.ask is not None and snap.ask < model_dec
+        ) or (signal_str == "RICH" and snap.bid is not None and snap.bid > model_dec)
+
+        row = {
+            "contract_id": c.instrument_id,
+            "symbol": u.display_symbol,
+            "occ_symbol": occ_symbol,
+            "label": f"{_label(c.strike, c.right)} {c.expiry.strftime('%m/%d')}",
+            "expiry": c.expiry.isoformat(),
+            "bid": ok(snap.bid, src, last_ts)
+            if snap.bid is not None
+            else missing("no bid stored", src, as_of_str),
+            "ask": ok(snap.ask, src, last_ts)
+            if snap.ask is not None
+            else missing("no ask stored", src, as_of_str),
+            "mid": ok(mid, src, last_ts),
+            "model": ok(
+                dec_str(mp), f"derived from {fitted.source} (fitted slice)", last_ts
+            ),
+            "gap": ok(dec_str(gap), "derived: mid minus model", last_ts),
+            "gap_pct": gap_pct_val,
+            "edge_over_spread": edge_val,
+            "signal": ok(signal_str, "derived: mid vs model", last_ts),
+            "actionable": actionable,
+        }
+        scored.append((actionable, abs(gap), row))
+
+    return scored, last_ts, None
+
+
+@router.get("/disparities", response_model=DisparitiesResponse)
+def disparities(
+    session: SessionDep,
+    limit: int = 50,
+    model: Model = "crr",
+) -> dict:
+    """Rank price disparities across active equities/ETFs with surfaces & chains."""
+    today = dt.date.today()
+    underlyings = session.scalars(
+        select(Instrument)
+        .where(
+            Instrument.is_active.is_(True),
+            Instrument.kind.in_(("equity", "etf")),
+            Instrument.id.in_(select(VolSurface.underlying_id).distinct()),
+            Instrument.id.in_(select(OptionChainSnapshot.underlying_id).distinct()),
+        )
+        .order_by(Instrument.display_symbol)
+    ).all()
+    if not underlyings:
+        return {
+            "status": "unavailable",
+            "reason": (
+                "no active equities or ETFs with stored surface and chain snapshot"
+            ),
+            "rows": [],
+            "as_of": None,
+        }
+    all_scored: list[tuple[bool, Decimal, dict]] = []
+    latest_ts: dt.datetime | None = None
+    for u in underlyings:
+        scored, last_ts, _reason = _disparities_for_underlying(
+            session, u, today=today, model=model
+        )
+        all_scored.extend(scored)
+        if last_ts is not None and (latest_ts is None or last_ts > latest_ts):
+            latest_ts = last_ts
+    all_scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    cap = max(1, min(limit, 500))
+    return {
+        "status": "ok",
+        "reason": None,
+        "rows": [row for _, _, row in all_scored[:cap]],
+        "as_of": latest_ts.isoformat() if latest_ts else None,
+    }
+
+
+@router.get("/{id}/disparities", response_model=DisparitiesResponse)
+def underlying_disparities(
+    id: str,
+    session: SessionDep,
+    limit: int = 50,
+    model: Model = "crr",
+) -> dict:
+    """Rank cross-expiry price disparities for one underlying security."""
+    u = resolve_underlying(session, id)
+    if u is None:
+        return {
+            "status": "unavailable",
+            "reason": f"unknown security {id}",
+            "rows": [],
+            "as_of": None,
+        }
+    today = dt.date.today()
+    scored, last_ts, reason = _disparities_for_underlying(
+        session, u, today=today, model=model
+    )
+    if reason is not None:
+        return {
+            "status": "unavailable",
+            "reason": reason,
+            "rows": [],
+            "as_of": last_ts.isoformat() if last_ts else None,
+        }
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    cap = max(1, min(limit, 500))
+    return {
+        "status": "ok",
+        "reason": None,
+        "rows": [row for _, _, row in scored[:cap]],
+        "as_of": last_ts.isoformat() if last_ts else None,
+    }
 
 
 @router.get("/{id}/expiries", response_model=ExpiriesResponse)

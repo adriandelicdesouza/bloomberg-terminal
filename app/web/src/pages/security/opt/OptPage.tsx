@@ -20,6 +20,7 @@ import { expiryCache } from "./expiries";
 import { parseBand, type BandChainResponse, type BandChainRow } from "./band";
 import { BandControls } from "./BandControls";
 import { ContractDetailPanel } from "./ContractDetail";
+import { DisparitiesPanel, type DisparitiesResponse } from "./DisparitiesPanel";
 
 type ChainRow = BandChainRow;
 type ChainResponse = BandChainResponse;
@@ -175,6 +176,17 @@ export default function OptPage({ route }: PageProps) {
     ["options", sec, "chain", expiry, type, band],
     sec && expiry ? `/api/options/${enc(sec)}/chain?expiry=${enc(expiry)}&side=${type}&model=crr&band=${band}` : null,
   );
+  const disparities = useApi<DisparitiesResponse>(
+    ["options", sec, "disparities"],
+    sec ? `/api/options/${enc(sec)}/disparities` : null,
+  );
+  const disparitiesState: PanelState =
+    requestState(disparities) ??
+    (disparities.data?.status === "unavailable"
+      ? { kind: "unavailable", reason: disparities.data.reason ?? `No disparities for ${sec}` }
+      : disparities.data
+        ? { kind: "default" }
+        : { kind: "loading" });
   const chosen = expiries.data?.expiries.find((e) => e.date === expiry);
   const title = `Chain ${shortDate(expiry)}${chosen ? ` (${chosen.days}d)` : ""} - Model vs Market ▾`;
   const state = chainPanelState(expiries, chain, expiry !== "");
@@ -231,6 +243,7 @@ export default function OptPage({ route }: PageProps) {
           <SummaryPanel state={state} rows={data?.summary ?? []} />
         </div>
         {contractId && <ContractDetailPanel contractId={contractId} onClose={() => setContractId(null)} />}
+        <DisparitiesPanel state={disparitiesState} sec={sec} rows={disparities.data?.rows ?? []} onSelect={setContractId} />
       </div>
     </div>
   );
