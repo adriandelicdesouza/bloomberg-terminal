@@ -57,5 +57,7 @@ def test_other_errors_still_retry_and_fail(monkeypatch, requests_seen) -> None:
 
     monkeypatch.setattr(dk.urllib.request, "urlopen", flaky)
     monkeypatch.setattr(dk.time, "sleep", lambda s: None)
+    # pin the day to the not-final retry budget so the test does not depend on today
+    monkeypatch.setattr(dk, "is_final", lambda d: False)
     assert dk.fetch_day(dt.date(2026, 12, 9), log=lambda *_: None) == "failed"
     assert len(calls) == 2

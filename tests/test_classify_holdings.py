@@ -80,7 +80,8 @@ def test_coverage_is_the_asset_class_and_subgroup_is_the_sector():
 def test_non_equities_are_their_own_subgroup_never_a_sector():
     assert pf_holdings.subgroup_of("etf", "Technology") == "ETF"
     assert pf_holdings.subgroup_of("option", None) == "OPTION"
-    assert pf_holdings.subgroup_of("cash", None) == "CASH"
+    # cash is its own FX-coverage subgroup (see _KIND_CLASS), never a sector
+    assert pf_holdings.subgroup_of("cash", None) == "FX"
 
 
 class _Sec:

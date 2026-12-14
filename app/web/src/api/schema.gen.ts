@@ -25,6 +25,19 @@ export interface BandMeta {
   filtered_count: number;
 }
 
+export interface BondTermsIn {
+  issuer: string;
+  coupon_rate: number | string;
+  coupon_frequency?: 1 | 2 | 4 | 12;
+  day_count?: "ACT/ACT" | "30/360" | "ACT/360" | "ACT/365";
+  issue_date: string;
+  maturity_date: string;
+  face?: number | string;
+  currency?: string;
+  callable?: boolean;
+  credit_spread?: number | string | null;
+}
+
 export interface BucketTargetIn {
   bucket: string;
   target_pct?: string | null;
@@ -38,6 +51,15 @@ export interface Candles {
   sma: unknown[][];
   source: string | null;
   as_of: string | null;
+}
+
+export interface CashEntryIn {
+  account?: string;
+  currency?: string;
+  kind: "deposit" | "withdrawal" | "fee" | "coupon" | "interest" | "fx_conversion";
+  amount: string;
+  entry_date: string;
+  fx_usd?: string | null;
 }
 
 export interface ChainResponse {
@@ -361,6 +383,9 @@ export interface InstrumentIn {
   native_currency?: string;
   exchange_id?: number | null;
   source: string;
+  base_currency?: string | null;
+  quote_currency?: string | null;
+  bond_terms?: BondTermsIn | null;
 }
 
 export interface IvHvMeasure {
