@@ -42,6 +42,14 @@ def _env(monkeypatch):
     monkeypatch.setenv("SEC_USER_AGENT", UA)
     monkeypatch.delenv("TERMINAL_TRUST_CF_ACCESS", raising=False)
     monkeypatch.delenv("TERMINAL_TRUST_LAN", raising=False)
+    # Seeded rows are the only data these tests use: never load from SEC here.
+    from app.worker import ondemand
+
+    monkeypatch.setattr(
+        ondemand,
+        "ensure",
+        lambda section, instrument_id: ondemand.Loaded(section, True),
+    )
 
 
 def _reset_and_migrate(url: str) -> None:
