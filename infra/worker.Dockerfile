@@ -41,6 +41,9 @@ COPY app/api/integrity.py /srv/app/api/integrity.py
 COPY app/api/valuation/__init__.py /srv/app/api/valuation/__init__.py
 COPY app/api/valuation/tp_sl.py /srv/app/api/valuation/tp_sl.py
 COPY app/api/__init__.py /srv/app/api/__init__.py
+# Option chain marks (app/api/chains.py imports option_marks and market_hours; #674 worker refresh).
+COPY app/api/option_marks.py /srv/app/api/option_marks.py
+COPY app/api/market_hours.py /srv/app/api/market_hours.py
 
 RUN useradd --system --uid 10001 worker && mkdir -p /backups && chown worker /backups
 USER worker
