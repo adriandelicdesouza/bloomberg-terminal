@@ -219,6 +219,22 @@ export function bookingBody(form: TradeForm, instrumentId: number, fxValue: stri
   };
 }
 
+/**
+ * Currencies whose post-trade cash is below zero (overdraft or unintended margin borrowing).
+ * Sign check only, via compareDecimal; the amounts are shown as the API sent them.
+ */
+export function negativeCashCurrencies(p: TradePreview): string[] {
+  return Object.entries(p.cash_after)
+    .filter(([, v]) => compareDecimal(v, "0") < 0)
+    .map(([ccy, v]) => `${ccy} ${money(v, 2)}`);
+}
+
+/** Warning line for negative post-trade cash, or undefined when every currency stays at or above zero. */
+export function negativeCashWarning(p: TradePreview): string | undefined {
+  const neg = negativeCashCurrencies(p);
+  return neg.length ? `Warning: post-trade cash is negative (${neg.join(" · ")}). Booking would borrow or overdraw.` : undefined;
+}
+
 /** One line for the preview: position before and after, cost basis and cash change. Formats only. */
 export function previewText(p: TradePreview): string {
   const qty = (x: PreviewPosition) => money(x.quantity, 2);
@@ -429,6 +445,8 @@ export interface TradeFormViewProps {
   /** The API's preview line (previewText), or undefined before there is one. */
   preview?: string;
   previewError?: string;
+  /** Set when the preview leaves any currency's cash below zero (negativeCashWarning). */
+  cashWarning?: string;
   onBook: () => void;
   onResolve: () => void;
   /** Opens the security picker (the magnifier beside Security). Omit to hide it. */
@@ -543,6 +561,11 @@ export function TradeFormView(p: TradeFormViewProps) {
         {(p.preview || p.previewError) && (
           <p aria-label="Portfolio preview" style={{ margin: 0, color: cssVar(p.previewError ? "text.muted" : "text.value") }}>
             {p.preview ?? `Preview unavailable: ${p.previewError}`}
+          </p>
+        )}
+        {p.cashWarning && (
+          <p role="alert" aria-label="Negative cash warning" style={{ margin: 0, color: cssVar("text.message") }}>
+            {p.cashWarning}
           </p>
         )}
         <p role="status" style={{ margin: 0, color: cssVar(p.message.startsWith("Trade") ? "text.value" : "text.message") }}>
@@ -1036,6 +1059,7 @@ export function TrdPage() {
         marketHint={marketHint}
         message={message}
         preview={previewCurrent && preview.data ? previewText(preview.data) : undefined}
+        cashWarning={previewCurrent && preview.data ? negativeCashWarning(preview.data) : undefined}
         previewError={previewCurrent && preview.error instanceof Error ? preview.error.message : undefined}
         onBook={() => void book()}
         onResolve={() => void resolve()}
