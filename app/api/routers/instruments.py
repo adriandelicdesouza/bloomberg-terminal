@@ -621,7 +621,7 @@ def quote_symbol(session, inst: Instrument) -> str:
             src,
             inst_as_of,
         )
-    if inst.kind == "fx_pair":
+    if getattr(inst, "kind", None) == "fx_pair":
         parsed = _parse_fx_pair(inst.display_symbol)
         if parsed is not None:
             return f"{parsed[0]}{parsed[1]}=X"
