@@ -1,0 +1,40 @@
+# One-off baseline regeneration (repo rule: visual baselines are generated in the CI container only).
+# Runs on pushes to snapshots/** branches, regenerates the visual snapshots in the CI container,
+# and commits the regenerated PNGs back to the same branch. Delete this file after use.
+name: update-snapshots
+
+on:
+  push:
+    branches: ["snapshots/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: app/web/package-lock.json
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: sudo apt-get update && npx playwright install --with-deps chromium
+      - name: Regenerate visual snapshots in the CI container
+        run: npx playwright test e2e/snapshots.spec.ts e2e/pages/ai.spec.ts --update-snapshots --trace off
+      - name: Commit regenerated baselines
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/web/e2e/snapshots.spec.ts-snapshots app/web/e2e/pages/ai.spec.ts-snapshots
+          if git diff --cached --quiet; then echo "No baseline changes"; exit 0; fi
+          git commit -m "Regenerate visual baselines in the CI container"
+          git push origin HEAD:${GITHUB_REF_NAME}
