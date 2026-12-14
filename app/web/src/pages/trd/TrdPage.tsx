@@ -252,7 +252,7 @@ export function emptyForm(today: string): TradeForm {
   };
 }
 
-/** Prefill TradeForm from URL query parameters (?instrument=...&side=BUY|SELL&price=...). */
+/** Prefill TradeForm from URL query parameters (?instrument=...&side=BUY|SELL&qty=...&price=...). */
 export function initialFormFromQuery(query: string, today: string): TradeForm {
   const base = emptyForm(today);
   const params = new URLSearchParams(query);
@@ -262,6 +262,8 @@ export function initialFormFromQuery(query: string, today: string): TradeForm {
   if (instrument) base.instrument = instrument;
   const price = params.get("price")?.trim();
   if (price) base.price = price;
+  const qtyParam = params.get("qty")?.trim();
+  if (qtyParam) base.qty = qtyParam;
   return base;
 }
 

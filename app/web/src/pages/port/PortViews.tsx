@@ -105,7 +105,27 @@ const holdingColumns: Column<Holding>[] = [
     format: (s) => s,
     command: () => "TRD",
   },
+  {
+    key: "sell",
+    label: "Sell",
+    field: () => asVal("Sell"),
+    format: (s) => s,
+    command: (r) => sellCommand(r),
+  },
 ];
+
+/**
+ * One-click Sell/Close: opens TRD with SELL, the instrument, the full held long and the
+ * latest mark as the suggested price. Shorts and holdings without a plain positive quantity
+ * get no action (cover-from-PORT is not built yet).
+ */
+export function sellCommand(r: Holding): string {
+  if (compareDecimal(r.qty, "0") <= 0) return "TRD";
+  const last = toVal(r.last);
+  const params = new URLSearchParams({ side: "SELL", instrument: r.link, qty: r.qty });
+  if (last.status === "ok") params.set("price", last.value);
+  return `TRD?${params.toString()}`;
+}
 
 /** Totals footer: values from the API's totals, formatted only when ok. */
 function TotalsLine({ totals, excluded }: { totals: HoldingsResponse["totals"]; excluded: number }) {
