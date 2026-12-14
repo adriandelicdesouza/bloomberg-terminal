@@ -112,7 +112,7 @@ export function HoldingsTab() {
   const setTarget = useMutation({
     mutationFn: async (v: { bucket: string; pct: string | null }) => {
       const res = await apiFetch(`/api/pf/allocation/target?by=${by}`, {
-        method: "PUT",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bucket: v.bucket, target_pct: v.pct }),
       });
