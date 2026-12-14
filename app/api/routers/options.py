@@ -588,14 +588,18 @@ def chain(
     )
     surf = latest_surface_input(session, u.id, expiry)
     t_float = days / 365
-    # The stored close is older than the chain quotes, so pricing uses a spot
+    # The stored close is older than the chain quotes, so pricing prefers a spot
     # aligned to the parity forward (S = F e^(-rT)) and zero carry, as the
-    # chain job does, so the IV here matches the stored surface.
-    q_cont = 0.0 if r_cont is not None and surf is not None else None
+    # chain job does, falling back to the stored close when no forward is stored yet.
+    q_cont = (
+        0.0
+        if r_cont is not None and (surf is not None or spot_row is not None)
+        else None
+    )
     spot_px = (
         float(surf.forward) * math.exp(-r_cont * t_float)
         if r_cont is not None and surf is not None
-        else None
+        else (float(spot_row.close) if spot_row is not None else None)
     )
     fitted = session.scalar(
         select(VolSurface)
@@ -825,14 +829,18 @@ def chain(
         if (
             fit_slice is not None
             and fitted is not None
-            and surf is not None
             and spot_px is not None
             and r_cont is not None
             and q_cont is not None
         ):
+            forward_px = (
+                float(surf.forward)
+                if surf is not None
+                else spot_px * math.exp(r_cont * t_float)
+            )
             mv = slice_iv(
                 fit_slice,
-                math.log(float(c.strike) / float(surf.forward)),
+                math.log(float(c.strike) / forward_px),
                 t_float,
             )
             if mv is None:
@@ -840,6 +848,7 @@ def chain(
                     "strike outside the fitted slice's quoted range", src, as_of
                 )
             else:
+                right = OptionType.CALL if c.right == "C" else OptionType.PUT
                 mp = _model_price(
                     spot_px,
                     float(c.strike),
@@ -847,18 +856,59 @@ def chain(
                     r_cont,
                     mv,
                     q_cont,
-                    OptionType.CALL if c.right == "C" else OptionType.PUT,
+                    right,
                     c.style,
                     model,
                 )
                 model_val = ok(
                     dec_str(mp), f"derived from {fitted.source} (fitted slice)", last_ts
                 )
-                if mid is not None and not reject:
+                if reject:
+                    if c.style == "American" and model == "crr":
+                        mg = _crr_greeks(
+                            spot_px,
+                            float(c.strike),
+                            float(t_years),
+                            r_cont,
+                            mv,
+                            right,
+                            q_cont,
+                        )
+                        mper = _greeks_per_unit(mg)
+                        greeks = {
+                            k: ok(
+                                v, f"derived from {fitted.source} (model CRR)", last_ts
+                            )
+                            for k, v in mper.items()
+                        }
+                    else:
+                        mg = bsm_greeks(
+                            spot_px,
+                            float(c.strike),
+                            float(t_years),
+                            r_cont,
+                            mv,
+                            right,
+                            q_cont,
+                        )
+                        mper = _greeks_per_unit(mg)
+                        greeks = {
+                            k: ok(
+                                v, f"derived from {fitted.source} (model BSM)", last_ts
+                            )
+                            for k, v in mper.items()
+                        }
+                if mid is not None:
                     gap = mid - Decimal(dec_str(mp))
-                    gap_val = ok(dec_str(gap), "derived: mid minus model", last_ts)
-                    (gaps_call if c.right == "C" else gaps_put).append(gap)
-                    priced += 1
+                    gap_src = (
+                        "derived: mid minus model"
+                        if not reject
+                        else "derived: mid minus model (wide quote)"
+                    )
+                    gap_val = ok(dec_str(gap), gap_src, last_ts)
+                    if not reject:
+                        (gaps_call if c.right == "C" else gaps_put).append(gap)
+                        priced += 1
         rows.append(
             {
                 "contract_id": c.instrument_id,
