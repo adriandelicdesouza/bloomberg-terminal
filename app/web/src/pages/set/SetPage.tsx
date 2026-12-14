@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Health, WhoAmI } from "../../api/schema.gen";
 import { getJson, TOKEN_KEY } from "../../api/client";
 import { NumberedRow, Panel } from "../../design";
-import { cssVar } from "../../theme/tokens";
+import { cssVar, DEFAULT_HEADER_COLOR, DEFAULT_TEXT_COLOR } from "../../theme/tokens";
 import { applyTheme, BASE_CURRENCIES, loadPrefs, NUMBER_LOCALES, savePrefs, THEMES, TIME_ZONES, REFRESH_SECONDS, type Prefs } from "./prefs";
 
 declare const __BUILD_SHA__: string;
@@ -174,7 +174,7 @@ export function SetPage() {
                 <input
                   type="color"
                   aria-label="Header colour"
-                  value={prefs.headerColor || "#FFA028"}
+                  value={prefs.headerColor || DEFAULT_HEADER_COLOR}
                   onChange={(e) => update({ headerColor: e.target.value })}
                 />
               </td>
@@ -184,7 +184,7 @@ export function SetPage() {
                 <input
                   type="color"
                   aria-label="Text colour"
-                  value={prefs.textColor || "#E0E0E0"}
+                  value={prefs.textColor || DEFAULT_TEXT_COLOR}
                   onChange={(e) => update({ textColor: e.target.value })}
                 />
               </td>

@@ -116,3 +116,7 @@ export function hex(token: ColorToken): string {
   const [group, name] = token.split(".") as [keyof typeof color, string];
   return (color[group] as Record<string, string>)[name] ?? "";
 }
+
+// Defaults for the SET colour pickers (kept in the theme so pages hold no raw hex).
+export const DEFAULT_HEADER_COLOR = "#FFA028";
+export const DEFAULT_TEXT_COLOR = "#E0E0E0";
