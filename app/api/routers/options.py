@@ -35,6 +35,7 @@ from app.api.db.models_market import (
 )
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec
+from app.api.option_surface import ensure_surface_for_underlying
 from app.api.slice_iv import nearest_slice, slice_iv
 from app.api.vals import (
     Val,
@@ -557,22 +558,39 @@ def chain(
     u = resolve_underlying(session, id)
     if u is None:
         return _chain_unavailable(f"unknown security {id}")
-    loaded = ondemand.ensure("chain", u.id)
+    uid = u.id
+    loaded = ondemand.ensure("chain", uid)
     today = dt.date.today()
     days = (expiry - today).days
     if days <= 0:
         return _chain_unavailable(f"expiry {expiry.isoformat()} is not in the future")
     last_ts = session.scalar(
         select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-            OptionChainSnapshot.underlying_id == u.id
+            OptionChainSnapshot.underlying_id == uid
         )
     )
     if last_ts is None:
         return _chain_unavailable(
             loaded.reason or f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet"
         )
+    surf = latest_surface_input(session, uid, expiry)
+    fitted = session.scalar(
+        select(VolSurface)
+        .where(VolSurface.underlying_id == uid)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    if fitted is None or (surf is None and fitted.as_of_ts < last_ts):
+        if ensure_surface_for_underlying(session, uid):
+            surf = latest_surface_input(session, uid, expiry)
+            fitted = session.scalar(
+                select(VolSurface)
+                .where(VolSurface.underlying_id == uid)
+                .order_by(VolSurface.as_of_ts.desc())
+                .limit(1)
+            )
     # Inputs. Each one is a Val; an absent input is unavailable, never zero.
-    spot_row = latest_close(session, u.id, today)
+    spot_row = latest_close(session, uid, today)
     spot_val = (
         ok(spot_row.close, spot_row.source, spot_row.trade_date)
         if spot_row
@@ -586,7 +604,6 @@ def chain(
         if rate and r_cont is not None
         else missing(f"no stored {RATE_CURVE_ID} rate curve")
     )
-    surf = latest_surface_input(session, u.id, expiry)
     t_float = days / 365
     # The stored close is older than the chain quotes, so pricing prefers a spot
     # aligned to the parity forward (S = F e^(-rT)) and zero carry, as the
@@ -600,12 +617,6 @@ def chain(
         float(surf.forward) * math.exp(-r_cont * t_float)
         if r_cont is not None and surf is not None
         else (float(spot_row.close) if spot_row is not None else None)
-    )
-    fitted = session.scalar(
-        select(VolSurface)
-        .where(VolSurface.underlying_id == u.id)
-        .order_by(VolSurface.as_of_ts.desc())
-        .limit(1)
     )
     fit_slice = (
         nearest_slice((fitted.params or {}).get("slices") or [], t_float)
