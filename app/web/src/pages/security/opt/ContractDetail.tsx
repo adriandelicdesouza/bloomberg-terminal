@@ -1,11 +1,16 @@
 // Options contract detail: DES (contract and quote), GP (mid and IV history, variance curves) and Greeks.
 // Every number comes from the API and is formatted here; the browser computes nothing.
+import { useContext } from "react";
+
 import type { Val } from "../../../api/val";
 import { LineChart } from "../../../charts";
+import type { RouteCtx } from "../../../codes/route";
 import { Panel, type PanelState } from "../../../design";
 import { greek, ivPct, price } from "../../../format";
+import { ShellContext } from "../../../shell/context";
 import { requestState } from "../shared/state";
 import { enc, useApi } from "../shared/request";
+import { suggestedSide, trdRoute } from "./tradeLink";
 
 type N = string | number | Val<string> | null | undefined;
 export interface ContractResponse {
@@ -116,16 +121,23 @@ export type ContractView = "history" | "valuation";
 export function ContractDetailView({
   data,
   onClose,
+  onTrade,
   view = "valuation",
 }: {
   data: ContractResponse;
   onClose?: () => void;
+  onTrade?: (route: RouteCtx) => void;
   view?: ContractView;
 }) {
+  const shell = useContext(ShellContext);
+  const tradeHandler = onTrade ?? shell?.go;
   const c = data.contract;
   const q = data.quote;
   const a = data.analytics;
   const v = data.variance_curves;
+  const midStr = s(q?.mid);
+  const modelStr = s(a?.model_price);
+  const side = suggestedSide({ mid: midStr, model: modelStr });
   const rows: [string, string][] = [
     ["Mid", show(q?.mid, price)],
     ["Bid", show(q?.bid, price)],
@@ -153,6 +165,15 @@ export function ContractDetailView({
             Quote: {s(q.quote_status) ?? "n/a"}
             {q.as_of ? ` as of ${q.as_of}` : ""}
           </span>
+        )}
+        {c?.symbol && (
+          <button
+            type="button"
+            aria-label={`Trade ${c.symbol}`}
+            onClick={() => tradeHandler?.(trdRoute({ instrument: c.symbol, side, price: midStr }))}
+          >
+            TRD
+          </button>
         )}
         {onClose && (
           <button type="button" onClick={onClose}>
@@ -308,11 +329,13 @@ export function ContractDetailView({
 export function ContractDetailPanel({
   contractId,
   onClose,
+  onTrade,
   view = "valuation",
   title = "Contract DES / GP / Greeks ▾",
 }: {
   contractId: string;
   onClose?: () => void;
+  onTrade?: (route: RouteCtx) => void;
   view?: ContractView;
   title?: string;
 }) {
@@ -328,7 +351,7 @@ export function ContractDetailPanel({
   return (
     <Panel title={title} state={state} flex="1 1 100%">
       {state.kind === "default" && q.data && (
-        <ContractDetailView data={q.data} onClose={onClose} view={view} />
+        <ContractDetailView data={q.data} onClose={onClose} onTrade={onTrade} view={view} />
       )}
     </Panel>
   );

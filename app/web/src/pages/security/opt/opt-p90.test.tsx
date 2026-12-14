@@ -45,6 +45,27 @@ describe("P90 band", () => {
     el.props.onClick();
     expect(onSelect).toHaveBeenCalledWith("c1");
   });
+
+  it("adds a trade column when onTrade is given and dispatches TRD route with suggested side", () => {
+    expect(chainColumns().some((c) => c.key === "trade")).toBe(false);
+    const onTrade = vi.fn();
+    const col = chainColumns(() => 31, undefined, onTrade).find((c) => c.key === "trade");
+    if (!col?.render) throw new Error("trade column missing");
+    const row = {
+      label: "100C",
+      occ_symbol: "AAPL270115C00100000",
+      mid: { status: "ok", value: "1.10", source: "t", as_of: "2026-12-12" },
+      model: { status: "ok", value: "1.25", source: "t", as_of: "2026-12-12" },
+      gap: { status: "ok", value: "-0.15", source: "t", as_of: "2026-12-12" },
+    } as never;
+    const el = col.render(row) as { props: { onClick: () => void } };
+    el.props.onClick();
+    expect(onTrade).toHaveBeenCalledWith({
+      kind: "global",
+      code: "TRD",
+      query: "instrument=AAPL270115C00100000&side=BUY&price=1.10",
+    });
+  });
 });
 
 describe("ContractDetailView", () => {
@@ -79,12 +100,13 @@ describe("ContractDetailView", () => {
     variance_curves: { vs_spot: [], vs_vol: [], vs_days: [] },
   };
 
-  it("renders contract, greeks, n/a for missing values and unavailable curves", () => {
-    const html = renderToStaticMarkup(<ContractDetailView data={data} />);
+  it("renders contract, greeks, n/a for missing values, TRD button, and unavailable curves", () => {
+    const html = renderToStaticMarkup(<ContractDetailView data={data} onTrade={vi.fn()} />);
     expect(html).toContain("AAPL 2027-01-15 100 C");
     expect(html).toContain("Delta");
     expect(html).toContain("25.0%");
     expect(html).toContain("n/a");
+    expect(html).toContain("TRD");
     expect(html).toContain("Price and delta vs spot: unavailable");
   });
 });
