@@ -39,6 +39,7 @@ import psycopg
 from platform_data.provider import ErrorKind, Observation, ProviderError
 from platform_data.result import Err
 
+from app.market_symbols import SECTOR_SYMBOLS
 from app.worker.config import conninfo
 from app.worker.jobs import Job, TransientError, register, slot_key
 from app.worker.quality import record_flags
@@ -94,10 +95,11 @@ def load_universe(conn: psycopg.Connection, env: Mapping[str, str]) -> Universe:
                 i.id IN (SELECT DISTINCT instrument_id FROM pf.trades)
                 OR i.id IN (SELECT instrument_id FROM pf.watchlist)
                 OR i.display_symbol = ANY(%s)
+                OR i.kind IN ('index', 'crypto')
               )
             ORDER BY i.display_symbol
             """,
-            (benchmarks(env),),
+            (sorted(set(benchmarks(env)) | SECTOR_SYMBOLS),),
         )
         rows = [(int(r[0]), str(r[1]), str(r[2]).strip()) for r in cur.fetchall()]
     return Universe(rows)
