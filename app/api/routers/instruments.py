@@ -269,6 +269,27 @@ def _strips(session, ids: list[int]) -> dict[int, dict]:
                 "last_date": ts.date().isoformat(),
                 "change_pct": None,
             }
+    still_missing = [i for i in ids if i not in out]
+    if still_missing:
+        chain_quotes = session.execute(
+            text(
+                "SELECT DISTINCT ON (contract_id) contract_id, snapshot_ts, "
+                "COALESCE(last, CASE WHEN bid IS NOT NULL AND ask IS NOT NULL "
+                "THEN (bid + ask) / 2 END) AS price "
+                "FROM market.option_chain_snapshots "
+                "WHERE contract_id = ANY(:ids) "
+                "AND (last IS NOT NULL OR (bid IS NOT NULL AND ask IS NOT NULL)) "
+                "ORDER BY contract_id, snapshot_ts DESC"
+            ),
+            {"ids": still_missing},
+        ).all()
+        for iid, ts, price in chain_quotes:
+            if price is not None:
+                out[iid] = {
+                    "last": str(Decimal(price).quantize(Decimal("0.0001"))),
+                    "last_date": ts.date().isoformat(),
+                    "change_pct": None,
+                }
     return out
 
 
