@@ -14,6 +14,8 @@ export interface Prefs {
   /** Seconds between automatic refreshes; 0 = manual only. */
   refreshSeconds: (typeof REFRESH_SECONDS)[number];
   theme: (typeof THEMES)[number];
+  headerColor?: string;
+  textColor?: string;
 }
 
 export const DEFAULT_PREFS: Prefs = { timeZone: "America/Toronto", numberLocale: "en-US", baseCurrency: "CAD", refreshSeconds: 60, theme: "dark" };
@@ -30,6 +32,8 @@ export function normalizePrefs(raw: unknown): Prefs {
     baseCurrency: pick(BASE_CURRENCIES, r.baseCurrency, DEFAULT_PREFS.baseCurrency),
     refreshSeconds: pick(REFRESH_SECONDS, r.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
     theme: pick(THEMES, r.theme, DEFAULT_PREFS.theme),
+    headerColor: typeof r.headerColor === "string" && /^#[0-9a-fA-F]{6}$/.test(r.headerColor) ? r.headerColor : undefined,
+    textColor: typeof r.textColor === "string" && /^#[0-9a-fA-F]{6}$/.test(r.textColor) ? r.textColor : undefined,
   };
 }
 
@@ -52,6 +56,12 @@ export function savePrefs(p: Prefs): boolean {
   }
 }
 
-export function applyTheme(theme: Prefs["theme"]): void {
-  if (typeof document !== "undefined") document.documentElement.dataset.theme = theme;
+export function applyTheme(theme: Prefs["theme"], headerColor?: string, textColor?: string): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  if (headerColor) root.style.setProperty("--bg-context-block", headerColor);
+  else root.style.removeProperty("--bg-context-block");
+  if (textColor) root.style.setProperty("--text-primary", textColor);
+  else root.style.removeProperty("--text-primary");
 }

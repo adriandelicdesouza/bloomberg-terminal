@@ -76,7 +76,7 @@ export function SetPage() {
   const update = (patch: Partial<Prefs>) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
-    applyTheme(next.theme);
+    applyTheme(next.theme, next.headerColor, next.textColor);
     setMessage(savePrefs(next) ? "Preferences saved" : "Browser storage is unavailable");
   };
   const select = <T extends string>(label: string, field: number, value: T, options: readonly T[], onChange: (v: T) => void, text: (v: T) => string = (v) => v) => (
@@ -168,6 +168,33 @@ export function SetPage() {
             </NumberedRow>
             <NumberedRow n={25} label="Theme">
               <td>{select("Theme", 25, prefs.theme, THEMES, (v) => update({ theme: v }))}</td>
+            </NumberedRow>
+            <NumberedRow n={26} label="Header colour">
+              <td>
+                <input
+                  type="color"
+                  aria-label="Header colour"
+                  value={prefs.headerColor || "#FFA028"}
+                  onChange={(e) => update({ headerColor: e.target.value })}
+                />
+              </td>
+            </NumberedRow>
+            <NumberedRow n={27} label="Text colour">
+              <td>
+                <input
+                  type="color"
+                  aria-label="Text colour"
+                  value={prefs.textColor || "#E0E0E0"}
+                  onChange={(e) => update({ textColor: e.target.value })}
+                />
+              </td>
+            </NumberedRow>
+            <NumberedRow n={28} label="Reset colours">
+              <td>
+                <button type="button" onClick={() => update({ headerColor: undefined, textColor: undefined })}>
+                  Reset
+                </button>
+              </td>
             </NumberedRow>
           </tbody>
         </table>
