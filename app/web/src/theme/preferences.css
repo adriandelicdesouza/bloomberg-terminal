@@ -1,0 +1,64 @@
+/* Light theme and layout density/font-size overrides applied via data-* attributes on :root. */
+
+:root {
+  --layout-panel-gap: 8px;
+}
+
+[data-theme="light"] {
+  --bg-base: #F5F5F2;
+  --bg-panel-header: #D97706;
+  --bg-context-block: #D97706;
+  --bg-function-block: #B91C1C;
+  --bg-title-bar: #E7E5E0;
+  --bg-table-header: #E2E0DA;
+  --bg-tab: #E2E0DA;
+  --bg-tab-active: #C8C5BC;
+  --bg-input: #FFFFFF;
+  --bg-row-hover: #EAE8E2;
+  --bg-unavailable: #ECEAE4;
+  --bg-extrapolated: #D6D3CC;
+  --text-value: #111111;
+  --text-label: #B45309;
+  --text-link-hover: #92400E;
+  --text-on-amber: #000000;
+  --text-on-function: #FFFFFF;
+  --text-up: #15803D;
+  --text-down: #B91C1C;
+  --text-message: #B91C1C;
+  --text-warning: #A16207;
+  --text-secondary: #444444;
+  --text-action: #555555;
+  --text-muted: #666666;
+  --text-atm: #78350F;
+  --border-divider: #D1CFC7;
+  --border-panel: #C4C1B8;
+  --border-input: #A8A59C;
+  --border-focus: #D97706;
+  --chart-grid: #D1CFC7;
+  --chart-axis: #444444;
+  --chart-quote-dot: #111111;
+}
+
+[data-density="compact"] {
+  --line-height-base: 1.15;
+  --line-height-tight: 1.05;
+  --space-3: 2px;
+  --space-4: 4px;
+  --space-5: 6px;
+}
+
+[data-density="comfortable"] {
+  --line-height-base: 1.55;
+  --line-height-tight: 1.35;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+}
+
+[data-font-size="sm"] {
+  --font-size-md: 12px;
+}
+
+[data-font-size="lg"] {
+  --font-size-md: 14px;
+}
