@@ -445,9 +445,9 @@ OCC_RE = re.compile(r"^([A-Z]{1,6})\s*(\d{6})([CP])(\d{8})$")
 
 
 def parse_occ(q: str) -> tuple[str, dt.date, str, Decimal] | None:
-    """Split an OCC option symbol (e.g. ``NVDA270122C00250000``) into root, expiry, right, strike.
+    """Split an OCC symbol (NVDA270122C00250000) into root, expiry, right and strike.
 
-    The strike is the 8-digit field in thousandths of a dollar. Returns None for anything else.
+    The strike is the 8-digit field in thousandths of a dollar. Returns None otherwise.
     """
     m = OCC_RE.match(q.strip().upper())
     if m is None:
@@ -464,12 +464,11 @@ def parse_occ(q: str) -> tuple[str, dt.date, str, Decimal] | None:
 
 
 def _add_occ_option(session: Session, q: str) -> ResolveMatch | None:
-    """Create the option and its contract for an OCC symbol whose expiry is not stored yet.
+    """Create the option and contract for an OCC symbol whose expiry is not stored yet.
 
-    The contract is built from the symbol alone: no listing check is made against a quote
-    source, so its source is recorded as the symbol parse. Quotes stay unavailable until a
-    chain snapshot or mark refresh prices it. The underlying must already be a stored equity
-    or ETF; the root is never guessed into another asset class.
+    The contract comes from the symbol alone, with source occ_symbol_parse. No listing
+    check is made, so quotes stay unavailable until a snapshot or mark refresh runs.
+    The underlying must already be a stored equity or ETF.
     """
     parsed = parse_occ(q)
     if parsed is None:
@@ -477,7 +476,9 @@ def _add_occ_option(session: Session, q: str) -> ResolveMatch | None:
     root, expiry, right, strike = parsed
     underlying = session.scalar(
         select(Instrument)
-        .where(Instrument.kind.in_(["equity", "etf"]), Instrument.display_symbol == root)
+        .where(
+            Instrument.kind.in_(["equity", "etf"]), Instrument.display_symbol == root
+        )
         .limit(1)
     )
     if underlying is None:
