@@ -71,10 +71,12 @@ export interface ChainResponse {
   as_of?: string | null;
   delayed?: boolean;
   band_meta?: BandMeta | null;
+  arbitrage?: (Record<string, unknown>)[];
 }
 
 export interface ChainRow {
   contract_id: number;
+  occ_symbol: string;
   label: string;
   bid: OkVal | StaleVal | MissingVal;
   ask: OkVal | StaleVal | MissingVal;
@@ -192,6 +194,30 @@ export interface DiffRow {
   field: string;
   current: string | null;
   proposed: string | null;
+}
+
+export interface DisparitiesResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: DisparityRow[];
+  as_of?: string | null;
+}
+
+export interface DisparityRow {
+  contract_id: number;
+  symbol: string;
+  occ_symbol: string;
+  label: string;
+  expiry: string;
+  bid: OkVal | StaleVal | MissingVal;
+  ask: OkVal | StaleVal | MissingVal;
+  mid: OkVal | StaleVal | MissingVal;
+  model: OkVal | StaleVal | MissingVal;
+  gap: OkVal | StaleVal | MissingVal;
+  gap_pct: OkVal | StaleVal | MissingVal;
+  edge_over_spread: OkVal | StaleVal | MissingVal;
+  signal: OkVal | StaleVal | MissingVal;
+  actionable: boolean;
 }
 
 export interface DivEntry {
