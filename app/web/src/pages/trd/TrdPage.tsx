@@ -10,7 +10,7 @@ import { Banner, DataTable, FormField, Panel, type Column, type MenuItem, type P
 import { money, price, qty } from "../../format";
 import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
-import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
+import { useFieldNumbers, useQueryParam, useRowNumbers, useShellApi } from "../../shell/context";
 import { LOCAL_KEY_EVENT } from "../../shell/events";
 import type { Quote as QuoteValue, ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
@@ -250,6 +250,19 @@ export function emptyForm(today: string): TradeForm {
     style: "American",
     fee_per_contract: DEFAULT_FEE_PER_CONTRACT,
   };
+}
+
+/** Prefill TradeForm from URL query parameters (?instrument=...&side=BUY|SELL&price=...). */
+export function initialFormFromQuery(query: string, today: string): TradeForm {
+  const base = emptyForm(today);
+  const params = new URLSearchParams(query);
+  const side = params.get("side")?.trim().toUpperCase();
+  if (side === "BUY" || side === "SELL") base.side = side;
+  const instrument = params.get("instrument")?.trim();
+  if (instrument) base.instrument = instrument;
+  const price = params.get("price")?.trim();
+  if (price) base.price = price;
+  return base;
 }
 
 /** Client checks only the required price (no back-dated fill). Everything else is validated by the server. */
@@ -597,8 +610,10 @@ export function useDebounced<T>(value: T, ms: number): T {
 
 export function TrdPage() {
   const queryClient = useQueryClient();
+  const { route } = useShellApi();
+  const trdQuery = route.kind === "global" && route.code === "TRD" ? route.query : "";
   const today = torontoToday();
-  const [form, setForm] = useState<TradeForm>(() => emptyForm(today));
+  const [form, setForm] = useState<TradeForm>(() => initialFormFromQuery(trdQuery, today));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [booking, setBooking] = useState(false);
   const inFlight = useRef(false);
@@ -821,8 +836,8 @@ export function TrdPage() {
 
   const set = <K extends keyof TradeForm>(k: K, v: TradeForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const resolve = async () => {
-    const q = form.instrument.trim();
+  const resolve = async (overrideInstrument?: string) => {
+    const q = (overrideInstrument ?? form.instrument).trim();
     if (!q) return setResolved("");
     const seq = pickSeq.current;
     try {
@@ -852,6 +867,27 @@ export function TrdPage() {
       setResolved(e instanceof ApiError ? `Lookup failed: ${e.message}` : "Lookup unavailable");
     }
   };
+
+  const lastPrefillRef = useRef("");
+  useEffect(() => {
+    if (route.kind !== "global" || route.code !== "TRD") return;
+    const params = new URLSearchParams(route.query);
+    const inst = params.get("instrument")?.trim() ?? "";
+    if (!inst) return;
+    const side = params.get("side")?.trim().toUpperCase();
+    const px = params.get("price")?.trim() ?? "";
+    const key = `${inst}|${side ?? ""}|${px}`;
+    if (lastPrefillRef.current === key) return;
+    lastPrefillRef.current = key;
+    setForm((f) => ({
+      ...f,
+      instrument: inst,
+      ...(side === "BUY" || side === "SELL" ? { side } : {}),
+      ...(px ? { price: px } : {}),
+    }));
+    void resolve(inst);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when TRD query prefill fields change
+  }, [route.kind, route.kind === "global" ? route.code : "", route.query]);
 
   const invalidateTrades = () => Promise.all(["pf", "trades", "portfolio-summary"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 

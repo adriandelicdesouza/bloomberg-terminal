@@ -28,10 +28,10 @@ def _svi_vol(strike: float, forward: float, t: float) -> float:
 
 
 class _FakeExecuteResult:
-    def __init__(self, rows: list[tuple[object, object]]) -> None:
+    def __init__(self, rows: list[tuple[object, object, str]]) -> None:
         self._rows = rows
 
-    def all(self) -> list[tuple[object, object]]:
+    def all(self) -> list[tuple[object, object, str]]:
         return self._rows
 
 
@@ -41,7 +41,7 @@ class _FakeSession:
         *,
         last_ts: dt.datetime,
         fitted: object | None,
-        pairs: list[tuple[object, object]],
+        pairs: list[tuple[object, object, str]],
     ) -> None:
         self._scalars = [last_ts, fitted, len(pairs)]
         self._pairs = pairs
@@ -61,7 +61,7 @@ def _setup_chain_mocks(
     spot_row: object | None,
     surf: object | None,
     fitted: object | None,
-    pairs: list[tuple[object, object]],
+    pairs: list[tuple[object, object, str]],
 ) -> _FakeSession:
     monkeypatch.setattr(
         options_router,
@@ -142,7 +142,7 @@ def test_wide_spread_quote_computes_model_greeks_and_gap(
         spot_row=spot_row,
         surf=surf,
         fitted=fitted,
-        pairs=[(snap, contract)],
+        pairs=[(snap, contract, "TEST270122C00100000")],
     )
 
     body = options_router.chain(
@@ -157,6 +157,7 @@ def test_wide_spread_quote_computes_model_greeks_and_gap(
     assert body["status"] == "ok"
     assert len(body["rows"]) == 1
     row = body["rows"][0]
+    assert row["occ_symbol"] == "TEST270122C00100000"
     assert row["quote_status"]["value"].startswith("rejected:")
     assert row["iv"]["status"] == "unavailable"
     assert row["model"]["status"] == "ok"
@@ -216,7 +217,7 @@ def test_wide_spread_quote_american_crr_computes_model_greeks(
         spot_row=spot_row,
         surf=surf,
         fitted=fitted,
-        pairs=[(snap, contract)],
+        pairs=[(snap, contract, "TEST270122C00100000")],
     )
 
     body = options_router.chain(
@@ -283,7 +284,7 @@ def test_missing_surface_input_falls_back_to_price_daily_spot(
         spot_row=spot_row,
         surf=None,
         fitted=fitted,
-        pairs=[(snap, contract)],
+        pairs=[(snap, contract, "TEST270122C00100000")],
     )
 
     body = options_router.chain(
@@ -349,6 +350,7 @@ def test_chain_summary_includes_arbitrage_flags(
             SimpleNamespace(
                 instrument_id=201, strike=Decimal("95"), right="C", style="European"
             ),
+            "TEST270122C00095000",
         ),
         (
             SimpleNamespace(
@@ -357,6 +359,7 @@ def test_chain_summary_includes_arbitrage_flags(
             SimpleNamespace(
                 instrument_id=202, strike=Decimal("100"), right="C", style="European"
             ),
+            "TEST270122C00100000",
         ),
         (
             SimpleNamespace(
@@ -365,6 +368,7 @@ def test_chain_summary_includes_arbitrage_flags(
             SimpleNamespace(
                 instrument_id=203, strike=Decimal("100"), right="P", style="European"
             ),
+            "TEST270122P00100000",
         ),
     ]
     session = _setup_chain_mocks(

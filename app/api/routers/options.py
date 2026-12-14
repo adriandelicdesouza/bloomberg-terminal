@@ -99,6 +99,7 @@ class ExpiriesResponse(BaseModel):
 
 class ChainRow(BaseModel):
     contract_id: int
+    occ_symbol: str
     label: str
     bid: Val
     ask: Val
@@ -976,11 +977,12 @@ def chain(
 
     # Strike filtering happens in SQL, before the IV solve and the CRR tree.
     base = (
-        select(OptionChainSnapshot, OptionContract)
+        select(OptionChainSnapshot, OptionContract, Instrument.display_symbol)
         .join(
             OptionContract,
             OptionContract.instrument_id == OptionChainSnapshot.contract_id,
         )
+        .join(Instrument, Instrument.id == OptionContract.instrument_id)
         .where(
             OptionChainSnapshot.underlying_id == u.id,
             OptionChainSnapshot.snapshot_ts == last_ts,
@@ -1043,7 +1045,7 @@ def chain(
     put_mids: dict[float, float] = {}
     rejected = 0
     priced = 0
-    for snap, c in pairs:
+    for snap, c, occ_symbol in pairs:
         src = snap.source
         as_of = last_ts.isoformat()
         mid, reject = quote_reason(snap.bid, snap.ask)
@@ -1218,6 +1220,7 @@ def chain(
         rows.append(
             {
                 "contract_id": c.instrument_id,
+                "occ_symbol": occ_symbol,
                 "label": _label(c.strike, c.right),
                 "bid": ok(snap.bid, src, last_ts)
                 if snap.bid is not None
