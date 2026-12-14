@@ -175,10 +175,37 @@ def list_instruments(
     q: str | None = None,
     kind: str | None = None,
     limit: int = 200,
+    sellable_in: str | None = None,
 ) -> dict:
     """Browse or search securities. ``q`` matches the ticker or the name (the picker
-    on the trade form), and ``kind`` keeps one asset class."""
+    on the trade form), and ``kind`` keeps one asset class. When ``sellable_in``
+    names an account, only open long positions in that account are returned."""
+    held_qty: dict[int, Decimal] | None = None
+    if sellable_in is not None:
+        from portfolio.ledger import build_ledger
+
+        from app.api.db.models_pf import Account
+        from app.api.db.pf_loader import LoaderError, load_events
+
+        acct = session.scalar(select(Account).where(Account.name == sellable_in))
+        if acct is None:
+            return {"status": "ok", "items": []}
+        try:
+            events = load_events(session, acct.id)
+        except LoaderError:
+            return {"status": "ok", "items": []}
+        ledger = build_ledger(events)
+        held_qty = {
+            int(p.instrument): p.quantity
+            for p in ledger.positions
+            if p.direction == "long" and p.quantity > 0
+        }
+        if not held_qty:
+            return {"status": "ok", "items": []}
+
     stmt = select(Instrument)
+    if held_qty is not None:
+        stmt = stmt.where(Instrument.id.in_(list(held_qty.keys())))
     if q:
         tokens = [t for t in q.strip().split() if t]
         for tok in tokens:
@@ -211,6 +238,8 @@ def list_instruments(
         item.update(
             strips.get(i.id, {"last": None, "last_date": None, "change_pct": None})
         )
+        if held_qty is not None and i.id in held_qty:
+            item["held_qty"] = money(held_qty[i.id])
         items.append(item)
     return {"status": "ok", "items": items}
 
