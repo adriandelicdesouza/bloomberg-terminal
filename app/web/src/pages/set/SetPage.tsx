@@ -6,8 +6,28 @@ import { useState } from "react";
 import type { Health, WhoAmI } from "../../api/schema.gen";
 import { getJson, TOKEN_KEY } from "../../api/client";
 import { NumberedRow, Panel } from "../../design";
+import { THEME_COLOR_DEFAULTS } from "../../theme/presets";
 import { cssVar } from "../../theme/tokens";
-import { applyTheme, BASE_CURRENCIES, loadPrefs, NUMBER_LOCALES, savePrefs, THEMES, TIME_ZONES, REFRESH_SECONDS, type Prefs } from "./prefs";
+import {
+  ACCENT_PRESETS,
+  applyPrefs,
+  BASE_CURRENCIES,
+  DEFAULT_LAYOUT,
+  DENSITIES,
+  FONT_SIZES,
+  loadPrefs,
+  NUMBER_LOCALES,
+  PANEL_COLUMNS,
+  PANEL_GAPS,
+  PRESET_ACCENTS,
+  REFRESH_SECONDS,
+  savePrefs,
+  THEMES,
+  TIME_ZONES,
+  type ColorOverrides,
+  type LayoutPrefs,
+  type Prefs,
+} from "./prefs";
 
 declare const __BUILD_SHA__: string;
 declare const __BUILD_TIME__: string;
@@ -76,9 +96,36 @@ export function SetPage() {
   const update = (patch: Partial<Prefs>) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
-    applyTheme(next.theme);
+    applyPrefs(next);
     setMessage(savePrefs(next) ? "Preferences saved" : "Browser storage is unavailable");
   };
+  const updateColors = (patch: Partial<ColorOverrides>) => {
+    update({ colors: { ...prefs.colors, ...patch } });
+  };
+  const updateLayout = (patch: Partial<LayoutPrefs>) => {
+    update({ layout: { ...prefs.layout, ...patch } });
+  };
+  const resetColors = () => {
+    update({ accentPreset: "amber", colors: {} });
+  };
+  const resetLayout = () => {
+    update({ layout: { ...DEFAULT_LAYOUT } });
+  };
+  const activeAccent =
+    prefs.accentPreset === "custom" ? (prefs.colors.accent ?? PRESET_ACCENTS.amber) : PRESET_ACCENTS[prefs.accentPreset];
+  const colorPicker = (label: string, field: number, value: string, onChange: (hex: string) => void) => (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+      <input
+        type="color"
+        data-field={field}
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value.toUpperCase())}
+        style={{ background: cssVar("bg.input"), border: `1px solid ${cssVar("border.input")}`, width: "28px", height: "20px", padding: 0, cursor: "pointer" }}
+      />
+      <span style={{ color: cssVar("text.secondary") }}>{value}</span>
+    </span>
+  );
   const select = <T extends string>(label: string, field: number, value: T, options: readonly T[], onChange: (v: T) => void, text: (v: T) => string = (v) => v) => (
     <select
       data-field={field}
@@ -107,8 +154,13 @@ export function SetPage() {
   const apiVersion = health.data === undefined ? "loading" : health.data.status === "ok" ? health.data.value.version : `unavailable (${health.data.reason})`;
   const engineVersion = health.data === undefined ? "loading" : health.data.status === "ok" ? health.data.value.engine_version : `unavailable (${health.data.reason})`;
 
+  const containerStyle: React.CSSProperties =
+    prefs.layout.panelColumns === "auto"
+      ? { display: "flex", gap: "var(--layout-panel-gap, 8px)", flexWrap: "wrap", padding: "8px" }
+      : { display: "grid", gridTemplateColumns: `repeat(${prefs.layout.panelColumns}, minmax(0, 1fr))`, gap: "var(--layout-panel-gap, 8px)", padding: "8px" };
+
   return (
-    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "8px" }}>
+    <div style={containerStyle}>
       <Panel title="Write Access ▾">
         <table>
           <tbody>
@@ -169,6 +221,125 @@ export function SetPage() {
             <NumberedRow n={25} label="Theme">
               <td>{select("Theme", 25, prefs.theme, THEMES, (v) => update({ theme: v }))}</td>
             </NumberedRow>
+          </tbody>
+        </table>
+      </Panel>
+      <Panel title="Color Customization ▾">
+        <table>
+          <tbody>
+            <NumberedRow n={41} label="Accent preset">
+              <td>
+                {select(
+                  "Accent preset",
+                  41,
+                  prefs.accentPreset,
+                  ACCENT_PRESETS,
+                  (v) => update({ accentPreset: v, colors: v === "custom" ? prefs.colors : { ...prefs.colors, accent: undefined } }),
+                  (v) => ({ amber: "Amber (default)", green: "Terminal Green", cyan: "Ice Cyan", violet: "Violet", custom: "Custom" })[v],
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={42} label="Accent">
+              <td>
+                {colorPicker("Accent color", 42, activeAccent, (hex) =>
+                  update({ accentPreset: "custom", colors: { ...prefs.colors, accent: hex } }),
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={43} label="Background">
+              <td>
+                {colorPicker("Background color", 43, prefs.colors.bg ?? THEME_COLOR_DEFAULTS[prefs.theme].bg, (hex) =>
+                  updateColors({ bg: hex }),
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={44} label="Text">
+              <td>
+                {colorPicker("Text color", 44, prefs.colors.text ?? THEME_COLOR_DEFAULTS[prefs.theme].text, (hex) =>
+                  updateColors({ text: hex }),
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={45} label="Up / Down">
+              <td>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  {colorPicker("Up color", 45, prefs.colors.up ?? THEME_COLOR_DEFAULTS[prefs.theme].up, (hex) =>
+                    updateColors({ up: hex }),
+                  )}
+                  {colorPicker("Down color", 46, prefs.colors.down ?? THEME_COLOR_DEFAULTS[prefs.theme].down, (hex) =>
+                    updateColors({ down: hex }),
+                  )}
+                </span>
+              </td>
+            </NumberedRow>
+            <tr>
+              <td colSpan={2} style={{ padding: "4px 8px" }}>
+                <button type="button" data-field="47" data-cmd="47" onClick={resetColors}>
+                  47) Reset colors
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Panel>
+      <Panel title="Layout Customization ▾">
+        <table>
+          <tbody>
+            <NumberedRow n={51} label="Density">
+              <td>
+                {select(
+                  "Density",
+                  51,
+                  prefs.layout.density,
+                  DENSITIES,
+                  (v) => updateLayout({ density: v }),
+                  (v) => ({ compact: "Compact", normal: "Normal", comfortable: "Comfortable" })[v],
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={52} label="Font size">
+              <td>
+                {select(
+                  "Font size",
+                  52,
+                  prefs.layout.fontSize,
+                  FONT_SIZES,
+                  (v) => updateLayout({ fontSize: v }),
+                  (v) => ({ sm: "Small (12px)", md: "Medium (13px)", lg: "Large (14px)" })[v],
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={53} label="Panel gap">
+              <td>
+                {select(
+                  "Panel gap",
+                  53,
+                  prefs.layout.panelGap,
+                  PANEL_GAPS,
+                  (v) => updateLayout({ panelGap: v }),
+                  (v) => ({ tight: "Tight (4px)", normal: "Normal (8px)", wide: "Wide (16px)" })[v],
+                )}
+              </td>
+            </NumberedRow>
+            <NumberedRow n={54} label="Panel columns">
+              <td>
+                {select(
+                  "Panel columns",
+                  54,
+                  prefs.layout.panelColumns,
+                  PANEL_COLUMNS,
+                  (v) => updateLayout({ panelColumns: v }),
+                  (v) => ({ auto: "Auto (wrap)", "1": "1 column", "2": "2 columns", "3": "3 columns" })[v],
+                )}
+              </td>
+            </NumberedRow>
+            <tr>
+              <td colSpan={2} style={{ padding: "4px 8px" }}>
+                <button type="button" data-field="55" data-cmd="55" onClick={resetLayout}>
+                  55) Reset layout
+                </button>
+              </td>
+            </tr>
           </tbody>
         </table>
       </Panel>

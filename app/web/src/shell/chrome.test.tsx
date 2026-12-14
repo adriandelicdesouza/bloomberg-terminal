@@ -145,7 +145,7 @@ describe("SET page", () => {
     expect(html).toContain("11) Token");
     expect(html).toContain("12) Save");
     expect(html).toContain("13) Clear");
-    expect(html).not.toMatch(/<input[^>]*value="[^"]+"/);
+    expect(html).not.toMatch(/<input[^>]*type="password"[^>]*value="[^"]+"/);
   });
 });
 
