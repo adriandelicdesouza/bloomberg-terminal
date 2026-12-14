@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiFetch, getJson, READ_ONLY_MESSAGE, TOKEN_KEY } from "../../api/client";
 import type { Val } from "../../api/val";
 import { Banner, DataTable, FormField, Panel, type Column, type MenuItem, type PanelState } from "../../design";
-import { money, price, qty } from "../../format";
+import { compareDecimal, money, price, qty } from "../../format";
 import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
 import { useFieldNumbers, useQueryParam, useRowNumbers, useShellApi } from "../../shell/context";
@@ -265,11 +265,26 @@ export function initialFormFromQuery(query: string, today: string): TradeForm {
   return base;
 }
 
+/**
+ * Oversell guardrail for SELL: a quantity above the held long would flip the position short.
+ * This is a display and booking guard only; the ledger stays the authority on positions.
+ */
+export function oversellMessage(qtyText: string, heldQty: string | null | undefined): string | undefined {
+  const q = qtyText.trim();
+  const held = heldQty?.replace(/,/g, "") ?? "";
+  if (!/^\d+(\.\d+)?$/.test(q) || !/^\d+(\.\d+)?$/.test(held)) return undefined;
+  return compareDecimal(q, held) > 0 ? `Exceeds held quantity ${heldQty}: a sell above it would open a short` : undefined;
+}
+
 /** Client checks only the required price (no back-dated fill). Everything else is validated by the server. */
-export function clientErrors(f: TradeForm): FieldErrors {
+export function clientErrors(f: TradeForm, heldQty?: string | null): FieldErrors {
   const e: FieldErrors = {};
   if (f.side === "") e.side = "Choose BUY or SELL";
   if (f.price.trim() === "") e.price = "Price is required: enter the fill price";
+  if (f.side === "SELL") {
+    const over = oversellMessage(f.qty, heldQty);
+    if (over) e.qty = over;
+  }
   return e;
 }
 
@@ -416,6 +431,9 @@ export interface TradeFormViewProps {
   onResolve: () => void;
   /** Opens the security picker (the magnifier beside Security). Omit to hide it. */
   onOpenPicker?: () => void;
+  /** Held long quantity for a SELL (shown beside Qty, filled by Max). Null hides both. */
+  heldQty?: string | null;
+  onMax?: () => void;
   menu?: MenuItem[];
   /** True when the resolved security is an option: shows the contract fields. */
   isOption?: boolean;
@@ -443,7 +461,12 @@ export function TradeFormView(p: TradeFormViewProps) {
               🔍
             </button>
           )}
-          <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty} required />
+          <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty ?? oversellMessage(form.qty, p.heldQty)} required hint={p.heldQty ? `held ${p.heldQty}` : undefined} />
+          {p.heldQty != null && (
+            <button type="button" aria-label="Max quantity" title={`Fill the held quantity (${p.heldQty})`} disabled={disabled} onClick={p.onMax}>
+              Max
+            </button>
+          )}
           <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required hint={p.marketHint || undefined} />
           <FormField n={5} label="Take Profit" name="tp" type="decimal" value={form.tp} onChange={(v) => set("tp", v)} error={errors.tp} />
           <FormField n={6} label="Stop Loss" name="sl" type="decimal" value={form.sl} onChange={(v) => set("sl", v)} error={errors.sl} />
@@ -625,6 +648,8 @@ export function TrdPage() {
   const [bondInfo, setBondInfo] = useState<BondInfo | null>(null);
   const [cashInfo, setCashInfo] = useState<{ currency: string } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  /** Open long quantity in the chosen account, from the picker (SELL only). Null when unknown. */
+  const [heldQty, setHeldQty] = useState<string | null>(null);
   const pickSeq = useRef(0);
   const [marketHint, setMarketHint] = useState("");
   /** Autofill Price from the stored market quote. Only fills an empty price, so a typed price wins. */
@@ -733,6 +758,7 @@ export function TrdPage() {
     setFxPairInfo(null);
     setBondInfo(null);
     setCashInfo(null);
+    setHeldQty(s.held_qty ?? null);
     setResolved([s.name, s.currency, s.held_qty ? `held ${s.held_qty}` : ""].filter((part) => part).join(" · "));
     setPickerOpen(false);
     void fillMarket(s.id);
@@ -838,6 +864,7 @@ export function TrdPage() {
 
   const resolve = async (overrideInstrument?: string) => {
     const q = (overrideInstrument ?? form.instrument).trim();
+    setHeldQty(null);
     if (!q) return setResolved("");
     const seq = pickSeq.current;
     try {
@@ -893,7 +920,7 @@ export function TrdPage() {
 
   const book = async () => {
     if (inFlight.current || readOnly) return;
-    const errs = clientErrors({ ...form, fx_usd: fxValue });
+    const errs = clientErrors({ ...form, fx_usd: fxValue }, form.side === "SELL" ? heldQty : null);
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       setMessage(errs.price ?? "");
@@ -1011,6 +1038,8 @@ export function TrdPage() {
         onBook={() => void book()}
         onResolve={() => void resolve()}
         onOpenPicker={() => setPickerOpen(true)}
+        heldQty={form.side === "SELL" ? heldQty : null}
+        onMax={() => heldQty !== null && set("qty", heldQty)}
         menu={clearMenu}
         isOption={resolvedKind === "option"}
         fxPairInfo={fxPairInfo}
