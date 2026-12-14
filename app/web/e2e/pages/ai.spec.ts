@@ -119,6 +119,10 @@ test.describe("visual snapshot", () => {
     await page.clock.setFixedTime(new Date("2026-12-14T15:00:00-05:00"));
     await page.goto("/AI");
     await expect(page.locator('tr[data-row="11"]')).toBeVisible();
-    await expect(page).toHaveScreenshot("AI.png", { fullPage: true });
+    // The trading-session strip shows live session state; mask it.
+    await expect(page).toHaveScreenshot("AI.png", {
+      fullPage: true,
+      mask: [page.getByLabel("Trading sessions")],
+    });
   });
 });
