@@ -582,7 +582,7 @@ def quote_symbol(session, inst: Instrument) -> str:
     ).scalar()
     if stored:
         return stored
-    if inst.kind == "bond":
+    if getattr(inst, "kind", None) == "bond":
         bt = session.get(BondTerms, inst.id)
         src = inst.source
         inst_as_of = iso(inst.retrieved_at)
@@ -945,7 +945,7 @@ def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
             src,
             inst_as_of,
         )
-    if inst.kind == "bond":
+    if getattr(inst, "kind", None) == "bond":
         bt = session.get(BondTerms, inst.id)
         src = inst.source
         inst_as_of = iso(inst.retrieved_at)
