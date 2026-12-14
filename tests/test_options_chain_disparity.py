@@ -308,3 +308,92 @@ def test_missing_surface_input_falls_back_to_price_daily_spot(
     assert float(row["gap"]["value"]) == pytest.approx(0.0, abs=1e-4)
     for greek in ("delta", "gamma", "theta", "vega"):
         assert row[greek]["status"] == "ok", row[greek]
+
+
+def test_chain_summary_includes_arbitrage_flags(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Chain summary includes Parity/Vertical flags and exposes arbitrage list."""
+    today = dt.date.today()
+    expiry = today + dt.timedelta(days=DAYS)
+    now = dt.datetime.now(dt.UTC)
+    t = DAYS / 365
+    r_cont = math.log1p(float(RATE_PAR) / 100)
+    forward = SPOT * math.exp(r_cont * t)
+
+    spot_row = SimpleNamespace(
+        close=Decimal("100.00"),
+        source="test_close",
+        trade_date=today - dt.timedelta(days=1),
+    )
+    surf = SimpleNamespace(
+        forward=Decimal(f"{forward:.6f}"),
+        source="test_surf_in",
+        retrieved_at=now,
+    )
+    fitted = SimpleNamespace(
+        model="svi",
+        source="test_svi",
+        as_of_ts=now,
+        params={
+            "slices": [{"expiry_years": t, "params": dict(SVI), "forward": forward}]
+        },
+    )
+    # Build quotes at K=95 and K=100 with a call vertical inversion (C(100) > C(95))
+    # and a put-call parity violation at K=100.
+    pairs = [
+        (
+            SimpleNamespace(
+                bid=Decimal("4.95"), ask=Decimal("5.05"), source="test_chain"
+            ),
+            SimpleNamespace(
+                instrument_id=201, strike=Decimal("95"), right="C", style="European"
+            ),
+        ),
+        (
+            SimpleNamespace(
+                bid=Decimal("5.45"), ask=Decimal("5.55"), source="test_chain"
+            ),
+            SimpleNamespace(
+                instrument_id=202, strike=Decimal("100"), right="C", style="European"
+            ),
+        ),
+        (
+            SimpleNamespace(
+                bid=Decimal("2.95"), ask=Decimal("3.05"), source="test_chain"
+            ),
+            SimpleNamespace(
+                instrument_id=203, strike=Decimal("100"), right="P", style="European"
+            ),
+        ),
+    ]
+    session = _setup_chain_mocks(
+        monkeypatch,
+        today=today,
+        now=now,
+        spot_row=spot_row,
+        surf=surf,
+        fitted=fitted,
+        pairs=pairs,
+    )
+
+    body = options_router.chain(
+        id="TEST",
+        session=session,  # type: ignore[arg-type]
+        expiry=expiry,
+        side="both",
+        model="bs",
+        band="all",
+    )
+
+    assert body["status"] == "ok"
+    summary = {row["label"]: row["value"] for row in body["summary"]}
+    assert summary["Parity flags"]["status"] == "ok"
+    assert summary["Parity flags"]["value"] == "1"
+    assert summary["Parity flags"]["source"] == "derived from chain mids"
+    assert summary["Vertical flags"]["status"] == "ok"
+    assert summary["Vertical flags"]["value"] == "1"
+    assert summary["Vertical flags"]["source"] == "derived from chain mids"
+
+    types = {item["type"] for item in body["arbitrage"]}
+    assert types == {"put_call_parity", "vertical_monotonicity"}

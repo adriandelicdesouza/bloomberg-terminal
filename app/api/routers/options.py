@@ -22,6 +22,10 @@ from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import crr_price
 from options_platform.pricing.bsm import Greeks, bsm_greeks, bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
+from options_platform.surface.arbitrage import (
+    check_put_call_parity,
+    check_vertical_monotonicity,
+)
 from options_platform.surface.deamericanise import escrowed_spot
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
@@ -140,6 +144,7 @@ class ChainResponse(BaseModel):
     as_of: str | None = None
     delayed: bool = True
     band_meta: BandMeta | None = None
+    arbitrage: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ContractInfo(BaseModel):
@@ -465,6 +470,7 @@ def _chain_unavailable(
         "summary": [],
         "as_of": as_of.isoformat() if as_of else None,
         "delayed": True,
+        "arbitrage": [],
     }
 
 
@@ -751,6 +757,8 @@ def chain(
     rows: list[dict] = []
     gaps_call: list[Decimal] = []
     gaps_put: list[Decimal] = []
+    call_mids: dict[float, float] = {}
+    put_mids: dict[float, float] = {}
     rejected = 0
     priced = 0
     for snap, c in pairs:
@@ -759,6 +767,11 @@ def chain(
         mid, reject = quote_reason(snap.bid, snap.ask)
         if reject:
             rejected += 1
+        elif mid is not None:
+            if c.right == "C":
+                call_mids[float(c.strike)] = float(mid)
+            else:
+                put_mids[float(c.strike)] = float(mid)
         quote_status = ok(f"rejected: {reject}" if reject else "ok", src, last_ts)
         iv_val: dict
         greeks: dict[str, dict]
@@ -943,7 +956,58 @@ def chain(
                 "quote_status": quote_status,
             }
         )
-    summary = _summary(priced, rejected, gaps_call, gaps_put)
+    vertical_flags = check_vertical_monotonicity(
+        sorted(call_mids.items()), "C"
+    ) + check_vertical_monotonicity(sorted(put_mids.items()), "P")
+    chain_forward_px = (
+        float(surf.forward)
+        if surf is not None
+        else (
+            spot_px * math.exp(r_cont * t_float)
+            if spot_px is not None and r_cont is not None
+            else None
+        )
+    )
+    common_strikes = sorted(set(call_mids) & set(put_mids))
+    parity_pairs = [(k, call_mids[k], put_mids[k]) for k in common_strikes]
+    if chain_forward_px is not None and r_cont is not None and parity_pairs:
+        df = math.exp(-r_cont * t_float)
+        parity_flags = check_put_call_parity(parity_pairs, chain_forward_px, df)
+        parity_count: int | None = len(parity_flags)
+    else:
+        parity_flags = []
+        parity_count = None
+    arbitrage: list[dict[str, Any]] = [
+        {
+            "type": "put_call_parity",
+            "strike": f.strike,
+            "call_mid": f.call_mid,
+            "put_mid": f.put_mid,
+            "residual": f.residual,
+            "implied_forward": f.implied_forward,
+        }
+        for f in parity_flags
+    ] + [
+        {
+            "type": "vertical_monotonicity",
+            "right": f.right,
+            "low_strike": f.low_strike,
+            "high_strike": f.high_strike,
+            "low_mid": f.low_mid,
+            "high_mid": f.high_mid,
+            "violation": f.violation,
+        }
+        for f in vertical_flags
+    ]
+    summary = _summary(
+        priced,
+        rejected,
+        gaps_call,
+        gaps_put,
+        parity_count=parity_count,
+        vertical_count=len(vertical_flags),
+        last_ts=last_ts,
+    )
     return {
         "status": "ok",
         "reason": None,
@@ -953,6 +1017,7 @@ def chain(
         "as_of": last_ts.isoformat(),
         "delayed": True,
         "band_meta": band_meta,
+        "arbitrage": arbitrage,
     }
 
 
@@ -1211,7 +1276,14 @@ def contract_detail(
 
 
 def _summary(
-    priced: int, rejected: int, calls: list[Decimal], puts: list[Decimal]
+    priced: int,
+    rejected: int,
+    calls: list[Decimal],
+    puts: list[Decimal],
+    *,
+    parity_count: int | None = None,
+    vertical_count: int | None = None,
+    last_ts: dt.datetime | None = None,
 ) -> list[dict]:
     """Model vs market summary. Gap rows are unavailable with no model values."""
     all_gaps = [abs(g) for g in calls + puts]
@@ -1234,6 +1306,19 @@ def _summary(
     mean_puts = (
         ok(sum(puts) / len(puts), "derived from chain rows", None) if puts else none
     )
+    as_of_str = last_ts.isoformat() if last_ts is not None else None
+    parity_val = (
+        ok(parity_count, "derived from chain mids", last_ts)
+        if parity_count is not None
+        else missing(
+            "needs forward, rate curve, and matched call/put pairs", None, as_of_str
+        )
+    )
+    vertical_val = (
+        ok(vertical_count, "derived from chain mids", last_ts)
+        if vertical_count is not None
+        else missing("needs chain mids", None, as_of_str)
+    )
     return [
         {
             "label": "Contracts priced",
@@ -1247,6 +1332,8 @@ def _summary(
         {"label": "Mean gap calls", "value": mean_calls},
         {"label": "Mean gap puts", "value": mean_puts},
         {"label": "Max |gap|", "value": max_val},
+        {"label": "Parity flags", "value": parity_val},
+        {"label": "Vertical flags", "value": vertical_val},
     ]
 
 
