@@ -10,9 +10,15 @@ test.describe("visual snapshots", () => {
   for (const code of ["HELP", "PORT", "ALRT", "NEWS"]) {
     test(`${code} at 1440x900`, async ({ page }) => {
       await mockApi(page);
+      // The status bar shows the wall clock; freeze it so the baseline is stable.
+      await page.clock.setFixedTime(new Date("2026-12-14T15:00:00-05:00"));
       await page.goto(`/${code}`);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(page).toHaveScreenshot(`${code}.png`, { fullPage: true });
+      // The trading-session strip shows live session state; mask it.
+      await expect(page).toHaveScreenshot(`${code}.png`, {
+        fullPage: true,
+        mask: [page.getByLabel("Trading sessions")],
+      });
     });
   }
 });

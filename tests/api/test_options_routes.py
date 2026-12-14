@@ -183,8 +183,10 @@ def test_chain_ok_recovers_svi_implied_vols(client, session_factory, expiry):
     assert summary["Median |gap|"]["status"] == "ok"
     inputs = {i["label"]: i["value"] for i in body["inputs"]}
     assert float(inputs["Rate (curve to expiry)"]["value"]) == pytest.approx(RATE)
+    # Pricing aligns spot to the parity forward and uses zero carry (#632), so the
+    # carry shown is 0; the dividend yield is carried inside the stored forward.
     assert float(inputs["Dividends (yield, to expiry)"]["value"]) == pytest.approx(
-        DIVIDEND_YIELD, abs=1e-6
+        0.0, abs=1e-6
     )
     assert inputs["Model"]["status"] == "ok"
 
