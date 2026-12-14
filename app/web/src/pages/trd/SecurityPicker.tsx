@@ -13,6 +13,7 @@ export interface PickedSecurity {
   name: string;
   kind: string;
   currency: string;
+  held_qty?: string;
 }
 
 interface InstrumentItem {
@@ -25,6 +26,8 @@ interface InstrumentItem {
   last: string | null;
   last_date: string | null;
   change_pct: string | null;
+  /** Open long quantity in the selected account when filtering sellable positions. */
+  held_qty?: string;
 }
 
 interface InstrumentList {
@@ -63,6 +66,7 @@ function QuoteStrip({ item }: { item: InstrumentItem | undefined }) {
     <div aria-label="Quote" style={{ display: "flex", gap: "12px", flexWrap: "wrap", padding: "6px 8px", border: `1px solid ${cssVar("border.divider")}`, color: cssVar("text.value") }}>
       <span>{item.display_symbol}</span>
       <span>{item.native_currency}</span>
+      {item.held_qty && <span style={{ color: cssVar("text.label") }}>held {item.held_qty}</span>}
       <span>last {last}</span>
       <span style={{ color: changeColor(item.change_pct) }}>{formatChange(item.change_pct)}</span>
       <span style={{ color: cssVar("text.muted") }}>{item.last_date ? `close ${item.last_date}` : "no stored close"}</span>
@@ -70,7 +74,7 @@ function QuoteStrip({ item }: { item: InstrumentItem | undefined }) {
   );
 }
 
-export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity) => void; onClose: () => void }) {
+export function SecurityPicker({ onPick, onClose, sellAccount }: { onPick: (s: PickedSecurity) => void; onClose: () => void; sellAccount?: string }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
@@ -102,11 +106,12 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
 
   const q = query.trim();
   const list = useQuery({
-    queryKey: ["security-picker", q, kind],
+    queryKey: ["security-picker", q, kind, sellAccount ?? ""],
     queryFn: () => {
       const params = new URLSearchParams({ limit: "500" });
       if (q) params.set("q", q);
       if (kind) params.set("kind", kind);
+      if (sellAccount) params.set("sellable_in", sellAccount);
       return getJson<InstrumentList>(`/api/instruments?${params.toString()}`);
     },
   });
@@ -114,7 +119,14 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
   const items = list.data?.items ?? [];
 
   const pick = (item: InstrumentItem) =>
-    onPick({ id: item.id, ticker: item.display_symbol, name: item.name, kind: item.kind, currency: item.native_currency });
+    onPick({
+      id: item.id,
+      ticker: item.display_symbol,
+      name: item.name,
+      kind: item.kind,
+      currency: item.native_currency,
+      held_qty: item.held_qty,
+    });
 
   const createBond = async () => {
     const sym = bondForm.symbol.trim().toUpperCase();
@@ -258,7 +270,7 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
         style={{ background: cssVar("bg.base"), border: `1px solid ${cssVar("border.panel")}`, width: "min(640px, 92vw)", maxHeight: "80vh", display: "flex", flexDirection: "column", padding: "10px", gap: "8px" }}
       >
         <div id={titleId} style={{ color: cssVar("text.label") }}>
-          Find security
+          {sellAccount ? `Sellable securities (${sellAccount})` : "Find security"}
         </div>
         <div style={{ display: "flex", gap: "8px" }}>
           <input
@@ -282,38 +294,42 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateErr("");
-              setCreateMode((m) => (m === "bond" ? "" : "bond"));
-            }}
-            style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}
-          >
-            + Bond
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateErr("");
-              setCreateMode((m) => (m === "fx_pair" ? "" : "fx_pair"));
-            }}
-            style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}
-          >
-            + FX Pair
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateErr("");
-              setCreateMode((m) => (m === "cash" ? "" : "cash"));
-            }}
-            style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}
-          >
-            + Cash
-          </button>
+          {!sellAccount && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateErr("");
+                  setCreateMode((m) => (m === "bond" ? "" : "bond"));
+                }}
+                style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}
+              >
+                + Bond
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateErr("");
+                  setCreateMode((m) => (m === "fx_pair" ? "" : "fx_pair"));
+                }}
+                style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}
+              >
+                + FX Pair
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateErr("");
+                  setCreateMode((m) => (m === "cash" ? "" : "cash"));
+                }}
+                style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}
+              >
+                + Cash
+              </button>
+            </>
+          )}
         </div>
-        {createMode === "bond" && (
+        {!sellAccount && createMode === "bond" && (
           <div aria-label="Create bond" style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "8px", border: `1px solid ${cssVar("border.focus")}`, background: cssVar("bg.input") }}>
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
               <input aria-label="Bond symbol" placeholder="Symbol (e.g. UST10Y)" value={bondForm.symbol} onChange={(e) => setBondForm((f) => ({ ...f, symbol: e.target.value }))} style={{ ...fieldStyle, width: "120px" }} />
@@ -344,7 +360,7 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
             {createErr && <div style={{ color: cssVar("text.message"), fontSize: "0.9em" }}>{createErr}</div>}
           </div>
         )}
-        {createMode === "fx_pair" && (
+        {!sellAccount && createMode === "fx_pair" && (
           <div aria-label="Create FX pair" style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "8px", border: `1px solid ${cssVar("border.focus")}`, background: cssVar("bg.input") }}>
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
               <input aria-label="Base currency" placeholder="Base (EUR)" value={fxBase} onChange={(e) => setFxBase(e.target.value)} style={{ ...fieldStyle, width: "85px" }} />
@@ -362,7 +378,7 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
             {createErr && <div style={{ color: cssVar("text.message"), fontSize: "0.9em" }}>{createErr}</div>}
           </div>
         )}
-        {createMode === "cash" && (
+        {!sellAccount && createMode === "cash" && (
           <div aria-label="Create cash currency" style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "8px", border: `1px solid ${cssVar("border.focus")}`, background: cssVar("bg.input") }}>
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
               <input aria-label="Cash currency code" placeholder="Ccy (GBP)" value={cashCcy} onChange={(e) => setCashCcy(e.target.value)} style={{ ...fieldStyle, width: "85px" }} />
@@ -408,22 +424,26 @@ export function SecurityPicker({ onPick, onClose }: { onPick: (s: PickedSecurity
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</span>
               <span style={{ color: cssVar("text.muted") }}>{item.kind}</span>
               <span style={{ color: cssVar("text.muted") }}>{item.native_currency}</span>
-              <span style={{ textAlign: "right" }}>{item.last ?? "n/a"}</span>
-              <span style={{ textAlign: "right", color: changeColor(item.change_pct) }}>{formatChange(item.change_pct)}</span>
+              <span style={{ textAlign: "right" }}>{item.held_qty ? `qty ${item.held_qty}` : item.last ?? "n/a"}</span>
+              <span style={{ textAlign: "right", color: changeColor(item.change_pct) }}>{item.held_qty ? (item.last ?? "n/a") : formatChange(item.change_pct)}</span>
             </div>
           ))}
           {!list.isLoading && !list.isError && items.length === 0 && (
             <div style={{ padding: "8px", color: cssVar("text.muted"), display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-              <span>No securities match.</span>
-              <button type="button" onClick={() => setCreateMode("bond")} style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}>
-                + Create Bond
-              </button>
-              <button type="button" onClick={() => setCreateMode("fx_pair")} style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}>
-                + Create FX Pair
-              </button>
-              <button type="button" onClick={() => setCreateMode("cash")} style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}>
-                + Create Cash
-              </button>
+              <span>{sellAccount ? `No sellable positions in ${sellAccount}.` : "No securities match."}</span>
+              {!sellAccount && (
+                <>
+                  <button type="button" onClick={() => setCreateMode("bond")} style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}>
+                    + Create Bond
+                  </button>
+                  <button type="button" onClick={() => setCreateMode("fx_pair")} style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}>
+                    + Create FX Pair
+                  </button>
+                  <button type="button" onClick={() => setCreateMode("cash")} style={{ ...fieldStyle, cursor: "pointer", color: cssVar("text.label") }}>
+                    + Create Cash
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

@@ -718,7 +718,7 @@ export function TrdPage() {
     setFxPairInfo(null);
     setBondInfo(null);
     setCashInfo(null);
-    setResolved([s.name, s.currency].filter((part) => part).join(" · "));
+    setResolved([s.name, s.currency, s.held_qty ? `held ${s.held_qty}` : ""].filter((part) => part).join(" · "));
     setPickerOpen(false);
     void fillMarket(s.id);
     if (s.kind === "option") void fillContract(s.id);
@@ -981,7 +981,13 @@ export function TrdPage() {
         bondInfo={bondInfo}
         cashInfo={cashInfo}
       />
-      {pickerOpen && <SecurityPicker onPick={pick} onClose={() => setPickerOpen(false)} />}
+      {pickerOpen && (
+        <SecurityPicker
+          sellAccount={form.side === "SELL" ? form.account_id.trim() || DEFAULT_ACCOUNT : undefined}
+          onPick={pick}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
       <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />
       {selected && (
         <TradeDetailPanel
