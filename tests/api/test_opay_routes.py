@@ -247,9 +247,10 @@ def test_contracts_unknown_underlying_is_unavailable():
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_session] = lambda: _Empty()
-    value = (
+    body = (
         TestClient(app).get("/api/opay/contracts", params={"underlying": "ZZZZ"}).json()
     )
+    value = body["value"]
     assert value["status"] == "unavailable"
     assert value["items"] == []
 

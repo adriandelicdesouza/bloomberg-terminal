@@ -338,6 +338,10 @@ def quote(contract: str, session: SessionDep) -> dict:
 
 @router.get("/contracts")
 def contracts(underlying: str, session: SessionDep, limit: int = 300) -> dict:
+    return {"status": "ok", "value": _chain(underlying, session, limit)}
+
+
+def _chain(underlying: str, session: SessionDep, limit: int) -> dict:
     """Unexpired stored contracts for one underlying, from its latest chain snapshot.
 
     A mid appears only when the stored bid and ask pass the quote-lookup checks;
