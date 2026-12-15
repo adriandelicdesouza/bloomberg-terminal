@@ -464,6 +464,14 @@ export interface Ledger {
   as_of: string | null;
 }
 
+export interface LegIn {
+  kind: "call" | "put";
+  side: 1 | -1;
+  strike: string;
+  premium: string;
+  quantity: string;
+}
+
 export interface MarkIn {
   instrument_id: number;
   mark_date: string;
@@ -515,6 +523,12 @@ export interface OverviewBody {
   sectors: SectorRow[];
   indices_reason: string;
   sectors_reason: string;
+}
+
+export interface PayoffIn {
+  legs: LegIn[];
+  spot?: string | null;
+  points?: number;
 }
 
 export interface PortfolioSummary {
