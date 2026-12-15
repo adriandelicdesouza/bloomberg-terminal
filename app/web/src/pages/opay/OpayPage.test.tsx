@@ -10,6 +10,8 @@ import {
   toRequest,
 } from "./OpayPage";
 
+const BLANK = { spot: "", vol: "", days: "", rate: "" };
+
 describe("OPAY", () => {
   it("renders the leg form with one default leg and the calculate control", () => {
     const html = renderToStaticMarkup(<OpayPage />);
@@ -20,13 +22,16 @@ describe("OPAY", () => {
   });
 
   it("sends typed legs as numbers and leaves spot out when blank", () => {
-    expect(toRequest([EMPTY_LEG], "")).toEqual({
+    expect(toRequest([EMPTY_LEG], BLANK)).toEqual({
       legs: [
         { kind: "call", side: 1, strike: "50", premium: "0.70", quantity: "1" },
       ],
     });
     expect(
-      toRequest([{ ...EMPTY_LEG, side: -1, quantity: "2" }], "42.93"),
+      toRequest([{ ...EMPTY_LEG, side: -1, quantity: "2" }], {
+        ...BLANK,
+        spot: "42.93",
+      }),
     ).toEqual({
       legs: [
         {
