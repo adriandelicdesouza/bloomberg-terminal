@@ -153,3 +153,85 @@ def test_chart_points_match_rows_and_are_display_only():
 
 def _nearest_price(rows: list[dict], target: float) -> str:
     return min((r["price"] for r in rows), key=lambda p: abs(float(p) - target))
+
+
+def test_greeks_need_spot_vol_and_time():
+    body = {
+        "legs": [
+            {
+                "kind": "call",
+                "side": 1,
+                "strike": "50",
+                "premium": "0.70",
+                "quantity": "1",
+            }
+        ]
+    }
+    r = _client().post("/api/opay/payoff", json=body)
+    assert "greeks" not in r.json()["value"]
+    body.update(spot="50", vol="0.35", days=60, rate="0.04")
+    g = _client().post("/api/opay/payoff", json=body).json()["value"]["greeks"]
+    # At-the-money long call: delta a little above 0.5, vega positive, theta negative.
+    assert 0.5 < float(g["position"]["delta_shares"]) / 100 < 0.7
+    assert float(g["position"]["vega_usd_per_vol_pt"]) > 0
+    assert float(g["position"]["theta_usd_per_day"]) < 0
+
+
+def test_zero_days_skips_greeks():
+    body = {
+        "legs": [
+            {
+                "kind": "call",
+                "side": 1,
+                "strike": "50",
+                "premium": "0.70",
+                "quantity": "1",
+            }
+        ],
+        "spot": "50",
+        "vol": "0.35",
+        "days": 0,
+    }
+    value = _client().post("/api/opay/payoff", json=body).json()["value"]
+    assert "greeks" not in value
+
+
+def test_metrics_and_expected_move():
+    body = {
+        "legs": [
+            {
+                "kind": "call",
+                "side": 1,
+                "strike": "50",
+                "premium": "0.70",
+                "quantity": "1",
+            }
+        ],
+        "spot": "50",
+        "vol": "0.35",
+        "days": 365,
+    }
+    m = _client().post("/api/opay/payoff", json=body).json()["value"]["metrics"]
+    assert m["max_loss_usd_in_range"] == "-70.00"
+    assert m["profit_open_upside"] is True
+    # One sigma of a 50 stock at 35% vol over a year: 17.50 a share, 1750 a contract.
+    assert m["expected_move_1sd_per_share"] == "17.50"
+    assert m["expected_move_1sd_usd_per_contract"] == "1750.00"
+
+
+def test_quote_unknown_contract_is_unavailable():
+    from app.api.deps import get_session
+
+    class _Empty:
+        def scalar(self, *_a, **_k):
+            return None
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_session] = lambda: _Empty()
+    r = TestClient(app).get(
+        "/api/opay/quote", params={"contract": "MNST261218C00036250"}
+    )
+    value = r.json()["value"]
+    assert value["status"] == "unavailable"
+    assert "no option named" in value["reason"]

@@ -30,3 +30,9 @@ Rejected input shows the server's reason in `text.down`. An unreachable API show
 - The screen is a paper calculation. It does not book a trade or touch the ledger.
 - Premiums are what the user types. The screen does not fetch quotes.
 - Inputs travel as typed text. The route parses them with `Decimal`, so the browser never converts a decimal string to a number.
+
+## Analytics (added)
+
+- **Metrics** over the price range shown: max profit, max loss, reward to risk, whether profit is still rising at the top of the range, and the one-standard-deviation expected move (lognormal, from spot, vol and days).
+- **Greeks** per leg and for the position (Black-Scholes, European, no dividends). Needs stock price, vol and days; with zero days no Greeks are shown. Rate defaults to 0.
+- **Stored quote** lookup by OCC symbol (`GET /api/opay/quote`). It reads the latest stored chain snapshot and shows its bid, ask, last, IV, as-of date and source. It is always labelled delayed. Live quotes are not available on the free sources, so the page never shows one as live. If no valid two-sided quote is stored, the page says unavailable and gives the reason.

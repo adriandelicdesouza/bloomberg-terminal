@@ -27,8 +27,45 @@ export interface ChartPoint {
   y: number;
 }
 
+export interface Metrics {
+  max_profit_usd_in_range: string;
+  max_loss_usd_in_range: string;
+  reward_to_risk_in_range?: string;
+  profit_open_upside: boolean;
+  range_note: string;
+  expected_move_1sd_per_share?: string;
+  expected_move_1sd_usd_per_contract?: string;
+  expected_move_note?: string;
+}
+
+export interface GreekLeg {
+  kind: Kind;
+  side: "long" | "short";
+  strike: string;
+  delta: string;
+  gamma: string;
+  theta_per_day: string;
+  vega_per_vol_pt: string;
+}
+
+export interface Greeks {
+  legs: GreekLeg[];
+  position: {
+    delta_shares: string;
+    gamma_shares_per_dollar: string;
+    theta_usd_per_day: string;
+    vega_usd_per_vol_pt: string;
+  };
+  model: string;
+  vol_used: string;
+  days: number | null;
+  rate_note: string;
+}
+
 export interface PayoffValue {
   multiplier: number;
+  metrics: Metrics;
+  greeks?: Greeks;
   multiplier_source: string;
   net_premium_per_share: string;
   net_premium_usd: string;
@@ -50,7 +87,17 @@ export const EMPTY_LEG: Leg = {
 };
 
 /** Request body for the route. Values go as typed text; the server parses them with Decimal. */
-export function toRequest(legs: Leg[], spot: string) {
+export interface Inputs {
+  spot: string;
+  vol: string;
+  days: string;
+  rate: string;
+}
+
+export function toRequest(legs: Leg[], inputs: Inputs) {
+  const opt = (k: keyof Inputs, key: string) =>
+    inputs[k].trim() === "" ? {} : { [key]: inputs[k] };
+  const days = inputs.days.trim();
   return {
     legs: legs.map((l) => ({
       kind: l.kind,
@@ -59,7 +106,10 @@ export function toRequest(legs: Leg[], spot: string) {
       premium: l.premium,
       quantity: l.quantity,
     })),
-    ...(spot.trim() === "" ? {} : { spot }),
+    ...opt("spot", "spot"),
+    ...opt("vol", "vol"),
+    ...(days === "" ? {} : { days }),
+    ...opt("rate", "rate"),
   };
 }
 
@@ -82,9 +132,42 @@ export function plotPoints(
     .join(" ");
 }
 
+export interface QuoteValue {
+  status: "ok" | "unavailable";
+  reason?: string;
+  mid?: string;
+  as_of?: string;
+  source?: string;
+  terms?: {
+    symbol: string;
+    kind: string;
+    strike: string;
+    expiry: string;
+    label: string;
+  };
+  quote?: {
+    bid: string | null;
+    ask: string | null;
+    last: string | null;
+    iv: string | null;
+    as_of: string;
+    source: string;
+    retrieved_at: string;
+  };
+}
+
 export function OpayPage() {
   const [legs, setLegs] = useState<Leg[]>([EMPTY_LEG]);
-  const [spot, setSpot] = useState("");
+  const [inputs, setInputs] = useState<Inputs>({
+    spot: "",
+    vol: "",
+    days: "",
+    rate: "",
+  });
+  const [contract, setContract] = useState("");
+  const [quote, setQuote] = useState<QuoteValue | null>(null);
+  const setInput = (k: keyof Inputs, v: string) =>
+    setInputs((p) => ({ ...p, [k]: v }));
   const [result, setResult] = useState<PayoffValue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,7 +182,7 @@ export function OpayPage() {
       const res = await fetch("/api/opay/payoff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(toRequest(legs, spot)),
+        body: JSON.stringify(toRequest(legs, inputs)),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -117,6 +200,25 @@ export function OpayPage() {
   }
 
   const stepRows = result ? result.rows.filter((_, i) => i % 10 === 0) : [];
+
+  async function lookupQuote() {
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/opay/quote?contract=${encodeURIComponent(contract.trim())}`,
+      );
+      const body = await res.json();
+      if (!res.ok) {
+        setQuote(null);
+        setError(`Quote rejected: ${JSON.stringify(body.detail ?? body)}`);
+      } else {
+        setQuote(body.value as QuoteValue);
+      }
+    } catch {
+      setQuote(null);
+      setError("API unreachable");
+    }
+  }
 
   return (
     <Panel title="Option payoff at expiry (OPAY)" state={{ kind: "default" }}>
@@ -221,15 +323,31 @@ export function OpayPage() {
         >
           Add leg
         </button>
-        <label style={{ fontSize: 13 }}>
-          Stock price (optional){" "}
-          <input
-            value={spot}
-            onChange={(e) => setSpot(e.target.value)}
-            aria-label="Stock price"
-            style={{ width: 90 }}
-          />
-        </label>
+        {(["spot", "vol", "days", "rate"] as const).map((k) => (
+          <label key={k} style={{ fontSize: 13 }}>
+            {
+              {
+                spot: "Stock price",
+                vol: "Vol (0.35 = 35%)",
+                days: "Days to expiry",
+                rate: "Rate (0.04)",
+              }[k]
+            }{" "}
+            <input
+              value={inputs[k]}
+              onChange={(e) => setInput(k, e.target.value)}
+              aria-label={
+                {
+                  spot: "Stock price",
+                  vol: "Volatility",
+                  days: "Days to expiry",
+                  rate: "Rate",
+                }[k]
+              }
+              style={{ width: 90 }}
+            />
+          </label>
+        ))}
         <button type="button" onClick={calculate} disabled={busy}>
           Calculate
         </button>
@@ -250,6 +368,87 @@ export function OpayPage() {
               ? result.breakevens.join(", ")
               : "none in range"}
           </p>
+          <table style={{ borderCollapse: "collapse", marginTop: 8 }}>
+            <tbody>
+              <tr>
+                <th scope="row">Max profit in range (USD)</th>
+                <td>{result.metrics.max_profit_usd_in_range}</td>
+              </tr>
+              <tr>
+                <th scope="row">Max loss in range (USD)</th>
+                <td>{result.metrics.max_loss_usd_in_range}</td>
+              </tr>
+              {result.metrics.reward_to_risk_in_range !== undefined && (
+                <tr>
+                  <th scope="row">Reward to risk in range</th>
+                  <td>{result.metrics.reward_to_risk_in_range}</td>
+                </tr>
+              )}
+              <tr>
+                <th scope="row">Profit still rising at top of range</th>
+                <td>{result.metrics.profit_open_upside ? "yes" : "no"}</td>
+              </tr>
+              {result.metrics.expected_move_1sd_usd_per_contract !==
+                undefined && (
+                <tr>
+                  <th scope="row">
+                    Expected move, 1 sd (per share / per contract)
+                  </th>
+                  <td>
+                    {result.metrics.expected_move_1sd_per_share} /{" "}
+                    {result.metrics.expected_move_1sd_usd_per_contract} USD
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
+            {result.metrics.range_note}
+          </p>
+          {result.greeks && (
+            <div style={{ marginTop: 12 }}>
+              <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+                Greeks ({result.greeks.model}; vol {result.greeks.vol_used};{" "}
+                {result.greeks.rate_note})
+              </p>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead>
+                  <tr
+                    style={{
+                      color: "var(--text-secondary)",
+                      textAlign: "left",
+                    }}
+                  >
+                    <th scope="col">Leg</th>
+                    <th scope="col">Delta</th>
+                    <th scope="col">Gamma</th>
+                    <th scope="col">Theta / day</th>
+                    <th scope="col">Vega / vol pt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.greeks.legs.map((g, i) => (
+                    <tr key={i}>
+                      <td>
+                        {g.side} {g.kind} {g.strike}
+                      </td>
+                      <td>{g.delta}</td>
+                      <td>{g.gamma}</td>
+                      <td>{g.theta_per_day}</td>
+                      <td>{g.vega_per_vol_pt}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <th scope="row">Position (shares / USD)</th>
+                    <td>{result.greeks.position.delta_shares}</td>
+                    <td>{result.greeks.position.gamma_shares_per_dollar}</td>
+                    <td>{result.greeks.position.theta_usd_per_day}</td>
+                    <td>{result.greeks.position.vega_usd_per_vol_pt}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
           {result.profit_at_spot_usd !== undefined && (
             <p>
               Profit if the stock stays at your price:{" "}
@@ -302,6 +501,58 @@ export function OpayPage() {
           </p>
         </div>
       )}
+      <div
+        style={{
+          marginTop: 20,
+          borderTop: "1px solid var(--border-strong)",
+          paddingTop: 12,
+        }}
+      >
+        <p
+          style={{
+            fontSize: 13,
+            color: "var(--text-secondary)",
+            margin: "0 0 8px",
+          }}
+        >
+          Stored option quote (delayed snapshot from the chain feed, not live).
+          Enter an OCC symbol such as MNST261218C00036250.
+        </p>
+        <input
+          value={contract}
+          onChange={(e) => setContract(e.target.value)}
+          aria-label="Option symbol"
+          style={{ width: 240 }}
+        />{" "}
+        <button
+          type="button"
+          onClick={lookupQuote}
+          disabled={contract.trim() === ""}
+        >
+          Look up quote
+        </button>
+        {quote && (
+          <div style={{ marginTop: 8, fontSize: 14 }}>
+            {quote.status === "ok" && quote.quote ? (
+              <p>
+                Mid {quote.mid} (bid {quote.quote.bid}, ask {quote.quote.ask};
+                last {quote.quote.last ?? "none"}; IV {quote.quote.iv ?? "none"}
+                ). As of {quote.quote.as_of}, source {quote.quote.source},
+                retrieved {quote.quote.retrieved_at}.
+              </p>
+            ) : (
+              <p>Unavailable: {quote.reason}</p>
+            )}
+            {quote.terms && (
+              <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                {quote.terms.symbol}: {quote.terms.kind}, strike{" "}
+                {quote.terms.strike}, expiry {quote.terms.expiry}.{" "}
+                {quote.terms.label}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }

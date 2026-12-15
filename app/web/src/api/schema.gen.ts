@@ -528,6 +528,9 @@ export interface OverviewBody {
 export interface PayoffIn {
   legs: LegIn[];
   spot?: string | null;
+  vol?: string | null;
+  days?: number | null;
+  rate?: string;
   points?: number;
 }
 
