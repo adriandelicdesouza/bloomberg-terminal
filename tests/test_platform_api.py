@@ -1013,7 +1013,10 @@ def test_market_overview_movers_from_stored_closes(client, session_factory):
     body = client.get("/api/market/overview").json()
     assert body["status"] == "ok"
     value = body["value"]
-    assert value["indices"] == [] and value["sectors"] == []
+    # Seeded index and sector rows with no stored closes say why, row by row.
+    assert len(value["indices"]) == 4 and len(value["sectors"]) == 11
+    assert all(r["last"]["status"] == "unavailable" for r in value["indices"])
+    assert all(r["chg_pct"]["status"] == "unavailable" for r in value["sectors"])
     assert value["indices_reason"]
     movers = {m["symbol"]: m for m in value["movers"]}
     assert movers["MUP"]["kind"] == "gainer"
@@ -1021,6 +1024,58 @@ def test_market_overview_movers_from_stored_closes(client, session_factory):
     assert movers["MDN"]["kind"] == "loser"
     assert movers["MDN"]["chg_pct"]["value"] == "-10.00"
     assert [m["symbol"] for m in value["movers"]][0] == "MUP"
+    _clear_views(session_factory)
+
+
+@needs_db
+def test_market_overview_indices_and_sectors_from_stored_closes(
+    client, session_factory
+):
+    from app.api.db.models_market import PriceDaily
+    from app.api.db.models_ref import Instrument
+
+    _clear_views(session_factory)
+    with session_factory() as s:
+        rows = []
+        # S&P 500: two closes, so a change. NASDAQ: one close, so the change says why.
+        for symbol, closes in (
+            ("^GSPC", (("5000", 4), ("5100", 5))),
+            ("^IXIC", (("17000", 5),)),
+            ("XLK", (("200", 4), ("202", 5))),
+        ):
+            inst = s.query(Instrument).filter_by(display_symbol=symbol).one()
+            for close, day in closes:
+                rows.append(
+                    PriceDaily(
+                        instrument_id=inst.id,
+                        trade_date=dt.date(2026, 12, day),
+                        close=Decimal(close),
+                        currency="USD",
+                        source="yfinance",
+                    )
+                )
+        s.add_all(rows)
+        s.commit()
+    value = client.get("/api/market/overview").json()["value"]
+    indices = {r["name"]: r for r in value["indices"]}
+    spx = indices["S&P 500"]
+    assert spx["last"]["status"] == "ok" and spx["last"]["value"] == "5100"
+    assert spx["last"]["source"] == "yfinance"
+    assert spx["last"]["as_of"].startswith("2026-12-05")
+    assert spx["chg_pct"]["value"] == "2.00"
+    nasdaq = indices["NASDAQ Composite"]
+    assert nasdaq["last"]["value"] == "17000"
+    assert nasdaq["chg_pct"]["status"] == "unavailable"
+    assert "two daily closes" in nasdaq["chg_pct"]["reason"]
+    tsx = indices["S&P/TSX Composite"]
+    assert tsx["last"]["status"] == "unavailable" and tsx["last"]["reason"]
+    sectors = {r["name"]: r for r in value["sectors"]}
+    tech = sectors["Technology (XLK)"]
+    assert tech["chg_pct"]["value"] == "1.00"
+    # Sector ETFs are sector rows, not movers; the index is not a mover either.
+    mover_symbols = {m["symbol"] for m in value["movers"]}
+    assert "XLK" not in mover_symbols and "^GSPC" not in mover_symbols
+    assert value["indices_reason"] == "" and value["sectors_reason"] == ""
     _clear_views(session_factory)
 
 

@@ -69,7 +69,8 @@ class Instrument(_Provenance, Base):
     __tablename__ = "instruments"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('equity', 'etf', 'option', 'bond', 'fx_pair', 'cash')",
+            "kind IN ('equity', 'etf', 'option', 'bond', 'fx_pair', 'cash', "
+            "'index', 'crypto')",
             name="ck_instruments_kind",
         ),
         Index("ix_ref_instruments_display_symbol", "display_symbol"),
