@@ -156,7 +156,53 @@ export interface QuoteValue {
   };
 }
 
+export interface ChainItem {
+  symbol: string;
+  kind: Kind;
+  strike: string;
+  expiry: string;
+  days: number;
+  mid: string | null;
+  mid_reason: string | null;
+  iv: string | null;
+  as_of: string;
+  source: string;
+}
+
+export interface ChainValue {
+  status: "ok" | "unavailable";
+  reason?: string;
+  underlying?: string;
+  as_of?: string;
+  delayed?: boolean;
+  items: ChainItem[];
+}
+
+/** Fills one leg from a stored contract. The server supplies every value; nothing is computed here. */
+export function legFromItem(item: ChainItem): {
+  leg: Leg;
+  inputs: Partial<Inputs>;
+} {
+  return {
+    leg: {
+      kind: item.kind,
+      side: 1,
+      strike: item.strike,
+      premium: item.mid ?? "",
+      quantity: "1",
+    },
+    inputs: {
+      days: String(item.days),
+      vol: item.iv ?? "",
+    },
+  };
+}
+
 export function OpayPage() {
+  const [underlying, setUnderlying] = useState("");
+  const [chain, setChain] = useState<ChainValue | null>(null);
+  const [pick, setPick] = useState("");
+
   const [legs, setLegs] = useState<Leg[]>([EMPTY_LEG]);
   const [inputs, setInputs] = useState<Inputs>({
     spot: "",
@@ -197,6 +243,37 @@ export function OpayPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function loadChain() {
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/opay/contracts?underlying=${encodeURIComponent(underlying.trim())}`,
+      );
+      const body = await res.json();
+      if (!res.ok) {
+        setChain(null);
+        setError(`Chain rejected: ${JSON.stringify(body.detail ?? body)}`);
+      } else {
+        setChain(body.value as ChainValue);
+        setPick("");
+      }
+    } catch {
+      setChain(null);
+      setError("API unreachable");
+    }
+  }
+
+  function useContract() {
+    const item = chain?.items.find((c) => c.symbol === pick);
+    if (!item) return;
+    const { leg, inputs: fill } = legFromItem(item);
+    setLegs((prev) => {
+      if (prev.length < MAX_LEGS) return [...prev, leg];
+      return prev.map((l, j) => (j === prev.length - 1 ? leg : l));
+    });
+    setInputs((p) => ({ ...p, ...fill }));
   }
 
   const stepRows = result ? result.rows.filter((_, i) => i % 10 === 0) : [];
@@ -351,6 +428,74 @@ export function OpayPage() {
         <button type="button" onClick={calculate} disabled={busy}>
           Calculate
         </button>
+      </div>
+      <div
+        style={{
+          marginTop: 16,
+          borderTop: "1px solid var(--border-strong)",
+          paddingTop: 12,
+        }}
+      >
+        <p
+          style={{
+            fontSize: 13,
+            color: "var(--text-secondary)",
+            margin: "0 0 8px",
+          }}
+        >
+          Pick a stored contract. Strike, type, mid, days and IV fill the leg;
+          the snapshot is delayed.
+        </p>
+        <label style={{ fontSize: 13 }}>
+          Underlying{" "}
+          <input
+            value={underlying}
+            onChange={(e) => setUnderlying(e.target.value)}
+            aria-label="Underlying"
+            style={{ width: 90 }}
+          />
+        </label>{" "}
+        <button
+          type="button"
+          onClick={loadChain}
+          disabled={underlying.trim() === ""}
+        >
+          Load chain
+        </button>
+        {chain && chain.status === "unavailable" && (
+          <p style={{ fontSize: 13 }}>Unavailable: {chain.reason}</p>
+        )}
+        {chain && chain.status === "ok" && (
+          <div
+            style={{
+              marginTop: 8,
+              display: "flex",
+              gap: 8,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <select
+              value={pick}
+              onChange={(e) => setPick(e.target.value)}
+              aria-label="Stored contract"
+            >
+              <option value="">Choose a contract</option>
+              {chain.items.map((c) => (
+                <option key={c.symbol} value={c.symbol}>
+                  {c.symbol} · {c.kind} {c.strike} · {c.expiry} ({c.days}d) ·
+                  mid {c.mid ?? "unavailable"}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={useContract} disabled={pick === ""}>
+              Use in leg
+            </button>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              Snapshot {chain.as_of}, delayed
+            </span>
+          </div>
+        )}
       </div>
       {error && (
         <p style={{ color: "var(--text-danger)", fontSize: 13 }}>{error}</p>

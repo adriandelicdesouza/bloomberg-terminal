@@ -235,3 +235,20 @@ def test_quote_unknown_contract_is_unavailable():
     value = r.json()["value"]
     assert value["status"] == "unavailable"
     assert "no option named" in value["reason"]
+
+
+def test_contracts_unknown_underlying_is_unavailable():
+    from app.api.deps import get_session
+
+    class _Empty:
+        def scalar(self, *_a, **_k):
+            return None
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_session] = lambda: _Empty()
+    value = (
+        TestClient(app).get("/api/opay/contracts", params={"underlying": "ZZZZ"}).json()
+    )
+    assert value["status"] == "unavailable"
+    assert value["items"] == []

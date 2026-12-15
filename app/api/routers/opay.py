@@ -324,3 +324,86 @@ def quote(contract: str, session: SessionDep) -> dict:
         "value": _quote_value(symbol, session),
         "checked_at": dt.datetime.now(dt.UTC).isoformat(),
     }
+
+
+@router.get("/contracts")
+def contracts(underlying: str, session: SessionDep, limit: int = 300) -> dict:
+    """Unexpired stored contracts for one underlying, from its latest chain snapshot.
+
+    A mid appears only when the stored bid and ask pass the quote-lookup checks;
+    otherwise it is null with the reason.
+    """
+    symbol = underlying.strip().upper()
+    if not symbol or len(symbol) > 20:
+        raise HTTPException(
+            422, {"code": "bad_underlying", "detail": "give an underlying ticker"}
+        )
+    limit = max(1, min(limit, 1000))
+    und = session.scalar(
+        select(Instrument).where(
+            Instrument.display_symbol == symbol, Instrument.kind == "equity"
+        )
+    )
+    today = dt.datetime.now(dt.UTC).date()
+    if und is None:
+        return {
+            "status": "unavailable",
+            "reason": f"no equity named {symbol} is stored",
+            "items": [],
+        }
+    last_ts = session.scalar(
+        select(OptionChainSnapshot.snapshot_ts)
+        .where(OptionChainSnapshot.underlying_id == und.id)
+        .order_by(OptionChainSnapshot.snapshot_ts.desc())
+        .limit(1)
+    )
+    if last_ts is None:
+        return {
+            "status": "unavailable",
+            "reason": "no option chain stored for this underlying",
+            "items": [],
+        }
+    pairs = session.execute(
+        select(OptionChainSnapshot, OptionContract, Instrument.display_symbol)
+        .join(
+            OptionContract,
+            OptionContract.instrument_id == OptionChainSnapshot.contract_id,
+        )
+        .join(Instrument, Instrument.id == OptionContract.instrument_id)
+        .where(
+            OptionChainSnapshot.underlying_id == und.id,
+            OptionChainSnapshot.snapshot_ts == last_ts,
+            OptionContract.expiry > today,
+        )
+        .order_by(OptionContract.expiry, OptionContract.strike, OptionContract.right)
+        .limit(limit)
+    ).all()
+    items = []
+    for snap, oc, occ in pairs:
+        mid, reason = two_sided_mid(
+            None if snap.bid is None else float(snap.bid),
+            None if snap.ask is None else float(snap.ask),
+        )
+        items.append(
+            {
+                "symbol": occ,
+                "kind": "call" if oc.right == "C" else "put",
+                "strike": str(oc.strike.normalize()),
+                "expiry": oc.expiry.isoformat(),
+                "days": (oc.expiry - today).days,
+                "mid": None if mid is None else _money(mid),
+                "mid_reason": reason,
+                "iv": None
+                if snap.iv_vendor is None
+                else str(snap.iv_vendor.normalize()),
+                "as_of": last_ts.date().isoformat(),
+                "source": snap.source,
+            }
+        )
+    return {
+        "status": "ok",
+        "underlying": symbol,
+        "as_of": last_ts.isoformat(),
+        "delayed": True,
+        "items": items,
+    }
