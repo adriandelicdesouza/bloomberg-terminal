@@ -135,12 +135,12 @@ export function OpayPage() {
       >
         <thead>
           <tr style={{ color: "var(--text-secondary)", textAlign: "left" }}>
-            <th>Type</th>
-            <th>Side</th>
-            <th>Strike</th>
-            <th>Premium / share</th>
-            <th>Contracts</th>
-            <th />
+            <th scope="col">Type</th>
+            <th scope="col">Side</th>
+            <th scope="col">Strike</th>
+            <th scope="col">Premium / share</th>
+            <th scope="col">Contracts</th>
+            <th scope="col" />
           </tr>
         </thead>
         <tbody>
@@ -282,9 +282,9 @@ export function OpayPage() {
           >
             <thead>
               <tr style={{ color: "var(--text-secondary)", textAlign: "left" }}>
-                <th>Stock price</th>
-                <th>Intrinsic USD</th>
-                <th>Profit USD</th>
+                <th scope="col">Stock price</th>
+                <th scope="col">Intrinsic USD</th>
+                <th scope="col">Profit USD</th>
               </tr>
             </thead>
             <tbody>
