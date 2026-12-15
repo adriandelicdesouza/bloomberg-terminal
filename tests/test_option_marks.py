@@ -195,3 +195,16 @@ def test_pf_overview_applies_option_multiplier_and_snapshot_fallback(monkeypatch
     # 2 contracts * $12.50 * 100 multiplier = $2,500.00
     assert Decimal(pos["market_value_usd"]) == Decimal("2500.00")
     assert Decimal(pos["unrealized_usd"]) == Decimal("500.00")
+
+
+def test_mark_option_ignores_zeroed_iv_on_rejected_quote(monkeypatch):
+    # Dead chain: zero bid/ask and vendor IV 0.00001. That IV must not price the mark.
+    oc, inst, underlying, snap, today = _sample_objects(
+        bid=Decimal("0"), ask=Decimal("0"), iv=Decimal("0.00001")
+    )
+    sess = _FakeSession(oc=oc, inst=inst, underlying=underlying, snap=snap)
+    monkeypatch.setattr(option_marks, "_underlying_spot", lambda *_: 245.0)
+    monkeypatch.setattr(option_marks, "_rate_for", lambda *_: 0.04)
+
+    res = option_marks.mark_option_from_snapshot(sess, 51, as_of=today)
+    assert res is None
