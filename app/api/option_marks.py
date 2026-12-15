@@ -37,6 +37,10 @@ from app.api.db.models_market import Mark, OptionChainSnapshot, PriceDaily, Yiel
 from app.api.db.models_ref import Instrument, OptionContract
 
 TZ = ZoneInfo("America/Toronto")
+
+# Smallest implied vol accepted from a vendor snapshot. Dead chains come through with
+# IV 0.00001; such an IV must not price a rejected quote.
+MIN_IV = 0.001
 CURVE_ID = "UST_PAR"
 RETRY_AFTER_S = 600.0
 _failed_fetches: dict[int, float] = {}
@@ -167,20 +171,24 @@ def mark_option_from_snapshot(
     # Last accepted IV for model fallback when the quote is rejected.
     iv_snap = (
         snap
-        if snap.iv_vendor is not None and snap.iv_vendor > 0
+        if snap.iv_vendor is not None and snap.iv_vendor >= MIN_IV
         else session.scalar(
             select(OptionChainSnapshot)
             .where(
                 OptionChainSnapshot.contract_id == contract_id,
                 OptionChainSnapshot.iv_vendor.is_not(None),
-                OptionChainSnapshot.iv_vendor > 0,
+                OptionChainSnapshot.iv_vendor >= MIN_IV,
             )
             .order_by(OptionChainSnapshot.snapshot_ts.desc())
             .limit(1)
         )
     )
     last_iv = (
-        float(iv_snap.iv_vendor) if iv_snap is not None and iv_snap.iv_vendor else None
+        float(iv_snap.iv_vendor)
+        if iv_snap is not None
+        and iv_snap.iv_vendor is not None
+        and iv_snap.iv_vendor >= MIN_IV
+        else None
     )
     last_iv_date = (
         iv_snap.snapshot_ts.astimezone(TZ).date() if iv_snap is not None else None
