@@ -252,3 +252,15 @@ def test_contracts_unknown_underlying_is_unavailable():
     )
     assert value["status"] == "unavailable"
     assert value["items"] == []
+
+
+def test_plausible_iv_rejects_out_of_range_values():
+    from decimal import Decimal
+
+    from app.api.routers.opay import _plausible_iv
+
+    assert _plausible_iv(Decimal("0.35")) == "0.35"
+    assert _plausible_iv(Decimal("10.398441")) is None
+    assert _plausible_iv(Decimal("0")) is None
+    assert _plausible_iv(Decimal("-0.2")) is None
+    assert _plausible_iv(None) is None

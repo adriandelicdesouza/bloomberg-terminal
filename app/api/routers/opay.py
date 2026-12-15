@@ -43,6 +43,16 @@ DAYS_PER_YEAR = 365.0
 RATE_NOTE = "risk-free rate taken as 0 unless given; no dividends"
 
 
+# Vendor IV above 500%, or not above zero, is not a usable vol: show it as missing.
+MAX_PLAUSIBLE_IV = Decimal("5")
+
+
+def _plausible_iv(iv: Decimal | None) -> str | None:
+    if iv is None or not iv.is_finite() or iv <= 0 or iv > MAX_PLAUSIBLE_IV:
+        return None
+    return str(iv.normalize())
+
+
 class LegIn(BaseModel):
     kind: Literal["call", "put"]
     side: Literal[1, -1]  # 1 = long (bought), -1 = short (sold)
@@ -285,7 +295,7 @@ def _quote_value(contract: str, session: Session) -> dict:
         "bid": None if snap.bid is None else str(snap.bid.normalize()),
         "ask": None if snap.ask is None else str(snap.ask.normalize()),
         "last": None if snap.last is None else str(snap.last.normalize()),
-        "iv": None if snap.iv_vendor is None else str(snap.iv_vendor.normalize()),
+        "iv": _plausible_iv(snap.iv_vendor),
         "as_of": snap_date,
         "source": snap.source,
         "retrieved_at": snap.retrieved_at.isoformat(),
@@ -393,9 +403,7 @@ def contracts(underlying: str, session: SessionDep, limit: int = 300) -> dict:
                 "days": (oc.expiry - today).days,
                 "mid": None if mid is None else _money(mid),
                 "mid_reason": reason,
-                "iv": None
-                if snap.iv_vendor is None
-                else str(snap.iv_vendor.normalize()),
+                "iv": _plausible_iv(snap.iv_vendor),
                 "as_of": last_ts.date().isoformat(),
                 "source": snap.source,
             }
