@@ -9,6 +9,7 @@ import {
   plotPoints,
   toRequest,
 } from "./OpayPage";
+import { legFromItem } from "./OpayPage";
 
 const BLANK = { spot: "", vol: "", days: "", rate: "" };
 
@@ -57,5 +58,47 @@ describe("OPAY", () => {
     ];
     expect(plotPoints(points, 400, 160)).toBe("0.0,160.0 400.0,0.0");
     expect(plotPoints(points.slice(0, 1), 400, 160)).toBe("");
+  });
+});
+
+describe("legFromItem", () => {
+  it("fills a leg from a stored contract without arithmetic", () => {
+    const out = legFromItem({
+      symbol: "MNST261218C00050000",
+      kind: "call",
+      strike: "50",
+      expiry: "2026-12-18",
+      days: 3,
+      mid: "1.25",
+      mid_reason: null,
+      iv: "0.35",
+      as_of: "2026-12-15",
+      source: "chain",
+    });
+    expect(out.leg).toEqual({
+      kind: "call",
+      side: 1,
+      strike: "50",
+      premium: "1.25",
+      quantity: "1",
+    });
+    expect(out.inputs).toEqual({ days: "3", vol: "0.35" });
+  });
+
+  it("leaves premium blank when no valid mid is stored", () => {
+    const out = legFromItem({
+      symbol: "X",
+      kind: "put",
+      strike: "40",
+      expiry: "2026-12-18",
+      days: 3,
+      mid: null,
+      mid_reason: "zero bid or ask",
+      iv: null,
+      as_of: "2026-12-15",
+      source: "chain",
+    });
+    expect(out.leg.premium).toBe("");
+    expect(out.inputs.vol).toBe("");
   });
 });
