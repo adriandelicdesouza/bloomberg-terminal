@@ -388,6 +388,14 @@ export const CODES: CodeEntry[] = [
     help: "Jobs and data health",
     page: lazy(() => import("../pages/jobs/JobsPage").then((m) => ({ default: m.JobsPage }))),
   }),
+  entry({
+    code: "OPAY",
+    scope: "global",
+    title: "Option payoff",
+    context: fixed("Options"),
+    help: "Option payoff at expiry for up to four legs",
+    page: lazy(() => import("../pages/opay/OpayPage").then((m) => ({ default: m.OpayPage }))),
+  }),
   entry({ code: "MKT", scope: "global", title: "Market Overview", context: fixed("Markets"), help: "Market overview: indices, movers, sectors", page: lazy(() => import("../pages/mkt/MktPage")) }),
   entry({
     code: "HOME",
