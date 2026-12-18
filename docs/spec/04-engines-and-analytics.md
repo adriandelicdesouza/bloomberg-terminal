@@ -163,6 +163,32 @@ Status: proposed on 2026-12-18 from the spec grilling in the Finance Platform pr
 
 Open items for Adrian: expected-return default, shrinkage method, the holdout window length, and the command code.
 
+### Development and function plan (proposed)
+
+**Functions (all in `packages/portfolio`, Decimal, no I/O):**
+
+1. `estimate_returns(history, views) -> ExpectedReturns`: historical mean shrunk toward zero; user views override when present. Each value carries its source and as-of date.
+2. `estimate_covariance(returns, window) -> Covariance`: sample covariance with shrinkage, in Decimal.
+3. `optimise_weights(mu, cov, constraints) -> Proposal`: QP for the mean-variance path; returns the weights with the highest Sharpe that satisfy the constraints.
+4. `what_if(position, delta) -> SharpeDelta`: Sharpe change for one trim, add or exit (reuses `statistics.py`).
+5. `validate(proposal, holdout) -> PassReport`: runs the pre-registered pass bar on a holdout window; the result is recorded as pass or fail, never tuned after the fact.
+
+**Inputs:** holdings and NAV history from the portfolio, the watchlist, daily prices from the existing free-data adapters, the risk-free rate from the curve layer.
+
+**Outputs:** a proposal table (current weight, proposed weight, estimated Sharpe change, inputs and vintage) and a validation result. Nothing is booked.
+
+**Milestones (one PR per issue, per the issue workflow):**
+
+- M-opt-1: spec approval, plus the O15 check for any new library. Blocked until Adrian approves the open items above.
+- M-opt-2: the `estimate_*` functions and their tests, using fixed fixtures with known answers.
+- M-opt-3: `optimise_weights` and `what_if`, with tests for the constraints and the Sharpe maximum on small known cases.
+- M-opt-4: `validate` with a holdout window and the pass bar, recorded before the first run.
+- M-opt-5: the read-only view on the portfolio page under the chosen command code, plus a dashboard test.
+
+Each milestone is a separate issue, and none starts until the one before it is merged.
+
+**Tests required:** known-answer tests for each function, constraint tests (no shorts, weight cap respected), a reconciliation test against `statistics.py`, and a holdout test that the pass bar cannot be changed after a run.
+
 ## Forex research
 
 `packages/forex` keeps `fxdata` (Dukascopy download, 15m Parquet store) and `research` (features, meters, metrics, walk-forward, ledger, `fvg_mc`, `setup_mc`) unchanged in behaviour. Its rules are preserved and tested:
