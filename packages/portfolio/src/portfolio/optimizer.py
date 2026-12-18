@@ -41,7 +41,7 @@ DEFAULT_MEAN_SHRINK = Decimal(
 DEFAULT_COV_SHRINK = Decimal("0.2")  # weight on the diagonal target (average variance)
 DEFAULT_MAX_WEIGHT = Decimal("0.20")
 DEFAULT_TURNOVER_CAP = Decimal("0.20")  # one-way, incremental moves only
-DEFAULT_MAX_CASH = Decimal(1)
+DEFAULT_MAX_CASH = Decimal("0.20")  # cash cap; the spec sets the rule, not the number
 DEFAULT_FX_FEE = Decimal(
     "0.02"
 )  # Wealthsimple stated FX fee on USD equities, both sides
@@ -118,6 +118,9 @@ class PassBar:
 
     margin: Decimal = Decimal("0.1")  # Sharpe points over each benchmark
     holdout_days: int = 126  # about six months of trading days
+
+
+DEFAULT_PASS_BAR = PassBar()
 
 
 @dataclass(frozen=True)
@@ -578,7 +581,7 @@ def validate(
     current: Mapping[str, Decimal],
     holdout: Mapping[str, Sequence[Decimal]],
     rf_annual: Decimal,
-    bar: PassBar = PassBar(),
+    bar: PassBar = DEFAULT_PASS_BAR,
 ) -> PassReport:
     """Holdout test against the pre-registered pass bar.
 
