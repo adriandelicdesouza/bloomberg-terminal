@@ -363,10 +363,11 @@ def optimise_weights(
 
     e = np.array([float(mu.values[x] - rf) for x in names])
     s = np.array([[float(v) for v in row] for row in cov.matrix])
-    w0 = np.array([float(current_w[x]) for x in names])
+    w_cur = np.array([float(current_w[x]) for x in names])  # the real book
+    w0 = w_cur.copy()
     if w0.sum() <= 1e-12:
         w0 = np.full(n, min(1.0 / n, float(max_weight)))
-    w0 = np.clip(w0, 0.0, float(max_weight))
+    w0 = np.clip(w0, 0.0, float(max_weight))  # start point only
     cap_turn = float(turnover_cap) if turnover_cap is not None else None
     use_turn = cap_turn is not None
     notes: list[str] = []
@@ -396,7 +397,7 @@ def optimise_weights(
             return x[n:]
 
         def _d(x: np.ndarray) -> np.ndarray:
-            return unpack(x) - w0
+            return unpack(x) - w_cur
 
         constraints += [
             {"type": "ineq", "fun": lambda x: _t(x) - _d(x)},
@@ -409,17 +410,38 @@ def optimise_weights(
         x0 = w0
         bounds = [(0.0, float(max_weight))] * n
 
-    result = minimize(
-        objective,
-        x0,
-        jac=gradient,
-        method="SLSQP",
-        bounds=bounds,
-        constraints=constraints,
-        options={"maxiter": 500, "ftol": 1e-12},
-    )
-    if not result.success and not np.all(np.isfinite(result.x)):
-        notes.append(f"solver did not converge: {result.message}")
+    def _solve(start: np.ndarray):
+        return minimize(
+            objective,
+            start,
+            jac=gradient,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"maxiter": 500, "ftol": 1e-12},
+        )
+
+    # Several starts: the current book, an equal split capped, and a cash-heavy start.
+    starts = [x0]
+    eq = np.full(n, min(1.0 / n, float(max_weight)))
+    starts.append(np.concatenate([eq, np.zeros(n)]) if use_turn else eq)
+    cash_heavy = np.full(n, 0.5 * min(1.0 / n, float(max_weight)))
+    starts.append(np.concatenate([cash_heavy, np.zeros(n)]) if use_turn else cash_heavy)
+    best = None
+    best_obj = math.inf
+    for start in starts:
+        candidate = _solve(start)
+        x = candidate.x
+        if not np.all(np.isfinite(x)):
+            continue
+        if not _feasible(x, n, use_turn, w_cur, cap_turn, float(max_weight)):
+            continue
+        value = objective(x)
+        if value < best_obj:
+            best, best_obj = candidate, value
+    result = best
+    if result is None:
+        notes.append("solver returned no finite solution")
         return _keep_current(
             names, current_w, current_cash, current_sharpe, notes, "infeasible"
         )
@@ -435,26 +457,40 @@ def optimise_weights(
     cash = _ONE - sum(weights.values(), _ZERO)
     turnover = sum((abs(weights[x] - current_w[x]) for x in names), _ZERO) / 2
 
-    feasible = (
-        all(_ZERO <= weights[x] <= max_weight for x in names)
-        and (_ZERO <= cash <= max_cash)
-        and (turnover_cap is None or turnover <= turnover_cap + Decimal("0.0001"))
-    )
+    breaches = []
+    if not all(_ZERO <= weights[x] <= max_weight for x in names):
+        breaches.append("weight cap")
+    if not (_ZERO <= cash <= max_cash):
+        breaches.append("cash bound")
+    if turnover_cap is not None and turnover > turnover_cap + Decimal("0.0001"):
+        breaches.append(f"turnover {turnover} above cap {turnover_cap}")
+    feasible = not breaches
     if not feasible:
-        notes.append("solution violated a constraint after rounding; current book kept")
+        notes.append("solution violated " + ", ".join(breaches) + "; current book kept")
         return _keep_current(
             names, current_w, current_cash, current_sharpe, notes, "infeasible"
         )
 
     sharpe = portfolio_sharpe(mu, cov, rf, weights)
-    if sharpe <= current_sharpe:
+    current_ok = all(_ZERO <= current_w[x] <= max_weight for x in names) and (
+        _ZERO <= current_cash <= max_cash
+    )
+    if not current_ok:
+        notes.append(
+            "current book breaks the weight or cash limit; limit-fixing proposal"
+        )
+    elif sharpe <= current_sharpe:
         notes.append("no weights beat the current Sharpe under these constraints")
         return _keep_current(
             names, current_w, current_cash, current_sharpe, notes, "no_improvement"
         )
 
+    if sharpe <= current_sharpe and current_ok:
+        pass  # unreachable: handled above, kept for clarity of the keep-current path
     return Proposal(
-        status="improved",
+        status="improved"
+        if sharpe > current_sharpe or not current_ok
+        else "no_improvement",
         weights=weights,
         cash=cash,
         sharpe=sharpe,
@@ -463,6 +499,23 @@ def optimise_weights(
         changes=_changes(names, current_w, weights, current_cash, cash),
         notes=tuple(notes),
     )
+
+
+def _feasible(
+    x: np.ndarray,
+    n: int,
+    use_turn: bool,
+    w0: np.ndarray,
+    cap_turn: float | None,
+    max_w: float,
+) -> bool:
+    """Bounds, budget and turnover hold at this solver point (float tolerance)."""
+    w = x[:n]
+    if w.min() < -1e-9 or w.max() > max_w + 1e-9 or w.sum() > 1 + 1e-9:
+        return False
+    if use_turn and cap_turn is not None:
+        return float(np.abs(w - w0).sum()) / 2 <= cap_turn + 1e-6
+    return True
 
 
 def _keep_current(
