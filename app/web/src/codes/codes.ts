@@ -246,6 +246,14 @@ export const CODES: CodeEntry[] = [
     page: lazy(() => import("../pages/port/PortPage")),
   }),
   entry({
+    code: "RBAL",
+    scope: "global",
+    title: "Rebalance (read only)",
+    context: fixed("Portfolio USD"),
+    help: "Sharpe-improvement proposal for the holdings. Read only: nothing is booked",
+    page: lazy(() => import("../pages/port/PortRebalance")),
+  }),
+  entry({
     code: "TRD",
     scope: "global",
     title: "Trades and Orders",
