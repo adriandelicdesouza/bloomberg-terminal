@@ -147,6 +147,80 @@ All of this lives in `packages/portfolio`, and all arithmetic uses Decimal.
 - **Risk:** today's `portfolio_stats.py` metrics are kept: Sharpe-style ratios, benchmark regression, tail risk and covariance risk breakdown. The risk-free rate comes from the curve layer instead of ^IRX. Scenarios (spot and vol shocks through the surface) come after surface purpose 5.
 - **Hooks** ([D2](01-decisions.md#d2)): each holding row links the engine fair-value gap, signal verdict, IV rank and rich/cheap, TP and SL distance, and the GIS context once the research issue approves it.
 
+## Portfolio optimizer (proposed, not approved)
+
+Status: proposed on 2026-12-18 from the spec grilling in the Finance Platform project. Adrian chose option B (optimizer over holdings and watchlist). This section needs an approved decision entry before any issue depends on it.
+
+- **Scope:** a read-only tool, run on request only. It scores the holdings and watchlist, then proposes target weights that raise Sharpe under constraints. It books no trade, sends no order and changes no holding (D22, D52).
+- **Expected returns:** historical mean, shrunk toward zero, with optional user views stored with a date and label. Every value is labelled as an estimate. Upside to the `erp_engine` fair value is a later input, not part of v1.
+- **Covariance:** sample covariance over a fixed one-year window, with shrinkage implemented in Decimal, so no new dependency is added. Any library needs an O15 entry first.
+- **Constraints:** long only, maximum weight per name (default 20%), options at delta-adjusted exposure and flagged. Turnover and sector caps are optional.
+- **Method:** a QP for mean-variance, with the Sharpe ratio found by a search over the risk-aversion path. An LP variant (mean absolute deviation risk) is a later option.
+- **Validation:** pre-registered pass bar and a holdout window, fixed before the run (the same discipline as D11), so the optimizer cannot pick weights that only fit its own history.
+- **Placement:** a read-only view on the portfolio page, command code `RBAL` (rebalance; chosen by the spec author on Adrian's instruction, 2026-12-18; changeable in the code table). Output is a table of current weight, proposed weight and estimated Sharpe change, with its inputs and vintage.
+- **Engine:** the optimizer is Python (Decimal) and lives in `packages/portfolio`, reusing `statistics.py`. It does not add a DCF or touch `erp_engine`.
+- **AI narrative:** off. It needs explicit approval and would only draft text (D22).
+
+Decided by Adrian (2026-12-18): expected returns C (blend of history and user views, labelled); covariance shrinkage B (hand-written in Decimal); risk measure A (variance, QP); command code `RBAL` (changeable); watchlist data from the existing free adapters only; regime features A (VIX, term slope, HY spread, dollar index, equity trend); three regimes; clustering approved first, HMM approved; commission not defaulted; full-rebuild view as a separate header; pass-bar margin 0.1 Sharpe over each benchmark.
+
+### Development and function plan (proposed)
+
+**Functions (all in `packages/portfolio`, Decimal, no I/O):**
+
+1. `estimate_returns(history, views) -> ExpectedReturns`: historical mean shrunk toward zero; user views override when present. Each value carries its source and as-of date.
+2. `estimate_covariance(returns, window) -> Covariance`: sample covariance with shrinkage, in Decimal.
+3. `optimise_weights(mu, cov, constraints) -> Proposal`: QP for the mean-variance path; returns the weights with the highest Sharpe that satisfy the constraints.
+4. `what_if(position, delta) -> SharpeDelta`: Sharpe change for one trim, add or exit (reuses `statistics.py`).
+5. `validate(proposal, holdout) -> PassReport`: runs the pre-registered pass bar on a holdout window; the result is recorded as pass or fail, never tuned after the fact.
+
+**Inputs:** holdings and NAV history from the portfolio, the watchlist, daily prices from the existing free-data adapters, the risk-free rate from the curve layer.
+
+**Outputs:** a proposal table (current weight, proposed weight, estimated Sharpe change, inputs and vintage) and a validation result. Nothing is booked.
+
+**Milestones (one PR per issue, per the issue workflow):**
+
+- M-opt-1: spec approval, plus the O15 check for any new library. Blocked until Adrian approves the open items above.
+- M-opt-2: the `estimate_*` functions and their tests, using fixed fixtures with known answers.
+- M-opt-3: `optimise_weights` and `what_if`, with tests for the constraints and the Sharpe maximum on small known cases.
+- M-opt-4: `validate` with a holdout window and the pass bar, recorded before the first run.
+- M-opt-5: the read-only view on the portfolio page under the chosen command code, plus a dashboard test.
+
+Each milestone is a separate issue, and none starts until the one before it is merged.
+
+**Tests required:** known-answer tests for each function, constraint tests (no shorts, weight cap respected), a reconciliation test against `statistics.py`, and a holdout test that the pass bar cannot be changed after a run.
+
+### Gap decisions (picked 2026-12-18, pending Adrian's sign-off)
+
+Adrian picked the recommended option on items 1, 2, 5 to 6 and 8 to 12. Item 3 (cost) and item 4 (turnover cap) were revised by Adrian, as recorded below.
+
+- **Lookback:** two years of daily returns.
+- **Eligibility:** at least 252 trading days. Excluded names are listed with the reason.
+- **Trading cost model:** per trade, not a flat rate. Adrian trades through Wealthsimple, where buying USD equities from a non-USD account costs about 2% in FX fees. The cost has two parts: an FX fee on every buy and every sell of a USD equity (default 2.0%, user-entered, source labelled as the broker's stated fee; Adrian chose to apply it to both sides, 2026-12-18), and a commission per trade (user-entered; no default is assumed). Costs are a note only: they do not enter the screen, the ranking, the optimizer or the pass bar (Adrian, 2026-12-18). Each proposal shows an estimated cost flag beside it. Settings hold the inputs. Nothing is hard-coded, and the broker is not called.
+- **Turnover cap:** applies to incremental moves (proposed changes to the current book), default 20% of NAV one-way. A separate full-rebuild view shows a complete target book with its total cost, and is not subject to the cap.
+- **Reporting threshold:** changes of 1 percentage point or more.
+- **Cash:** a zero-volatility asset at the risk-free rate, with a cap.
+- **Non-USD holdings:** USD returns, so FX moves sit in the covariance. Conversion uses the platform's existing FX layer (`fx_pairs`, and `fx_to_usd` on trades and cash rows, per [03-data-model](03-data-model.md)).
+- **Benchmark:** a proposal is an improvement only if it beats both the current portfolio and equal weight over the same names.
+- **Data gate:** refuse to run if any price is more than three trading days old.
+- **Run history:** every run is stored with its inputs and a hash, append-only.
+- **TP and SL:** a warning when a proposed weight would cross a paper level. No automatic action.
+- **Pass bar:** six-month holdout. A proposal passes only if its holdout Sharpe beats both benchmarks.
+
+### Regime-conditioned mixes (proposed, not approved)
+
+Adrian wants to test whether different portfolio mixes do best in different market conditions. The test needs a regime label for each historical period, computed only from data available on that date.
+
+- **Regime attributes (free, from the FRED set already pulled):** volatility level (VIXCLS), term slope (T10Y2Y), credit spread (BAMLH0A0HYM2), dollar strength (DTWEXBGS), and trend of the equity index. Unemployment (UNRATE) is a slow monthly input and is optional.
+- **Option A: rule-based thresholds.** Each attribute is split into high, middle and low by fixed cut-offs chosen before the test. Simple and explainable, with a small number of regimes. *(Recommended first.)*
+- **Option B: unsupervised clustering (chosen by Adrian, 2026-12-18).** For example k-means on standardised attributes. Needs a numerical library, so it needs an O15 entry first.
+- **Option C: a hidden Markov model (chosen by Adrian, 2026-12-18).** Gives regime probabilities. Needs a library, and is the hardest to validate.
+- **Note:** B and C are both chosen. Their library choices need `needs-decision` issues before any build.
+- **Causality rule:** a label for date t uses only data up to t. Walk-forward, with the same purge and holdout discipline as the forex research (D11).
+- **Mix evaluation:** for each regime, find the mix with the best Sharpe using only the regime's past periods, then test it on the regime's later periods. Report how often the best mix in one regime still wins in the next.
+- **Output:** a table of regime, best mix, out-of-sample Sharpe and the number of periods behind it. A regime with too few periods shows as unavailable, not guessed.
+
+Open for Adrian: confirm the attribute list, and approve the O15 library entries for clustering and HMM.
+
 ## Forex research
 
 `packages/forex` keeps `fxdata` (Dukascopy download, 15m Parquet store) and `research` (features, meters, metrics, walk-forward, ledger, `fvg_mc`, `setup_mc`) unchanged in behaviour. Its rules are preserved and tested:
