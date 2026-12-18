@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from portfolio.cash import CashEntry, cash_balances
 from portfolio.ledger import build_ledger
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -21,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.db.fx_daily import stored_rate_on
 from app.api.db.models_pf import Account, Trade
 from app.api.db.models_ref import Instrument, OptionContract
-from app.api.db.pf_loader import instrument_terms
+from app.api.db.pf_loader import instrument_terms, load_manual_cash
 from app.api.deps import DecimalStr, SessionDep, dec, iso, money, not_found
 from app.api.integrity import log_change
 
@@ -356,6 +357,19 @@ def _money_map(values: dict[str, Decimal]) -> dict[str, str]:
     return {k: money(v) for k, v in sorted(values.items())}
 
 
+def account_cash(manual: list[CashEntry], derived, account: str) -> dict[str, Decimal]:
+    """Native cash per currency for one account: manual rows and trade cash.
+
+    The same balance the book shows (``cash_balances``), so the preview's cash
+    matches the header. Trade cash alone leaves out deposits and withdrawals.
+    """
+    return {
+        b.currency: b.balance
+        for b in cash_balances(manual, derived)
+        if b.account == account
+    }
+
+
 @router.post("/preview")
 def preview_trade(body: TradeIn, session: SessionDep) -> dict:
     """What the position and cash would be after booking ``body``. Writes nothing.
@@ -415,12 +429,10 @@ def preview_trade(body: TradeIn, session: SessionDep) -> dict:
             "avg_cost_usd": money(p.avg_cost_usd),
         }
 
+    manual = load_manual_cash(session, acct.id, acct.name)
+
     def cash(result) -> dict[str, Decimal]:
-        totals: dict[str, Decimal] = {}
-        for c in result.cash_flows:
-            if c.account == acct.name:
-                totals[c.currency] = totals.get(c.currency, Decimal(0)) + c.amount
-        return totals
+        return account_cash(manual, result.cash_flows, acct.name)
 
     cash_before, cash_after = cash(before), cash(after)
     currencies = set(cash_before) | set(cash_after)
