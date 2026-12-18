@@ -157,11 +157,11 @@ Status: proposed on 2026-12-18 from the spec grilling in the Finance Platform pr
 - **Constraints:** long only, maximum weight per name (default 20%), options at delta-adjusted exposure and flagged. Turnover and sector caps are optional.
 - **Method:** a QP for mean-variance, with the Sharpe ratio found by a search over the risk-aversion path. An LP variant (mean absolute deviation risk) is a later option.
 - **Validation:** pre-registered pass bar and a holdout window, fixed before the run (the same discipline as D11), so the optimizer cannot pick weights that only fit its own history.
-- **Placement:** a read-only view on the portfolio page, command code to be chosen (proposed `SHARPE`). Output is a table of current weight, proposed weight and estimated Sharpe change, with its inputs and vintage.
+- **Placement:** a read-only view on the portfolio page, command code `RBAL` (rebalance; chosen by the spec author on Adrian's instruction, 2026-12-18; changeable in the code table). Output is a table of current weight, proposed weight and estimated Sharpe change, with its inputs and vintage.
 - **Engine:** the optimizer is Python (Decimal) and lives in `packages/portfolio`, reusing `statistics.py`. It does not add a DCF or touch `erp_engine`.
 - **AI narrative:** off. It needs explicit approval and would only draft text (D22).
 
-Open items for Adrian: expected-return default, shrinkage method, the holdout window length, and the command code.
+Decided by Adrian (2026-12-18): expected returns C (blend of history and user views, labelled); covariance shrinkage B (hand-written in Decimal); risk measure A (variance, QP); command code `RBAL` (changeable); watchlist data from the existing free adapters only; regime features A (VIX, term slope, HY spread, dollar index, equity trend); three regimes; clustering approved first, HMM approved; commission not defaulted; full-rebuild view as a separate header; pass-bar margin 0.1 Sharpe over each benchmark.
 
 ### Development and function plan (proposed)
 
