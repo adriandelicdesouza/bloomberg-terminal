@@ -189,6 +189,37 @@ Each milestone is a separate issue, and none starts until the one before it is m
 
 **Tests required:** known-answer tests for each function, constraint tests (no shorts, weight cap respected), a reconciliation test against `statistics.py`, and a holdout test that the pass bar cannot be changed after a run.
 
+### Gap decisions (picked 2026-12-18, pending Adrian's sign-off)
+
+Adrian picked the recommended option on items 1, 2, 5 to 6 and 8 to 12. Item 3 (cost) and item 4 (turnover cap) are pending his confirmation of the defaults.
+
+- **Lookback:** two years of daily returns.
+- **Eligibility:** at least 252 trading days. Excluded names are listed with the reason.
+- **Trading cost:** a cost deducted from each proposed trade, default 0.10%, set in settings.
+- **Turnover cap:** default 20% of NAV one-way per proposal.
+- **Reporting threshold:** changes of 1 percentage point or more.
+- **Cash:** a zero-volatility asset at the risk-free rate, with a cap.
+- **Non-USD holdings:** USD returns, so FX moves sit in the covariance. Conversion uses the platform's existing FX layer (`fx_pairs`, and `fx_to_usd` on trades and cash rows, per [03-data-model](03-data-model.md)).
+- **Benchmark:** a proposal is an improvement only if it beats both the current portfolio and equal weight over the same names.
+- **Data gate:** refuse to run if any price is more than three trading days old.
+- **Run history:** every run is stored with its inputs and a hash, append-only.
+- **TP and SL:** a warning when a proposed weight would cross a paper level. No automatic action.
+- **Pass bar:** six-month holdout. A proposal passes only if its holdout Sharpe beats both benchmarks.
+
+### Regime-conditioned mixes (proposed, not approved)
+
+Adrian wants to test whether different portfolio mixes do best in different market conditions. The test needs a regime label for each historical period, computed only from data available on that date.
+
+- **Regime attributes (free, from the FRED set already pulled):** volatility level (VIXCLS), term slope (T10Y2Y), credit spread (BAMLH0A0HYM2), dollar strength (DTWEXBGS), and trend of the equity index. Unemployment (UNRATE) is a slow monthly input and is optional.
+- **Option A: rule-based thresholds.** Each attribute is split into high, middle and low by fixed cut-offs chosen before the test. Simple and explainable, with a small number of regimes. *(Recommended first.)*
+- **Option B: unsupervised clustering.** For example k-means on standardised attributes. It finds structure, but the regimes can shift between runs, and it needs a numerical library, so it needs an O15 entry.
+- **Option C: a hidden Markov model.** Gives regime probabilities, but needs a library and is the hardest to validate.
+- **Causality rule:** a label for date t uses only data up to t. Walk-forward, with the same purge and holdout discipline as the forex research (D11).
+- **Mix evaluation:** for each regime, find the mix with the best Sharpe using only the regime's past periods, then test it on the regime's later periods. Report how often the best mix in one regime still wins in the next.
+- **Output:** a table of regime, best mix, out-of-sample Sharpe and the number of periods behind it. A regime with too few periods shows as unavailable, not guessed.
+
+Open for Adrian: pick A, B or C for the classification method, and confirm which attributes to use.
+
 ## Forex research
 
 `packages/forex` keeps `fxdata` (Dukascopy download, 15m Parquet store) and `research` (features, meters, metrics, walk-forward, ledger, `fvg_mc`, `setup_mc`) unchanged in behaviour. Its rules are preserved and tested:
