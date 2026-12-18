@@ -147,6 +147,22 @@ All of this lives in `packages/portfolio`, and all arithmetic uses Decimal.
 - **Risk:** today's `portfolio_stats.py` metrics are kept: Sharpe-style ratios, benchmark regression, tail risk and covariance risk breakdown. The risk-free rate comes from the curve layer instead of ^IRX. Scenarios (spot and vol shocks through the surface) come after surface purpose 5.
 - **Hooks** ([D2](01-decisions.md#d2)): each holding row links the engine fair-value gap, signal verdict, IV rank and rich/cheap, TP and SL distance, and the GIS context once the research issue approves it.
 
+## Portfolio optimizer (proposed, not approved)
+
+Status: proposed on 2026-12-18 from the spec grilling in the Finance Platform project. Adrian chose option B (optimizer over holdings and watchlist). This section needs an approved decision entry before any issue depends on it.
+
+- **Scope:** a read-only tool, run on request only. It scores the holdings and watchlist, then proposes target weights that raise Sharpe under constraints. It books no trade, sends no order and changes no holding (D22, D52).
+- **Expected returns:** historical mean, shrunk toward zero, with optional user views stored with a date and label. Every value is labelled as an estimate. Upside to the `erp_engine` fair value is a later input, not part of v1.
+- **Covariance:** sample covariance over a fixed one-year window, with shrinkage implemented in Decimal, so no new dependency is added. Any library needs an O15 entry first.
+- **Constraints:** long only, maximum weight per name (default 20%), options at delta-adjusted exposure and flagged. Turnover and sector caps are optional.
+- **Method:** a QP for mean-variance, with the Sharpe ratio found by a search over the risk-aversion path. An LP variant (mean absolute deviation risk) is a later option.
+- **Validation:** pre-registered pass bar and a holdout window, fixed before the run (the same discipline as D11), so the optimizer cannot pick weights that only fit its own history.
+- **Placement:** a read-only view on the portfolio page, command code to be chosen (proposed `SHARPE`). Output is a table of current weight, proposed weight and estimated Sharpe change, with its inputs and vintage.
+- **Engine:** the optimizer is Python (Decimal) and lives in `packages/portfolio`, reusing `statistics.py`. It does not add a DCF or touch `erp_engine`.
+- **AI narrative:** off. It needs explicit approval and would only draft text (D22).
+
+Open items for Adrian: expected-return default, shrinkage method, the holdout window length, and the command code.
+
 ## Forex research
 
 `packages/forex` keeps `fxdata` (Dukascopy download, 15m Parquet store) and `research` (features, meters, metrics, walk-forward, ledger, `fvg_mc`, `setup_mc`) unchanged in behaviour. Its rules are preserved and tested:
