@@ -9,6 +9,7 @@ pure and holds the arithmetic, so it can be tested without a database.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -67,7 +68,12 @@ def _w(x: Decimal) -> str:
     return str(x.quantize(_TWO_DP))
 
 
-def _proposal_json(p: Proposal) -> dict[str, Any]:
+def _proposal_json(
+    p: Proposal, nav_usd: Decimal, names: Mapping[str, str]
+) -> dict[str, Any]:
+    def usd(x: Decimal) -> str:
+        return str((x * nav_usd).quantize(Decimal("0.01")))
+
     return {
         "status": p.status,
         "sharpe": str(p.sharpe),
@@ -77,10 +83,13 @@ def _proposal_json(p: Proposal) -> dict[str, Any]:
         "notes": list(p.notes),
         "changes": [
             {
-                "name": c.name,
+                "name": names.get(c.name, c.name),
                 "current": _w(c.current),
                 "proposed": _w(c.proposed),
                 "delta": _w(c.delta),
+                "current_usd": usd(c.current),
+                "proposed_usd": usd(c.proposed),
+                "delta_usd": usd(c.delta),
                 "reportable": c.reportable,
             }
             for c in p.changes
@@ -113,8 +122,10 @@ def build_rebalance(
     fx_fee_rate: Decimal = DEFAULT_FX_FEE,
     commission_per_trade: Decimal | None = None,
     holdout_days: int = PassBar().holdout_days,
+    names: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run the optimiser on the book. Returns JSON-ready data; gaps are reported."""
+    names = names or {}
     if nav_usd <= 0:
         return {
             "status": "unavailable",
@@ -187,8 +198,8 @@ def build_rebalance(
         "expected_returns": {
             n: {"annual": str(mu.values[n]), "source": mu.sources[n]} for n in eligible
         },
-        "capped": _proposal_json(capped),
-        "full_rebuild": _proposal_json(rebuild),
+        "capped": _proposal_json(capped, nav_usd, names),
+        "full_rebuild": _proposal_json(rebuild, nav_usd, names),
         "cost_note": {
             "fx_fee_rate": str(costs.fx_fee_rate),
             "fx_fee_total": None
@@ -258,7 +269,9 @@ def rebalance(session: SessionDep, account: str = "MAIN") -> dict[str, Any]:
     )
     closes = {k: closes_by_id.get(i, {}) for k, i in ids.items()}
 
+    names = _display_names(session, list(ids.values()))
     result = build_rebalance(
+        names=names,
         holdings_usd=holdings,
         nav_usd=nav_usd,
         usd_names=usd,
@@ -270,6 +283,17 @@ def rebalance(session: SessionDep, account: str = "MAIN") -> dict[str, Any]:
     result["skipped_positions"] = skipped
     _log_run(session, acct.id, as_of, result)
     return result
+
+
+def _display_names(session, ids: list[int]) -> dict[str, str]:
+    """Ticker or display symbol per instrument id, for the table labels."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        text("SELECT id, display_symbol FROM ref.instruments WHERE id = ANY(:ids)"),
+        {"ids": ids},
+    ).all()
+    return {str(r[0]): str(r[1]) for r in rows if r[1]}
 
 
 def _log_run(session, account_id: int, as_of: date, result: dict[str, Any]) -> None:

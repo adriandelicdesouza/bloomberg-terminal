@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { RebalancePanel, pct, type RebalanceResponse } from "./PortRebalance";
+import { fmtDecimal, money, pct, RebalancePanel, summarise, type RebalanceResponse } from "./PortRebalance";
 
 const proposal = {
   status: "improved",
@@ -12,8 +12,8 @@ const proposal = {
   turnover_one_way: "0.1000",
   notes: [],
   changes: [
-    { name: "A", current: "0.6000", proposed: "0.5000", delta: "-0.1000", reportable: true },
-    { name: "CASH", current: "0.0000", proposed: "0.2000", delta: "0.2000", reportable: true },
+    { name: "A", current: "0.6000", proposed: "0.5000", delta: "-0.1000", current_usd: "60000.00", proposed_usd: "50000.00", delta_usd: "-10000.00", reportable: true },
+    { name: "CASH", current: "0.0000", proposed: "0.2000", delta: "0.2000", current_usd: "0.00", proposed_usd: "20000.00", delta_usd: "20000.00", reportable: true },
   ],
 };
 
@@ -23,7 +23,7 @@ const ok: RebalanceResponse = {
   rf_annual: "0.0300",
   rf_source: "stored UST 10y",
   input_hash: "abcdef0123456789",
-  capped: proposal,
+  capped: { ...proposal, current_sharpe: "0.3285", sharpe: "0.7582" },
   full_rebuild: { ...proposal, status: "improved", turnover_one_way: "0.5000" },
   cost_note: { fx_fee_rate: "0.0200", fx_fee_total: "200.00", commission_total: null, trades: 1, note: "" },
   holdout: { status: "pass", days: 126, proposed_sharpe: "1.2", current_sharpe: "0.9", equal_weight_sharpe: "0.8", margin: "0.1000" },
@@ -34,20 +34,20 @@ describe("RBAL panel", () => {
   it("shows the read-only notice, the proposal and the holdout result", () => {
     const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={ok} />);
     expect(html).toContain("Nothing is booked");
-    expect(html).toContain("PASS over 126 days");
-    expect(html).toContain("0.7001 to 0.8123");
+    expect(html).toContain("PASSED</strong> over 126 days");
+    expect(html).toContain("Sharpe ratio 0.70 now, 0.81 proposed");
     expect(html).toContain("Full rebuild");
   });
 
   it("keeps the commission as not set rather than zero", () => {
     const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={ok} />);
     expect(html).toContain("Commission: not set");
-    expect(html).toContain("(note only, not in the ranking)");
+    expect(html).toContain("A note only. It does not change the suggestion.");
   });
 
   it("shows excluded names with their reason", () => {
     const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={ok} />);
-    expect(html).toContain("BBB (100 trading days, needs 378)");
+    expect(html).toContain("Left out (not enough price history): BBB");
   });
 
   it("shows unavailable with the API reason", () => {
@@ -60,7 +60,39 @@ describe("RBAL panel", () => {
   it("formats fractions as percentages by moving the decimal point only", () => {
     expect(pct("0.1000")).toBe("10.00%");
     expect(pct("-0.0250")).toBe("-2.50%");
-    expect(pct("1")).toBe("1.00%");
+    expect(pct("1")).toBe("100.00%");
     expect(pct("0")).toBe("0.00%");
+    expect(pct("0.04990000")).toBe("4.99%");
+  });
+
+  it("never shows negative zero", () => {
+    expect(pct("-0.0000")).toBe("0.00%");
+    expect(pct("-0.00001")).toBe("0.00%");
+  });
+
+  it("formats money with separators and two decimals", () => {
+    expect(money("17189.72")).toBe("$17,189.72");
+    expect(money("-1471.37")).toBe("-$1,471.37");
+  });
+
+  it("formats Sharpe values to two places from the stored string", () => {
+    expect(fmtDecimal("0.3285519789059619378701187742", 0, 2)).toBe("0.32");
+    expect(fmtDecimal("0.758", 0, 2)).toBe("0.75");
+  });
+
+  it("summarises the proposal in plain English with the holdout verdict", () => {
+    const text = summarise(ok);
+    expect(text).toContain("Estimated Sharpe ratio goes from 0.32 to 0.75");
+    expect(text).toContain("beat both benchmarks");
+    const failed = summarise({ ...ok, holdout: { status: "fail", days: 126, proposed_sharpe: "1.2", current_sharpe: "0.9", equal_weight_sharpe: "0.8", margin: "0.1000" } });
+    expect(failed).toContain("FAILED");
+    expect(failed).toContain("Do not act on this suggestion.");
+  });
+
+  it("lists only changed rows, sorted buys first, with dollar amounts", () => {
+    const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={ok} />);
+    expect(html).toContain("$");
+    expect(html).not.toContain("-0.00%");
+    expect(html).toContain("keep as cash");
   });
 });

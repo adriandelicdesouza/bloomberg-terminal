@@ -1,9 +1,11 @@
 // RBAL: read-only Sharpe-improvement view (spec 04). Route: GET /api/pf/rebalance.
-// Every number is a string from the API, shown as given. Nothing is booked; there are no order buttons.
+// Every number is a string from the API and is only formatted here, never computed.
+// Nothing is booked; there are no order buttons.
 import { useQuery } from "@tanstack/react-query";
 
 import { getJson } from "../../api/client";
 import { Panel, type PanelState } from "../../design";
+import { compareDecimal } from "../../format";
 import { cssVar } from "../../theme/tokens";
 import { queryState } from "../shared/data";
 
@@ -14,6 +16,9 @@ export interface RbalChange {
   current: string;
   proposed: string;
   delta: string;
+  current_usd: string;
+  proposed_usd: string;
+  delta_usd: string;
   reportable: boolean;
 }
 
@@ -36,7 +41,6 @@ export interface RebalanceResponse {
   input_hash?: string;
   skipped_positions?: string[];
   excluded?: Record<string, string>;
-  expected_returns?: Record<string, { annual: string; source: string }>;
   capped?: RbalProposal;
   full_rebuild?: RbalProposal;
   cost_note?: {
@@ -56,61 +60,132 @@ export interface RebalanceResponse {
   };
 }
 
-/** Show a stored fraction (0.125) as a percentage (12.5%). String shift only, no arithmetic. */
+/** Format a stored decimal string with `places` decimals, shifting by `shift` powers of ten.
+ * String arithmetic only: no float, no rounding error. Truncates to the places shown. */
+export function fmtDecimal(value: string, shift: number, places: number): string {
+  const neg = value.startsWith("-");
+  const body = neg ? value.slice(1) : value;
+  const [whole = "0", frac = ""] = body.split(".");
+  const digits = whole + frac;
+  const point = whole.length + shift;
+  const padded = point <= 0 ? "0".repeat(-point + 1) + digits : digits + "0".repeat(Math.max(0, point - digits.length));
+  const at = point <= 0 ? 1 : point;
+  const intPart = padded.slice(0, at).replace(/^0+(?=\d)/, "") || "0";
+  const decPart = (padded.slice(at) + "0".repeat(places)).slice(0, places);
+  const isZero = /^0*$/.test(intPart + decPart);
+  const sign = neg && !isZero ? "-" : "";
+  return places > 0 ? `${sign}${intPart}.${decPart}` : `${sign}${intPart}`;
+}
+
+/** A stored fraction (0.125) as a percentage ("12.50%"). Zero never shows as "-0.00%". */
 export function pct(fraction: string): string {
-  const neg = fraction.startsWith("-");
-  const body = neg ? fraction.slice(1) : fraction;
-  const [whole, frac = ""] = body.split(".");
-  const digits = (whole + frac.padEnd(2, "0")).replace(/^0+(?=\d)/, "");
-  const intPart = digits.slice(0, Math.max(digits.length - 2, 0)) || "0";
-  const decPart = digits.slice(-2).padStart(2, "0");
-  return `${neg ? "-" : ""}${intPart}.${decPart}%`;
+  return `${fmtDecimal(fraction, 2, 2)}%`;
+}
+
+/** A stored money value, two decimals, with thousands separators. */
+export function money(value: string): string {
+  const s = fmtDecimal(value, 0, 2);
+  const neg = s.startsWith("-");
+  const [i = "0", d = ""] = (neg ? s.slice(1) : s).split(".");
+  const grouped = i.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${neg ? "-" : ""}$${grouped}.${d}`;
 }
 
 function Muted({ text }: { text: string }) {
-  return <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>{text}</p>;
+  return <p style={{ color: cssVar("text.muted"), margin: "4px 8px", fontSize: "13px" }}>{text}</p>;
+}
+
+function Explain({ children }: { children: string }) {
+  return <p style={{ color: cssVar("text.muted"), margin: "2px 8px 6px", fontSize: "12px" }}>{children}</p>;
+}
+
+/** Plain-English summary for the top of the panel. Only reads the API fields. */
+export function summarise(data: RebalanceResponse): string {
+  const c = data.capped;
+  const h = data.holdout;
+  if (!c) return "";
+  const verdict =
+    h?.status === "pass"
+      ? "The out-of-sample test passed, so the suggestion beat both benchmarks on the last six months."
+      : h?.status === "fail"
+        ? "The out-of-sample test FAILED: on the last six months it did not beat both benchmarks by the required margin. Do not act on this suggestion."
+        : "The out-of-sample test could not run, so this suggestion is unvalidated.";
+  if (c.status !== "improved") {
+    return `No change within the limits improves the Sharpe ratio. ${verdict}`;
+  }
+  const moves = c.changes.filter((x) => x.reportable && x.name !== "CASH");
+  const sells = moves.filter((x) => x.delta.startsWith("-"));
+  const buys = moves.filter((x) => !x.delta.startsWith("-"));
+  const list = (xs: RbalChange[]) => xs.map((x) => x.name).join(", ") || "none";
+  return (
+    `Estimated Sharpe ratio goes from ${fmtDecimal(c.current_sharpe, 0, 2)} to ${fmtDecimal(c.sharpe, 0, 2)} on past returns. ` +
+    `It suggests selling ${list(sells)} and buying ${list(buys)}, moving about ${pct(c.turnover_one_way)} of the book. ` +
+    verdict
+  );
 }
 
 function ProposalTable({ proposal }: { proposal: RbalProposal }) {
+  const rows = proposal.changes
+    .filter((c) => c.name === "CASH" || c.reportable)
+    .slice()
+    .sort((a, b) => compareDecimal(b.delta, a.delta));
+  if (rows.length === 0) return <Muted text="No position changes by one percentage point or more." />;
+  const th = { textAlign: "right" as const, padding: "2px 8px", fontWeight: 600 };
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
       <thead>
         <tr>
-          <th style={{ textAlign: "left" }}>Name</th>
-          <th style={{ textAlign: "right" }}>Current</th>
-          <th style={{ textAlign: "right" }}>Proposed</th>
-          <th style={{ textAlign: "right" }}>Change</th>
+          <th style={{ textAlign: "left", padding: "2px 8px" }}>Holding</th>
+          <th style={th}>Now</th>
+          <th style={th}>Proposed</th>
+          <th style={th}>Change</th>
+          <th style={th}>Change in $</th>
+          <th style={{ textAlign: "left", padding: "2px 8px" }}>Action</th>
         </tr>
       </thead>
       <tbody>
-        {proposal.changes.map((c) => (
-          <tr key={c.name} data-reportable={c.reportable ? "yes" : "no"}>
-            <td>{c.name}</td>
-            <td style={{ textAlign: "right" }}>{pct(c.current)}</td>
-            <td style={{ textAlign: "right" }}>{pct(c.proposed)}</td>
-            <td style={{ textAlign: "right", fontWeight: c.reportable ? 600 : 400 }}>
-              {pct(c.delta)}
-              {c.reportable ? " (1pt+)" : ""}
-            </td>
-          </tr>
-        ))}
+        {rows.map((c) => {
+          const up = !c.delta.startsWith("-");
+          const colour = c.name === "CASH" ? cssVar("text.muted") : up ? cssVar("chart.s5") : cssVar("chart.s4");
+          return (
+            <tr key={c.name}>
+              <td style={{ padding: "2px 8px" }}>{c.name}</td>
+              <td style={{ textAlign: "right", padding: "2px 8px" }}>
+                {pct(c.current)} <span style={{ color: cssVar("text.muted") }}>({money(c.current_usd)})</span>
+              </td>
+              <td style={{ textAlign: "right", padding: "2px 8px" }}>
+                {pct(c.proposed)} <span style={{ color: cssVar("text.muted") }}>({money(c.proposed_usd)})</span>
+              </td>
+              <td style={{ textAlign: "right", padding: "2px 8px", color: colour, fontWeight: 600 }}>
+                {up ? "+" : ""}
+                {pct(c.delta)}
+              </td>
+              <td style={{ textAlign: "right", padding: "2px 8px", color: colour }}>
+                {up ? "+" : ""}
+                {money(c.delta_usd)}
+              </td>
+              <td style={{ padding: "2px 8px", color: colour }}>
+                {c.name === "CASH" ? "keep as cash" : up ? "buy" : "sell"}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
 }
 
-function ProposalSummary({ title, proposal }: { title: string; proposal: RbalProposal }) {
+function ProposalBlock({ title, explain, proposal }: { title: string; explain: string; proposal: RbalProposal }) {
   return (
-    <div style={{ margin: "8px" }}>
-      <h4 style={{ margin: "4px 0" }}>{title}</h4>
-      <p style={{ margin: "2px 0", fontSize: "13px" }}>
-        Status: {proposal.status}. Sharpe {proposal.current_sharpe} to {proposal.sharpe} ({proposal.sharpe_change}). One-way turnover{" "}
+    <div style={{ margin: "10px 8px 4px" }}>
+      <h4 style={{ margin: "4px 0 2px" }}>{title}</h4>
+      <Explain>{explain}</Explain>
+      <p style={{ margin: "2px 8px", fontSize: "13px" }}>
+        Sharpe ratio {fmtDecimal(proposal.current_sharpe, 0, 2)} now, {fmtDecimal(proposal.sharpe, 0, 2)} proposed. One-way turnover{" "}
         {pct(proposal.turnover_one_way)}.
       </p>
       {proposal.notes.map((n) => (
-        <p key={n} style={{ margin: "2px 0", fontSize: "12px", color: cssVar("text.muted") }}>
-          {n}
-        </p>
+        <Muted key={n} text={n} />
       ))}
       <ProposalTable proposal={proposal} />
     </div>
@@ -124,35 +199,51 @@ export function RebalancePanel({ state, data }: { state: PanelState; data?: Reba
       {data && data.status === "unavailable" && <Muted text={data.reason ?? "Rebalance unavailable"} />}
       {data && data.status === "ok" && data.capped && data.full_rebuild && (
         <>
+          <div style={{ margin: "8px", padding: "8px 10px", borderLeft: `3px solid ${cssVar("text.muted")}` }}>
+            <h4 style={{ margin: "0 0 4px" }}>In short</h4>
+            <p style={{ margin: 0, fontSize: "13px" }}>{summarise(data)}</p>
+          </div>
           <p style={{ margin: "4px 8px", fontSize: "12px", color: cssVar("text.muted") }}>
-            As of {data.as_of}. Risk-free {pct(data.rf_annual ?? "0")} ({data.rf_source}). Input hash {data.input_hash?.slice(0, 12)}.
-            Nothing is booked.
+            As of {data.as_of}. Risk-free rate {pct(data.rf_annual ?? "0")} ({data.rf_source}). Nothing is booked. Input hash{" "}
+            {data.input_hash?.slice(0, 12)}.
           </p>
-          <ProposalSummary title="Within limits (20% cap, 20% one-way turnover cap)" proposal={data.capped} />
-          <div style={{ margin: "8px" }}>
-            <h4 style={{ margin: "4px 0" }}>Holdout test</h4>
-            {data.holdout?.status === "unavailable" && <Muted text="Too few days for a holdout test" />}
+          <ProposalBlock
+            title="Within limits"
+            explain="Changes that keep each holding at or under 20% of the book, keep cash at or under 20%, and move no more than 20% of the book in one go. Only changes of one percentage point or more are listed."
+            proposal={data.capped}
+          />
+          <div style={{ margin: "10px 8px 4px" }}>
+            <h4 style={{ margin: "4px 0 2px" }}>Out-of-sample test</h4>
+            <Explain>
+              {`The suggestion is tested on the last 126 trading days, which the estimates never saw. It passes only if its Sharpe ratio beats both the current book and an equal-weight book by at least ${data.holdout?.margin ?? "0.10"}.`}
+            </Explain>
+            {data.holdout?.status === "unavailable" && <Muted text="Too few days for the test." />}
             {data.holdout && data.holdout.status !== "unavailable" && (
-              <p style={{ margin: "2px 0", fontSize: "13px" }}>
-                {data.holdout.status.toUpperCase()} over {data.holdout.days} days. Proposed {data.holdout.proposed_sharpe}, current{" "}
-                {data.holdout.current_sharpe}, equal weight {data.holdout.equal_weight_sharpe}. Margin required {data.holdout.margin}.
+              <p style={{ margin: "2px 8px", fontSize: "13px" }}>
+                <strong>{data.holdout.status === "pass" ? "PASSED" : "FAILED"}</strong> over {data.holdout.days} days. Suggested{" "}
+                {fmtDecimal(data.holdout.proposed_sharpe ?? "0", 0, 2)}, current {fmtDecimal(data.holdout.current_sharpe ?? "0", 0, 2)}, equal weight{" "}
+                {fmtDecimal(data.holdout.equal_weight_sharpe ?? "0", 0, 2)}.
               </p>
             )}
           </div>
-          <div style={{ margin: "8px" }}>
-            <h4 style={{ margin: "4px 0" }}>Estimated trading cost (note only, not in the ranking)</h4>
-            <p style={{ margin: "2px 0", fontSize: "13px" }}>
-              FX fee {data.cost_note ? pct(data.cost_note.fx_fee_rate) : ""} on both sides of USD trades:{" "}
-              {data.cost_note?.fx_fee_total ?? "n/a"}. Commission: {data.cost_note?.commission_total ?? "not set"}. Trades:{" "}
-              {data.cost_note?.trades ?? 0}.
+          <div style={{ margin: "10px 8px 4px" }}>
+            <h4 style={{ margin: "4px 0 2px" }}>Estimated trading cost</h4>
+            <Explain>A note only. It does not change the suggestion. Adrian's broker charges an FX fee on USD trades, on both buys and sells.</Explain>
+            <p style={{ margin: "2px 8px", fontSize: "13px" }}>
+              FX fee {data.cost_note ? pct(data.cost_note.fx_fee_rate) : ""}: {data.cost_note?.fx_fee_total ? money(data.cost_note.fx_fee_total) : "n/a"}.
+              Commission: {data.cost_note?.commission_total ? money(data.cost_note.commission_total) : "not set"}. Trades: {data.cost_note?.trades ?? 0}.
             </p>
           </div>
-          <ProposalSummary title="Full rebuild (no turnover cap, separate from the view above)" proposal={data.full_rebuild} />
+          <ProposalBlock
+            title="Full rebuild"
+            explain="A complete new book with no limit on how much it moves. This is what the best book would look like from scratch, not a plan for the next trade."
+            proposal={data.full_rebuild}
+          />
           {data.excluded && Object.keys(data.excluded).length > 0 && (
-            <Muted text={`Excluded: ${Object.entries(data.excluded).map(([k, v]) => `${k} (${v})`).join("; ")}`} />
+            <Muted text={`Left out (not enough price history): ${Object.keys(data.excluded).join(", ")}`} />
           )}
           {data.skipped_positions && data.skipped_positions.length > 0 && (
-            <Muted text={`Not included (no price, short, or no mark): ${data.skipped_positions.join(", ")}`} />
+            <Muted text={`Left out (no current price or short position): ${data.skipped_positions.length} holdings`} />
           )}
         </>
       )}
