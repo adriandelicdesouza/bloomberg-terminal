@@ -303,3 +303,24 @@ def test_full_rebuild_ignores_turnover_cap_and_builds_from_cash():
     prop = full_rebuild(mu, cov, D("0.02"), max_weight=D(1), max_cash=D(0))
     assert prop.status == "improved"
     assert prop.turnover > DEFAULT_TURNOVER_CAP  # would breach the cap if it applied
+
+
+def test_book_over_the_weight_cap_gets_a_limit_fixing_proposal():
+    # A starts at 60% against a 50% cap. Keeping it would breach the limit, so the
+    # proposal must bring A to the cap within the turnover cap (regression for a
+    # solver start that measured turnover from the clipped weights).
+    mu = mu_of(A=D("0.12"), B=D("0.08"))
+    cov = diag_cov(["A", "B"], [D("0.04"), D("0.04")])
+    current = {"A": D("0.6"), "B": D("0.4")}
+    prop = optimise_weights(
+        mu,
+        cov,
+        D("0.02"),
+        current,
+        max_weight=D("0.5"),
+        max_cash=D(1),
+        turnover_cap=D("0.10"),
+    )
+    assert prop.weights["A"] <= D("0.5") + D("0.0001")
+    assert prop.turnover <= D("0.10") + D("0.0001")
+    assert prop.status == "improved"
