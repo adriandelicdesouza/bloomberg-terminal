@@ -324,3 +324,22 @@ def test_book_over_the_weight_cap_gets_a_limit_fixing_proposal():
     assert prop.weights["A"] <= D("0.5") + D("0.0001")
     assert prop.turnover <= D("0.10") + D("0.0001")
     assert prop.status == "improved"
+
+
+def test_capped_proposal_stays_inside_turnover_cap_after_rounding():
+    # Guards that rounding keeps the capped proposal inside the turnover cap.
+    mu = mu_of(A=D("0.14"), B=D("0.09"), C=D("0.05"))
+    cov = diag_cov(["A", "B", "C"], [D("0.05"), D("0.03"), D("0.02")])
+    current = {"A": D("0.10"), "B": D("0.45"), "C": D("0.45")}
+    prop = optimise_weights(
+        mu,
+        cov,
+        D("0.02"),
+        current,
+        max_weight=D("0.6"),
+        max_cash=D(0),
+        turnover_cap=D("0.20"),
+    )
+    assert prop.turnover <= D("0.20") + D("0.0001")
+    assert prop.status in {"improved", "no_improvement"}
+    assert not any("violated" in n for n in prop.notes)
