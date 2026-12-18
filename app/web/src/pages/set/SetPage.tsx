@@ -7,7 +7,7 @@ import type { Health, WhoAmI } from "../../api/schema.gen";
 import { getJson, TOKEN_KEY } from "../../api/client";
 import { NumberedRow, Panel } from "../../design";
 import { THEME_COLOR_DEFAULTS } from "../../theme/presets";
-import { cssVar, DEFAULT_HEADER_COLOR, DEFAULT_TEXT_COLOR } from "../../theme/tokens";
+import { cssVar } from "../../theme/tokens";
 import {
   ACCENT_PRESETS,
   applyPrefs,
@@ -220,33 +220,6 @@ export function SetPage() {
             </NumberedRow>
             <NumberedRow n={25} label="Theme">
               <td>{select("Theme", 25, prefs.theme, THEMES, (v) => update({ theme: v }))}</td>
-            </NumberedRow>
-            <NumberedRow n={26} label="Header colour">
-              <td>
-                <input
-                  type="color"
-                  aria-label="Header colour"
-                  value={prefs.headerColor || DEFAULT_HEADER_COLOR}
-                  onChange={(e) => update({ headerColor: e.target.value })}
-                />
-              </td>
-            </NumberedRow>
-            <NumberedRow n={27} label="Text colour">
-              <td>
-                <input
-                  type="color"
-                  aria-label="Text colour"
-                  value={prefs.textColor || DEFAULT_TEXT_COLOR}
-                  onChange={(e) => update({ textColor: e.target.value })}
-                />
-              </td>
-            </NumberedRow>
-            <NumberedRow n={28} label="Reset colours">
-              <td>
-                <button type="button" onClick={() => update({ headerColor: undefined, textColor: undefined })}>
-                  Reset
-                </button>
-              </td>
             </NumberedRow>
           </tbody>
         </table>
