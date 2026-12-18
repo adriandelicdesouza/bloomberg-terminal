@@ -7,7 +7,12 @@ name = "platform-portfolio"
 version = "0.0.0"
 description = "Instruments, trades, lots, cash, P&L and orders."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "hmmlearn",
+]  # O15: numpy, scipy (optimiser), scikit-learn (D51), hmmlearn (approved 2026-12-18)
 
 [project.optional-dependencies]
 test = ["pytest"]

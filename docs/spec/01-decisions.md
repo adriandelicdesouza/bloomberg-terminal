@@ -523,7 +523,7 @@ These are assumptions. Each one is marked **Proposed** with the default the spec
 
 <a id="o15"></a>
 **O15. Approved dependency set.**
-- **Python:** fastapi, uvicorn, pydantic, sqlalchemy, alembic, psycopg, httpx, procrastinate (O4), yfinance, numpy, scipy, pandas, pyarrow (forex Parquet), plotly (existing geometry), mcp (Python MCP SDK, M6), anthropic (disabled API adapter, [D29](#d29)), zstandard ([D43](#d43)), ruff, pytest, import-linter; test-only: hypothesis and mpmath ([D44](#d44)).
+- **Python:** fastapi, uvicorn, pydantic, sqlalchemy, alembic, psycopg, httpx, procrastinate (O4), yfinance, numpy, scipy, pandas, pyarrow (forex Parquet), plotly (existing geometry), mcp (Python MCP SDK, M6), anthropic (disabled API adapter, [D29](#d29)), zstandard ([D43](#d43)), ruff, pytest, import-linter; test-only: hypothesis and mpmath ([D44](#d44)); scikit-learn ([D51](#d51), also the portfolio regime clustering); hmmlearn (portfolio regime HMM, approved by Adrian 2026-12-18 on the Sharpe optimiser spec).
 - **Frontend:** react, react-dom, typescript, vite, vitest, eslint, @tanstack/react-query, echarts and echarts-gl (O3), maplibre-gl (GEO).
 - Anything else gets `needs-decision`.
 
