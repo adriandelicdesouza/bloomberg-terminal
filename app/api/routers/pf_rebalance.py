@@ -8,6 +8,7 @@ pure and holds the arithmetic, so it can be tested without a database.
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -75,6 +76,18 @@ def _proposal_json(p: Proposal) -> dict[str, Any]:
             for c in p.changes
         ],
     }
+
+
+def _jsonable(d: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in d.items():
+        if isinstance(v, date):
+            out[k] = v.isoformat()
+        elif isinstance(v, dict):
+            out[k] = {n: str(w) for n, w in v.items()}
+        else:
+            out[k] = str(v)
+    return out
 
 
 def build_rebalance(
@@ -159,6 +172,7 @@ def build_rebalance(
         "as_of": as_of.isoformat(),
         "rf_annual": str(rf_annual),
         "input_hash": input_hash(hash_inputs),
+        "hash_inputs": _jsonable(hash_inputs),
         "excluded": excluded,
         "expected_returns": {
             n: {"annual": str(mu.values[n]), "source": mu.sources[n]} for n in eligible
@@ -244,4 +258,27 @@ def rebalance(session: SessionDep, account: str = "MAIN") -> dict[str, Any]:
     )
     result["rf_source"] = rf_source
     result["skipped_positions"] = skipped
+    _log_run(session, acct.id, as_of, result)
     return result
+
+
+def _log_run(session, account_id: int, as_of: date, result: dict[str, Any]) -> None:
+    """Append the run to the append-only log (pf.rebalance_runs, migration 0027)."""
+    if result.get("status") != "ok":
+        return
+    session.execute(
+        text(
+            "INSERT INTO pf.rebalance_runs "
+            "(account_id, as_of_date, status, input_hash, inputs, result) "
+            "VALUES (:a, :d, :s, :h, CAST(:i AS JSONB), CAST(:r AS JSONB))"
+        ),
+        {
+            "a": account_id,
+            "d": as_of,
+            "s": result["status"],
+            "h": result["input_hash"],
+            "i": json.dumps(result.get("hash_inputs", {}), default=str),
+            "r": json.dumps(result, default=str),
+        },
+    )
+    session.commit()
