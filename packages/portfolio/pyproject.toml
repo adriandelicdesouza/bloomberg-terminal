@@ -7,7 +7,10 @@ name = "platform-portfolio"
 version = "0.0.0"
 description = "Instruments, trades, lots, cash, P&L and orders."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy",
+    "scipy",
+]  # O15: numpy and scipy are approved; the optimiser uses SLSQP
 
 [project.optional-dependencies]
 test = ["pytest"]

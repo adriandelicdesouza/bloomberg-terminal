@@ -187,6 +187,8 @@ Decided by Adrian (2026-12-18): expected returns C (blend of history and user vi
 
 Each milestone is a separate issue, and none starts until the one before it is merged.
 
+**Build status (2026-12-18):** M-opt-2 to M-opt-4 are in `packages/portfolio/src/portfolio/optimizer.py`, with tests in `tests/test_optimizer.py`. The solver is scipy SLSQP (already on [O15](01-decisions.md#o15)); weights are rounded to 0.01% and every reported figure and constraint is rebuilt in Decimal. The pass bar is the frozen `PassBar` (margin 0.1, 126 holdout days). The cost note is computed but not used in ranking. Not yet built: M-opt-5 (the `RBAL` view and dashboard test), the full-rebuild view UI, the append-only run history, and the regime work below (its library names need an O15 entry first).
+
 **Tests required:** known-answer tests for each function, constraint tests (no shorts, weight cap respected), a reconciliation test against `statistics.py`, and a holdout test that the pass bar cannot be changed after a run.
 
 ### Gap decisions (picked 2026-12-18, pending Adrian's sign-off)
