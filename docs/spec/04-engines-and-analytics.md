@@ -191,12 +191,12 @@ Each milestone is a separate issue, and none starts until the one before it is m
 
 ### Gap decisions (picked 2026-12-18, pending Adrian's sign-off)
 
-Adrian picked the recommended option on items 1, 2, 5 to 6 and 8 to 12. Item 3 (cost) and item 4 (turnover cap) are pending his confirmation of the defaults.
+Adrian picked the recommended option on items 1, 2, 5 to 6 and 8 to 12. Item 3 (cost) and item 4 (turnover cap) were revised by Adrian, as recorded below.
 
 - **Lookback:** two years of daily returns.
 - **Eligibility:** at least 252 trading days. Excluded names are listed with the reason.
-- **Trading cost:** a cost deducted from each proposed trade, default 0.10%, set in settings.
-- **Turnover cap:** default 20% of NAV one-way per proposal.
+- **Trading cost model:** per trade, not a flat rate. Adrian trades through Wealthsimple, where buying USD equities from a non-USD account costs about 2% in FX fees. The cost has two parts: an FX fee on each currency conversion (default 2.0%, user-entered, source labelled as the broker's stated fee), and a commission per trade (user-entered; no default is assumed). Both live in settings and are shown on every proposal. Nothing is hard-coded, and the broker is not called.
+- **Turnover cap:** applies to incremental moves (proposed changes to the current book), default 20% of NAV one-way. A separate full-rebuild view shows a complete target book with its total cost, and is not subject to the cap.
 - **Reporting threshold:** changes of 1 percentage point or more.
 - **Cash:** a zero-volatility asset at the risk-free rate, with a cap.
 - **Non-USD holdings:** USD returns, so FX moves sit in the covariance. Conversion uses the platform's existing FX layer (`fx_pairs`, and `fx_to_usd` on trades and cash rows, per [03-data-model](03-data-model.md)).
@@ -212,13 +212,14 @@ Adrian wants to test whether different portfolio mixes do best in different mark
 
 - **Regime attributes (free, from the FRED set already pulled):** volatility level (VIXCLS), term slope (T10Y2Y), credit spread (BAMLH0A0HYM2), dollar strength (DTWEXBGS), and trend of the equity index. Unemployment (UNRATE) is a slow monthly input and is optional.
 - **Option A: rule-based thresholds.** Each attribute is split into high, middle and low by fixed cut-offs chosen before the test. Simple and explainable, with a small number of regimes. *(Recommended first.)*
-- **Option B: unsupervised clustering.** For example k-means on standardised attributes. It finds structure, but the regimes can shift between runs, and it needs a numerical library, so it needs an O15 entry.
-- **Option C: a hidden Markov model.** Gives regime probabilities, but needs a library and is the hardest to validate.
+- **Option B: unsupervised clustering (chosen by Adrian, 2026-12-18).** For example k-means on standardised attributes. Needs a numerical library, so it needs an O15 entry first.
+- **Option C: a hidden Markov model (chosen by Adrian, 2026-12-18).** Gives regime probabilities. Needs a library, and is the hardest to validate.
+- **Note:** B and C are both chosen. Their library choices need `needs-decision` issues before any build.
 - **Causality rule:** a label for date t uses only data up to t. Walk-forward, with the same purge and holdout discipline as the forex research (D11).
 - **Mix evaluation:** for each regime, find the mix with the best Sharpe using only the regime's past periods, then test it on the regime's later periods. Report how often the best mix in one regime still wins in the next.
 - **Output:** a table of regime, best mix, out-of-sample Sharpe and the number of periods behind it. A regime with too few periods shows as unavailable, not guessed.
 
-Open for Adrian: pick A, B or C for the classification method, and confirm which attributes to use.
+Open for Adrian: confirm the attribute list, and approve the O15 library entries for clustering and HMM.
 
 ## Forex research
 
