@@ -48,6 +48,16 @@ _CALENDAR_LOOKBACK = 800  # days, enough for two years of trading days
 
 
 def _ok_money(v: Any) -> Decimal | None:
+    """A money value from the overview: a plain decimal string, or a Val dict.
+
+    ``pf.overview`` returns a plain string for a priced position and a Val
+    (``{"status": ...}``) when the value is unavailable. Only the first is usable.
+    """
+    if isinstance(v, str):
+        try:
+            return Decimal(v)
+        except ArithmeticError:
+            return None
     if isinstance(v, dict) and v.get("status") == "ok":
         return Decimal(str(v["value"]))
     return None

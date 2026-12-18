@@ -97,3 +97,13 @@ def test_holdout_reports_pass_or_fail_never_blank_when_available():
     out = _book()
     assert out["holdout"]["status"] in {"pass", "fail"}
     assert out["holdout"]["days"] == 126
+
+
+def test_ok_money_accepts_plain_strings_and_val_dicts():
+    from app.api.routers.pf_rebalance import _ok_money
+
+    assert _ok_money("11427.46") == D("11427.46")
+    assert _ok_money({"status": "ok", "value": "5"}) == D("5")
+    assert _ok_money({"status": "unavailable", "reason": "no mark"}) is None
+    assert _ok_money(None) is None
+    assert _ok_money("not a number") is None
