@@ -195,7 +195,7 @@ Adrian picked the recommended option on items 1, 2, 5 to 6 and 8 to 12. Item 3 (
 
 - **Lookback:** two years of daily returns.
 - **Eligibility:** at least 252 trading days. Excluded names are listed with the reason.
-- **Trading cost model:** per trade, not a flat rate. Adrian trades through Wealthsimple, where buying USD equities from a non-USD account costs about 2% in FX fees. The cost has two parts: an FX fee on each currency conversion (default 2.0%, user-entered, source labelled as the broker's stated fee), and a commission per trade (user-entered; no default is assumed). Both live in settings and are shown on every proposal. Nothing is hard-coded, and the broker is not called.
+- **Trading cost model:** per trade, not a flat rate. Adrian trades through Wealthsimple, where buying USD equities from a non-USD account costs about 2% in FX fees. The cost has two parts: an FX fee on every buy and every sell of a USD equity (default 2.0%, user-entered, source labelled as the broker's stated fee; Adrian chose to apply it to both sides, 2026-12-18), and a commission per trade (user-entered; no default is assumed). Both live in settings and are shown on every proposal. Nothing is hard-coded, and the broker is not called.
 - **Turnover cap:** applies to incremental moves (proposed changes to the current book), default 20% of NAV one-way. A separate full-rebuild view shows a complete target book with its total cost, and is not subject to the cap.
 - **Reporting threshold:** changes of 1 percentage point or more.
 - **Cash:** a zero-volatility asset at the risk-free rate, with a cap.
