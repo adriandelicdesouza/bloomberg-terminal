@@ -10,7 +10,9 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy",
     "scipy",
-]  # O15: numpy and scipy are approved; the optimiser uses SLSQP
+    "scikit-learn",
+    "hmmlearn",
+]  # O15: numpy, scipy (optimiser), scikit-learn (D51), hmmlearn (approved 2026-12-18)
 
 [project.optional-dependencies]
 test = ["pytest"]

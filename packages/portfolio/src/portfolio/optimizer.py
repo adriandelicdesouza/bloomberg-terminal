@@ -600,3 +600,19 @@ def cost_note(
         commission_per_trade=commission_per_trade,
         trades=len(trades),
     )
+
+
+def full_rebuild(
+    mu: ExpectedReturns,
+    cov: Covariance,
+    rf: Decimal,
+    max_weight: Decimal = DEFAULT_MAX_WEIGHT,
+    max_cash: Decimal = DEFAULT_MAX_CASH,
+) -> Proposal:
+    """Complete target book from scratch. Not subject to the turnover cap (spec 04).
+
+    The turnover in the result is the cost of building the whole book from cash.
+    """
+    return optimise_weights(
+        mu, cov, rf, {}, max_weight=max_weight, max_cash=max_cash, turnover_cap=None
+    )

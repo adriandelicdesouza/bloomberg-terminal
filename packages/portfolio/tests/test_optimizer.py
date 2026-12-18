@@ -293,3 +293,13 @@ def test_cost_note_commission_only_when_entered():
 def test_optimiser_result_type_is_expected_returns():
     mu = estimate_returns({"A": series([0.001] * 300)}, AS_OF)
     assert isinstance(mu, ExpectedReturns)
+
+
+def test_full_rebuild_ignores_turnover_cap_and_builds_from_cash():
+    from portfolio.optimizer import full_rebuild
+
+    mu = mu_of(A=D("0.12"), B=D("0.08"))
+    cov = diag_cov(["A", "B"], [D("0.04"), D("0.04")])
+    prop = full_rebuild(mu, cov, D("0.02"), max_weight=D(1), max_cash=D(0))
+    assert prop.status == "improved"
+    assert prop.turnover > DEFAULT_TURNOVER_CAP  # would breach the cap if it applied
