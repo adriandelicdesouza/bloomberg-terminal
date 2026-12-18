@@ -7,10 +7,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiFetch, getJson, READ_ONLY_MESSAGE, TOKEN_KEY } from "../../api/client";
 import type { Val } from "../../api/val";
 import { Banner, DataTable, FormField, Panel, type Column, type MenuItem, type PanelState } from "../../design";
-import { money, price, qty } from "../../format";
+import { compareDecimal, money, price, qty } from "../../format";
 import type { Command } from "../../codes/route";
 import { cssVar } from "../../theme/tokens";
-import { useFieldNumbers, useQueryParam, useRowNumbers } from "../../shell/context";
+import { useFieldNumbers, useQueryParam, useRowNumbers, useShellApi } from "../../shell/context";
 import { LOCAL_KEY_EVENT } from "../../shell/events";
 import type { Quote as QuoteValue, ResolveMatch, ResolveResponse } from "../../api/schema.gen";
 import { asVal, queryState } from "../shared/data";
@@ -219,6 +219,22 @@ export function bookingBody(form: TradeForm, instrumentId: number, fxValue: stri
   };
 }
 
+/**
+ * Currencies whose post-trade cash is below zero (overdraft or unintended margin borrowing).
+ * Sign check only, via compareDecimal; the amounts are shown as the API sent them.
+ */
+export function negativeCashCurrencies(p: TradePreview): string[] {
+  return Object.entries(p.cash_after)
+    .filter(([, v]) => compareDecimal(v, "0") < 0)
+    .map(([ccy, v]) => `${ccy} ${money(v, 2)}`);
+}
+
+/** Warning line for negative post-trade cash, or undefined when every currency stays at or above zero. */
+export function negativeCashWarning(p: TradePreview): string | undefined {
+  const neg = negativeCashCurrencies(p);
+  return neg.length ? `Warning: post-trade cash is negative (${neg.join(" · ")}). Booking would borrow or overdraw.` : undefined;
+}
+
 /** One line for the preview: position before and after, cost basis and cash change. Formats only. */
 export function previewText(p: TradePreview): string {
   const qty = (x: PreviewPosition) => money(x.quantity, 2);
@@ -252,11 +268,41 @@ export function emptyForm(today: string): TradeForm {
   };
 }
 
+/** Prefill TradeForm from URL query parameters (?instrument=...&side=BUY|SELL&qty=...&price=...). */
+export function initialFormFromQuery(query: string, today: string): TradeForm {
+  const base = emptyForm(today);
+  const params = new URLSearchParams(query);
+  const side = params.get("side")?.trim().toUpperCase();
+  if (side === "BUY" || side === "SELL") base.side = side;
+  const instrument = params.get("instrument")?.trim();
+  if (instrument) base.instrument = instrument;
+  const price = params.get("price")?.trim();
+  if (price) base.price = price;
+  const qtyParam = params.get("qty")?.trim();
+  if (qtyParam) base.qty = qtyParam;
+  return base;
+}
+
+/**
+ * Oversell guardrail for SELL: a quantity above the held long would flip the position short.
+ * This is a display and booking guard only; the ledger stays the authority on positions.
+ */
+export function oversellMessage(qtyText: string, heldQty: string | null | undefined): string | undefined {
+  const q = qtyText.trim();
+  const held = heldQty?.replace(/,/g, "") ?? "";
+  if (!/^\d+(\.\d+)?$/.test(q) || !/^\d+(\.\d+)?$/.test(held)) return undefined;
+  return compareDecimal(q, held) > 0 ? `Exceeds held quantity ${heldQty}: a sell above it would open a short` : undefined;
+}
+
 /** Client checks only the required price (no back-dated fill). Everything else is validated by the server. */
-export function clientErrors(f: TradeForm): FieldErrors {
+export function clientErrors(f: TradeForm, heldQty?: string | null): FieldErrors {
   const e: FieldErrors = {};
   if (f.side === "") e.side = "Choose BUY or SELL";
   if (f.price.trim() === "") e.price = "Price is required: enter the fill price";
+  if (f.side === "SELL") {
+    const over = oversellMessage(f.qty, heldQty);
+    if (over) e.qty = over;
+  }
   return e;
 }
 
@@ -399,10 +445,15 @@ export interface TradeFormViewProps {
   /** The API's preview line (previewText), or undefined before there is one. */
   preview?: string;
   previewError?: string;
+  /** Set when the preview leaves any currency's cash below zero (negativeCashWarning). */
+  cashWarning?: string;
   onBook: () => void;
   onResolve: () => void;
   /** Opens the security picker (the magnifier beside Security). Omit to hide it. */
   onOpenPicker?: () => void;
+  /** Held long quantity for a SELL (shown beside Qty, filled by Max). Null hides both. */
+  heldQty?: string | null;
+  onMax?: () => void;
   menu?: MenuItem[];
   /** True when the resolved security is an option: shows the contract fields. */
   isOption?: boolean;
@@ -430,7 +481,12 @@ export function TradeFormView(p: TradeFormViewProps) {
               🔍
             </button>
           )}
-          <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty} required />
+          <FormField n={3} label="Qty" name="qty" type="decimal" value={form.qty} onChange={(v) => set("qty", v)} error={errors.qty ?? oversellMessage(form.qty, p.heldQty)} required hint={p.heldQty ? `held ${p.heldQty}` : undefined} />
+          {p.heldQty != null && (
+            <button type="button" aria-label="Max quantity" title={`Fill the held quantity (${p.heldQty})`} disabled={disabled} onClick={p.onMax}>
+              Max
+            </button>
+          )}
           <FormField n={4} label="Price" name="price" type="decimal" value={form.price} onChange={(v) => set("price", v)} error={errors.price} required hint={p.marketHint || undefined} />
           <FormField n={5} label="Take Profit" name="tp" type="decimal" value={form.tp} onChange={(v) => set("tp", v)} error={errors.tp} />
           <FormField n={6} label="Stop Loss" name="sl" type="decimal" value={form.sl} onChange={(v) => set("sl", v)} error={errors.sl} />
@@ -505,6 +561,11 @@ export function TradeFormView(p: TradeFormViewProps) {
         {(p.preview || p.previewError) && (
           <p aria-label="Portfolio preview" style={{ margin: 0, color: cssVar(p.previewError ? "text.muted" : "text.value") }}>
             {p.preview ?? `Preview unavailable: ${p.previewError}`}
+          </p>
+        )}
+        {p.cashWarning && (
+          <p role="alert" aria-label="Negative cash warning" style={{ margin: 0, color: cssVar("text.message") }}>
+            {p.cashWarning}
           </p>
         )}
         <p role="status" style={{ margin: 0, color: cssVar(p.message.startsWith("Trade") ? "text.value" : "text.message") }}>
@@ -597,8 +658,10 @@ export function useDebounced<T>(value: T, ms: number): T {
 
 export function TrdPage() {
   const queryClient = useQueryClient();
+  const { route } = useShellApi();
+  const trdQuery = route.kind === "global" && route.code === "TRD" ? route.query : "";
   const today = torontoToday();
-  const [form, setForm] = useState<TradeForm>(() => emptyForm(today));
+  const [form, setForm] = useState<TradeForm>(() => initialFormFromQuery(trdQuery, today));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [booking, setBooking] = useState(false);
   const inFlight = useRef(false);
@@ -610,6 +673,8 @@ export function TrdPage() {
   const [bondInfo, setBondInfo] = useState<BondInfo | null>(null);
   const [cashInfo, setCashInfo] = useState<{ currency: string } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  /** Open long quantity in the chosen account, from the picker (SELL only). Null when unknown. */
+  const [heldQty, setHeldQty] = useState<string | null>(null);
   const pickSeq = useRef(0);
   const [marketHint, setMarketHint] = useState("");
   /** Autofill Price from the stored market quote. Only fills an empty price, so a typed price wins. */
@@ -718,7 +783,8 @@ export function TrdPage() {
     setFxPairInfo(null);
     setBondInfo(null);
     setCashInfo(null);
-    setResolved([s.name, s.currency].filter((part) => part).join(" · "));
+    setHeldQty(s.held_qty ?? null);
+    setResolved([s.name, s.currency, s.held_qty ? `held ${s.held_qty}` : ""].filter((part) => part).join(" · "));
     setPickerOpen(false);
     void fillMarket(s.id);
     if (s.kind === "option") void fillContract(s.id);
@@ -821,8 +887,9 @@ export function TrdPage() {
 
   const set = <K extends keyof TradeForm>(k: K, v: TradeForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const resolve = async () => {
-    const q = form.instrument.trim();
+  const resolve = async (overrideInstrument?: string) => {
+    const q = (overrideInstrument ?? form.instrument).trim();
+    setHeldQty(null);
     if (!q) return setResolved("");
     const seq = pickSeq.current;
     try {
@@ -853,11 +920,32 @@ export function TrdPage() {
     }
   };
 
+  const lastPrefillRef = useRef("");
+  useEffect(() => {
+    if (route.kind !== "global" || route.code !== "TRD") return;
+    const params = new URLSearchParams(route.query);
+    const inst = params.get("instrument")?.trim() ?? "";
+    if (!inst) return;
+    const side = params.get("side")?.trim().toUpperCase();
+    const px = params.get("price")?.trim() ?? "";
+    const key = `${inst}|${side ?? ""}|${px}`;
+    if (lastPrefillRef.current === key) return;
+    lastPrefillRef.current = key;
+    setForm((f) => ({
+      ...f,
+      instrument: inst,
+      ...(side === "BUY" || side === "SELL" ? { side } : {}),
+      ...(px ? { price: px } : {}),
+    }));
+    void resolve(inst);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when TRD query prefill fields change
+  }, [route.kind, route.kind === "global" ? route.code : "", route.query]);
+
   const invalidateTrades = () => Promise.all(["pf", "trades", "portfolio-summary"].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 
   const book = async () => {
     if (inFlight.current || readOnly) return;
-    const errs = clientErrors({ ...form, fx_usd: fxValue });
+    const errs = clientErrors({ ...form, fx_usd: fxValue }, form.side === "SELL" ? heldQty : null);
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       setMessage(errs.price ?? "");
@@ -971,17 +1059,26 @@ export function TrdPage() {
         marketHint={marketHint}
         message={message}
         preview={previewCurrent && preview.data ? previewText(preview.data) : undefined}
+        cashWarning={previewCurrent && preview.data ? negativeCashWarning(preview.data) : undefined}
         previewError={previewCurrent && preview.error instanceof Error ? preview.error.message : undefined}
         onBook={() => void book()}
         onResolve={() => void resolve()}
         onOpenPicker={() => setPickerOpen(true)}
+        heldQty={form.side === "SELL" ? heldQty : null}
+        onMax={() => heldQty !== null && set("qty", heldQty)}
         menu={clearMenu}
         isOption={resolvedKind === "option"}
         fxPairInfo={fxPairInfo}
         bondInfo={bondInfo}
         cashInfo={cashInfo}
       />
-      {pickerOpen && <SecurityPicker onPick={pick} onClose={() => setPickerOpen(false)} />}
+      {pickerOpen && (
+        <SecurityPicker
+          sellAccount={form.side === "SELL" ? form.account_id.trim() || DEFAULT_ACCOUNT : undefined}
+          onPick={pick}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
       <TradesPanel state={queryState(trades)} rows={trades.data ? visible : undefined} menu={showMenu} footer={footer} />
       {selected && (
         <TradeDetailPanel

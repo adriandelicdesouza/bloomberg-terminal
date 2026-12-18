@@ -11,8 +11,10 @@ subtracting the offset.
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 
+from portfolio.cash import CashEntry
 from portfolio.instruments import trade_multiplier
 from portfolio.ledger import (
     Assign,
@@ -26,7 +28,7 @@ from portfolio.ledger import (
 from portfolio.ledger import (
     Trade as LedgerTrade,
 )
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.api.db.models_pf import Account, CorporateAction, OptionEvent, Trade
@@ -182,3 +184,44 @@ def load_events(session: Session, account_id: int | None = None) -> list[Event]:
             # would silently change the books, so fail loudly.
             raise LoaderError(f"corporate action {ca.id}: {ca.kind} is not loadable")
     return events
+
+
+# Manual cash rows keep ids clear of trade and corporate action ids (portfolio.cash).
+MANUAL_ID_BASE = 1_000_000_000
+
+
+def load_manual_cash(
+    session: Session, account_id: int, name: str, end: dt.date | None = None
+) -> list[CashEntry]:
+    """Manual cash rows (deposits, withdrawals, fees) up to ``end``.
+
+    Trade and dividend cash come from the events, so rows tied to a trade or a
+    corporate action are left out."""
+    rows = session.execute(
+        text(
+            """
+            SELECT id, currency, amount, kind, entry_date, corrects_id
+            FROM pf.cash_ledger
+            WHERE account_id = :a AND entry_date <= :end
+              AND trade_id IS NULL AND corporate_action_id IS NULL
+            ORDER BY entry_date, id
+            """
+        ),
+        {"a": account_id, "end": end or dt.date.max},
+    ).all()
+    return [
+        CashEntry(
+            id=MANUAL_ID_BASE + int(r.id),
+            account=name,
+            currency=str(r.currency).strip(),
+            amount=Decimal(r.amount),
+            kind=r.kind,
+            entry_date=r.entry_date,
+            corrects_id=(
+                MANUAL_ID_BASE + int(r.corrects_id)
+                if r.corrects_id is not None
+                else None
+            ),
+        )
+        for r in rows
+    ]

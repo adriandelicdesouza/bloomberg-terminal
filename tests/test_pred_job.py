@@ -248,8 +248,5 @@ def test_backfill_records_a_missing_flag_and_never_backdates(conn):
     counts = pred.refresh(conn, kal, None, params)
     assert counts["backfill"] == 1
     assert _one(conn, "SELECT ts FROM econ.pred_prices") == SLOT.astimezone(dt.UTC)
-    notes = (
-        "SELECT count(*) FROM jobs.data_quality"
-        " WHERE detail LIKE 'no venue price history%'"
-    )
-    assert _one(conn, notes) == 1
+    notes = "SELECT count(*) FROM jobs.data_quality WHERE detail LIKE %s"
+    assert _one(conn, notes, ("no venue price history%",)) == 1

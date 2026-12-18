@@ -25,6 +25,19 @@ export interface BandMeta {
   filtered_count: number;
 }
 
+export interface BondTermsIn {
+  issuer: string;
+  coupon_rate: number | string;
+  coupon_frequency?: 1 | 2 | 4 | 12;
+  day_count?: "ACT/ACT" | "30/360" | "ACT/360" | "ACT/365";
+  issue_date: string;
+  maturity_date: string;
+  face?: number | string;
+  currency?: string;
+  callable?: boolean;
+  credit_spread?: number | string | null;
+}
+
 export interface BucketTargetIn {
   bucket: string;
   target_pct?: string | null;
@@ -40,6 +53,15 @@ export interface Candles {
   as_of: string | null;
 }
 
+export interface CashEntryIn {
+  account?: string;
+  currency?: string;
+  kind: "deposit" | "withdrawal" | "fee" | "coupon" | "interest" | "fx_conversion";
+  amount: string;
+  entry_date: string;
+  fx_usd?: string | null;
+}
+
 export interface ChainResponse {
   status: "ok" | "unavailable";
   reason?: string | null;
@@ -49,10 +71,12 @@ export interface ChainResponse {
   as_of?: string | null;
   delayed?: boolean;
   band_meta?: BandMeta | null;
+  arbitrage?: (Record<string, unknown>)[];
 }
 
 export interface ChainRow {
   contract_id: number;
+  occ_symbol: string;
   label: string;
   bid: OkVal | StaleVal | MissingVal;
   ask: OkVal | StaleVal | MissingVal;
@@ -170,6 +194,30 @@ export interface DiffRow {
   field: string;
   current: string | null;
   proposed: string | null;
+}
+
+export interface DisparitiesResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  rows: DisparityRow[];
+  as_of?: string | null;
+}
+
+export interface DisparityRow {
+  contract_id: number;
+  symbol: string;
+  occ_symbol: string;
+  label: string;
+  expiry: string;
+  bid: OkVal | StaleVal | MissingVal;
+  ask: OkVal | StaleVal | MissingVal;
+  mid: OkVal | StaleVal | MissingVal;
+  model: OkVal | StaleVal | MissingVal;
+  gap: OkVal | StaleVal | MissingVal;
+  gap_pct: OkVal | StaleVal | MissingVal;
+  edge_over_spread: OkVal | StaleVal | MissingVal;
+  signal: OkVal | StaleVal | MissingVal;
+  actionable: boolean;
 }
 
 export interface DivEntry {
@@ -361,6 +409,9 @@ export interface InstrumentIn {
   native_currency?: string;
   exchange_id?: number | null;
   source: string;
+  base_currency?: string | null;
+  quote_currency?: string | null;
+  bond_terms?: BondTermsIn | null;
 }
 
 export interface IvHvMeasure {
@@ -411,6 +462,14 @@ export interface Ledger {
   reason?: string | null;
   rows: (Record<string, unknown>)[];
   as_of: string | null;
+}
+
+export interface LegIn {
+  kind: "call" | "put";
+  side: 1 | -1;
+  strike: string;
+  premium: string;
+  quantity: string;
 }
 
 export interface MarkIn {
@@ -464,6 +523,15 @@ export interface OverviewBody {
   sectors: SectorRow[];
   indices_reason: string;
   sectors_reason: string;
+}
+
+export interface PayoffIn {
+  legs: LegIn[];
+  spot?: string | null;
+  vol?: string | null;
+  days?: number | null;
+  rate?: string;
+  points?: number;
 }
 
 export interface PortfolioSummary {

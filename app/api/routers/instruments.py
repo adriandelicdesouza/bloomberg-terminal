@@ -7,6 +7,7 @@ one. Nothing is guessed: unknown fields stay null.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from decimal import Decimal
 from typing import Literal
 
@@ -175,10 +176,37 @@ def list_instruments(
     q: str | None = None,
     kind: str | None = None,
     limit: int = 200,
+    sellable_in: str | None = None,
 ) -> dict:
     """Browse or search securities. ``q`` matches the ticker or the name (the picker
-    on the trade form), and ``kind`` keeps one asset class."""
+    on the trade form), and ``kind`` keeps one asset class. When ``sellable_in``
+    names an account, only open long positions in that account are returned."""
+    held_qty: dict[int, Decimal] | None = None
+    if sellable_in is not None:
+        from portfolio.ledger import build_ledger
+
+        from app.api.db.models_pf import Account
+        from app.api.db.pf_loader import LoaderError, load_events
+
+        acct = session.scalar(select(Account).where(Account.name == sellable_in))
+        if acct is None:
+            return {"status": "ok", "items": []}
+        try:
+            events = load_events(session, acct.id)
+        except LoaderError:
+            return {"status": "ok", "items": []}
+        ledger = build_ledger(events)
+        held_qty = {
+            int(p.instrument): p.quantity
+            for p in ledger.positions
+            if p.direction == "long" and p.quantity > 0
+        }
+        if not held_qty:
+            return {"status": "ok", "items": []}
+
     stmt = select(Instrument)
+    if held_qty is not None:
+        stmt = stmt.where(Instrument.id.in_(list(held_qty.keys())))
     if q:
         tokens = [t for t in q.strip().split() if t]
         for tok in tokens:
@@ -211,6 +239,8 @@ def list_instruments(
         item.update(
             strips.get(i.id, {"last": None, "last_date": None, "change_pct": None})
         )
+        if held_qty is not None and i.id in held_qty:
+            item["held_qty"] = money(held_qty[i.id])
         items.append(item)
     return {"status": "ok", "items": items}
 
@@ -269,6 +299,27 @@ def _strips(session, ids: list[int]) -> dict[int, dict]:
                 "last_date": ts.date().isoformat(),
                 "change_pct": None,
             }
+    still_missing = [i for i in ids if i not in out]
+    if still_missing:
+        chain_quotes = session.execute(
+            text(
+                "SELECT DISTINCT ON (contract_id) contract_id, snapshot_ts, "
+                "COALESCE(last, CASE WHEN bid IS NOT NULL AND ask IS NOT NULL "
+                "THEN (bid + ask) / 2 END) AS price "
+                "FROM market.option_chain_snapshots "
+                "WHERE contract_id = ANY(:ids) "
+                "AND (last IS NOT NULL OR (bid IS NOT NULL AND ask IS NOT NULL)) "
+                "ORDER BY contract_id, snapshot_ts DESC"
+            ),
+            {"ids": still_missing},
+        ).all()
+        for iid, ts, price in chain_quotes:
+            if price is not None:
+                out[iid] = {
+                    "last": str(Decimal(price).quantize(Decimal("0.0001"))),
+                    "last_date": ts.date().isoformat(),
+                    "change_pct": None,
+                }
     return out
 
 
@@ -373,6 +424,9 @@ def resolve_instrument(
     """
     matches = _resolve_rows(session, q, exch)
     if not matches and not exch:
+        occ_added = _add_occ_option(session, q)
+        if occ_added is not None:
+            return ResolveResponse(matches=[occ_added])
         cash_added = _add_cash_currency(session, q)
         if cash_added is not None:
             matches = [cash_added]
@@ -385,6 +439,93 @@ def resolve_instrument(
                 if added is not None:
                     matches = [added]
     return ResolveResponse(matches=matches)
+
+
+OCC_RE = re.compile(r"^([A-Z]{1,6})\s*(\d{6})([CP])(\d{8})$")
+
+
+def parse_occ(q: str) -> tuple[str, dt.date, str, Decimal] | None:
+    """Split an OCC symbol (NVDA270122C00250000) into root, expiry, right and strike.
+
+    The strike is the 8-digit field in thousandths of a dollar. Returns None otherwise.
+    """
+    m = OCC_RE.match(q.strip().upper())
+    if m is None:
+        return None
+    root, ymd, right, strike8 = m.groups()
+    try:
+        expiry = dt.datetime.strptime(ymd, "%y%m%d").date()
+    except ValueError:
+        return None
+    strike = Decimal(int(strike8)) / Decimal(1000)
+    if strike <= 0:
+        return None
+    return root, expiry, right, strike
+
+
+def _add_occ_option(session: Session, q: str) -> ResolveMatch | None:
+    """Create the option and contract for an OCC symbol whose expiry is not stored yet.
+
+    The contract comes from the symbol alone, with source occ_symbol_parse. No listing
+    check is made, so quotes stay unavailable until a snapshot or mark refresh runs.
+    The underlying must already be a stored equity or ETF.
+    """
+    parsed = parse_occ(q)
+    if parsed is None:
+        return None
+    root, expiry, right, strike = parsed
+    underlying = session.scalar(
+        select(Instrument)
+        .where(
+            Instrument.kind.in_(["equity", "etf"]), Instrument.display_symbol == root
+        )
+        .limit(1)
+    )
+    if underlying is None:
+        return None
+    occ = q.strip().upper().replace(" ", "")
+    existing = session.scalar(
+        select(Instrument).where(
+            Instrument.kind == "option", Instrument.display_symbol == occ
+        )
+    )
+    if existing is not None:
+        inst = existing
+    else:
+        inst = Instrument(
+            kind="option",
+            display_symbol=occ,
+            name=f"{root} {expiry.isoformat()} {strike} {right}",
+            native_currency=underlying.native_currency,
+            exchange_id=underlying.exchange_id,
+            source=OCC_PARSE_SOURCE,
+        )
+        session.add(inst)
+        session.flush()
+        session.add(
+            OptionContract(
+                instrument_id=inst.id,
+                underlying_instrument_id=underlying.id,
+                right=right,
+                strike=strike,
+                expiry=expiry,
+                style="American",
+                source=OCC_PARSE_SOURCE,
+            )
+        )
+        session.commit()
+        session.refresh(inst)
+    return ResolveMatch(
+        id=inst.id,
+        ticker=inst.display_symbol,
+        exchange=None,
+        name=inst.name,
+        kind=inst.kind,
+        currency=inst.native_currency,
+    )
+
+
+OCC_PARSE_SOURCE = "occ_symbol_parse"
 
 
 def _add_cash_currency(session: Session, q: str) -> ResolveMatch | None:
@@ -561,7 +702,7 @@ def quote_symbol(session, inst: Instrument) -> str:
     ).scalar()
     if stored:
         return stored
-    if inst.kind == "bond":
+    if getattr(inst, "kind", None) == "bond":
         bt = session.get(BondTerms, inst.id)
         src = inst.source
         inst_as_of = iso(inst.retrieved_at)
@@ -600,7 +741,7 @@ def quote_symbol(session, inst: Instrument) -> str:
             src,
             inst_as_of,
         )
-    if inst.kind == "fx_pair":
+    if getattr(inst, "kind", None) == "fx_pair":
         parsed = _parse_fx_pair(inst.display_symbol)
         if parsed is not None:
             return f"{parsed[0]}{parsed[1]}=X"
@@ -924,7 +1065,7 @@ def instrument_profile(instrument_id: int, session: SessionDep) -> dict:
             src,
             inst_as_of,
         )
-    if inst.kind == "bond":
+    if getattr(inst, "kind", None) == "bond":
         bt = session.get(BondTerms, inst.id)
         src = inst.source
         inst_as_of = iso(inst.retrieved_at)

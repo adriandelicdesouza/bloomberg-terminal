@@ -26,6 +26,7 @@ const surf = (query = "", sub?: string): RouteCtx => ({ kind: "security", sec: "
 
 const row: ChainRow = {
   contract_id: 1001,
+  occ_symbol: "AAPL  260116C00230000",
   label: "230C",
   bid: ok("6.40"),
   ask: ok("6.55"),

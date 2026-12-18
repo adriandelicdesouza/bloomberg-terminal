@@ -10,8 +10,8 @@ import { count, greek, ivPct, price } from "../../../format";
 import type { Val } from "../../../api/val";
 import { mapVal } from "../common";
 import { cssVar, z } from "../../../theme/tokens";
-import type { Command } from "../../../codes/route";
-import { useQueryParam, useRowNumbers } from "../../../shell/context";
+import type { Command, RouteCtx } from "../../../codes/route";
+import { useQueryParam, useRowNumbers, useShellApi } from "../../../shell/context";
 import { getParam, secId } from "../shared/query";
 import { enc, useApi } from "../shared/request";
 import { requestState, text } from "../shared/state";
@@ -20,6 +20,8 @@ import { expiryCache } from "./expiries";
 import { parseBand, type BandChainResponse, type BandChainRow } from "./band";
 import { BandControls } from "./BandControls";
 import { ContractDetailPanel } from "./ContractDetail";
+import { DisparitiesPanel, type DisparitiesResponse } from "./DisparitiesPanel";
+import { suggestedSide, trdRoute, wireStr } from "./tradeLink";
 
 type ChainRow = BandChainRow;
 type ChainResponse = BandChainResponse;
@@ -40,7 +42,11 @@ export function chainRowCommand(numberOf: (label: string) => number | undefined)
   };
 }
 
-export function chainColumns(numberOf: (label: string) => number | undefined = () => undefined, onSelect?: (contractId: string) => void): Column<ChainRow>[] {
+export function chainColumns(
+  numberOf: (label: string) => number | undefined = () => undefined,
+  onSelect?: (contractId: string) => void,
+  onTrade?: (route: RouteCtx) => void,
+): Column<ChainRow>[] {
   const command = chainRowCommand(numberOf);
   const detail: Column<ChainRow>[] = onSelect
     ? [
@@ -62,6 +68,31 @@ export function chainColumns(numberOf: (label: string) => number | undefined = (
         },
       ]
     : [];
+  const trade: Column<ChainRow>[] = onTrade
+    ? [
+        {
+          key: "trade",
+          label: "Trade",
+          field: (r) => text(r.occ_symbol ?? ""),
+          format: (s) => s,
+          colour: "none",
+          sortable: false,
+          render: (r) => {
+            const occ = r.occ_symbol;
+            if (!occ) return <>n/a</>;
+            const mid = wireStr(r.mid);
+            const model = wireStr(r.model);
+            const gap = wireStr(r.gap);
+            const side = suggestedSide({ gap, mid, model });
+            return (
+              <button type="button" aria-label={`Trade ${r.label}`} onClick={() => onTrade(trdRoute({ instrument: occ, side, price: mid }))}>
+                TRD
+              </button>
+            );
+          },
+        },
+      ]
+    : [];
   return [
     { key: "label", label: "Strike", field: (r) => text(r.label), format: (s) => s, align: "left", colour: "none", command: (r) => command(r.label) ?? "" },
     { key: "bid", label: "Bid", field: (r) => fromWire(r.bid), format: price },
@@ -76,6 +107,7 @@ export function chainColumns(numberOf: (label: string) => number | undefined = (
     { key: "vega", label: "Vega", field: (r) => fromWire(r.vega), format: (s) => greek(s, 2) },
     { key: "quote", label: "Quote", field: (r) => fromWire(r.quote_status), format: (s) => s, colour: "none" },
     ...detail,
+    ...trade,
   ];
 }
 
@@ -85,7 +117,21 @@ export const CHAIN_MENU = [{ label: "Calls / Puts / Both", command: "C" }];
 const OPT_PANEL_TOP = "calc(var(--frozen-h, 0px) + var(--opt-expiry-h, 0px))";
 const OPT_TABLE_TOP = "calc(var(--frozen-h, 0px) + var(--opt-expiry-h, 0px) + var(--opt-panel-h, 0px))";
 
-export function ChainPanel({ state, title, sec, rows, onSelect }: { state: PanelState; title: string; sec: string; rows: ChainRow[]; onSelect?: (contractId: string) => void }) {
+export function ChainPanel({
+  state,
+  title,
+  sec,
+  rows,
+  onSelect,
+  onTrade,
+}: {
+  state: PanelState;
+  title: string;
+  sec: string;
+  rows: ChainRow[];
+  onSelect?: (contractId: string) => void;
+  onTrade?: (route: RouteCtx) => void;
+}) {
   const numberOf = (label: string) => {
     const i = rows.findIndex((r) => r.label === label);
     return i < 0 ? undefined : 31 + i;
@@ -93,7 +139,7 @@ export function ChainPanel({ state, title, sec, rows, onSelect }: { state: Panel
   return (
     <Panel title={title} menu={CHAIN_MENU} state={state} flex="3 1 640px" stickyTop={OPT_PANEL_TOP}>
       {state.kind === "default" && (
-        <DataTable columns={chainColumns(numberOf, onSelect)} rows={rows} caption="Option chain" rowNumberStart={31} stickyTop={OPT_TABLE_TOP} emptyMessage={`No listed options for ${sec}`} />
+        <DataTable columns={chainColumns(numberOf, onSelect, onTrade)} rows={rows} caption="Option chain" rowNumberStart={31} stickyTop={OPT_TABLE_TOP} emptyMessage={`No listed options for ${sec}`} />
       )}
     </Panel>
   );
@@ -158,6 +204,8 @@ export function chainPanelState(expiries: ReturnType<typeof useApi<ExpiriesRespo
 
 export default function OptPage({ route }: PageProps) {
   const sec = secId(route);
+  const { go } = useShellApi();
+  const handleTrade = go ? (r: RouteCtx) => go(r) : undefined;
   const [expiryParam, setExpiry] = useQueryParam("expiry", "");
   const expiries = useApi<ExpiriesResponse>(["options", sec, "expiries"], sec ? `/api/options/${enc(sec)}/expiries` : null);
   const dates = expiries.data?.expiries.map((e) => e.date) ?? [];
@@ -175,6 +223,17 @@ export default function OptPage({ route }: PageProps) {
     ["options", sec, "chain", expiry, type, band],
     sec && expiry ? `/api/options/${enc(sec)}/chain?expiry=${enc(expiry)}&side=${type}&model=crr&band=${band}` : null,
   );
+  const disparities = useApi<DisparitiesResponse>(
+    ["options", sec, "disparities"],
+    sec ? `/api/options/${enc(sec)}/disparities` : null,
+  );
+  const disparitiesState: PanelState =
+    requestState(disparities) ??
+    (disparities.data?.status === "unavailable"
+      ? { kind: "unavailable", reason: disparities.data.reason ?? `No disparities for ${sec}` }
+      : disparities.data
+        ? { kind: "default" }
+        : { kind: "loading" });
   const chosen = expiries.data?.expiries.find((e) => e.date === expiry);
   const title = `Chain ${shortDate(expiry)}${chosen ? ` (${chosen.days}d)` : ""} - Model vs Market ▾`;
   const state = chainPanelState(expiries, chain, expiry !== "");
@@ -225,12 +284,13 @@ export default function OptPage({ route }: PageProps) {
         </div>
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "0 8px" }}>
-        <ChainPanel state={state} title={title} sec={sec} rows={data?.rows ?? []} onSelect={setContractId} />
+        <ChainPanel state={state} title={title} sec={sec} rows={data?.rows ?? []} onSelect={setContractId} onTrade={handleTrade} />
         <div style={{ display: "flex", flex: "1 1 320px", flexDirection: "column", gap: "8px" }}>
           <ModelInputsPanel state={state} inputs={data?.inputs ?? []} />
           <SummaryPanel state={state} rows={data?.summary ?? []} />
         </div>
-        {contractId && <ContractDetailPanel contractId={contractId} onClose={() => setContractId(null)} />}
+        {contractId && <ContractDetailPanel contractId={contractId} onClose={() => setContractId(null)} onTrade={handleTrade} />}
+        <DisparitiesPanel state={disparitiesState} sec={sec} rows={disparities.data?.rows ?? []} onSelect={setContractId} onTrade={handleTrade} />
       </div>
     </div>
   );

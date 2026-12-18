@@ -231,7 +231,11 @@ def test_universe_is_exactly_trades_watchlist_and_benchmarks_in_sql():
     prices.load_universe(conn, {"PRICE_BENCHMARKS": "SPY,QQQ"})
     sql, params = conn.statements[0]
     assert "pf.trades" in sql and "pf.watchlist" in sql
-    assert params == (["SPY", "QQQ"],)
+    assert "kind IN ('index', 'crypto')" in sql
+    # Benchmarks plus the sector ETFs (#661), as one list.
+    from app.market_symbols import SECTOR_SYMBOLS
+
+    assert set(params[0]) == {"SPY", "QQQ"} | SECTOR_SYMBOLS
 
 
 # ---------------------------------------------------------------- revalue (#140)
@@ -302,6 +306,15 @@ def _count(conn, table):
     return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
 
+def _spy_count(conn):
+    """Daily rows for SPY only: the universe now also carries indices and sectors."""
+    return conn.execute(
+        "SELECT count(*) FROM market.prices_daily p"
+        " JOIN ref.instruments i ON i.id = p.instrument_id"
+        " WHERE i.display_symbol = 'SPY'"
+    ).fetchone()[0]
+
+
 @needs_db
 def test_prices_job_rerun_same_slot_is_noop_and_writes_no_duplicates(db):
     job = prices.make_job(lambda: sources())
@@ -309,8 +322,8 @@ def test_prices_job_rerun_same_slot_is_noop_and_writes_no_duplicates(db):
 
     j = Job(prices.NAME, job, slot_key(prices.NAME, "day"))
     assert execute(db, j, UTC_NOW).status == "succeeded"
+    assert _spy_count(db) == 8  # SPY, 8 days
     first = _count(db, "market.prices_daily")
-    assert first == 8  # SPY, 8 days
     assert execute(db, j, UTC_NOW).status == "skipped"
     assert _count(db, "market.prices_daily") == first
 
@@ -324,7 +337,8 @@ def test_prices_backfill_30_day_window_loads_every_day_once(db):
     )
     out = execute(db, j, UTC_NOW, {"from": "2026-11-08", "to": "2026-12-07"})
     assert out.status == "succeeded"
-    assert _count(db, "market.prices_daily") == 30
+    assert _spy_count(db) == 30
+    total = _count(db, "market.prices_daily")
     # re-running the same window (different slot key) rewrites, does not duplicate
     out2 = execute(
         db,
@@ -337,7 +351,8 @@ def test_prices_backfill_30_day_window_loads_every_day_once(db):
         {"from": "2026-11-08", "to": "2026-12-07"},
     )
     assert out2.status == "succeeded"
-    assert _count(db, "market.prices_daily") == 30
+    assert _spy_count(db) == 30
+    assert _count(db, "market.prices_daily") == total
 
 
 @pytest.fixture

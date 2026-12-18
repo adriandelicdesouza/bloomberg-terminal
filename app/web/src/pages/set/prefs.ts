@@ -133,7 +133,8 @@ export function savePrefs(p: Prefs): boolean {
 }
 
 export function applyTheme(theme: Prefs["theme"]): void {
-  if (typeof document !== "undefined") document.documentElement.dataset.theme = theme;
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.theme = theme;
 }
 
 const GAP_PX: Record<LayoutPrefs["panelGap"], string> = {

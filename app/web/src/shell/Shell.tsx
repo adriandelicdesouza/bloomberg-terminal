@@ -223,6 +223,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
   const api: ShellApi = useMemo(
     () => ({
       run,
+      go: (r) => apply({ kind: "nav", route: r }),
       route,
       setRows: (r) => {
         rows.current = r;
@@ -239,7 +240,7 @@ export function Shell({ registry = defaultRegistry, lookup = apiLookup, header }
         sync();
       },
     }),
-    [model, route, run, sync],
+    [apply, model, route, run, sync],
   );
 
   const entry = registry.lookup(route.kind === "global" ? route.code : route.func);

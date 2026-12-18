@@ -11,6 +11,12 @@ describe("normalizePrefs", () => {
     expect(normalizePrefs("x")).toEqual(DEFAULT_PREFS);
     expect(normalizePrefs({ timeZone: "Mars/Base", refreshSeconds: 7, accentPreset: "neon", colors: { bg: "red" }, layout: { density: "huge" } })).toEqual(DEFAULT_PREFS);
   });
+  it("drops the retired Display header and text colours, so no hidden colour keeps applying", () => {
+    const p = normalizePrefs({ headerColor: hex("112233"), textColor: hex("445566") });
+    expect(p).not.toHaveProperty("headerColor");
+    expect(p).not.toHaveProperty("textColor");
+    expect(p).toEqual(DEFAULT_PREFS);
+  });
   it("keeps valid values", () => {
     const p = normalizePrefs({
       timeZone: "UTC",

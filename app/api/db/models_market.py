@@ -23,6 +23,7 @@ from sqlalchemy import (
     Identity,
     Integer,
     Numeric,
+    Sequence,
     Text,
     UniqueConstraint,
     func,
@@ -115,7 +116,11 @@ class QuoteHistory(Base):
         {"schema": SCHEMA},
     )
 
-    id: Mapped[int] = _pk()
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        Sequence("quote_history_id_seq", schema=SCHEMA),
+        primary_key=True,
+    )
     instrument_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("ref.instruments.id")
     )
@@ -317,3 +322,59 @@ class VolMetricsDaily(_Provenance, Base):
     fly25: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
     term_ratio: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
     expected_move: Mapped[Any | None] = mapped_column(JSONB)
+
+
+class IndexConstituent(Base):
+    """Constituents of an index (e.g. S&P 500), mirrors migration 0024."""
+
+    __tablename__ = "index_constituent"
+    __table_args__ = {"schema": SCHEMA}
+
+    index_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    yahoo_symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text, server_default="")
+    sector: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class QuoteSnapshotCache(Base):
+    """Latest quote per symbol for the HEAT cache, mirrors migration 0024."""
+
+    __tablename__ = "quote_snapshot"
+    __table_args__ = (
+        CheckConstraint("last IS NULL OR last > 0", name="ck_quote_snapshot_last"),
+        CheckConstraint(
+            "previous_close IS NULL OR previous_close > 0",
+            name="ck_quote_snapshot_prev",
+        ),
+        CheckConstraint(
+            "market_cap IS NULL OR market_cap > 0", name="ck_quote_snapshot_cap"
+        ),
+        {"schema": SCHEMA},
+    )
+
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    last: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    previous_close: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    market_cap: Mapped[Decimal | None] = mapped_column(Numeric(24, 4))
+    currency: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PriceHistoryCache(Base):
+    """Latest stored daily closes for the HEAT price cache, mirrors migration 0025."""
+
+    __tablename__ = "price_history_cache"
+    __table_args__ = (
+        CheckConstraint("close > 0", name="ck_price_history_cache_close"),
+        {"schema": SCHEMA},
+    )
+
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    trade_date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    close: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    source: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))

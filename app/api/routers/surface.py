@@ -34,6 +34,7 @@ from app.api.db.models_market import (
 from app.api.db.models_pf import Lot, WatchlistItem
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import SessionDep
+from app.api.option_surface import ensure_surface_for_underlying
 from app.api.routers.options import quote_reason
 from app.api.vals import (
     Val,
@@ -380,7 +381,13 @@ def _latest_surface(
     end = _end_of(asof)
     if end is not None:
         stmt = stmt.where(VolSurface.as_of_ts < end)
-    return session.scalar(stmt.order_by(VolSurface.as_of_ts.desc()).limit(1))
+    ordered = stmt.order_by(VolSurface.as_of_ts.desc()).limit(1)
+    surf = session.scalar(ordered)
+    if surf is None and ensure_surface_for_underlying(
+        session, underlying_id, as_of=asof
+    ):
+        surf = session.scalar(ordered)
+    return surf
 
 
 def _header(session: SessionDep, u: Instrument, asof: dt.date | None) -> dict:
@@ -733,6 +740,10 @@ def _moneyness_grid(
     if asof is not None:
         stmt = stmt.where(func.date(VolSurface.as_of_ts) <= asof)
     surf = session.scalar(stmt)
+    if surf is None and ensure_surface_for_underlying(
+        session, underlying_id, as_of=asof
+    ):
+        surf = session.scalar(stmt)
     if surf is None:
         return {"status": "unavailable", "reason": NO_SNAPSHOT, **base}
     day = surf.as_of_ts.date()

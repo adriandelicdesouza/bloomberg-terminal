@@ -36,7 +36,6 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import psycopg
-from portfolio.cash import CashEntry
 from portfolio.ledger import build_ledger
 from portfolio.nav import Marks, ReconciliationError, reconcile
 from sqlalchemy import create_engine, select, text
@@ -45,7 +44,12 @@ from sqlalchemy.orm import Session
 
 from app.api.db.models_pf import Account, NavDaily
 from app.api.db.models_ref import Instrument
-from app.api.db.pf_loader import LoaderError, instrument_terms, load_events
+from app.api.db.pf_loader import (
+    LoaderError,
+    instrument_terms,
+    load_events,
+    load_manual_cash,
+)
 from app.worker.config import conninfo
 from app.worker.jobs import Job, register, slot_key, slot_trading_date
 
@@ -162,47 +166,6 @@ def _fx(
     return out
 
 
-# Manual cash rows keep ids clear of trade and corporate action ids (portfolio.cash).
-MANUAL_ID_BASE = 1_000_000_000
-
-
-def _manual_cash(
-    session: Session, account_id: int, name: str, end: dt.date
-) -> list[CashEntry]:
-    """Manual cash rows (deposits, withdrawals, fees) up to ``end``.
-
-    Trade and dividend cash come from the events, so rows tied to a trade or a
-    corporate action are left out."""
-    rows = session.execute(
-        text(
-            """
-            SELECT id, currency, amount, kind, entry_date, corrects_id
-            FROM pf.cash_ledger
-            WHERE account_id = :a AND entry_date <= :end
-              AND trade_id IS NULL AND corporate_action_id IS NULL
-            ORDER BY entry_date, id
-            """
-        ),
-        {"a": account_id, "end": end},
-    ).all()
-    return [
-        CashEntry(
-            id=MANUAL_ID_BASE + int(r.id),
-            account=name,
-            currency=str(r.currency).strip(),
-            amount=Decimal(r.amount),
-            kind=r.kind,
-            entry_date=r.entry_date,
-            corrects_id=(
-                MANUAL_ID_BASE + int(r.corrects_id)
-                if r.corrects_id is not None
-                else None
-            ),
-        )
-        for r in rows
-    ]
-
-
 def convert_marks(
     prices: dict[str, Decimal],
     listing: Mapping[str, str],
@@ -270,7 +233,7 @@ def _value_account(
             prices=prices,
             multipliers={str(i): mult for i, (_, mult) in terms.items()},
         )
-        manual = _manual_cash(session, account_id, name, end)
+        manual = load_manual_cash(session, account_id, name, end)
         rec = reconcile(events, manual, marks, fx, end)
         rec.assert_holds()
     except (LoaderError, ReconciliationError) as exc:

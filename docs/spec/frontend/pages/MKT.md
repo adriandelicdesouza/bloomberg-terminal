@@ -22,7 +22,9 @@ Added under [FQ9(a)](../open-questions.md#fq9) (approved): a global code for the
 
 **Movers.** Rows 21 onward, gainers then losers as the API orders them. Columns: Symbol, Name, Chg %.
 
-**Sectors.** Rows 31 onward. Columns: Sector, Chg %.
+**Sectors.** Rows 31 onward. Columns: Sector, Chg %. Each sector is the return of its SPDR sector ETF (XLK, XLF, XLV, XLE, XLY, XLP, XLI, XLB, XLU, XLRE, XLC), labelled with the ETF symbol. The sector ETFs are not listed as movers.
+
+**Indices sources (#661).** S&P 500 (`^GSPC`), NASDAQ Composite (`^IXIC`), S&P/TSX Composite (`^GSPTSE`) and Bitcoin (`BTC-USD`) come from their stored daily closes, fetched by the price job through the existing Yahoo (yfinance) adapter, which the owner chose for this use. FRED's S&P 500 series is not used: its terms prohibit reproduction without S&P Dow Jones Indices' permission. Each value carries its source and as-of date. A row with no stored close, or one close only, shows `n/a` with its reason.
 
 Numbers come only from the API. Each value is a `Val`: a value that is not ok shows `n/a` with its reason, and is never formatted.
 

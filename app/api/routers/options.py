@@ -22,6 +22,10 @@ from options_platform.domain import ExerciseStyle, OptionType
 from options_platform.pricing.binomial import crr_price
 from options_platform.pricing.bsm import Greeks, bsm_greeks, bsm_price
 from options_platform.pricing.implied_vol import solve_implied_vol
+from options_platform.surface.arbitrage import (
+    check_put_call_parity,
+    check_vertical_monotonicity,
+)
 from options_platform.surface.deamericanise import escrowed_spot
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
@@ -35,6 +39,7 @@ from app.api.db.models_market import (
 )
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec
+from app.api.option_surface import ensure_surface_for_underlying
 from app.api.slice_iv import nearest_slice, slice_iv
 from app.api.vals import (
     Val,
@@ -94,6 +99,7 @@ class ExpiriesResponse(BaseModel):
 
 class ChainRow(BaseModel):
     contract_id: int
+    occ_symbol: str
     label: str
     bid: Val
     ask: Val
@@ -139,6 +145,31 @@ class ChainResponse(BaseModel):
     as_of: str | None = None
     delayed: bool = True
     band_meta: BandMeta | None = None
+    arbitrage: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class DisparityRow(BaseModel):
+    contract_id: int
+    symbol: str
+    occ_symbol: str
+    label: str
+    expiry: str
+    bid: Val
+    ask: Val
+    mid: Val
+    model: Val
+    gap: Val
+    gap_pct: Val
+    edge_over_spread: Val
+    signal: Val
+    actionable: bool
+
+
+class DisparitiesResponse(BaseModel):
+    status: Literal["ok", "unavailable"]
+    reason: str | None = None
+    rows: list[DisparityRow]
+    as_of: str | None = None
 
 
 class ContractInfo(BaseModel):
@@ -464,10 +495,269 @@ def _chain_unavailable(
         "summary": [],
         "as_of": as_of.isoformat() if as_of else None,
         "delayed": True,
+        "arbitrage": [],
     }
 
 
 # ---- routes ----
+
+
+def _disparities_for_underlying(
+    session: Session,
+    u: Any,
+    *,
+    today: dt.date,
+    model: Model = "crr",
+) -> tuple[list[tuple[bool, Decimal, dict]], dt.datetime | None, str | None]:
+    """Score non-expired contracts at the latest snapshot against VolSurface."""
+    last_ts = session.scalar(
+        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
+            OptionChainSnapshot.underlying_id == u.id
+        )
+    )
+    if last_ts is None:
+        return [], None, "no chain snapshot stored yet"
+    fitted = session.scalar(
+        select(VolSurface)
+        .where(VolSurface.underlying_id == u.id)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    if fitted is None:
+        return [], last_ts, "no fitted vol surface stored yet"
+
+    pairs = session.execute(
+        select(OptionChainSnapshot, OptionContract, Instrument.display_symbol)
+        .join(
+            OptionContract,
+            OptionContract.instrument_id == OptionChainSnapshot.contract_id,
+        )
+        .join(Instrument, Instrument.id == OptionContract.instrument_id)
+        .where(
+            OptionChainSnapshot.underlying_id == u.id,
+            OptionChainSnapshot.snapshot_ts == last_ts,
+            OptionContract.expiry > today,
+        )
+        .order_by(OptionContract.expiry, OptionContract.strike, OptionContract.right)
+    ).all()
+    if not pairs:
+        return [], last_ts, None
+
+    spot_row = latest_close(session, u.id, today)
+    slices = (fitted.params or {}).get("slices") or []
+    expiry_ctx: dict[
+        dt.date, tuple[float, float, float, float, dict, float] | None
+    ] = {}
+    scored: list[tuple[bool, Decimal, dict]] = []
+
+    for snap, c, occ_symbol in pairs:
+        if c.expiry not in expiry_ctx:
+            days = (c.expiry - today).days
+            if days <= 0:
+                expiry_ctx[c.expiry] = None
+            else:
+                t_float = days / 365
+                rate = _rate_for(session, days)
+                r_cont = math.log1p(float(rate[0]) / 100) if rate else None
+                surf = latest_surface_input(session, u.id, c.expiry)
+                spot_px = (
+                    float(surf.forward) * math.exp(-r_cont * t_float)
+                    if r_cont is not None and surf is not None
+                    else (float(spot_row.close) if spot_row is not None else None)
+                )
+                q_cont = (
+                    0.0
+                    if r_cont is not None and (surf is not None or spot_row is not None)
+                    else None
+                )
+                fit_slice = nearest_slice(slices, t_float)
+                if (
+                    fit_slice is None
+                    or spot_px is None
+                    or r_cont is None
+                    or q_cont is None
+                ):
+                    expiry_ctx[c.expiry] = None
+                else:
+                    forward_px = (
+                        float(surf.forward)
+                        if surf is not None
+                        else spot_px * math.exp(r_cont * t_float)
+                    )
+                    expiry_ctx[c.expiry] = (
+                        t_float,
+                        spot_px,
+                        r_cont,
+                        q_cont,
+                        fit_slice,
+                        forward_px,
+                    )
+        ctx = expiry_ctx[c.expiry]
+        if ctx is None:
+            continue
+        t_float, spot_px, r_cont, q_cont, fit_slice, forward_px = ctx
+        mid, _reject = quote_reason(snap.bid, snap.ask)
+        if mid is None:
+            continue
+        mv = slice_iv(
+            fit_slice,
+            math.log(float(c.strike) / forward_px),
+            t_float,
+        )
+        if mv is None:
+            continue
+        right = OptionType.CALL if c.right == "C" else OptionType.PUT
+        mp = _model_price(
+            spot_px,
+            float(c.strike),
+            t_float,
+            r_cont,
+            mv,
+            q_cont,
+            right,
+            c.style,
+            model,
+        )
+        model_dec = Decimal(dec_str(mp))
+        gap = mid - model_dec
+        src = snap.source
+        as_of_str = last_ts.isoformat()
+        gap_pct_val = (
+            ok(
+                dec_str(gap / model_dec * Decimal("100")),
+                "derived: gap / model * 100",
+                last_ts,
+            )
+            if model_dec > 0
+            else missing("model price is zero", src, as_of_str)
+        )
+        half_spread = (
+            (snap.ask - snap.bid) / 2
+            if snap.bid is not None and snap.ask is not None
+            else None
+        )
+        edge_val = (
+            ok(
+                dec_str(abs(gap) / half_spread),
+                "derived: |gap| / half_spread",
+                last_ts,
+            )
+            if half_spread is not None and half_spread > 0
+            else missing("needs positive bid-ask spread", src, as_of_str)
+        )
+        signal_str = "CHEAP" if mid < model_dec else "RICH"
+        actionable = (
+            signal_str == "CHEAP" and snap.ask is not None and snap.ask < model_dec
+        ) or (signal_str == "RICH" and snap.bid is not None and snap.bid > model_dec)
+
+        row = {
+            "contract_id": c.instrument_id,
+            "symbol": u.display_symbol,
+            "occ_symbol": occ_symbol,
+            "label": f"{_label(c.strike, c.right)} {c.expiry.strftime('%m/%d')}",
+            "expiry": c.expiry.isoformat(),
+            "bid": ok(snap.bid, src, last_ts)
+            if snap.bid is not None
+            else missing("no bid stored", src, as_of_str),
+            "ask": ok(snap.ask, src, last_ts)
+            if snap.ask is not None
+            else missing("no ask stored", src, as_of_str),
+            "mid": ok(mid, src, last_ts),
+            "model": ok(
+                dec_str(mp), f"derived from {fitted.source} (fitted slice)", last_ts
+            ),
+            "gap": ok(dec_str(gap), "derived: mid minus model", last_ts),
+            "gap_pct": gap_pct_val,
+            "edge_over_spread": edge_val,
+            "signal": ok(signal_str, "derived: mid vs model", last_ts),
+            "actionable": actionable,
+        }
+        scored.append((actionable, abs(gap), row))
+
+    return scored, last_ts, None
+
+
+@router.get("/disparities", response_model=DisparitiesResponse)
+def disparities(
+    session: SessionDep,
+    limit: int = 50,
+    model: Model = "crr",
+) -> dict:
+    """Rank price disparities across active equities/ETFs with surfaces & chains."""
+    today = dt.date.today()
+    underlyings = session.scalars(
+        select(Instrument)
+        .where(
+            Instrument.is_active.is_(True),
+            Instrument.kind.in_(("equity", "etf")),
+            Instrument.id.in_(select(VolSurface.underlying_id).distinct()),
+            Instrument.id.in_(select(OptionChainSnapshot.underlying_id).distinct()),
+        )
+        .order_by(Instrument.display_symbol)
+    ).all()
+    if not underlyings:
+        return {
+            "status": "unavailable",
+            "reason": (
+                "no active equities or ETFs with stored surface and chain snapshot"
+            ),
+            "rows": [],
+            "as_of": None,
+        }
+    all_scored: list[tuple[bool, Decimal, dict]] = []
+    latest_ts: dt.datetime | None = None
+    for u in underlyings:
+        scored, last_ts, _reason = _disparities_for_underlying(
+            session, u, today=today, model=model
+        )
+        all_scored.extend(scored)
+        if last_ts is not None and (latest_ts is None or last_ts > latest_ts):
+            latest_ts = last_ts
+    all_scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    cap = max(1, min(limit, 500))
+    return {
+        "status": "ok",
+        "reason": None,
+        "rows": [row for _, _, row in all_scored[:cap]],
+        "as_of": latest_ts.isoformat() if latest_ts else None,
+    }
+
+
+@router.get("/{id}/disparities", response_model=DisparitiesResponse)
+def underlying_disparities(
+    id: str,
+    session: SessionDep,
+    limit: int = 50,
+    model: Model = "crr",
+) -> dict:
+    """Rank cross-expiry price disparities for one underlying security."""
+    u = resolve_underlying(session, id)
+    if u is None:
+        return {
+            "status": "unavailable",
+            "reason": f"unknown security {id}",
+            "rows": [],
+            "as_of": None,
+        }
+    today = dt.date.today()
+    scored, last_ts, reason = _disparities_for_underlying(
+        session, u, today=today, model=model
+    )
+    if reason is not None:
+        return {
+            "status": "unavailable",
+            "reason": reason,
+            "rows": [],
+            "as_of": last_ts.isoformat() if last_ts else None,
+        }
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    cap = max(1, min(limit, 500))
+    return {
+        "status": "ok",
+        "reason": None,
+        "rows": [row for _, _, row in scored[:cap]],
+        "as_of": last_ts.isoformat() if last_ts else None,
+    }
 
 
 @router.get("/{id}/expiries", response_model=ExpiriesResponse)
@@ -557,22 +847,39 @@ def chain(
     u = resolve_underlying(session, id)
     if u is None:
         return _chain_unavailable(f"unknown security {id}")
-    loaded = ondemand.ensure("chain", u.id)
+    uid = u.id
+    loaded = ondemand.ensure("chain", uid)
     today = dt.date.today()
     days = (expiry - today).days
     if days <= 0:
         return _chain_unavailable(f"expiry {expiry.isoformat()} is not in the future")
     last_ts = session.scalar(
         select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-            OptionChainSnapshot.underlying_id == u.id
+            OptionChainSnapshot.underlying_id == uid
         )
     )
     if last_ts is None:
         return _chain_unavailable(
             loaded.reason or f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet"
         )
+    surf = latest_surface_input(session, uid, expiry)
+    fitted = session.scalar(
+        select(VolSurface)
+        .where(VolSurface.underlying_id == uid)
+        .order_by(VolSurface.as_of_ts.desc())
+        .limit(1)
+    )
+    if fitted is None or (surf is None and fitted.as_of_ts < last_ts):
+        if ensure_surface_for_underlying(session, uid):
+            surf = latest_surface_input(session, uid, expiry)
+            fitted = session.scalar(
+                select(VolSurface)
+                .where(VolSurface.underlying_id == uid)
+                .order_by(VolSurface.as_of_ts.desc())
+                .limit(1)
+            )
     # Inputs. Each one is a Val; an absent input is unavailable, never zero.
-    spot_row = latest_close(session, u.id, today)
+    spot_row = latest_close(session, uid, today)
     spot_val = (
         ok(spot_row.close, spot_row.source, spot_row.trade_date)
         if spot_row
@@ -586,22 +893,19 @@ def chain(
         if rate and r_cont is not None
         else missing(f"no stored {RATE_CURVE_ID} rate curve")
     )
-    surf = latest_surface_input(session, u.id, expiry)
     t_float = days / 365
-    # The stored close is older than the chain quotes, so pricing uses a spot
+    # The stored close is older than the chain quotes, so pricing prefers a spot
     # aligned to the parity forward (S = F e^(-rT)) and zero carry, as the
-    # chain job does, so the IV here matches the stored surface.
-    q_cont = 0.0 if r_cont is not None and surf is not None else None
+    # chain job does, falling back to the stored close when no forward is stored yet.
+    q_cont = (
+        0.0
+        if r_cont is not None and (surf is not None or spot_row is not None)
+        else None
+    )
     spot_px = (
         float(surf.forward) * math.exp(-r_cont * t_float)
         if r_cont is not None and surf is not None
-        else None
-    )
-    fitted = session.scalar(
-        select(VolSurface)
-        .where(VolSurface.underlying_id == u.id)
-        .order_by(VolSurface.as_of_ts.desc())
-        .limit(1)
+        else (float(spot_row.close) if spot_row is not None else None)
     )
     fit_slice = (
         nearest_slice((fitted.params or {}).get("slices") or [], t_float)
@@ -673,11 +977,12 @@ def chain(
 
     # Strike filtering happens in SQL, before the IV solve and the CRR tree.
     base = (
-        select(OptionChainSnapshot, OptionContract)
+        select(OptionChainSnapshot, OptionContract, Instrument.display_symbol)
         .join(
             OptionContract,
             OptionContract.instrument_id == OptionChainSnapshot.contract_id,
         )
+        .join(Instrument, Instrument.id == OptionContract.instrument_id)
         .where(
             OptionChainSnapshot.underlying_id == u.id,
             OptionChainSnapshot.snapshot_ts == last_ts,
@@ -736,14 +1041,21 @@ def chain(
     rows: list[dict] = []
     gaps_call: list[Decimal] = []
     gaps_put: list[Decimal] = []
+    call_mids: dict[float, float] = {}
+    put_mids: dict[float, float] = {}
     rejected = 0
     priced = 0
-    for snap, c in pairs:
+    for snap, c, occ_symbol in pairs:
         src = snap.source
         as_of = last_ts.isoformat()
         mid, reject = quote_reason(snap.bid, snap.ask)
         if reject:
             rejected += 1
+        elif mid is not None:
+            if c.right == "C":
+                call_mids[float(c.strike)] = float(mid)
+            else:
+                put_mids[float(c.strike)] = float(mid)
         quote_status = ok(f"rejected: {reject}" if reject else "ok", src, last_ts)
         iv_val: dict
         greeks: dict[str, dict]
@@ -825,14 +1137,18 @@ def chain(
         if (
             fit_slice is not None
             and fitted is not None
-            and surf is not None
             and spot_px is not None
             and r_cont is not None
             and q_cont is not None
         ):
+            forward_px = (
+                float(surf.forward)
+                if surf is not None
+                else spot_px * math.exp(r_cont * t_float)
+            )
             mv = slice_iv(
                 fit_slice,
-                math.log(float(c.strike) / float(surf.forward)),
+                math.log(float(c.strike) / forward_px),
                 t_float,
             )
             if mv is None:
@@ -840,6 +1156,7 @@ def chain(
                     "strike outside the fitted slice's quoted range", src, as_of
                 )
             else:
+                right = OptionType.CALL if c.right == "C" else OptionType.PUT
                 mp = _model_price(
                     spot_px,
                     float(c.strike),
@@ -847,21 +1164,63 @@ def chain(
                     r_cont,
                     mv,
                     q_cont,
-                    OptionType.CALL if c.right == "C" else OptionType.PUT,
+                    right,
                     c.style,
                     model,
                 )
                 model_val = ok(
                     dec_str(mp), f"derived from {fitted.source} (fitted slice)", last_ts
                 )
-                if mid is not None and not reject:
+                if reject:
+                    if c.style == "American" and model == "crr":
+                        mg = _crr_greeks(
+                            spot_px,
+                            float(c.strike),
+                            float(t_years),
+                            r_cont,
+                            mv,
+                            right,
+                            q_cont,
+                        )
+                        mper = _greeks_per_unit(mg)
+                        greeks = {
+                            k: ok(
+                                v, f"derived from {fitted.source} (model CRR)", last_ts
+                            )
+                            for k, v in mper.items()
+                        }
+                    else:
+                        mg = bsm_greeks(
+                            spot_px,
+                            float(c.strike),
+                            float(t_years),
+                            r_cont,
+                            mv,
+                            right,
+                            q_cont,
+                        )
+                        mper = _greeks_per_unit(mg)
+                        greeks = {
+                            k: ok(
+                                v, f"derived from {fitted.source} (model BSM)", last_ts
+                            )
+                            for k, v in mper.items()
+                        }
+                if mid is not None:
                     gap = mid - Decimal(dec_str(mp))
-                    gap_val = ok(dec_str(gap), "derived: mid minus model", last_ts)
-                    (gaps_call if c.right == "C" else gaps_put).append(gap)
-                    priced += 1
+                    gap_src = (
+                        "derived: mid minus model"
+                        if not reject
+                        else "derived: mid minus model (wide quote)"
+                    )
+                    gap_val = ok(dec_str(gap), gap_src, last_ts)
+                    if not reject:
+                        (gaps_call if c.right == "C" else gaps_put).append(gap)
+                        priced += 1
         rows.append(
             {
                 "contract_id": c.instrument_id,
+                "occ_symbol": occ_symbol,
                 "label": _label(c.strike, c.right),
                 "bid": ok(snap.bid, src, last_ts)
                 if snap.bid is not None
@@ -882,7 +1241,58 @@ def chain(
                 "quote_status": quote_status,
             }
         )
-    summary = _summary(priced, rejected, gaps_call, gaps_put)
+    vertical_flags = check_vertical_monotonicity(
+        sorted(call_mids.items()), "C"
+    ) + check_vertical_monotonicity(sorted(put_mids.items()), "P")
+    chain_forward_px = (
+        float(surf.forward)
+        if surf is not None
+        else (
+            spot_px * math.exp(r_cont * t_float)
+            if spot_px is not None and r_cont is not None
+            else None
+        )
+    )
+    common_strikes = sorted(set(call_mids) & set(put_mids))
+    parity_pairs = [(k, call_mids[k], put_mids[k]) for k in common_strikes]
+    if chain_forward_px is not None and r_cont is not None and parity_pairs:
+        df = math.exp(-r_cont * t_float)
+        parity_flags = check_put_call_parity(parity_pairs, chain_forward_px, df)
+        parity_count: int | None = len(parity_flags)
+    else:
+        parity_flags = []
+        parity_count = None
+    arbitrage: list[dict[str, Any]] = [
+        {
+            "type": "put_call_parity",
+            "strike": f.strike,
+            "call_mid": f.call_mid,
+            "put_mid": f.put_mid,
+            "residual": f.residual,
+            "implied_forward": f.implied_forward,
+        }
+        for f in parity_flags
+    ] + [
+        {
+            "type": "vertical_monotonicity",
+            "right": f.right,
+            "low_strike": f.low_strike,
+            "high_strike": f.high_strike,
+            "low_mid": f.low_mid,
+            "high_mid": f.high_mid,
+            "violation": f.violation,
+        }
+        for f in vertical_flags
+    ]
+    summary = _summary(
+        priced,
+        rejected,
+        gaps_call,
+        gaps_put,
+        parity_count=parity_count,
+        vertical_count=len(vertical_flags),
+        last_ts=last_ts,
+    )
     return {
         "status": "ok",
         "reason": None,
@@ -892,6 +1302,7 @@ def chain(
         "as_of": last_ts.isoformat(),
         "delayed": True,
         "band_meta": band_meta,
+        "arbitrage": arbitrage,
     }
 
 
@@ -1150,7 +1561,14 @@ def contract_detail(
 
 
 def _summary(
-    priced: int, rejected: int, calls: list[Decimal], puts: list[Decimal]
+    priced: int,
+    rejected: int,
+    calls: list[Decimal],
+    puts: list[Decimal],
+    *,
+    parity_count: int | None = None,
+    vertical_count: int | None = None,
+    last_ts: dt.datetime | None = None,
 ) -> list[dict]:
     """Model vs market summary. Gap rows are unavailable with no model values."""
     all_gaps = [abs(g) for g in calls + puts]
@@ -1173,6 +1591,19 @@ def _summary(
     mean_puts = (
         ok(sum(puts) / len(puts), "derived from chain rows", None) if puts else none
     )
+    as_of_str = last_ts.isoformat() if last_ts is not None else None
+    parity_val = (
+        ok(parity_count, "derived from chain mids", last_ts)
+        if parity_count is not None
+        else missing(
+            "needs forward, rate curve, and matched call/put pairs", None, as_of_str
+        )
+    )
+    vertical_val = (
+        ok(vertical_count, "derived from chain mids", last_ts)
+        if vertical_count is not None
+        else missing("needs chain mids", None, as_of_str)
+    )
     return [
         {
             "label": "Contracts priced",
@@ -1186,6 +1617,8 @@ def _summary(
         {"label": "Mean gap calls", "value": mean_calls},
         {"label": "Mean gap puts", "value": mean_puts},
         {"label": "Max |gap|", "value": max_val},
+        {"label": "Parity flags", "value": parity_val},
+        {"label": "Vertical flags", "value": vertical_val},
     ]
 
 

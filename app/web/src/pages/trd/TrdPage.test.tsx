@@ -1,14 +1,17 @@
 // Static render of TRD: the form in each state, the trades table, and the pure form helpers.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ok, SAMPLE, unavailable } from "../../fixtures/sample";
-import {
+import { ShellContext, type ShellApi } from "../../shell/context";
+import TrdPage, {
   bookingBody,
   clientErrors,
   DEFAULT_ACCOUNT,
   emptyForm,
   errorDetail,
+  initialFormFromQuery,
   previewText,
   serverErrors,
   torontoToday,
@@ -207,5 +210,43 @@ describe("TRD booking body and preview", () => {
     expect(cashHtml).toContain('aria-label="Cash holding"');
     expect(cashHtml).toContain("GBP");
     expect(cashHtml).toContain("1.0000 GBP");
+  });
+});
+
+describe("TRD query prefill", () => {
+  it("prefills side, instrument, and price from route.query", () => {
+    const f = initialFormFromQuery("instrument=AAPL270122C00250000&side=buy&price=4.20", "2026-12-14");
+    expect(f.instrument).toBe("AAPL270122C00250000");
+    expect(f.side).toBe("BUY");
+    expect(f.price).toBe("4.20");
+  });
+
+  it("ignores unknown side values and handles empty query", () => {
+    const f = initialFormFromQuery("side=HOLD", "2026-12-14");
+    expect(f.side).toBe("");
+    expect(f.instrument).toBe("");
+    expect(f.price).toBe("");
+  });
+
+  it("renders TrdPage prefilled when route is TRD with query params", () => {
+    const client = new QueryClient();
+    const shell: ShellApi = {
+      run: () => undefined,
+      route: { kind: "global", code: "TRD", query: "instrument=AAPL270122C00250000&side=SELL&price=3.30" },
+      setRows: () => undefined,
+      setExport: () => undefined,
+      setQuery: () => undefined,
+      setFields: () => undefined,
+    };
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <ShellContext.Provider value={shell}>
+          <TrdPage />
+        </ShellContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('value="AAPL270122C00250000"');
+    expect(html).toContain('value="3.30"');
+    expect(html).toMatch(/<option value="SELL" selected="">SELL<\/option>/);
   });
 });

@@ -19,7 +19,10 @@ export interface BandMeta {
   filtered_count: number;
 }
 
-export type BandChainRow = Omit<ChainRow, "contract_id"> & { contract_id?: string | number | null };
+export type BandChainRow = Omit<ChainRow, "contract_id"> & {
+  contract_id?: string | number | null;
+  occ_symbol?: string | null;
+};
 export type BandChainResponse = Omit<ChainResponse, "rows"> & {
   rows: BandChainRow[];
   band_meta?: BandMeta | null;

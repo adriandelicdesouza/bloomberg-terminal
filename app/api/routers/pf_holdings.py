@@ -407,6 +407,7 @@ class BucketTargetIn(BaseModel):
 
 
 @router.put("/allocation/target")
+@router.post("/allocation/target")
 def set_bucket_target(
     body: BucketTargetIn,
     session: SessionDep,

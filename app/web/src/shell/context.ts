@@ -4,6 +4,7 @@ import type { Command, RouteCtx } from "../codes/route";
 
 export interface ShellApi {
   run: (line: string) => void;
+  go?: (route: RouteCtx) => void;
   route: RouteCtx;
   setRows: (rows: Record<number, Command> | null) => void;
   setExport: (fn: (() => string) | null) => void;

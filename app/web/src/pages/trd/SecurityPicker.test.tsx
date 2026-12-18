@@ -50,4 +50,17 @@ describe("security picker", () => {
     const without = renderToStaticMarkup(<TradeFormView {...formBase} />);
     expect(without).not.toContain('aria-label="Search securities"');
   });
+
+  it("switches title and hides creation buttons when sellAccount is provided", () => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <SecurityPicker sellAccount="MAIN" onPick={() => undefined} onClose={() => undefined} />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("Sellable securities (MAIN)");
+    expect(html).not.toContain("+ Bond");
+    expect(html).not.toContain("+ FX Pair");
+    expect(html).not.toContain("+ Cash");
+  });
 });
