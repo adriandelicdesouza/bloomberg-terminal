@@ -30,6 +30,7 @@ from portfolio.statistics import mean, sample_stdev
 PERIODS = 252
 MIN_HISTORY_DAYS = 252  # spec 04: eligibility is at least 252 trading days
 WEIGHT_DP = Decimal("0.0001")
+TURNOVER_BUFFER = Decimal("0.0005")  # solver aims this far under the turnover cap
 CASH = "CASH"
 REPORT_THRESHOLD = Decimal("0.01")  # changes of 1 percentage point or more
 
@@ -368,7 +369,13 @@ def optimise_weights(
     if w0.sum() <= 1e-12:
         w0 = np.full(n, min(1.0 / n, float(max_weight)))
     w0 = np.clip(w0, 0.0, float(max_weight))  # start point only
-    cap_turn = float(turnover_cap) if turnover_cap is not None else None
+    # The solver aims a little under the cap, so weights rounded to WEIGHT_DP still
+    # sit inside it. The reported check below uses the cap itself.
+    cap_turn = (
+        max(float(turnover_cap) - float(TURNOVER_BUFFER), 0.0)
+        if turnover_cap is not None
+        else None
+    )
     use_turn = cap_turn is not None
     notes: list[str] = []
 
