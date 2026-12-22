@@ -74,6 +74,8 @@ export interface RebalanceResponse {
     trades: number;
     note: string;
   };
+  current_realised_sharpe?: string | null;
+  sharpe_basis_note?: string;
   holdout?: {
     status: string;
     days: number;
@@ -142,7 +144,10 @@ export function summarise(data: RebalanceResponse): string {
   const buys = moves.filter((x) => !x.delta.startsWith("-"));
   const list = (xs: RbalChange[]) => xs.map((x) => x.name).join(", ") || "none";
   return (
-    `Estimated Sharpe ratio goes from ${fmtDecimal(c.current_sharpe, 0, 2)} to ${fmtDecimal(c.sharpe, 0, 2)} on past returns. ` +
+    `Estimated Sharpe ratio (shrunk return estimates) goes from ${fmtDecimal(c.current_sharpe, 0, 2)} to ${fmtDecimal(c.sharpe, 0, 2)}. ` +
+    (c.current_realised_sharpe
+      ? `The current book's realised Sharpe, on PORT's method, is ${fmtDecimal(c.current_realised_sharpe, 0, 2)}. `
+      : "") +
     `It suggests selling ${list(sells)} and buying ${list(buys)}, moving about ${pct(c.turnover_one_way)} of the book. ` +
     verdict
   );

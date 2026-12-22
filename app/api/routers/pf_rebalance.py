@@ -35,6 +35,7 @@ from portfolio.optimizer import (
     validate,
 )
 from portfolio.run_log import input_hash
+from portfolio.statistics import MIN_OBS, PERIODS, mean, sample_stdev
 from sqlalchemy import text
 
 from app.api.deps import SessionDep, unavailable
@@ -264,6 +265,8 @@ def build_rebalance(
             "excluded": excluded,
         }
 
+    realised = _realised_sharpe(aligned, current, rf_annual)
+
     mu = estimate_returns(fit, as_of)
     cov = estimate_covariance(fit, shrink=DEFAULT_COV_SHRINK)
     capped = optimise_weights(
@@ -300,6 +303,12 @@ def build_rebalance(
         "expected_returns": {
             n: {"annual": str(mu.values[n]), "source": mu.sources[n]} for n in eligible
         },
+        "current_realised_sharpe": None if realised is None else str(realised),
+        "sharpe_basis_note": (
+            "estimated = shrunk expected returns over the fit window (ex-ante); "
+            "realised = PORT's method (daily returns, sample sd, UST 10y rf) on the "
+            "same shared days with the current weights"
+        ),
         "capped": _proposal_json(capped, nav_usd, names),
         "full_rebuild": _proposal_json(rebuild, nav_usd, names),
         "cost_note": {
@@ -386,6 +395,33 @@ def rebalance(session: SessionDep, account: str = "MAIN") -> dict[str, Any]:
     result["skipped_positions"] = skipped
     _log_run(session, acct.id, as_of, result)
     return result
+
+
+def _realised_sharpe(
+    aligned: Mapping[str, list[Decimal]],
+    current: Mapping[str, Decimal],
+    rf_annual: Decimal,
+) -> Decimal | None:
+    """Realised Sharpe of the current weights, using the same formula as PORT.
+
+    Constant-weight daily return = sum(w_i * r_i); cash earns no return, as in the
+    NAV-based PORT series. Mean excess over rf/252, sample sd, times sqrt(252).
+    """
+    names = list(aligned)
+    if not names:
+        return None
+    days = len(aligned[names[0]])
+    daily = [
+        sum((current.get(n, Decimal(0)) * aligned[n][d] for n in names), Decimal(0))
+        for d in range(days)
+    ]
+    if days < MIN_OBS:
+        return None
+    sd = sample_stdev(daily)
+    if sd == 0:
+        return None
+    excess = mean(daily) - rf_annual / PERIODS
+    return excess / sd * Decimal(PERIODS).sqrt()
 
 
 def _display_names(session, ids: list[int]) -> dict[str, str]:
