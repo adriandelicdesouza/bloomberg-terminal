@@ -102,3 +102,37 @@ Run 1 mapped 23 tickers and found the best tuning set worse than baseline on hol
 - D-VA-6: cost of debt fixed at 5%, no rate source.
 - D-VA-7: no set is selected for product use. The result is research only.
 - D-VA-8: run 2 accepts 20-F filers and merges tags per period. Both are departures from the app mapper, applied to the harness only.
+
+
+## Run 3 (2026-12-22): 150-ticker batch, D&A in grid, bootstrap CI (supersedes runs 1 and 2)
+
+### Batch
+- Rule change: `BATCH_SIZE` 66 to 150. Pool (400, hash-ranked), SIC round-robin, and split rule are unchanged. The old 66 batch is in git history (commit 1091621 onward).
+- The hold-out split is re-derived for n=150 by the same hash rule: 75 tuning, 75 hold-out. Old membership is not retained, so run 3 is a new sample, not an extension of run 2.
+- 150 members, 0 SEC submission failures. Candidates after filters 346. Sector spread: finance 22, manufacturing 22, mining 21, services 21, transport/utilities 21, unclassified 21, retail 9, construction 7, agriculture 3, wholesale 3.
+
+### Street data (yfinance)
+- Retrieved 2026-12-22 with provenance per value (source, retrieved_at, as_of = retrieval date).
+- Available: price target mean, high and low 83 of 150; analyst count 83; current-year EPS 81; current-year revenue 139.
+
+### Mapping (SEC companyfacts, widened: 20-F and per-period tag merge)
+- Mapped 58 of 150. With street target: 42 (tuning 19, hold-out 23). Mapped but no street target: 16.
+- Unmapped 92, each with a reason in results.json: 56 fewer than 2 annual revenue periods in 10-K facts, 14 no operating income in 10-K facts, 7 no capex in 10-K facts, 6 companyfacts fetch failed: HTTPError, 6 no dei shares outstanding fact, 1 no usable revenue base, 1 no cash balance in 10-K facts, 1 latest revenue not positive.
+- The HTTP errors on companyfacts were not diagnosed. They are probably CIKs without a companyfacts file, but this was not checked.
+
+### Grid and scoring
+- 216 sets: WACC 8/9/10%, terminal growth 2.0/2.5%, margin x0.9/1.0/1.1, capex x1.0/1.25, D&A x0.9/1.0/1.1, tax mapped or 21%. Cost of debt fixed at 5%.
+- Score: median absolute % error of engine per-share against street mean target. Selection on the tuning split (19 tickers).
+- Best: `w0.09_g0.025_m1.0_c1.0_d1.1_tmap`. Tuning MAPE 0.689 (baseline 0.835).
+- Hold-out MAPE on 23 tickers: best 1.208, baseline `w0.09_g0.025_m1.0_c1.0_d1.0_tmap` 1.266.
+- Bootstrap 95% CI (2000 resamples over hold-out tickers) of best minus baseline: [-0.155, -0.000]. The interval sits just below zero, so the improvement is marginal.
+
+### Caveats
+- Selecting the best of 216 sets on 19 tuning tickers risks overfitting. Hold-out is the only independent check, and it is also small.
+- Both MAPEs are above 1, so no set is accurate against street targets. The street mean is a noisy proxy, and the sample is not stratified by market cap.
+- No set is recommended for product use (D-VA-7). The result is research only.
+
+### Decisions
+- D-VA-9: batch size 150, same rule, new split for the new n. Old 66 membership not retained.
+- D-VA-10: D&A added to the grid as a multiplier (0.9, 1.0, 1.1).
+- D-VA-11: bootstrap over hold-out tickers for the interval.

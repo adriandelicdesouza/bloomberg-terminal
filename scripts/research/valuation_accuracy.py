@@ -44,7 +44,7 @@ RESEARCH_DIR = ROOT / "docs" / "research" / "valuation-accuracy"
 RAW_DIR = ROOT / "data" / "valuation-accuracy" / "raw"
 
 SEED = "valacc-2026-12-22"
-BATCH_SIZE = 66
+BATCH_SIZE = 150
 CANDIDATE_POOL = 400
 ALLOWED_EXCHANGES = ("NYSE", "Nasdaq")
 EXCLUDED_SIC = frozenset({6770})  # blank-check shells: no operating cash flows to value

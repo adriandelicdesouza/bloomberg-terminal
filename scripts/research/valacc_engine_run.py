@@ -284,6 +284,7 @@ def build_inputs(
     capex_mult: D,
     tax_override: D | None,
     today: dt.date,
+    da_mult: D = Decimal(1),
 ) -> ValuationInputs:
     tax = tax_override if tax_override is not None else m["tax"]
     gt = g
@@ -294,7 +295,7 @@ def build_inputs(
             growth[i],
             m["margin"] * margin_mult,
             tax,
-            m["da_pct"],
+            m["da_pct"] * da_mult,
             m["capex_pct"] * capex_mult,
             m["nwc_pct"],
             D(0),
@@ -330,25 +331,27 @@ def build_inputs(
 
 def grid() -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
-    for wacc, g, mm, cm, tx in itertools.product(
+    for wacc, g, mm, cm, tx, dm in itertools.product(
         ["0.08", "0.09", "0.10"],
         ["0.02", "0.025"],
         ["0.9", "1.0", "1.1"],
         ["1.0", "1.25"],
         [None, "0.21"],
+        ["0.9", "1.0", "1.1"],
     ):
-        name = f"w{wacc}_g{g}_m{mm}_c{cm}_t{'map' if tx is None else tx}"
+        name = f"w{wacc}_g{g}_m{mm}_c{cm}_d{dm}_t{'map' if tx is None else tx}"
         out[name] = {
             "wacc": D(wacc),
             "g": D(g),
             "margin_mult": D(mm),
             "capex_mult": D(cm),
+            "da_mult": D(dm),
             "tax": None if tx is None else D(tx),
         }
     return out
 
 
-BASELINE = "w0.09_g0.025_m1.0_cc1.0_tmap".replace("_cc", "_c")
+BASELINE = "w0.09_g0.025_m1.0_c1.0_d1.0_tmap"
 
 
 def main() -> int:
@@ -400,6 +403,7 @@ def main() -> int:
                     p["capex_mult"],
                     p["tax"],
                     today,
+                    p["da_mult"],
                 )
                 res = run_valuation(inp, trace=False)
                 ps = res.per_share.value
@@ -417,8 +421,28 @@ def main() -> int:
         holdout_err[name] = med(name, hold)
     usable_scores = {k: v for k, v in scores_tune.items() if v is not None}
     best = min(usable_scores, key=lambda k: (usable_scores[k], k))
+    import random
+
+    rng = random.Random(20261222)
+
+    def ci_diff(best_name: str) -> list[float] | None:
+        common = [t for t in hold if t in errs[best_name] and t in errs[BASELINE]]
+        if len(common) < 2:
+            return None
+        diffs = []
+        for _ in range(2000):
+            samp = [rng.choice(common) for _ in common]
+            bm = statistics.median([float(errs[best_name][t]) for t in samp])
+            base = statistics.median([float(errs[BASELINE][t]) for t in samp])
+            diffs.append(bm - base)
+        diffs.sort()
+        return [diffs[int(0.025 * len(diffs))], diffs[int(0.975 * len(diffs)) - 1]]
+
     out = {
         "sec_user_agent_used": bool(agent),
+        "holdout_diff_best_minus_baseline_95ci": ci_diff(best),
+        "holdout_pairs_best": sum(1 for t in hold if t in errs[best]),
+        "holdout_pairs_baseline": sum(1 for t in hold if t in errs[BASELINE]),
         "batch_members": len(batch["members"]),
         "mapped": len(mapped),
         "unavailable": unavailable,

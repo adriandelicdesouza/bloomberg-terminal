@@ -1,15 +1,15 @@
 {
   "seed": "valacc-2026-12-22",
   "rule": "Pool: SEC company_tickers_exchange listings on NYSE or Nasdaq, ranked by sha256(seed:cik) and cut to the first 400. Blank-check SIC 6770 removed. Batch: round-robin over SIC divisions (name order), each division taken in hash-rank order, until the batch size is reached. Split: sha256 rank of tickers, first floor(n/2) tuning, rest hold-out.",
-  "batch_size": 66,
+  "batch_size": 150,
   "pool_size": 400,
   "candidates_after_filters": 346,
-  "retrieved_at": "2026-12-22T15:13:12+00:00",
+  "retrieved_at": "2026-12-22T16:25:53+00:00",
   "source": "SEC EDGAR company_tickers_exchange and submissions (free, public domain)",
   "not_stratified": "market capitalisation and geography: no free terms-permitted source gives market caps; the batch is US-listed SEC filers only",
   "submission_failures": [],
-  "tuning_count": 33,
-  "holdout_count": 33,
+  "tuning_count": 75,
+  "holdout_count": 75,
   "members": [
     {
       "cik": "0001809750",
@@ -29,7 +29,7 @@
       "sic": 1520,
       "sic_description": "General Bldg Contractors - Residential Bldgs",
       "division": "construction",
-      "split": "holdout"
+      "split": "tuning"
     },
     {
       "cik": "0002067111",
@@ -670,6 +670,846 @@
       "sic_description": "Retail-Grocery Stores",
       "division": "retail",
       "split": "holdout"
+    },
+    {
+      "cik": "0002009312",
+      "ticker": "PUSA",
+      "name": "Powerus Corp",
+      "exchange": "Nasdaq",
+      "sic": 7997,
+      "sic_description": "Services-Membership Sports & Recreation Clubs",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001283699",
+      "ticker": "TMUSL",
+      "name": "T-Mobile US, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 4812,
+      "sic_description": "Radiotelephone Communications",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001567569",
+      "ticker": "FPF",
+      "name": "First Trust Intermediate Duration Preferred & Income Fund",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001965473",
+      "ticker": "CCG",
+      "name": "Cheche Group Inc.",
+      "exchange": "Nasdaq",
+      "sic": 6411,
+      "sic_description": "Insurance Agents, Brokers & Service",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000911216",
+      "ticker": "PTN",
+      "name": "PALATIN TECHNOLOGIES INC",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000073756",
+      "ticker": "OII",
+      "name": "OCEANEERING INTERNATIONAL INC",
+      "exchange": "NYSE",
+      "sic": 1389,
+      "sic_description": "Oil & Gas Field Services, NEC",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001402057",
+      "ticker": "CDW",
+      "name": "CDW Corp",
+      "exchange": "Nasdaq",
+      "sic": 5961,
+      "sic_description": "Retail-Catalog & Mail-Order Houses",
+      "division": "retail",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001625278",
+      "ticker": "NRDS",
+      "name": "NERDWALLET, INC.",
+      "exchange": "Nasdaq",
+      "sic": 7374,
+      "sic_description": "Services-Computer Processing & Data Preparation",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001283699",
+      "ticker": "TMUSZ",
+      "name": "T-Mobile US, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 4812,
+      "sic_description": "Radiotelephone Communications",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001160864",
+      "ticker": "BHK",
+      "name": "BLACKROCK CORE BOND TRUST",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001965473",
+      "ticker": "CCGWW",
+      "name": "Cheche Group Inc.",
+      "exchange": "Nasdaq",
+      "sic": 6411,
+      "sic_description": "Insurance Agents, Brokers & Service",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001854270",
+      "ticker": "SNTI",
+      "name": "Senti Biosciences Holdings, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 2836,
+      "sic_description": "Biological Products, (No Diagnostic Substances)",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001840616",
+      "ticker": "NFGC",
+      "name": "New Found Gold Corp.",
+      "exchange": "NYSE",
+      "sic": 1040,
+      "sic_description": "Gold and Silver Ores",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001210677",
+      "ticker": "FA",
+      "name": "FIRST ADVANTAGE CORP",
+      "exchange": "Nasdaq",
+      "sic": 7374,
+      "sic_description": "Services-Computer Processing & Data Preparation",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001362468",
+      "ticker": "ALGT",
+      "name": "Allegiant Travel CO",
+      "exchange": "Nasdaq",
+      "sic": 4512,
+      "sic_description": "Air Transportation, Scheduled",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001396440",
+      "ticker": "MAIN",
+      "name": "Main Street Capital CORP",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000052827",
+      "ticker": "RYN",
+      "name": "RAYONIER INC",
+      "exchange": "NYSE",
+      "sic": 6798,
+      "sic_description": "Real Estate Investment Trusts",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001905660",
+      "ticker": "HUBC",
+      "name": "Hub Cyber Security Ltd.",
+      "exchange": "Nasdaq",
+      "sic": 3576,
+      "sic_description": "Computer Communications Equipment",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001172358",
+      "ticker": "DMLP",
+      "name": "DORCHESTER MINERALS, L.P.",
+      "exchange": "Nasdaq",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001314196",
+      "ticker": "OLB",
+      "name": "OLB GROUP, INC.",
+      "exchange": "Nasdaq",
+      "sic": 7389,
+      "sic_description": "Services-Business Services, NEC",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001987189",
+      "ticker": "SLGB",
+      "name": "Smart Logistics Global Ltd",
+      "exchange": "Nasdaq",
+      "sic": 4731,
+      "sic_description": "Arrangement of  Transportation of  Freight & Cargo",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001562051",
+      "ticker": "NML",
+      "name": "Neuberger Energy Infrastructure & Income Fund Inc.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001070985",
+      "ticker": "CXW",
+      "name": "CoreCivic, Inc.",
+      "exchange": "NYSE",
+      "sic": 6798,
+      "sic_description": "Real Estate Investment Trusts",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001905660",
+      "ticker": "HUBCW",
+      "name": "Hub Cyber Security Ltd.",
+      "exchange": "Nasdaq",
+      "sic": 3576,
+      "sic_description": "Computer Communications Equipment",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001512228",
+      "ticker": "NB",
+      "name": "NIOCORP DEVELOPMENTS LTD",
+      "exchange": "Nasdaq",
+      "sic": 1000,
+      "sic_description": "Metal Mining",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001707753",
+      "ticker": "ESTC",
+      "name": "Elastic N.V.",
+      "exchange": "NYSE",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001347557",
+      "ticker": "PAC",
+      "name": "Pacific Airport Group",
+      "exchange": "NYSE",
+      "sic": 4581,
+      "sic_description": "Airports, Flying Fields & Airport Terminal Services",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001793882",
+      "ticker": "PTA",
+      "name": "Cohen & Steers Tax-Advantaged Preferred Securities & Income Fund",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001691493",
+      "ticker": "NU",
+      "name": "Nu Holdings Ltd.",
+      "exchange": "NYSE",
+      "sic": 6199,
+      "sic_description": "Finance Services",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001905660",
+      "ticker": "HUBCZ",
+      "name": "Hub Cyber Security Ltd.",
+      "exchange": "Nasdaq",
+      "sic": 3576,
+      "sic_description": "Computer Communications Equipment",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001512228",
+      "ticker": "NIOBW",
+      "name": "NIOCORP DEVELOPMENTS LTD",
+      "exchange": "Nasdaq",
+      "sic": 1000,
+      "sic_description": "Metal Mining",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002054507",
+      "ticker": "HBNB",
+      "name": "Hotel101 Global Holdings Corp.",
+      "exchange": "Nasdaq",
+      "sic": 7011,
+      "sic_description": "Hotels & Motels",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001108426",
+      "ticker": "TXNM",
+      "name": "TXNM ENERGY INC",
+      "exchange": "NYSE",
+      "sic": 4911,
+      "sic_description": "Electric Services",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001778114",
+      "ticker": "AIO",
+      "name": "Virtus Artificial Intelligence & Technology Opportunities Fund",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001847075",
+      "ticker": "SAIH",
+      "name": "SAIHEAT Ltd",
+      "exchange": "Nasdaq",
+      "sic": 6199,
+      "sic_description": "Finance Services",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001420520",
+      "ticker": "ATOM",
+      "name": "Atomera Inc",
+      "exchange": "Nasdaq",
+      "sic": 3674,
+      "sic_description": "Semiconductors & Related Devices",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001798562",
+      "ticker": "TMC",
+      "name": "TMC the metals Co Inc.",
+      "exchange": "Nasdaq",
+      "sic": 1000,
+      "sic_description": "Metal Mining",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001787518",
+      "ticker": "DFNS",
+      "name": "T3 Defense Inc.",
+      "exchange": "Nasdaq",
+      "sic": 8742,
+      "sic_description": "Services-Management Consulting Services",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001971213",
+      "ticker": "SBGI",
+      "name": "Sinclair, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 4833,
+      "sic_description": "Television Broadcasting Stations",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001170299",
+      "ticker": "PML",
+      "name": "PIMCO MUNICIPAL INCOME FUND II",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001847075",
+      "ticker": "SAIHW",
+      "name": "SAIHEAT Ltd",
+      "exchange": "Nasdaq",
+      "sic": 6199,
+      "sic_description": "Finance Services",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001039065",
+      "ticker": "OSIS",
+      "name": "OSI SYSTEMS INC",
+      "exchange": "Nasdaq",
+      "sic": 3674,
+      "sic_description": "Semiconductors & Related Devices",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002083125",
+      "ticker": "FTW",
+      "name": "PRESIDIO PRODUCTION Co",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001787518",
+      "ticker": "DFNSW",
+      "name": "T3 Defense Inc.",
+      "exchange": "Nasdaq",
+      "sic": 8742,
+      "sic_description": "Services-Management Consulting Services",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001057877",
+      "ticker": "IDA",
+      "name": "IDACORP INC",
+      "exchange": "NYSE",
+      "sic": 4911,
+      "sic_description": "Electric Services",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001478888",
+      "ticker": "NBB",
+      "name": "Nuveen Taxable Municipal Income Fund",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001835856",
+      "ticker": "BETR",
+      "name": "Better Home & Finance Holding Co",
+      "exchange": "Nasdaq",
+      "sic": 6163,
+      "sic_description": "Loan Brokers",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001213037",
+      "ticker": "CRDF",
+      "name": "Cardiff Oncology, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 2836,
+      "sic_description": "Biological Products, (No Diagnostic Substances)",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002083125",
+      "ticker": "FTW-WT",
+      "name": "PRESIDIO PRODUCTION Co",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001434588",
+      "ticker": "LOPE",
+      "name": "Grand Canyon Education, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 8200,
+      "sic_description": "Services-Educational Services",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001318220",
+      "ticker": "WCN",
+      "name": "Waste Connections, Inc.",
+      "exchange": "NYSE",
+      "sic": 4953,
+      "sic_description": "Refuse Systems",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000883412",
+      "ticker": "MYI",
+      "name": "BLACKROCK MUNIYIELD QUALITY FUND III, INC.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001835856",
+      "ticker": "BETRW",
+      "name": "Better Home & Finance Holding Co",
+      "exchange": "Nasdaq",
+      "sic": 6163,
+      "sic_description": "Loan Brokers",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000906709",
+      "ticker": "NKTR",
+      "name": "NEKTAR THERAPEUTICS",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001444406",
+      "ticker": "EC",
+      "name": "ECOPETROL S.A.",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001809519",
+      "ticker": "GDRX",
+      "name": "GoodRx Holdings, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 7374,
+      "sic_description": "Services-Computer Processing & Data Preparation",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001927719",
+      "ticker": "CRGO",
+      "name": "Freightos Ltd",
+      "exchange": "Nasdaq",
+      "sic": 4731,
+      "sic_description": "Arrangement of  Transportation of  Freight & Cargo",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002085091",
+      "ticker": "RVI",
+      "name": "Robinhood Ventures Fund I",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001041514",
+      "ticker": "LSAK",
+      "name": "LESAKA TECHNOLOGIES INC",
+      "exchange": "Nasdaq",
+      "sic": 6099,
+      "sic_description": "Functions Related To Depository Banking, NEC",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001374339",
+      "ticker": "PMN",
+      "name": "ProMIS Neurosciences Inc.",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001227654",
+      "ticker": "CMP",
+      "name": "COMPASS MINERALS INTERNATIONAL INC",
+      "exchange": "NYSE",
+      "sic": 1400,
+      "sic_description": "Mining & Quarrying of  Nonmetallic Minerals (No Fuels)",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001853044",
+      "ticker": "AERT",
+      "name": "Aeries Technology, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 8742,
+      "sic_description": "Services-Management Consulting Services",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001927719",
+      "ticker": "CRGOW",
+      "name": "Freightos Ltd",
+      "exchange": "Nasdaq",
+      "sic": 4731,
+      "sic_description": "Arrangement of  Transportation of  Freight & Cargo",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001817159",
+      "ticker": "RFMZ",
+      "name": "RiverNorth Flexible Municipal Income Fund II, Inc.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001951276",
+      "ticker": "SRBK",
+      "name": "SR Bancorp, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 6036,
+      "sic_description": "Savings Institutions, Not Federally Chartered",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001109354",
+      "ticker": "BRKR",
+      "name": "BRUKER CORP",
+      "exchange": "Nasdaq",
+      "sic": 3826,
+      "sic_description": "Laboratory Analytical Instruments",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001928446",
+      "ticker": "GRNT",
+      "name": "Granite Ridge Resources, Inc.",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001853044",
+      "ticker": "AERTW",
+      "name": "Aeries Technology, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 8742,
+      "sic_description": "Services-Management Consulting Services",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001386716",
+      "ticker": "SBLK",
+      "name": "Star Bulk Carriers Corp.",
+      "exchange": "Nasdaq",
+      "sic": 4412,
+      "sic_description": "Deep Sea Foreign Transportation of  Freight",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001074952",
+      "ticker": "NAC",
+      "name": "Nuveen California Quality Municipal Income Fund",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001403528",
+      "ticker": "OAK-PA",
+      "name": "Brookfield Oaktree Holdings, LLC",
+      "exchange": "NYSE",
+      "sic": 6282,
+      "sic_description": "Investment Advice",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001109354",
+      "ticker": "BRKRP",
+      "name": "BRUKER CORP",
+      "exchange": "Nasdaq",
+      "sic": 3826,
+      "sic_description": "Laboratory Analytical Instruments",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002074176",
+      "ticker": "VNOM",
+      "name": "Viper Energy, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002016221",
+      "ticker": "EVRL",
+      "name": "Everli Global Holdings Inc.",
+      "exchange": "Nasdaq",
+      "sic": 7389,
+      "sic_description": "Services-Business Services, NEC",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000783325",
+      "ticker": "WEC",
+      "name": "WEC ENERGY GROUP, INC.",
+      "exchange": "NYSE",
+      "sic": 4931,
+      "sic_description": "Electric & Other Services Combined",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001747172",
+      "ticker": "KBDC",
+      "name": "Kayne Anderson BDC, Inc.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001403528",
+      "ticker": "OAK-PB",
+      "name": "Brookfield Oaktree Holdings, LLC",
+      "exchange": "NYSE",
+      "sic": 6282,
+      "sic_description": "Investment Advice",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000014272",
+      "ticker": "BMY",
+      "name": "BRISTOL MYERS SQUIBB CO",
+      "exchange": "NYSE",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001433270",
+      "ticker": "AR",
+      "name": "ANTERO RESOURCES Corp",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002016221",
+      "ticker": "EVRLW",
+      "name": "Everli Global Holdings Inc.",
+      "exchange": "Nasdaq",
+      "sic": 7389,
+      "sic_description": "Services-Business Services, NEC",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000728535",
+      "ticker": "JBHT",
+      "name": "HUNT J B TRANSPORT SERVICES INC",
+      "exchange": "Nasdaq",
+      "sic": 4213,
+      "sic_description": "Trucking (No Local)",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000890196",
+      "ticker": "MQY",
+      "name": "BLACKROCK MUNIYIELD QUALITY FUND, INC.",
+      "exchange": "NYSE",
+      "sic": 0,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001849867",
+      "ticker": "CLST",
+      "name": "Catalyst Bancorp, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 6035,
+      "sic_description": "Savings Institution, Federally Chartered",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000014272",
+      "ticker": "CELG-RI",
+      "name": "BRISTOL MYERS SQUIBB CO",
+      "exchange": "NYSE",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "tuning"
     }
   ]
 }
