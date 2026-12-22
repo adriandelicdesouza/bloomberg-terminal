@@ -40,3 +40,55 @@ test("an ambiguous ticker lists its choices", async ({ page }) => {
   await typeOnHelp(page, "ACME");
   await expect(page.getByText("matches several securities: ACME NYSE, ACME TSX", { exact: false }).first()).toBeVisible();
 });
+
+// VAL valuation page (docs/design/valuation-ux.md): the sensitivity grid, its range and the WACC panel.
+const okVal = (value: unknown) => ({ status: "ok", value, source: "erp_engine", as_of: "2026-12-08" });
+const cell = (v: string) => okVal(v);
+const sensitivityBody = {
+  wacc: ["7.50", "8.00"],
+  terminal_growth: ["2.50", "3.00"],
+  cells: [
+    [cell("231.40"), cell("250.10")],
+    [cell("205.00"), { status: "unavailable", reason: "engine refused these inputs" }],
+  ],
+  range_low: "205.00",
+  range_high: "250.10",
+  base_wacc: "8.00",
+  base_terminal_growth: "3.00",
+  as_of: "2026-12-08",
+};
+
+async function openValFor(page: Page, sensitivity: object) {
+  await mockApi(page);
+  await resolveWith(page, [{ id: 1, ticker: "AAPL", exchange: "US", name: "Apple Inc." }]);
+  // Registered after mockApi, so these take precedence for their routes.
+  await page.route("**/api/val/*/sensitivity**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sensitivity) }),
+  );
+  await page.route("**/api/val/*/latest**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(okVal({ rows: [], run_id: "1", prior_run_id: null, engine_version: "t", as_of: "2026-12-08" })),
+    }),
+  );
+  await page.goto("/AAPL/VAL");
+}
+
+test("VAL shows the sensitivity grid, range and WACC panel", async ({ page }) => {
+  await openValFor(page, okVal(sensitivityBody));
+  await expect(page.getByRole("heading", { name: "Sensitivity · WACC x terminal growth" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "231.40" })).toBeVisible();
+  await expect(page.getByText("Sensitivity range 205.00 to 250.10")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "WACC breakdown" })).toBeVisible();
+});
+
+test("VAL shows the grid as unavailable with the API reason, not a blank panel", async ({ page }) => {
+  await openValFor(page, { status: "unavailable", reason: "No valuation run for AAPL yet" });
+  await expect(page.getByText("No valuation run for AAPL yet").first()).toBeVisible();
+});
+
+test("VAL shows a refused grid cell as n/a", async ({ page }) => {
+  await openValFor(page, okVal(sensitivityBody));
+  await expect(page.getByRole("cell", { name: "n/a" })).toBeVisible();
+});

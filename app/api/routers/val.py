@@ -516,7 +516,10 @@ def sensitivity(instrument_id: int, session: SessionDep) -> dict:
         ]
         for row in g.cells
     ]
+    values = [v for row in g.cells for v in row if v is not None]
     body = {
+        "range_low": None if not values else _q(min(values)),
+        "range_high": None if not values else _q(max(values)),
         "wacc": [_pct(w) for w in g.wacc],
         "terminal_growth": [_pct(t) for t in g.terminal_growth],
         "cells": cells,
