@@ -20,3 +20,17 @@ test("GEO shows the HTTP reason and no sample values when the API is unavailable
   await expect(page.getByText("HTTP 503", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("SAMPLE DATA")).toHaveCount(0);
 });
+
+test("GEO shows the GIS unavailable banner when the GIS service is down", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/geo/style", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "unavailable", reason: "GIS unavailable: not_configured", route: "style", kind: "not_configured" }),
+    }),
+  );
+  await page.goto("/GEO");
+  await expect(page.getByText("GIS unavailable: not_configured").first()).toBeVisible();
+  await expect(page.getByText("SAMPLE DATA")).toHaveCount(0);
+});
