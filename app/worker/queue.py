@@ -10,6 +10,7 @@ import psycopg
 
 from app.worker.config import Schedule, conninfo
 from app.worker.jobs import REGISTRY, Job, TransientError, execute
+from app.worker.routines import register_routines
 
 QUEUE = "jobs"
 # Exponential backoff for transient errors only (spec 05: 3 tries).
@@ -30,6 +31,7 @@ def _run(job: Job, tz: str, timestamp: int) -> None:
 
 def build_app(schedule: Schedule, connector: procrastinate.BaseConnector | None = None):
     """App with a periodic task per scheduled job (unknown job names are an error)."""
+    register_routines(schedule)
     app = procrastinate.App(
         connector=connector
         or procrastinate.PsycopgConnector(conninfo=conninfo(search_path="jobs"))

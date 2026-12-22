@@ -244,3 +244,149 @@ def test_scheduled_job_runs_through_the_queue_and_records_a_run(db, monkeypatch)
 
     asyncio.run(work())
     assert _runs(db) == [("heartbeat", "succeeded", "heartbeat:2026-12-07T09:30")]
+
+
+# --- Saved routines (M4, #721). Pure tests use a fake clock: `now` is passed in. ---
+
+ROUTINE_TOML = """
+timezone = "America/Toronto"
+
+[jobs.heartbeat]
+cron = "*/15 * * * *"
+daily = false
+
+[routines.evening]
+cron = "30 17 * * 1-5"
+description = "Test routine"
+daily = true
+steps = ["heartbeat", "heartbeat"]
+"""
+
+
+def _schedule(tmp_path, text):
+    from app.worker.config import load_schedule as load
+
+    path = tmp_path / "schedule.toml"
+    path.write_text(text, encoding="utf-8")
+    return load(path)
+
+
+def test_routine_parses_into_schedule_and_job_table(tmp_path):
+    s = _schedule(tmp_path, ROUTINE_TOML)
+    assert s.routines["evening"].steps == ("heartbeat", "heartbeat")
+    assert s.jobs["evening"].cron == "30 17 * * 1-5" and s.jobs["evening"].daily
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '[routines.r]\ncron = "0 * * * *"\nsteps = []\n',
+        '[routines.r]\ncron = "0 * * * *"\nsteps = "heartbeat"\n',
+        '[routines.r]\ncron = "0 * * * *"\nsteps = [1]\n',
+    ],
+)
+def test_routine_steps_must_be_a_non_empty_list_of_names(tmp_path, body):
+    with pytest.raises(ValueError, match="steps must be"):
+        _schedule(tmp_path, body)
+
+
+def test_routine_rejects_unknown_step_nested_routine_and_name_clash(tmp_path):
+    from app.worker.routines import register_routines
+
+    cases = {
+        "unknown": '[routines.r]\ncron = "0 * * * *"\nsteps = ["no_such_job"]\n',
+        "nested": (
+            '[routines.a]\ncron = "0 * * * *"\nsteps = ["heartbeat"]\n'
+            '[routines.b]\ncron = "0 * * * *"\nsteps = ["a"]\n'
+        ),
+        "clash": '[routines.heartbeat]\ncron = "0 * * * *"\nsteps = ["heartbeat"]\n',
+    }
+    for body in cases.values():
+        with pytest.raises(ValueError):
+            register_routines(_schedule(tmp_path, body))
+
+
+def test_routine_is_registered_once_and_replaced_on_rebuild(tmp_path):
+    from app.worker.routines import register_routines
+
+    s = _schedule(tmp_path, ROUTINE_TOML)
+    assert register_routines(s) == ["evening"]
+    register_routines(s)  # rebuild must not raise a duplicate
+    assert "evening" in jobs.REGISTRY
+    assert "heartbeat" in jobs.REGISTRY and "heartbeat" not in s.routines
+    jobs.REGISTRY.pop("evening")
+
+
+def test_routine_appears_in_build_app_periodic_tasks(tmp_path):
+    from procrastinate import testing
+
+    from app.worker.queue import build_app, task_name
+
+    s = _schedule(tmp_path, ROUTINE_TOML)
+    app = build_app(s, connector=testing.InMemoryConnector())
+    assert task_name("evening") in app.tasks
+    crons = {
+        p.periodic_id: p.cron for p in app.periodic_registry.periodic_tasks.values()
+    }
+    assert crons["evening"] == "30 17 * * 1-5"
+    jobs.REGISTRY.pop("evening", None)
+
+
+def test_routine_missed_slot_uses_fake_clock(tmp_path):
+    from app.worker.routines import register_routines
+
+    s = _schedule(tmp_path, ROUTINE_TOML)
+    register_routines(s)
+    routine = jobs.REGISTRY["evening"]
+    # Thursday 2026-12-10 at 12:00 Toronto: the latest slot is Wednesday 17:30.
+    now = dt.datetime(2026, 12, 10, 17, 0, tzinfo=ZoneInfo(TZ))
+    slot = last_slot("30 17 * * 1-5", TZ, now)
+    assert slot.isoformat() == "2026-12-09T17:30:00-05:00"
+    assert routine.key(slot) == "evening:2026-12-09T17:30"
+    jobs.REGISTRY.pop("evening", None)
+
+
+@needs_db
+def test_routine_runs_steps_in_order_and_records_each_run(db, monkeypatch, tmp_path):
+    from app.worker.routines import register_routines
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    s = _schedule(tmp_path, ROUTINE_TOML)
+    register_routines(s)
+    db.execute(
+        "INSERT INTO jobs.definitions (name, schedule) "
+        "VALUES ('evening', '30 17 * * 1-5')"
+    )
+    db.commit()
+    slot = dt.datetime(2026, 12, 7, 17, 30, tzinfo=ZoneInfo(TZ))
+    out = execute(db, jobs.REGISTRY["evening"], slot)
+    assert out.status == "succeeded"
+    rows = _runs(db)
+    assert ("evening", "succeeded", "evening:2026-12-07T17:30") in rows
+    assert ("heartbeat", "succeeded", "heartbeat:2026-12-07T17:30") in rows
+    jobs.REGISTRY.pop("evening", None)
+
+
+@needs_db
+def test_routine_stops_at_first_failed_step(db, monkeypatch, tmp_path):
+    from app.worker.routines import register_routines
+
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+
+    def bad(params):
+        raise ValueError("bad_data: test")
+
+    monkeypatch.setitem(
+        jobs.REGISTRY, "bad_step", Job("bad_step", bad, slot_key("bad_step", "minute"))
+    )
+    body = '[routines.r2]\ncron = "0 * * * *"\nsteps = ["bad_step", "heartbeat"]\n'
+    register_routines(_schedule(tmp_path, body))
+    db.execute(
+        "INSERT INTO jobs.definitions (name, schedule) VALUES ('r2', '0 * * * *')"
+    )
+    db.commit()
+    slot = dt.datetime(2026, 12, 7, 9, 0, tzinfo=ZoneInfo(TZ))
+    out = execute(db, jobs.REGISTRY["r2"], slot)
+    assert out.status == "failed" and "bad_step" in out.error
+    assert not any(r[0] == "heartbeat" for r in _runs(db))
+    jobs.REGISTRY.pop("r2", None)

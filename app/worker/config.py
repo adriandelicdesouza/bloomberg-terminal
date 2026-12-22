@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from psycopg.conninfo import make_conninfo
@@ -21,9 +21,19 @@ class JobSchedule:
 
 
 @dataclass(frozen=True)
+class RoutineSpec:
+    """A saved routine: registered job names run in order on the routine's schedule."""
+
+    name: str
+    steps: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Schedule:
     timezone: str
+    # Every scheduled entry, including routines (a routine is also a JobSchedule).
     jobs: dict[str, JobSchedule]
+    routines: dict[str, RoutineSpec] = field(default_factory=dict)
 
 
 def load_schedule(path: str | os.PathLike[str] | None = None) -> Schedule:
@@ -38,7 +48,25 @@ def load_schedule(path: str | os.PathLike[str] | None = None) -> Schedule:
         )
         for name, spec in data.get("jobs", {}).items()
     }
-    return Schedule(data.get("timezone", "America/Toronto"), jobs)
+    routines: dict[str, RoutineSpec] = {}
+    for name, spec in data.get("routines", {}).items():
+        steps = spec.get("steps")
+        if (
+            not isinstance(steps, list)
+            or not steps
+            or not all(isinstance(s, str) and s for s in steps)
+        ):
+            raise ValueError(
+                f"routine {name!r}: steps must be a non-empty list of job names"
+            )
+        routines[name] = RoutineSpec(name, tuple(steps))
+        jobs[name] = JobSchedule(
+            name,
+            spec["cron"],
+            spec.get("description", ""),
+            bool(spec.get("daily", False)),
+        )
+    return Schedule(data.get("timezone", "America/Toronto"), jobs, routines)
 
 
 def _read_secret(path: str) -> str:

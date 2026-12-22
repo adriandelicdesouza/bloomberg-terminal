@@ -22,6 +22,7 @@ from app.worker import runs
 from app.worker.config import conninfo, load_schedule
 from app.worker.jobs import REGISTRY, execute, missed_slot
 from app.worker.queue import build_app, task_name
+from app.worker.routines import register_routines
 
 log = logging.getLogger("platform.worker")
 
@@ -47,6 +48,7 @@ def run_once(
     end: str | None = None,
 ) -> int:
     schedule = load_schedule()
+    register_routines(schedule)
     job = REGISTRY[name]
     tz = ZoneInfo(schedule.timezone)
     when = (
