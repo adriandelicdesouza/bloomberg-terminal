@@ -8,9 +8,11 @@ a value, so a partial total is never shown as the whole.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from platform_data.result import Err
@@ -18,14 +20,16 @@ from pydantic import BaseModel
 from sqlalchemy import select, text
 
 from app.api.db.fx_daily import fx_to_usd
-from app.api.db.models_market import PriceDaily
+from app.api.db.models_market import OptionChainSnapshot, PriceDaily
 from app.api.db.models_pf import Account, Target
-from app.api.db.models_ref import Instrument
+from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec, iso, not_found, unavailable
 from app.api.routers.pf import overview
 from app.api.val import ok_val
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
+
+_TZ = ZoneInfo("America/Toronto")
 
 _KIND_CLASS = {
     "equity": "EQUITY",
@@ -184,6 +188,50 @@ def _active_levels(
     }
 
 
+def _snap_value(snap: Any, value: Any, label: str) -> dict[str, Any]:
+    """One snapshot field as an ok value (with its snapshot time) or unavailable."""
+    if snap is None or value is None:
+        return unavailable(f"no {label} in the latest chain snapshot")
+    return ok_val(str(value), "chain snapshot", snap.snapshot_ts.isoformat())
+
+
+def _option_quotes(
+    session: SessionDep, ids: list[int], today: Any
+) -> dict[int, dict[str, Any]]:
+    """Latest chain snapshot per option contract: bid, ask, IV and days to expiry.
+
+    Each value keeps its vendor source and snapshot time. Delta and theta are not
+    stored in the chain, so they report unavailable rather than a computed value.
+    """
+    if not ids:
+        return {}
+    contracts = {
+        c.instrument_id: c
+        for c in session.scalars(
+            select(OptionContract).where(OptionContract.instrument_id.in_(ids))
+        )
+    }
+    out: dict[int, dict[str, Any]] = {}
+    for cid, oc in contracts.items():
+        snap = session.scalar(
+            select(OptionChainSnapshot)
+            .where(OptionChainSnapshot.contract_id == cid)
+            .order_by(OptionChainSnapshot.snapshot_ts.desc())
+            .limit(1)
+        )
+        out[cid] = {
+            "bid": _snap_value(snap, snap.bid if snap else None, "bid"),
+            "ask": _snap_value(snap, snap.ask if snap else None, "ask"),
+            "iv": _snap_value(snap, snap.iv_vendor if snap else None, "implied vol"),
+            "dte": ok_val(str((oc.expiry - today).days), "contract expiry", None)
+            if oc.expiry >= today
+            else unavailable("contract has expired"),
+            "delta": unavailable("delta is not stored with the chain snapshot"),
+            "theta": unavailable("theta is not stored with the chain snapshot"),
+        }
+    return out
+
+
 @router.get("/holdings")
 def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     ov = overview(session, account)
@@ -200,6 +248,8 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     day = _day_change(session, ids)
     fair = _fair_values(session, ids)
     levels = _active_levels(session, account, ids)
+    option_ids = [i for i in ids if names.get(i) and names[i].kind == "option"]
+    quotes = _option_quotes(session, option_ids, dt.datetime.now(_TZ).date())
     rows: list[dict[str, Any]] = []
     mv_values: list[Decimal] = []
     all_marked = True
@@ -248,6 +298,12 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
                 "tp": tp_val,
                 "sl": sl_val,
                 "near_sl": near_sl,
+                "option": quotes.get(iid)
+                or (
+                    None
+                    if inst is None or inst.kind != "option"
+                    else unavailable("no contract record for this option")
+                ),
                 "link": sym,
             }
         )
