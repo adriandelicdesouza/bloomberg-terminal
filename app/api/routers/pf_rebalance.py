@@ -41,6 +41,7 @@ from sqlalchemy import text
 from app.api.deps import SessionDep, unavailable
 from app.api.routers.pf import overview
 from app.api.routers.pf_statistics import _closes, _price_returns, resolve_rf
+from app.api.routers.pf_statistics import statistics as port_statistics
 from app.api.routers.pf_views import _account
 
 router = APIRouter(prefix="/api/pf", tags=["portfolio"])
@@ -273,6 +274,7 @@ def build_rebalance(
         mu, cov, rf_annual, current, max_weight=max_weight, turnover_cap=turnover_cap
     )
     rebuild = full_rebuild(mu, cov, rf_annual, max_weight=max_weight)
+    capped_realised = _realised_sharpe(aligned, capped.weights, rf_annual)
     weight_changes = {c.name: c.delta for c in capped.changes if c.name != CASH}
     costs = cost_note(
         weight_changes,
@@ -304,10 +306,13 @@ def build_rebalance(
             n: {"annual": str(mu.values[n]), "source": mu.sources[n]} for n in eligible
         },
         "current_realised_sharpe": None if realised is None else str(realised),
+        "capped_realised_sharpe": None
+        if capped_realised is None
+        else str(capped_realised),
         "sharpe_basis_note": (
-            "estimated = shrunk expected returns over the fit window (ex-ante); "
-            "realised = PORT's method (daily returns, sample sd, UST 10y rf) on the "
-            "same shared days with the current weights"
+            "port_realised_sharpe is PORT's own Sharpe (NAV window, lookback all, "
+            "UST 10y rf). current/capped_realised_sharpe use the same formula on the "
+            "shared days. estimated sharpes use shrunk expected returns (ex-ante)."
         ),
         "capped": _proposal_json(capped, nav_usd, names),
         "full_rebuild": _proposal_json(rebuild, nav_usd, names),
@@ -392,6 +397,12 @@ def rebalance(session: SessionDep, account: str = "MAIN") -> dict[str, Any]:
         as_of=as_of,
     )
     result["rf_source"] = rf_source
+    # Headline Sharpe: PORT's own figure (same NAV window, lookback "all", same rf).
+    port = port_statistics(session, account=account, rf="ust10", lookback="all")
+    result["port_realised_sharpe"] = next(
+        (m["value"] for m in port.get("metrics", []) if m.get("key") == "sharpe"),
+        {"status": "unavailable", "reason": "PORT has no Sharpe yet"},
+    )
     result["skipped_positions"] = skipped
     _log_run(session, acct.id, as_of, result)
     return result
