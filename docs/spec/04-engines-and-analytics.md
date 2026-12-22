@@ -245,3 +245,12 @@ Open for Adrian: confirm the attribute list, and approve the O15 library entries
 - the pass bar: beat both baselines on Brier and log loss in at least 14 of 20 runs.
 
 The suite exposes read-only results to `FX`, and never books P&L ([D11](01-decisions.md#d11)).
+
+## Comparable companies and precedent transactions (#719)
+
+Trading multiples cross-check the DCF. The maths is in `erp_engine.multiples` (`packages/engine`, stdlib-only, Decimal). It is not a valuation, so it does not change the engine's golden values.
+
+- **Definitions.** Market cap = price x diluted shares. EV = market cap + total debt - cash. EV/EBITDA and EV/Sales use LTM EBITDA and LTM revenue. P/E uses LTM diluted EPS. A zero or negative denominator gives "n/m". A missing input gives "Unavailable" with the missing fields named. It never gives zero.
+- **Peer table.** `GET /api/comps/{instrument_id}?peers=<ids>` returns the subject, the peers and median, mean, high and low over the available values. Each company row carries its source and as-of date. Until the free data connectors (#720) supply peer fundamentals, every row is "Unavailable" and names the missing source. The peer set is a user-chosen list of instrument ids.
+- **Precedent transactions.** `POST /api/comps/precedents` takes manually entered deals (EV, LTM revenue, LTM EBITDA, source, as-of) and returns EV/LTM revenue and EV/LTM EBITDA with summary statistics. Deals are not stored, because no free database exists.
+- **Not yet built.** Storing precedent deals, consensus or forward multiples (out of scope), and the browser panel.
