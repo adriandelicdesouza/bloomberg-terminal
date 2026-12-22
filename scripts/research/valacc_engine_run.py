@@ -98,6 +98,8 @@ CLIP_G = (D("-0.05"), D("0.15"))
 TERM_G_CAP = D("0.025")
 STAT_TAX = D("0.21")
 FC = 5
+# Annual report forms. 10-K for domestic filers; 20-F for foreign private issuers (widened in run 2).
+ANNUAL_FORMS = ("10-K", "10-K/A", "20-F", "20-F/A")
 
 
 def fetch_facts(cik: str, agent: str) -> dict[str, Any]:
@@ -121,7 +123,7 @@ def _d(x: Any) -> D:
 
 
 def annual_flows(facts: dict, tags: list[str]) -> dict[dt.date, tuple[D, str]]:
-    """Latest-filed 10-K FY value per period end, first matching tag wins per year."""
+    """Annual value per period end. Tags are merged per period: the first listed tag with a value for a period wins (run 2 widening; app history.py picks one tag only)."""
     out: dict[dt.date, tuple[D, str]] = {}
     us = facts.get("facts", {}).get("us-gaap", {})
     for tag in tags:
@@ -129,7 +131,7 @@ def annual_flows(facts: dict, tags: list[str]) -> dict[dt.date, tuple[D, str]]:
             if unit != "USD":
                 continue
             for r in rows:
-                if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
+                if r.get("form") not in ANNUAL_FORMS or r.get("fp") != "FY":
                     continue
                 if "start" not in r:
                     continue
@@ -142,8 +144,6 @@ def annual_flows(facts: dict, tags: list[str]) -> dict[dt.date, tuple[D, str]]:
                 end = e
                 if end not in out:
                     out[end] = (_d(r["val"]), tag)
-        if out:
-            break
     return out
 
 
@@ -155,7 +155,7 @@ def instants(facts: dict, tags: list[str]) -> dict[dt.date, D]:
             if unit != "USD":
                 continue
             for r in rows:
-                if r.get("form") not in ("10-K", "10-K/A") or r.get("fp") != "FY":
+                if r.get("form") not in ANNUAL_FORMS or r.get("fp") != "FY":
                     continue
                 e = dt.date.fromisoformat(r["end"])
                 out.setdefault(e, _d(r["val"]))

@@ -64,24 +64,41 @@ Tickers with a street price target: tuning 18, hold-out 20.
 - D-VA-4: the collector is a research script with `yfinance` installed outside the project dependencies. No dependency is added to any package.
 
 
-## Results 2026-12-22 (engine run)
+## Results 2026-12-22, run 2 (widened mapping; supersedes run 1)
 
-- Source: SEC companyfacts (10-K FY facts, cached, git-ignored) with `SEC_USER_AGENT` passed inline. The contact is not stored in any file. Script: `scripts/research/valacc_engine_run.py`. Output: `docs/research/valuation-accuracy/results.json`.
-- Mapping copies the tag tables and rules from `app/api/valuation` (history.py and assumptions.py) by hand. Nothing imports `app`.
-- Mapped: 23 of 66. With street target: 18 (tuning 8, hold-out 10). Mapped but no street target: 5.
-- Unavailable counts: 33: fewer than 2 annual revenue periods in 10-K facts, 3: no operating income in 10-K facts, 2: companyfacts fetch failed: HTTPError, 2: no capex in 10-K facts, 1: latest revenue not positive, 1: no cash balance in 10-K facts, 1: no dei shares outstanding fact.
-- Grid: WACC 8/9/10%, terminal growth 2.0/2.5%, margin multiplier 0.9/1.0/1.1, capex multiplier 1.0/1.25, tax mapped or 21%. 72 sets. Cost of debt fixed at 5% (no rate source in scope). D&A held at mapped values, not gridded.
-- Score: median absolute % error of engine per-share value against the street mean price target. Selection: lowest tuning-split score.
-- Best tuning set: `w0.08_g0.025_m1.1_c1.0_t0.21`. Tuning MAPE 0.910 (baseline 0.928).
-- Hold-out MAPE: best 1.454, baseline `w0.09_g0.025_m1.0_c1.0_tmap` 1.201. The best set is worse than baseline on hold-out, so it is not recommended.
-- Engine failures: none.
+Run 1 mapped 23 tickers and found the best tuning set worse than baseline on hold-out. Run 2 changed the mapping, so the earlier conclusion is revised below.
+
+### Diagnosis of the 33 two-period failures (run 1)
+- 21: no standard revenue tag in us-gaap at all (pre-revenue, SPAC or shell-type filers). Genuinely unmappable from these tags.
+- 11: foreign private issuers that file 20-F or 6-K, not 10-K. The strict 10-K filter excluded them. This is a real cause.
+- 1: TOL. Its first tag (`Revenues`) had one annual row, and the first-tag-wins rule stopped there. Another tag had the other years.
+
+### Widening (run 2)
+- Annual forms: 10-K, 10-K/A, 20-F, 20-F/A (FY, duration 350-380 days).
+- Tags merged per period end, first listed tag winning per period (app history.py picks one tag per line; this is a deliberate departure).
+- Unchanged: the grid, the tuning and hold-out split, the scoring, and the baseline.
+
+### Counts (run 2)
+- Mapped: 26 of 66 (run 1: 23).
+- With street target: 18 (tuning 8, hold-out 10). The three newly mapped tickers have no street target, so the scored sample is unchanged.
+- Unmapped: 40, each with a reason: 25 fewer than 2 annual revenue periods in 10-K facts, 4 no operating income in 10-K facts, 3 no dei shares outstanding fact, 3 no capex in 10-K facts, 2 companyfacts fetch failed: HTTPError, 1 no usable revenue base, 1 no cash balance in 10-K facts, 1 latest revenue not positive. The 21 shell-type filers have no revenue tag, and the 4 with 10-Q-only facts have no annual 10-K or 20-F row.
+
+### Grid and scoring
+- 72 sets: WACC 8/9/10%, terminal growth 2.0/2.5%, margin multiplier 0.9/1.0/1.1, capex multiplier 1.0/1.25, tax mapped or 21%. Cost of debt fixed at 5%. D&A not gridded.
+- Score: median absolute % error of engine per-share value against the street mean target. Selection: lowest tuning score.
+
+### Result (run 2)
+- Best on tuning: `w0.10_g0.025_m1.0_c1.0_t0.21`. Tuning MAPE 0.542 (baseline `w0.09_g0.025_m1.0_c1.0_tmap` 0.627).
+- Hold-out MAPE: best 1.486 vs baseline 1.542. The best set is slightly better than baseline here.
+- Conclusion: the run-1 finding (best set worse than baseline on hold-out) no longer holds. The hold-out gap is small and rests on 10 tickers, and both sets have MAPE above 1.4. No set is recommended for product use (D-VA-7).
 
 ### Limitations
-- Only 18 tickers have both a mapped value and a street target. The hold-out sample is 10 tickers, so the estimate is noisy.
-- Most unmapped tickers (33) fail the 2-period revenue rule. This is likely an undercount from the strict 10-K FY annual filter and first-matching-tag rule. Not fixed in this run.
-- Street target is a one-number proxy for value, and the batch is not stratified by market cap.
+- 18 tickers with a street target; the hold-out has 10. The estimate is noisy.
+- Street target is a one-number proxy for value. The batch is not stratified by market cap.
+- The 21 shell filers cannot be valued from these tags. A separate source or rule would be needed.
 
 ### Decisions
-- D-VA-5: the grid is modest (72 sets). Tax and D&A are gridded only as tax map/21%. D&A is not gridded.
+- D-VA-5: the grid is modest (72 sets). D&A is not gridded.
 - D-VA-6: cost of debt fixed at 5%, no rate source.
 - D-VA-7: no set is selected for product use. The result is research only.
+- D-VA-8: run 2 accepts 20-F filers and merges tags per period. Both are departures from the app mapper, applied to the harness only.
