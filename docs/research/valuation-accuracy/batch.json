@@ -1,0 +1,675 @@
+{
+  "seed": "valacc-2026-12-22",
+  "rule": "Pool: SEC company_tickers_exchange listings on NYSE or Nasdaq, ranked by sha256(seed:cik) and cut to the first 400. Blank-check SIC 6770 removed. Batch: round-robin over SIC divisions (name order), each division taken in hash-rank order, until the batch size is reached. Split: sha256 rank of tickers, first floor(n/2) tuning, rest hold-out.",
+  "batch_size": 66,
+  "pool_size": 400,
+  "candidates_after_filters": 346,
+  "retrieved_at": "2026-12-22T15:13:12+00:00",
+  "source": "SEC EDGAR company_tickers_exchange and submissions (free, public domain)",
+  "not_stratified": "market capitalisation and geography: no free terms-permitted source gives market caps; the batch is US-listed SEC filers only",
+  "submission_failures": [],
+  "tuning_count": 33,
+  "holdout_count": 33,
+  "members": [
+    {
+      "cik": "0001809750",
+      "ticker": "EDBL",
+      "name": "Edible Garden AG Inc",
+      "exchange": "Nasdaq",
+      "sic": 100,
+      "sic_description": "Agricultural Production-Crops",
+      "division": "agriculture",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001906364",
+      "ticker": "BXBL",
+      "name": "BOXABL Inc.",
+      "exchange": "Nasdaq",
+      "sic": 1520,
+      "sic_description": "General Bldg Contractors - Residential Bldgs",
+      "division": "construction",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002067111",
+      "ticker": "NRR",
+      "name": "Bitwise NEAR ETF",
+      "exchange": "NYSE",
+      "sic": 6221,
+      "sic_description": "Commodity Contracts Brokers & Dealers",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000719135",
+      "ticker": "APYX",
+      "name": "Apyx Medical Corp",
+      "exchange": "Nasdaq",
+      "sic": 3841,
+      "sic_description": "Surgical & Medical Instruments & Apparatus",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002035304",
+      "ticker": "TTAM",
+      "name": "Titan America SA",
+      "exchange": "NYSE",
+      "sic": 1400,
+      "sic_description": "Mining & Quarrying of  Nonmetallic Minerals (No Fuels)",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001318484",
+      "ticker": "CTRN",
+      "name": "Citi Trends Inc",
+      "exchange": "Nasdaq",
+      "sic": 5600,
+      "sic_description": "Retail-Apparel & Accessory Stores",
+      "division": "retail",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002081300",
+      "ticker": "SSAC",
+      "name": "SPACSphere Acquisition Corp.",
+      "exchange": "Nasdaq",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001111711",
+      "ticker": "NI",
+      "name": "NISOURCE INC.",
+      "exchange": "NYSE",
+      "sic": 4931,
+      "sic_description": "Electric & Other Services Combined",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000912147",
+      "ticker": "RMT",
+      "name": "ROYCE MICRO-CAP TRUST, INC.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002134688",
+      "ticker": "SYY",
+      "name": "Sysco Holdings Corp",
+      "exchange": "NYSE",
+      "sic": 5140,
+      "sic_description": "Wholesale-Groceries & Related Products",
+      "division": "wholesale",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001809750",
+      "ticker": "EDBLW",
+      "name": "Edible Garden AG Inc",
+      "exchange": "Nasdaq",
+      "sic": 100,
+      "sic_description": "Agricultural Production-Crops",
+      "division": "agriculture",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000795266",
+      "ticker": "KBH",
+      "name": "KB HOME",
+      "exchange": "NYSE",
+      "sic": 1531,
+      "sic_description": "Operative Builders",
+      "division": "construction",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000315293",
+      "ticker": "AON",
+      "name": "Aon plc",
+      "exchange": "NYSE",
+      "sic": 6411,
+      "sic_description": "Insurance Agents, Brokers & Service",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001778922",
+      "ticker": "SGP",
+      "name": "SpyGlass Pharma, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 3841,
+      "sic_description": "Surgical & Medical Instruments & Apparatus",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001953575",
+      "ticker": "CNL",
+      "name": "Collective Mining Ltd.",
+      "exchange": "Nasdaq",
+      "sic": 1040,
+      "sic_description": "Gold and Silver Ores",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001854545",
+      "ticker": "DDL",
+      "name": "Dingdong (Cayman) Ltd",
+      "exchange": "NYSE",
+      "sic": 5961,
+      "sic_description": "Retail-Catalog & Mail-Order Houses",
+      "division": "retail",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002081300",
+      "ticker": "SSACR",
+      "name": "SPACSphere Acquisition Corp.",
+      "exchange": "Nasdaq",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002063863",
+      "ticker": "ELWT",
+      "name": "Elauwit Connection, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 4899,
+      "sic_description": "Communications Services, NEC",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001495825",
+      "ticker": "GBAB",
+      "name": "Guggenheim Taxable Municipal Bond & Investment Grade Debt Trust",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002035697",
+      "ticker": "PLBL",
+      "name": "Polibeli Group Ltd",
+      "exchange": "Nasdaq",
+      "sic": 5064,
+      "sic_description": "Wholesale-Electrical Appliances, Tv & Radio Sets",
+      "division": "wholesale",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001603978",
+      "ticker": "AQB",
+      "name": "AQUABOUNTY TECHNOLOGIES INC",
+      "exchange": "Nasdaq",
+      "sic": 900,
+      "sic_description": "Fishing, Hunting and Trapping",
+      "division": "agriculture",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000794170",
+      "ticker": "TOL",
+      "name": "Toll Brothers, Inc.",
+      "exchange": "NYSE",
+      "sic": 1531,
+      "sic_description": "Operative Builders",
+      "division": "construction",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001602658",
+      "ticker": "ISTR",
+      "name": "Investar Holding Corp",
+      "exchange": "Nasdaq",
+      "sic": 6022,
+      "sic_description": "State Commercial Banks",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001937993",
+      "ticker": "CVKD",
+      "name": "Cadrenal Therapeutics, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001576873",
+      "ticker": "ABAT",
+      "name": "AMERICAN BATTERY TECHNOLOGY Co",
+      "exchange": "Nasdaq",
+      "sic": 1400,
+      "sic_description": "Mining & Quarrying of  Nonmetallic Minerals (No Fuels)",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002048951",
+      "ticker": "TMS",
+      "name": "Teamshares Inc",
+      "exchange": "Nasdaq",
+      "sic": 5900,
+      "sic_description": "Retail-Miscellaneous Retail",
+      "division": "retail",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002081300",
+      "ticker": "SSACU",
+      "name": "SPACSphere Acquisition Corp.",
+      "exchange": "Nasdaq",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001882198",
+      "ticker": "AGXI",
+      "name": "ACE GREEN HOLDINGS, INC.",
+      "exchange": "Nasdaq",
+      "sic": 4955,
+      "sic_description": "Hazardous Waste Management",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001338561",
+      "ticker": "SPXX",
+      "name": "Nuveen S&P 500 Dynamic Overwrite Fund",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000277135",
+      "ticker": "GWW",
+      "name": "W.W. GRAINGER, INC.",
+      "exchange": "NYSE",
+      "sic": 5000,
+      "sic_description": "Wholesale-Durable Goods",
+      "division": "wholesale",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002002236",
+      "ticker": "SPHL",
+      "name": "SPRINGVIEW HOLDINGS LTD",
+      "exchange": "Nasdaq",
+      "sic": 1520,
+      "sic_description": "General Bldg Contractors - Residential Bldgs",
+      "division": "construction",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001570827",
+      "ticker": "VCTR",
+      "name": "Victory Capital Holdings, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 6282,
+      "sic_description": "Investment Advice",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001863006",
+      "ticker": "VLN",
+      "name": "Valens Semiconductor Ltd.",
+      "exchange": "NYSE",
+      "sic": 3674,
+      "sic_description": "Semiconductors & Related Devices",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001966287",
+      "ticker": "GFR",
+      "name": "Greenfire Resources Ltd.",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002048951",
+      "ticker": "TMSWW",
+      "name": "Teamshares Inc",
+      "exchange": "Nasdaq",
+      "sic": 5900,
+      "sic_description": "Retail-Miscellaneous Retail",
+      "division": "retail",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002081300",
+      "ticker": "SSACW",
+      "name": "SPACSphere Acquisition Corp.",
+      "exchange": "Nasdaq",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001144800",
+      "ticker": "TAC",
+      "name": "TRANSALTA CORP",
+      "exchange": "NYSE",
+      "sic": 4911,
+      "sic_description": "Electric Services",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001080720",
+      "ticker": "GUT",
+      "name": "GABELLI UTILITY TRUST",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002015845",
+      "ticker": "ECG",
+      "name": "Everus Construction Group, Inc.",
+      "exchange": "NYSE",
+      "sic": 1531,
+      "sic_description": "Operative Builders",
+      "division": "construction",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001596812",
+      "ticker": "ENLV",
+      "name": "Enlivex Ltd.",
+      "exchange": "Nasdaq",
+      "sic": 6199,
+      "sic_description": "Finance Services",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001295947",
+      "ticker": "PBH",
+      "name": "Prestige Consumer Healthcare Inc.",
+      "exchange": "NYSE",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000315852",
+      "ticker": "RRC",
+      "name": "RANGE RESOURCES CORP",
+      "exchange": "NYSE",
+      "sic": 1311,
+      "sic_description": "Crude Petroleum & Natural Gas",
+      "division": "mining",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001856437",
+      "ticker": "VSXY",
+      "name": "Victoria's Secret & Co.",
+      "exchange": "NYSE",
+      "sic": 5621,
+      "sic_description": "Retail-Women's Clothing Stores",
+      "division": "retail",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001886894",
+      "ticker": "SNAL",
+      "name": "Snail, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "tuning"
+    },
+    {
+      "cik": "0002018529",
+      "ticker": "NCT",
+      "name": "Intercont (Cayman) Ltd",
+      "exchange": "Nasdaq",
+      "sic": 4412,
+      "sic_description": "Deep Sea Foreign Transportation of  Freight",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001080720",
+      "ticker": "GUT-PC",
+      "name": "GABELLI UTILITY TRUST",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001883814",
+      "ticker": "SLND",
+      "name": "Southland Holdings, Inc.",
+      "exchange": "NYSE",
+      "sic": 1600,
+      "sic_description": "Heavy Construction Other Than Bldg Const - Contractors",
+      "division": "construction",
+      "split": "holdout"
+    },
+    {
+      "cik": "0002104882",
+      "ticker": "EROK",
+      "name": "EagleRock Land, LLC",
+      "exchange": "NYSE",
+      "sic": 6792,
+      "sic_description": "Oil Royalty Traders",
+      "division": "finance",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001808898",
+      "ticker": "BNTC",
+      "name": "Benitec Biopharma Inc.",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001451505",
+      "ticker": "RIG",
+      "name": "Transocean Ltd.",
+      "exchange": "NYSE",
+      "sic": 1381,
+      "sic_description": "Drilling Oil & Gas Wells",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001998056",
+      "ticker": "PC",
+      "name": "Premium Catering (Holdings) Ltd",
+      "exchange": "Nasdaq",
+      "sic": 5812,
+      "sic_description": "Retail-Eating  Places",
+      "division": "retail",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001672909",
+      "ticker": "CPHC",
+      "name": "Canterbury Park Holding Corp",
+      "exchange": "Nasdaq",
+      "sic": 7948,
+      "sic_description": "Services-Racing, Including Track Operation",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001283699",
+      "ticker": "TMUS",
+      "name": "T-Mobile US, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 4812,
+      "sic_description": "Radiotelephone Communications",
+      "division": "transport_utilities",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001462586",
+      "ticker": "IGI",
+      "name": "Western Asset Investment Grade Opportunity Trust Inc.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001883814",
+      "ticker": "SLND-WT",
+      "name": "Southland Holdings, Inc.",
+      "exchange": "NYSE",
+      "sic": 1600,
+      "sic_description": "Heavy Construction Other Than Bldg Const - Contractors",
+      "division": "construction",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001914605",
+      "ticker": "ECBK",
+      "name": "ECB Bancorp, Inc. /MD/",
+      "exchange": "Nasdaq",
+      "sic": 6036,
+      "sic_description": "Savings Institutions, Not Federally Chartered",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001290877",
+      "ticker": "CUVL",
+      "name": "Clinuvel Pharmaceuticals Ltd",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001852551",
+      "ticker": "NVA",
+      "name": "Nova Minerals Corp",
+      "exchange": "NYSE",
+      "sic": 1040,
+      "sic_description": "Gold and Silver Ores",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000104169",
+      "ticker": "WMT",
+      "name": "Walmart Inc.",
+      "exchange": "Nasdaq",
+      "sic": 5331,
+      "sic_description": "Retail-Variety Stores",
+      "division": "retail",
+      "split": "holdout"
+    },
+    {
+      "cik": "0000910638",
+      "ticker": "DDD",
+      "name": "3D SYSTEMS CORP",
+      "exchange": "NYSE",
+      "sic": 7372,
+      "sic_description": "Services-Prepackaged Software",
+      "division": "services",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001283699",
+      "ticker": "TMUSI",
+      "name": "T-Mobile US, Inc.",
+      "exchange": "Nasdaq",
+      "sic": 4812,
+      "sic_description": "Radiotelephone Communications",
+      "division": "transport_utilities",
+      "split": "tuning"
+    },
+    {
+      "cik": "0000846676",
+      "ticker": "AEF",
+      "name": "abrdn Emerging Markets ex-China Fund, Inc.",
+      "exchange": "NYSE",
+      "sic": null,
+      "sic_description": null,
+      "division": "unclassified",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001383151",
+      "ticker": "UUP",
+      "name": "Invesco DB US Dollar Index Bullish Fund",
+      "exchange": "NYSE",
+      "sic": 6221,
+      "sic_description": "Commodity Contracts Brokers & Dealers",
+      "division": "finance",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001370053",
+      "ticker": "ANAB",
+      "name": "ANAPTYSBIO, INC",
+      "exchange": "Nasdaq",
+      "sic": 2834,
+      "sic_description": "Pharmaceutical Preparations",
+      "division": "manufacturing",
+      "split": "holdout"
+    },
+    {
+      "cik": "0001852551",
+      "ticker": "NVA-WT",
+      "name": "Nova Minerals Corp",
+      "exchange": "NYSE",
+      "sic": 1040,
+      "sic_description": "Gold and Silver Ores",
+      "division": "mining",
+      "split": "tuning"
+    },
+    {
+      "cik": "0001547459",
+      "ticker": "NGVC",
+      "name": "Natural Grocers by Vitamin Cottage, Inc.",
+      "exchange": "NYSE",
+      "sic": 5411,
+      "sic_description": "Retail-Grocery Stores",
+      "division": "retail",
+      "split": "holdout"
+    }
+  ]
+}

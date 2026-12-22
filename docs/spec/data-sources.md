@@ -36,10 +36,10 @@ Used only by `scripts/research/valuation_accuracy.py` (see `docs/research/valuat
 | Use | Source | Terms status | Decision |
 |---|---|---|---|
 | Batch universe (tickers, CIK, SIC) | SEC `company_tickers_exchange.json` and `data.sec.gov/submissions` | Public domain; fair access 10 req/s; User-Agent with contact required, read from `SEC_USER_AGENT` | Used. Contact is never stored in code |
-| Street price targets, EPS and revenue consensus, analyst counts | Yahoo Finance (`yfinance`) | Yahoo ToS §2(d) forbid automated collection. D32 accepts that risk for prices only, not for a new analyst-data use | Dropped for this harness |
+| Street price targets (mean, high, low), analyst count, current-year EPS and revenue consensus | Yahoo Finance (`yfinance`, unofficial) | Yahoo ToS §2(d) forbid automated collection. Owner approved use for analyst and street data on 2026-12-22 and accepts Yahoo's terms risk; this is recorded as the basis, distinct from D32 (prices). Raw responses are kept git-ignored under `data/valuation-accuracy/raw/yfinance`; every value carries retrieval time and as-of date | Used for the valuation-accuracy research only, not for product pages |
 | Same | Finnhub | Free tier needs an API key. Price targets and estimates are paid. Key not created without the owner | Not used. Unavailable |
 | Same | Alpha Vantage | Key required (free tier is 25 calls per day). Redistribution limited | Not used. Unavailable |
 | Same | FMP | Key required, estimates paid on the free tier | Not used. Unavailable |
 | Street figures from an owner export | CSV import with `source`, `retrieved_at`, `as_of` on every row | Depends on the export's own licence, which the owner states | Supported by `street-status --csv`. Nothing is imported by default |
 
-Result: no free, keyless, terms-permitted source of street valuation was found. Those fields stay unavailable.
+Result: Finnhub, Alpha Vantage and FMP remain unavailable (keys or paid estimates). Street fields come from yfinance on the owner's accepted terms basis above. Fields a source did not return stay unavailable with a reason.

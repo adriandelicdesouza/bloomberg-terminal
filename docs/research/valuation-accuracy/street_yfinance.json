@@ -1,0 +1,2746 @@
+{
+  "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+  "retrieved_at": "2026-12-22T15:18:51+00:00",
+  "batch_seed": "valacc-2026-12-22",
+  "tickers": 66,
+  "available_counts": {
+    "price_target_mean": 38,
+    "price_target_high": 38,
+    "price_target_low": 38,
+    "analyst_count": 38,
+    "eps_current_year_avg": 37,
+    "revenue_current_year_avg": 61
+  },
+  "rows": [
+    {
+      "ticker": "EDBL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "5.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "5.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "5.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-40.91",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "15532000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "BXBL",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "1.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "1.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "1.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.185",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "5457000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "NRR",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year revenue estimate returned"
+        }
+      }
+    },
+    {
+      "ticker": "APYX",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "6.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "8.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "6.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "6",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.202",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "59591000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TTAM",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "14.64286",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "18.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "12.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "7",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "0.91",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "1759132140",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "CTRN",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "78.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "87.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "70.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "1.615",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "903905000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SSAC",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "NI",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "48.59375",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "53.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "44.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "16",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "2.05976",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "7044267020",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "RMT",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SYY",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "91.53846",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "102.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "78.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "13",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "5.1316",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "96106466450",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "EDBLW",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "15532000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "KBH",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "49.92857",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "70.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "37.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "14",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "3.19884",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "5039471900",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "AON",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "367.8421",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "435.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "267.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "19",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "18.60595",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "18051129640",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SGP",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "50.14286",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "64.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "42.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "7",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-2.73609",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "CNL",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "25.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "25.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "25.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.6",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "DDL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "3.3791099",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "3.3791099",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "3.3791099",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SSACR",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "ELWT",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-1.46",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "18663000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "GBAB",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "PLBL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "AQB",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TOL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "156.11111",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "175.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "111.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "18",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "10.1038",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "10824509540",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "ISTR",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "33.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "35.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "31.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "3",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "3.12",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "146300000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "CVKD",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "12.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "13.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "12.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-3.915",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "ABAT",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "4.375",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "5.75",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "3.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.27",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "25391000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TMS",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "12.73333",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "14.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "10.9",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "6",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.734",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "613665800",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SSACU",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "AGXI",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SPXX",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "GWW",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "1493.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "1800.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "1280.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "14",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "47.71038",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "19905767740",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SPHL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "VCTR",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "127.16667",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "156.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "118.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "6",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "7.97038",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "1630362740",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "VLN",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "3.81667",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "4.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "3.45",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "3",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.11667",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "80133330",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "GFR",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "0.2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "500000000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TMSWW",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "620007250",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SSACW",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TAC",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "12.904272",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "16.04185",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "9.766696",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "0.38832",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "2058333330",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "GUT",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "ECG",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "142.33333",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "170.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "112.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "6",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "6.18833",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "5065991670",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "ENLV",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "1280.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "1280.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "1280.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-18.4",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "PBH",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "66.2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "75.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "51.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "4.5025",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "1281748880",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "RRC",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "54.05263",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "67.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "45.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "19",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "4.18629",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "3597598500",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "VSXY",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "94.91667",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "110.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "70.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "12",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "4.72736",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "7234318530",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SNAL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "17.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "17.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "17.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "0.54",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "102033000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "NCT",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year revenue estimate returned"
+        }
+      }
+    },
+    {
+      "ticker": "GUT-PC",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SLND",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "3.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "3.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "3.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-1.63",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "699499000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "EROK",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "25.6",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "28.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "22.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "0.59",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "164926750",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "BNTC",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "23.75286",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "32.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "17.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "7",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-1.19286",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "RIG",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "6.59615",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "4.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "13",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "0.08514",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "4142133120",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "PC",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year revenue estimate returned"
+        }
+      }
+    },
+    {
+      "ticker": "CPHC",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TMUS",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "222.625",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "296.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "170.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "24",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "11.20909",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "94814479460",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "IGI",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "SLND-WT",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "699499000",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "ECBK",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "CUVL",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "93979270",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "NVA",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "10.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "1",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "WMT",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "136.80489",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "155.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "81.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "41",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "2.88962",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "754153150830",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "DDD",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "3.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "5.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "2.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "2",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "-0.1525",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "390639750",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "TMUSI",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year revenue estimate returned"
+        }
+      }
+    },
+    {
+      "ticker": "AEF",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "UUP",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year revenue estimate returned"
+        }
+      }
+    },
+    {
+      "ticker": "ANAB",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "85.875",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "140.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "60.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "8",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "2.405",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "164444330",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "NVA-WT",
+      "split": "tuning",
+      "street": {
+        "price_target_mean": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_high": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "price_target_low": {
+          "status": "unavailable",
+          "reason": "no analyst price target returned"
+        },
+        "analyst_count": {
+          "status": "unavailable",
+          "reason": "numberOfAnalystOpinions not returned"
+        },
+        "eps_current_year_avg": {
+          "status": "unavailable",
+          "reason": "no current-year EPS estimate returned"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    },
+    {
+      "ticker": "NGVC",
+      "split": "holdout",
+      "street": {
+        "price_target_mean": {
+          "status": "available",
+          "value": "37.5",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_high": {
+          "status": "available",
+          "value": "40.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "price_target_low": {
+          "status": "available",
+          "value": "35.0",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "analyst_count": {
+          "status": "available",
+          "value": "4",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "eps_current_year_avg": {
+          "status": "available",
+          "value": "2.07667",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        },
+        "revenue_current_year_avg": {
+          "status": "available",
+          "value": "1430446350",
+          "source": "Yahoo Finance via yfinance (unofficial; owner-accepted terms risk)",
+          "retrieved_at": "2026-12-22T15:18:51+00:00",
+          "as_of": "2026-12-22"
+        }
+      }
+    }
+  ]
+}

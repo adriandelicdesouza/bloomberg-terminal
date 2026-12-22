@@ -1,6 +1,6 @@
 # Valuation accuracy: pressure test of erp_engine against street consensus
 
-Status: **harness built, benchmark not run. The question cannot be answered yet.**
+Status: **batch built and street data collected (38 of 66 price targets). Engine benchmark blocked: SEC companyfacts need `SEC_USER_AGENT`, which was not set in the session. No assumption set is selected.**
 
 ## What was done
 
@@ -30,3 +30,35 @@ None. No per-ticker engine versus street comparison, no error statistics, and no
 - Owner supplies a street export under its own licence, imported with `street-status --csv` (provenance columns required).
 - Owner approves a keyed source (for example a free Finnhub or Alpha Vantage key), and the price-target use is checked against that provider's terms first.
 - Owner accepts the Yahoo risk for analyst data. That is a new decision, not covered by D32.
+
+
+## Update 2026-12-22: batch and street data
+
+### Batch
+- `batch.json`: 66 tickers, seed `valacc-2026-12-22`, pool 400, 346 after filters, split tuning 33 / hold-out 33. SEC submission failures: 0.
+- Not stratified by market cap or geography (US-listed SEC filers only).
+
+### Street data (yfinance)
+- Script: `scripts/research/collect_street_yfinance.py`. Raw responses: `data/valuation-accuracy/raw/yfinance/` (git-ignored). Summary: `docs/research/valuation-accuracy/street_yfinance.json`.
+- Retrieved 2026-12-22T15:18:51+00:00. Each value has `source`, `retrieved_at` and `as_of` (the retrieval date). Yahoo does not return an analyst as-of date, so as-of is the retrieval date.
+- Terms basis: Yahoo ToS §2(d) restricts automated collection. The owner approved yfinance for analyst and street data and accepts that risk (recorded in `docs/spec/data-sources.md`). This is separate from D32 (prices).
+
+| Field | Available | Unavailable (reason) |
+|---|---|---|
+| Price target mean, high, low | 38 | 28: no analyst target returned |
+| Analyst count | 38 | 28: no opinion count returned |
+| Current-year EPS consensus (avg) | 37 | 29: no current-year estimate |
+| Current-year revenue consensus (avg) | 61 | 5: no current-year estimate |
+
+Tickers with a street price target: tuning 18, hold-out 20.
+
+### Engine comparison: not run (blocked)
+- Mapping SEC companyfacts to `ValuationInputs` needs `SEC_USER_AGENT` (the SEC contact) for 66 companyfacts requests. The variable was not set in this session. No contact was invented, no contact was written to any file, and no request was sent without one.
+- Not done: companyfacts mapping, assumption grid, median-absolute-%-error scoring, tuning selection, hold-out evaluation. No best set, no hold-out error and no baseline are reported.
+- Next step: set `SEC_USER_AGENT` in the environment, then run the mapping and grid. The street collector is already cached and needs no re-run.
+
+### Decisions
+- D-VA-1: yfinance accepted for street data on the owner's terms basis. Finnhub, Alpha Vantage and FMP stay unused (keys or paid estimates).
+- D-VA-2: street fields with no value stay unavailable with a reason. Nothing is estimated.
+- D-VA-3: no engine change, so `version.py` is not bumped.
+- D-VA-4: the collector is a research script with `yfinance` installed outside the project dependencies. No dependency is added to any package.
