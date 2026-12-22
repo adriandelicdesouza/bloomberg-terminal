@@ -91,6 +91,20 @@ def _underlying_spot(
     return None
 
 
+def _live_spot(session: Session, underlying_id: int, day: dt.date) -> float | None:
+    """Newest positive quote stored for the underlying on ``day`` (Toronto date)."""
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=TZ)
+    last = session.execute(
+        text(
+            "SELECT last FROM market.quote_history "
+            "WHERE instrument_id = :i AND last > 0 AND quoted_at >= :start "
+            "ORDER BY quoted_at DESC LIMIT 1"
+        ),
+        {"i": underlying_id, "start": start},
+    ).scalar()
+    return float(last) if last is not None else None
+
+
 def _rate_for(session: Session, as_of: dt.date, t_years: float) -> float:
     import math
 
@@ -161,7 +175,12 @@ def mark_option_from_snapshot(
     if oc.expiry < mark_date:
         return None
 
-    spot = _underlying_spot(session, oc.underlying_instrument_id, mark_date)
+    spot = None
+    if as_of is None and mark_date == ref_date:
+        # Live mark for today: use the newest intraday quote for the underlying (#674).
+        spot = _live_spot(session, oc.underlying_instrument_id, mark_date)
+    if spot is None:
+        spot = _underlying_spot(session, oc.underlying_instrument_id, mark_date)
     if spot is None or spot <= 0:
         return None
 

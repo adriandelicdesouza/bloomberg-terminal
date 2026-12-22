@@ -76,6 +76,14 @@ cron = "30 18 * * 1-5"
 cron = "*/15 4-20 * * 1-5"
 daily = false
 
+# Intraday refresh of held option marks (#674): chain quotes for PORT option contracts and
+# the underlying spot, re-marked into market.marks. Every 15 minutes in US regular hours
+# (09:00-16:00 Toronto, same clock as New York; the job gates to 09:30-16:00 ET).
+[jobs.option_marks_intraday]
+cron = "*/15 9-16 * * 1-5"
+description = "Intraday option chain snapshots and marks for held contracts (#674)"
+daily = false
+
 # TP/SL paper close against the stored quotes (TRD, D52). Three minutes after each
 # recording run, so the check sees the newest quotes across 04:00-20:00 ET.
 [jobs.tp_sl_check]
