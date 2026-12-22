@@ -107,3 +107,23 @@ def test_ok_money_accepts_plain_strings_and_val_dicts():
     assert _ok_money({"status": "unavailable", "reason": "no mark"}) is None
     assert _ok_money(None) is None
     assert _ok_money("not a number") is None
+
+
+def test_chart_block_has_assets_portfolios_and_path():
+    out = _book()
+    chart = out["chart"]
+    assert {a["name"] for a in chart["assets"]} == {"A", "B"}
+    assert [p["label"] for p in chart["portfolios"]] == [
+        "Now",
+        "Within limits",
+        "Full rebuild",
+        "Equal weight",
+    ]
+    assert len(chart["path"]) == 5
+    # The path starts at the current book and ends at the full rebuild.
+    assert D(chart["path"][0]["turnover"]) == 0
+    assert abs(D(chart["path"][-1]["sharpe"]) - D(out["full_rebuild"]["sharpe"])) < D(
+        "0.01"
+    )
+    for a in chart["assets"]:
+        assert D(a["vol"]) >= 0

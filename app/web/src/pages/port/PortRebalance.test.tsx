@@ -113,3 +113,39 @@ describe("RBAL visuals", () => {
     expect(html).not.toContain('aria-label="Out-of-sample Sharpe ratios"');
   });
 });
+
+describe("RBAL charts from the API", () => {
+  const chart = {
+    assets: [
+      { name: "A", ret: "0.10", vol: "0.20", current: "0.60", proposed: "0.50", rebuild: "0.40" },
+      { name: "B", ret: "0.05", vol: "0.10", current: "0.40", proposed: "0.30", rebuild: "0.40" },
+    ],
+    portfolios: [
+      { label: "Now", ret: "0.08", vol: "0.15", sharpe: "0.33" },
+      { label: "Within limits", ret: "0.09", vol: "0.14", sharpe: "0.76" },
+      { label: "Full rebuild", ret: "0.10", vol: "0.13", sharpe: "0.90" },
+      { label: "Equal weight", ret: "0.07", vol: "0.12", sharpe: "0.50" },
+    ],
+    cash: { now: "0.00", proposed: "0.20", rebuild: "0.00" },
+    path: [
+      { step: "0", sharpe: "0.33", turnover: "0" },
+      { step: "25", sharpe: "0.50", turnover: "0.10" },
+      { step: "50", sharpe: "0.70", turnover: "0.20" },
+      { step: "75", sharpe: "0.85", turnover: "0.30" },
+      { step: "100", sharpe: "0.90", turnover: "0.40" },
+    ],
+  };
+
+  it("draws the allocation, risk and return, and path charts", () => {
+    const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={{ ...ok, chart }} />);
+    expect(html).toContain('aria-label="Allocation now and proposed"');
+    expect(html).toContain('aria-label="Risk and return"');
+    expect(html).toContain('aria-label="Sharpe ratio and turnover along the path to a full rebuild"');
+    expect(html).toContain("Full rebuild 0.90");
+  });
+
+  it("does not draw the chart section when the API sends no chart block", () => {
+    const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={ok} />);
+    expect(html).not.toContain('aria-label="Risk and return"');
+  });
+});

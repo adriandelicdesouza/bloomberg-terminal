@@ -109,6 +109,108 @@ def _jsonable(d: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _book_stats(
+    mu: Any, cov: Any, rf: Decimal, weights: Mapping[str, Decimal], cash: Decimal
+) -> tuple[Decimal, Decimal]:
+    """Annual return and volatility of a book. Cash earns rf with no volatility."""
+    names = cov.names
+    w = [weights.get(n, Decimal(0)) for n in names]
+    ret = (
+        sum((w[i] * mu.values[n] for i, n in enumerate(names)), Decimal(0)) + cash * rf
+    )
+    var = Decimal(0)
+    for i in range(len(names)):
+        if w[i] == 0:
+            continue
+        row = cov.matrix[i]
+        var += w[i] * sum((row[j] * w[j] for j in range(len(names))), Decimal(0))
+    vol = var.sqrt() if var > 0 else Decimal(0)
+    return ret, vol
+
+
+def _chart_json(
+    mu: Any,
+    cov: Any,
+    rf: Decimal,
+    current: Mapping[str, Decimal],
+    capped: Any,
+    rebuild: Any,
+    names: Mapping[str, str],
+) -> dict[str, Any]:
+    """Numbers for the RBAL charts. Computed here so the browser only draws them."""
+    eligible = list(cov.names)
+    cur_cash = Decimal(1) - sum(current.values(), Decimal(0))
+    equal = {n: Decimal(1) / len(eligible) for n in eligible} if eligible else {}
+
+    def point(
+        label: str, weights: Mapping[str, Decimal], cash: Decimal
+    ) -> dict[str, Any]:
+        ret, vol = _book_stats(mu, cov, rf, weights, cash)
+        sharpe = (ret - rf) / vol if vol > 0 else Decimal(0)
+        return {"label": label, "ret": str(ret), "vol": str(vol), "sharpe": str(sharpe)}
+
+    def turnover(a: Mapping[str, Decimal], b: Mapping[str, Decimal]) -> Decimal:
+        keys = set(a) | set(b)
+        return (
+            sum(
+                (abs(b.get(k, Decimal(0)) - a.get(k, Decimal(0))) for k in keys),
+                Decimal(0),
+            )
+            / 2
+        )
+
+    cur_w = {n: current.get(n, Decimal(0)) for n in eligible}
+    cap_w = {n: capped.weights.get(n, Decimal(0)) for n in eligible}
+    reb_w = {n: rebuild.weights.get(n, Decimal(0)) for n in eligible}
+
+    assets = []
+    for i, n in enumerate(eligible):
+        assets.append(
+            {
+                "name": names.get(n, n),
+                "ret": str(mu.values[n]),
+                "vol": str(
+                    cov.matrix[i][i].sqrt() if cov.matrix[i][i] > 0 else Decimal(0)
+                ),
+                "current": str(cur_w[n]),
+                "proposed": str(cap_w[n]),
+                "rebuild": str(reb_w[n]),
+            }
+        )
+
+    # Path from the current book to the full rebuild, in five equal steps.
+    path = []
+    for k in range(5):
+        t = Decimal(k) / 4
+        w = {n: cur_w[n] + t * (reb_w[n] - cur_w[n]) for n in eligible}
+        cash = cur_cash + t * (rebuild.cash - cur_cash)
+        ret, vol = _book_stats(mu, cov, rf, w, cash)
+        sharpe = (ret - rf) / vol if vol > 0 else Decimal(0)
+        path.append(
+            {
+                "step": str(t * 100),
+                "sharpe": str(sharpe),
+                "turnover": str(turnover(cur_w, w)),
+            }
+        )
+
+    return {
+        "assets": assets,
+        "portfolios": [
+            point("Now", cur_w, cur_cash),
+            point("Within limits", cap_w, capped.cash),
+            point("Full rebuild", reb_w, rebuild.cash),
+            point("Equal weight", equal, Decimal(0)),
+        ],
+        "cash": {
+            "now": str(cur_cash),
+            "proposed": str(capped.cash),
+            "rebuild": str(rebuild.cash),
+        },
+        "path": path,
+    }
+
+
 def build_rebalance(
     *,
     holdings_usd: dict[str, Decimal],
@@ -211,6 +313,7 @@ def build_rebalance(
             "trades": costs.trades,
             "note": "estimate only; not used in ranking",
         },
+        "chart": _chart_json(mu, cov, rf_annual, current, capped, rebuild, names),
         "holdout": {
             "status": passes.status,
             "days": passes.holdout_days,

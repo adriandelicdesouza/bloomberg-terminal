@@ -32,8 +32,32 @@ export interface RbalProposal {
   changes: RbalChange[];
 }
 
+export interface ChartAsset {
+  name: string;
+  ret: string;
+  vol: string;
+  current: string;
+  proposed: string;
+  rebuild: string;
+}
+
+export interface ChartPoint {
+  label: string;
+  ret: string;
+  vol: string;
+  sharpe: string;
+}
+
+export interface ChartData {
+  assets: ChartAsset[];
+  portfolios: ChartPoint[];
+  cash: { now: string; proposed: string; rebuild: string };
+  path: { step: string; sharpe: string; turnover: string }[];
+}
+
 export interface RebalanceResponse {
   status: "ok" | "unavailable";
+  chart?: ChartData;
   reason?: string;
   as_of?: string;
   rf_annual?: string;
@@ -188,7 +212,7 @@ function Kpi({ label, value, colour }: { label: string; value: string; colour?: 
   return (
     <div style={{ flex: "1 1 180px", padding: "10px 12px", border: `1px solid ${cssVar("text.muted")}` }}>
       <div style={{ color: cssVar("text.muted"), fontSize: "13px" }}>{label}</div>
-      <div style={{ fontSize: "34px", fontWeight: 700, lineHeight: 1.1, color: colour ?? cssVar("text.value") }}>{value}</div>
+      <div style={{ fontSize: "56px", fontWeight: 700, lineHeight: 1.05, color: colour ?? cssVar("text.value") }}>{value}</div>
     </div>
   );
 }
@@ -264,6 +288,127 @@ export function HoldoutChart({ holdout }: { holdout: NonNullable<RebalanceRespon
   );
 }
 
+const PALETTE = ["chart.s1", "chart.s3", "chart.s5", "chart.s2", "chart.s4"] as const;
+
+/** Before and after allocation: each row is one whole book, split into holdings and cash. */
+export function AllocationChart({ chart }: { chart: ChartData }) {
+  const rows = [
+    { label: "Now", parts: chart.assets.map((a) => ({ name: a.name, w: toNum(a.current) })), cash: toNum(chart.cash.now) },
+    { label: "Within limits", parts: chart.assets.map((a) => ({ name: a.name, w: toNum(a.proposed) })), cash: toNum(chart.cash.proposed) },
+  ];
+  const barW = 760;
+  const labelW = 130;
+  const rowH = 58;
+  const height = rows.length * rowH + 40;
+  return (
+    <svg role="img" aria-label="Allocation now and proposed" width="100%" viewBox={`0 0 ${labelW + barW + 10} ${height}`} style={{ display: "block", margin: "8px", maxWidth: "940px" }}>
+      {rows.map((r, i) => {
+        const y = 10 + i * rowH;
+        let x = labelW;
+        const segs = [...r.parts, { name: "Cash", w: r.cash }];
+        return (
+          <g key={r.label}>
+            <text x={0} y={y + 26} fill={cssVar("text.value")} fontSize="20" fontWeight="700">{r.label}</text>
+            {segs.map((s, j) => {
+              const width = Math.max(0, s.w) * barW;
+              const fill = s.name === "Cash" ? cssVar("chart.axis") : cssVar(PALETTE[j % PALETTE.length] ?? "chart.s1");
+              const el = (
+                <g key={`${r.label}-${s.name}`}>
+                  <rect x={x} y={y} width={width} height={36} fill={fill} />
+                  {width > 70 && (
+                    <text x={x + 6} y={y + 23} fill={cssVar("text.onAmber")} fontSize="14" fontWeight="700">
+                      {s.name} {fmtDecimal(String(s.w * 100), 0, 1)}%
+                    </text>
+                  )}
+                </g>
+              );
+              x += width;
+              return el;
+            })}
+          </g>
+        );
+      })}
+      <text x={labelW} y={height - 6} fill={cssVar("text.muted")} fontSize="12">Each bar is the whole book, 100 percent. Labels appear on segments wide enough to hold them.</text>
+    </svg>
+  );
+}
+
+/** Risk against return for each holding and each book. Points are placed by the API's own numbers. */
+export function RiskReturnChart({ chart }: { chart: ChartData }) {
+  const w = 760;
+  const h = 360;
+  const pad = 56;
+  const xs = [...chart.assets.map((a) => toNum(a.vol)), ...chart.portfolios.map((p) => toNum(p.vol))];
+  const ys = [...chart.assets.map((a) => toNum(a.ret)), ...chart.portfolios.map((p) => toNum(p.ret))];
+  const xMax = Math.max(0.05, ...xs) * 1.1;
+  const yMin = Math.min(0, ...ys);
+  const yMax = Math.max(0.05, ...ys) * 1.1;
+  const px = (v: number) => pad + (v / xMax) * (w - pad - 20);
+  const py = (v: number) => h - pad - ((v - yMin) / (yMax - yMin)) * (h - pad - 20);
+  const pcol = ["chart.s3", "chart.s1", "chart.s5", "chart.s2"] as const;
+  return (
+    <svg role="img" aria-label="Risk and return" width="100%" viewBox={`0 0 ${w} ${h}`} style={{ display: "block", margin: "8px", maxWidth: "820px" }}>
+      <line x1={pad} x2={pad} y1={20} y2={h - pad} stroke={cssVar("chart.axis")} />
+      <line x1={pad} x2={w - 20} y1={h - pad} y2={h - pad} stroke={cssVar("chart.axis")} />
+      <text x={pad} y={16} fill={cssVar("text.muted")} fontSize="12">Expected return (annual)</text>
+      <text x={w - 20} y={h - 12} textAnchor="end" fill={cssVar("text.muted")} fontSize="12">Volatility (annual)</text>
+      {chart.assets.map((a) => (
+        <g key={a.name}>
+          <circle cx={px(toNum(a.vol))} cy={py(toNum(a.ret))} r={5} fill={cssVar("text.muted")} />
+          <text x={px(toNum(a.vol)) + 8} y={py(toNum(a.ret)) + 4} fill={cssVar("text.secondary")} fontSize="13">{a.name}</text>
+        </g>
+      ))}
+      {chart.portfolios.map((p, i) => (
+        <g key={p.label}>
+          <circle cx={px(toNum(p.vol))} cy={py(toNum(p.ret))} r={9} fill={cssVar(pcol[i % pcol.length] ?? "chart.s3")} />
+          <text x={px(toNum(p.vol)) + 12} y={py(toNum(p.ret)) - 8} fill={cssVar(pcol[i % pcol.length] ?? "chart.s3")} fontSize="15" fontWeight="700">
+            {p.label} {fmtDecimal(p.sharpe, 0, 2)}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Dual axis: Sharpe on the left in blue, turnover on the right in red, and a dashed line at the current Sharpe. */
+export function PathChart({ chart }: { chart: ChartData }) {
+  const w = 760;
+  const h = 360;
+  const pad = 60;
+  const pts = chart.path;
+  if (pts.length === 0) return null;
+  const sharpe = pts.map((p) => toNum(p.sharpe));
+  const turn = pts.map((p) => toNum(p.turnover));
+  const sMin = Math.min(0, ...sharpe);
+  const sMax = Math.max(0.1, ...sharpe) * 1.1;
+  const tMax = Math.max(0.01, ...turn) * 1.1;
+  const x = (i: number) => pad + (i / (pts.length - 1)) * (w - 2 * pad);
+  const yS = (v: number) => h - pad - ((v - sMin) / (sMax - sMin)) * (h - 2 * pad);
+  const yT = (v: number) => h - pad - (v / tMax) * (h - 2 * pad);
+  const line = (vals: number[], y: (v: number) => number) => vals.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(v)}`).join(" ");
+  const refY = yS(sharpe[0] ?? 0);
+  return (
+    <svg role="img" aria-label="Sharpe ratio and turnover along the path to a full rebuild" width="100%" viewBox={`0 0 ${w} ${h}`} style={{ display: "block", margin: "8px", maxWidth: "820px" }}>
+      <line x1={pad} x2={w - pad} y1={refY} y2={refY} stroke={cssVar("chart.s3")} strokeDasharray="6 5" />
+      <line x1={pad} x2={pad} y1={pad / 2} y2={h - pad} stroke={cssVar("chart.s3")} />
+      <line x1={w - pad} x2={w - pad} y1={pad / 2} y2={h - pad} stroke={cssVar("chart.s4")} />
+      <line x1={pad} x2={w - pad} y1={h - pad} y2={h - pad} stroke={cssVar("chart.axis")} />
+      <path d={line(sharpe, yS)} fill="none" stroke={cssVar("chart.s3")} strokeWidth={3} />
+      <path d={line(turn, yT)} fill="none" stroke={cssVar("chart.s4")} strokeWidth={3} />
+      {pts.map((p, i) => (
+        <g key={p.step}>
+          <circle cx={x(i)} cy={yS(toNum(p.sharpe))} r={5} fill={cssVar("chart.s3")} />
+          <circle cx={x(i)} cy={yT(toNum(p.turnover))} r={5} fill={cssVar("chart.s4")} />
+          <text x={x(i)} y={h - pad + 18} textAnchor="middle" fill={cssVar("text.muted")} fontSize="13">{fmtDecimal(p.step, 0, 0)}%</text>
+        </g>
+      ))}
+      <text x={pad - 6} y={pad / 2 - 4} textAnchor="end" fill={cssVar("chart.s3")} fontSize="13" fontWeight="700">Sharpe</text>
+      <text x={w - pad + 6} y={pad / 2 - 4} fill={cssVar("chart.s4")} fontSize="13" fontWeight="700">Turnover</text>
+      <text x={pad} y={h - 8} fill={cssVar("text.muted")} fontSize="12">Share of the way from now to the full rebuild. Dashed line: Sharpe now.</text>
+    </svg>
+  );
+}
+
 function ProposalBlock({ title, explain, proposal }: { title: string; explain: string; proposal: RbalProposal }) {
   return (
     <div style={{ margin: "14px 8px 6px" }}>
@@ -311,6 +456,19 @@ export function RebalancePanel({ state, data }: { state: PanelState; data?: Reba
             As of {data.as_of}. Risk-free rate {pct(data.rf_annual ?? "0")} ({data.rf_source}). Nothing is booked. Input hash{" "}
             {data.input_hash?.slice(0, 12)}.
           </p>
+          {data.chart && (
+            <div style={{ margin: "14px 8px 6px" }}>
+              <h3 style={{ margin: "4px 0 4px", fontSize: "22px" }}>Where the book sits</h3>
+              <Explain>Each bar is the whole book. Grey is cash.</Explain>
+              <AllocationChart chart={data.chart} />
+              <h3 style={{ margin: "14px 0 4px", fontSize: "22px" }}>Risk and return</h3>
+              <Explain>Small grey dots are single holdings. Large dots are books: now, within limits, full rebuild, and equal weight.</Explain>
+              <RiskReturnChart chart={data.chart} />
+              <h3 style={{ margin: "14px 0 4px", fontSize: "22px" }}>Sharpe and turnover along the path</h3>
+              <Explain>From the current book to the full rebuild. Sharpe is on the blue left axis, turnover on the red right axis.</Explain>
+              <PathChart chart={data.chart} />
+            </div>
+          )}
           <ProposalBlock
             title="Within limits"
             explain="Changes that keep each holding at or under 20% of the book, keep cash at or under 20%, and move no more than 20% of the book in one go. Only changes of one percentage point or more are listed."
