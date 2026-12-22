@@ -300,3 +300,21 @@ jobs:
             app/web/test-results
             app/web/e2e/snapshots.spec.ts-snapshots
           if-no-files-found: ignore
+
+  # Validates the Compose files (#723). Each env example is a placeholder-only
+  # template; the local start script also generates its config and a throwaway
+  # secret inside the runner checkout, so its output is checked too.
+  compose-config:
+    name: compose config (docker compose config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate dev and prod overlays from the placeholder examples
+        run: |
+          docker compose --env-file infra/env/dev.env.example \
+            -f infra/compose.yaml -f infra/compose.dev.yaml config --quiet
+          docker compose --env-file infra/env/prod.env.example \
+            -f infra/compose.yaml -f infra/compose.prod.yaml config --quiet
+      - name: Validate the one-command local start config
+        run: scripts/platform-local.sh config
