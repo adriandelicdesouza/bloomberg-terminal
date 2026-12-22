@@ -190,6 +190,16 @@ export interface DaysPoint {
   theta: string;
 }
 
+export interface DealIn {
+  target: string;
+  announced: string;
+  enterprise_value: string;
+  ltm_revenue?: string | null;
+  ltm_ebitda?: string | null;
+  source: string;
+  as_of: string;
+}
+
 export interface DiffRow {
   field: string;
   current: string | null;
@@ -545,6 +555,10 @@ export interface PortfolioSummary {
   positions: string;
   asOf: string;
   rates: (Record<string, unknown>)[];
+}
+
+export interface PrecedentsIn {
+  deals: DealIn[];
 }
 
 export interface PriceIn {
