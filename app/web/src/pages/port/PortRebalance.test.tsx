@@ -82,7 +82,7 @@ describe("RBAL panel", () => {
 
   it("summarises the proposal in plain English with the holdout verdict", () => {
     const text = summarise(ok);
-    expect(text).toContain("Estimated Sharpe ratio goes from 0.32 to 0.75");
+    expect(text).toContain("Estimated Sharpe (shrunk return estimates, ex-ante) goes from 0.32 to 0.75");
     expect(text).toContain("beat both benchmarks");
     const failed = summarise({ ...ok, holdout: { status: "fail", days: 126, proposed_sharpe: "1.2", current_sharpe: "0.9", equal_weight_sharpe: "0.8", margin: "0.1000" } });
     expect(failed).toContain("FAILED");
