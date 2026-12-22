@@ -65,6 +65,12 @@ def _pct(x: D) -> str:
     return _q(x * 100, "0.0001")
 
 
+def _terminal_share(res) -> D | None:
+    """PV of terminal value over total PV. None when the total is zero (undefined)."""
+    total = res.sum_pv_flows + res.pv_terminal
+    return None if total == 0 else res.pv_terminal / total
+
+
 def _bundle(session, instrument_id: int) -> Bundle | Val:
     inst = _instrument(session, instrument_id)
     # A searched company has no SEC history until its facts load; load them now.
@@ -137,7 +143,7 @@ def latest(instrument_id: int, session: SessionDep) -> dict:
     p_wacc = _prior_assumption(prior, "wacc")
     p_tg = _prior_assumption(prior, "terminal_growth")
     p_upside = p_fair / p_price - 1 if p_fair is not None and p_price else None
-    share = res.pv_terminal / (res.sum_pv_flows + res.pv_terminal)
+    share = _terminal_share(res)
     rows = [
         _row(
             "fair_value",
@@ -186,17 +192,20 @@ def latest(instrument_id: int, session: SessionDep) -> dict:
                 as_of,
             )
         )
-    rows.append(
-        _row(
-            "terminal_share",
-            "Terminal value share",
-            "pct",
-            _pct(share),
-            None,
-            None,
-            as_of,
-        )
+    share_row = _row(
+        "terminal_share",
+        "Terminal value share",
+        "pct",
+        "0",
+        None,
+        None,
+        as_of,
     )
+    if share is None:
+        share_row["current"] = unavailable_val("total present value is zero")
+    else:
+        share_row["current"] = ok_val(_pct(share), SOURCE, as_of)
+    rows.append(share_row)
     body = {
         "rows": rows,
         "run_id": str(b.run.id),
@@ -331,15 +340,19 @@ def audit(instrument_id: int, session: SessionDep) -> dict:
                 as_of,
             )
         )
-    share = res.pv_terminal / (res.sum_pv_flows + res.pv_terminal)
+    share = _terminal_share(res)
     rows.append(
         _audit_row(
             "terminal_share",
             "Terminal value share",
-            ok_val(_pct(share), SOURCE, as_of),
+            unavailable_val("total present value is zero")
+            if share is None
+            else ok_val(_pct(share), SOURCE, as_of),
             None,
-            "WARN" if share > TERMINAL_SHARE_WARN else "PASS",
-            "terminal value above 75% of the total"
+            "WARN" if share is None or share > TERMINAL_SHARE_WARN else "PASS",
+            "terminal value share is undefined: total present value is zero"
+            if share is None
+            else "terminal value above 75% of the total"
             if share > TERMINAL_SHARE_WARN
             else None,
             as_of,

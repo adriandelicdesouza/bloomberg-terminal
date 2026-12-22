@@ -41,6 +41,11 @@ def terminal_value(
     final_delta_nwc: Decimal | None = None,
 ) -> TerminalResult:
     g = spec.g
+    if spec.form is not TerminalForm.EXIT_MULTIPLE and rate <= 0:
+        raise EngineError(
+            "discount_rate_non_positive",
+            f"Discount rate {rate} must be positive for a Gordon-form terminal value.",
+        )
     if spec.form is not TerminalForm.EXIT_MULTIPLE and g >= rate:
         raise EngineError(
             "terminal_growth_ge_rate",
