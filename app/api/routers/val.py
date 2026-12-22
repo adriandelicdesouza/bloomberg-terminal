@@ -21,6 +21,7 @@ from app.api.db.models_val import ValuationRun
 from app.api.deps import SessionDep, iso, not_found
 from app.api.val import Val, ok_val, unavailable_val
 from app.api.valuation import confluence, runner
+from app.api.valuation import sensitivity as sensitivity_grid
 from app.api.valuation.assumptions import FORECAST_YEARS, Unavailable, capm_wacc
 from app.api.valuation.audit import AUDIT_VS_PRIOR, TERMINAL_SHARE_WARN
 from app.api.valuation.history import annual_history
@@ -496,6 +497,37 @@ INPUTS: list[tuple[str, str, str, str]] = [
     ("nwc_pct", "Net working capital % of revenue", "pct", "nwc_pct"),
     ("terminal_growth", "Terminal growth", "pct", "terminal_g"),
 ]
+
+
+@router.get("/{instrument_id}/sensitivity", response_model=Val[dict])
+def sensitivity(instrument_id: int, session: SessionDep) -> dict:
+    """Fair value per share over WACC x terminal growth, one engine run per cell."""
+    b = _bundle(session, instrument_id)
+    if not isinstance(b, Bundle):
+        return b
+    as_of = iso(b.run.run_ts)
+    g = sensitivity_grid.grid(b.assumptions, b.today, runner.run)
+    cells = [
+        [
+            unavailable_val("engine refused these inputs")
+            if v is None
+            else ok_val(_q(v), SOURCE, as_of)
+            for v in row
+        ]
+        for row in g.cells
+    ]
+    values = [v for row in g.cells for v in row if v is not None]
+    body = {
+        "range_low": None if not values else _q(min(values)),
+        "range_high": None if not values else _q(max(values)),
+        "wacc": [_pct(w) for w in g.wacc],
+        "terminal_growth": [_pct(t) for t in g.terminal_growth],
+        "cells": cells,
+        "base_wacc": _pct(g.base_wacc),
+        "base_terminal_growth": _pct(g.base_terminal_growth),
+        "as_of": as_of,
+    }
+    return ok_val(body, SOURCE, as_of)
 
 
 @router.get("/{instrument_id}/whatif/defaults", response_model=Val[dict])

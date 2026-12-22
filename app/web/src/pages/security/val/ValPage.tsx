@@ -15,6 +15,8 @@ import { ContractDetailPanel } from "../opt/ContractDetail";
 import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, valText, type SecId } from "../common";
 import { InputsPanel, PANEL_INPUTS, type CagrBody, type DistBody, type InputRowData } from "./InputsPanel";
 import { DriverPathsPanel, type DefaultsVal, type DriverSeriesVal } from "./DriverPathsPanel";
+import { SensitivityView, sensitivityRange, type SensitivityBody } from "./SensitivityPanel";
+import { WaccView, type WaccBody } from "./WaccPanel";
 import { ForecastStatementsPanel } from "../dcf/ForecastStatements";
 import { ValExportButtons } from "./ValExport";
 import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
@@ -107,6 +109,10 @@ export interface ValViewProps {
   belief?: Val<Belief>;
   audit?: Val<Audit>;
   signals?: Val<Signals>;
+  /** WACC x terminal growth grid, computed by the API. */
+  sensitivity?: Val<SensitivityBody>;
+  /** WACC inputs, from the whatif defaults the page already loads. */
+  wacc?: Val<WaccBody>;
   /** A draft, "none" when there is no draft yet, or undefined while loading. */
   draft?: Val<Draft> | "none";
   runnerDisabled?: boolean;
@@ -212,6 +218,8 @@ export function ValView(p: ValViewProps) {
   const audit = p.audit && (p.audit.status === "ok" || p.audit.status === "stale") ? p.audit.value : undefined;
   const signals = p.signals && (p.signals.status === "ok" || p.signals.status === "stale") ? p.signals.value : undefined;
   const auditRows = audit ? audit.rows.map((r) => auditToCheck(r, audit.as_of)) : [];
+  const sensBody = p.sensitivity && (p.sensitivity.status === "ok" || p.sensitivity.status === "stale") ? p.sensitivity.value : undefined;
+  const range = sensBody ? sensitivityRange(sensBody) : null;
   const signalRows = signals ? [...signals.families.map((r) => signalToCheck(r, signals.as_of)), signalToCheck(signals.verdict, signals.as_of)] : [];
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
@@ -223,6 +231,11 @@ export function ValView(p: ValViewProps) {
           { label: "What-if (DCF)", command: "DCF" },
         ]} state={panelState(latest)}>
           <DataTable columns={FV_COLUMNS} rows={fv} caption="Fair value: prior run and current" rowNumberStart={11} emptyMessage="No valuation run for this name" />
+          {range && (
+            <p className="num" style={{ margin: "2px 8px", color: cssVar("text.secondary") }}>
+              Sensitivity range {price(range.lo)} to {price(range.hi)} · source {p.sensitivity?.status === "ok" ? p.sensitivity.source : "n/a"} · as of {p.sensitivity?.status === "ok" ? p.sensitivity.as_of : "n/a"}
+            </p>
+          )}
           {open === "compare" && latestBody && (
             <p style={{ margin: "2px 8px", color: cssVar("text.secondary") }}>
               Compared: prior run {latestBody.prior_run_id ?? "none"} against run {latestBody.run_id}. Choosing another prior run needs a runs list route, which is not built yet.
@@ -232,6 +245,8 @@ export function ValView(p: ValViewProps) {
             <DataTable columns={INPUT_COLUMNS} rows={fv} caption="Inputs with sources" emptyMessage="No inputs" />
           )}
         </Panel>
+        <SensitivityView sens={p.sensitivity} />
+        <WaccView wacc={p.wacc} />
         <BeliefPanel belief={p.belief} />
         <InputsPanel rows={p.inputRows ?? []} />
         <DriverPathsPanel drivers={p.drivers} defaults={p.defaults} state={p.drivers === undefined ? { kind: "loading" } : panelState(p.drivers)} />
@@ -311,10 +326,11 @@ function EquityValPage({ route }: PageProps) {
   const belief = useSecData<Belief>(id, "val-belief", (i) => `/api/val/${i}/belief`, TEN_MINUTES);
   const audit = useSecData<Audit>(id, "val-audit", (i) => `/api/val/${i}/audit`, TEN_MINUTES);
   const drivers = useSecData<{ drivers: DriverSeriesVal[]; as_of?: string | null }>(id, "val-drivers", (i) => `/api/val/${i}/drivers/history`, TEN_MINUTES);
-  const defaults = useSecData<DefaultsVal & { as_of?: string | null }>(id, "val-defaults", (i) => `/api/val/${i}/whatif/defaults`, TEN_MINUTES);
+  const defaults = useSecData<DefaultsVal & WaccBody & { as_of?: string | null }>(id, "val-defaults", (i) => `/api/val/${i}/whatif/defaults`, TEN_MINUTES);
   const signals = useSecData<Signals>(id, "val-signals", (i) => `/api/val/${i}/signals`, TEN_MINUTES);
   const draft = useSecData<Draft>(id, "val-draft", (i) => `/api/ai/drafts?subject=${i}&kind=narrative&latest=1`, TEN_MINUTES);
   const inputRows = useInputRows(id);
+  const sensitivity = useSecData<SensitivityBody>(id, "val-sensitivity", (i) => `/api/val/${i}/sensitivity`, TEN_MINUTES);
   useRowNumbers(valRowCommands(latest));
   const draftView: Val<Draft> | "none" | undefined =
     draft && draft.status === "unavailable" && draft.reason === "HTTP 404" ? "none" : draft;
@@ -328,6 +344,8 @@ function EquityValPage({ route }: PageProps) {
       belief={belief}
       audit={audit}
       signals={signals}
+      sensitivity={sensitivity}
+      wacc={defaults}
       draft={draftView}
       runnerDisabled={draft?.status === "unavailable" && draft.reason.includes("AI_RUNNER_ENABLED=0")}
     />
