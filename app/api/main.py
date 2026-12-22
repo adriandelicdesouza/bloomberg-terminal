@@ -17,6 +17,7 @@ from app.api.mcp import mount_mcp
 from app.api.routers import (
     ai,
     alerts,
+    comps,
     econ,
     forex,
     fx_rate,
@@ -96,6 +97,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         val,
         val_scenarios,
         val_statements,
+        comps,
     ):
         app.include_router(module.router)
     mount_mcp(app)  # /mcp, guarded by the write_guard middleware (#153)
