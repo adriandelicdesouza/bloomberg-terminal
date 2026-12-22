@@ -41,6 +41,7 @@ from app.api.routers import (
     system,
     trades,
     val,
+    val_export,
     val_scenarios,
     val_statements,
     vols,
@@ -94,6 +95,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         news,
         market_data,
         val,
+        val_export,
         val_scenarios,
         val_statements,
     ):
