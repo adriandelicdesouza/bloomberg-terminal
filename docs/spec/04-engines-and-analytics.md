@@ -223,6 +223,16 @@ Adrian wants to test whether different portfolio mixes do best in different mark
 
 Open for Adrian: confirm the attribute list, and approve the O15 library entries for clustering and HMM.
 
+## Equity backtest (issue #722)
+
+`packages/portfolio/src/portfolio/backtest.py` runs one fixed rule over stored daily closes (`market.prices_daily`), with Decimal maths and no I/O. It is research only: it books no P&L, writes nothing to the portfolio and sends no order ([D11](01-decisions.md#d11)).
+
+- **No lookahead.** A rule receives only the bars up to and including day t. The weight chosen at close t is traded at close t and earns the return to close t+1. A causality test changes later prices and checks that earlier decisions do not move.
+- **Rules shipped:** buy and hold, and a simple moving average cross (in cash during warm-up).
+- **Costs.** FX fee of 2% per side on the traded fraction of NAV (the broker's stated fee on USD equities, default). Commission is a per-trade fraction of NAV with no default, reported as "not set". Gross and net returns are both reported.
+- **Outputs:** net and gross total return, annualised Sharpe (risk-free rate input, default 0, because the curve layer is not wired here), max drawdown with its peak and trough, trade count, total cost, and the data vintage (source, retrieval time, first and last day, adjusted flag) and cost assumptions.
+- **Not built yet:** an API route and web view. Those need a separate issue.
+
 ## Forex research
 
 `packages/forex` keeps `fxdata` (Dukascopy download, 15m Parquet store) and `research` (features, meters, metrics, walk-forward, ledger, `fvg_mc`, `setup_mc`) unchanged in behaviour. Its rules are preserved and tested:
