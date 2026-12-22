@@ -157,6 +157,18 @@ def test_geo_unconfigured_returns_503_without_network():
     assert r.status_code == 503 and r.json()["kind"] == "not_configured"
 
 
+def test_geo_missing_config_reports_not_configured_from_env():
+    # No injected client: the router builds one from GEO_* env. With GEO_BASE_URL unset
+    # (the fixture clears it) the page must get not_configured, not a network error.
+    app = create_app(session_factory=None)
+    client = TestClient(app, client=LAN)
+    r = client.get("/api/geo/layers")
+    body = r.json()
+    assert r.status_code == 503
+    assert body["kind"] == "not_configured"
+    assert body["reason"] == "GIS unavailable: not_configured"
+
+
 def test_geo_client_path_uses_packages_geo_only_with_mock_transport():
     seen: list[str] = []
 
