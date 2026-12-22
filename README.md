@@ -141,10 +141,35 @@ The legacy terminal listens on port 8080 (`TERMINAL_HOST` defaults to `0.0.0.0`,
 # or, once the venv is active:
 ```
 
-### Run the platform (Docker)
+### Install and run the platform (Docker, one command)
+
+Requirements: Docker with the Compose v2 plugin (`docker compose version`). Nothing else is needed on the host.
+
+```bash
+git clone <repository-url>
+cd bloomberg-terminal
+scripts/platform-local.sh up
+```
+
+The script creates git-ignored local config (`infra/env/local.env`), generates a random database password into
+`secrets/platform/`, builds the images, starts Postgres, runs the migrations, starts the API and worker, and waits until
+they are healthy. When it finishes, open **http://127.0.0.1:8197/**. The API listens on loopback only, so it is not
+reachable from other machines.
+
+| Command | What it does |
+|---|---|
+| `scripts/platform-local.sh down` | Stop the stack. The database volume is kept. |
+| `scripts/platform-local.sh reset` | Stop and delete the local database volume (asks for confirmation). |
+| `scripts/platform-local.sh config` | Validate the Compose config without starting anything. |
+
+To use another port, change `API_HOST_PORT` in `infra/env/local.env` and run `up` again. Optional API keys
+(`SEC_USER_AGENT`, `FRED_API_KEY`) are not needed to start; set them in the env file if you use those features.
 
 The platform API, worker and Postgres run through Compose. The API is published on loopback only, at
-`127.0.0.1:${API_HOST_PORT}` (default 8197 when unset; the homeserver's prod env sets it, see infra/README.md). Setup, secrets and overlays are in [infra/README.md](infra/README.md).
+`127.0.0.1:${API_HOST_PORT}`. Dev and prod setups, secrets and overlays are in [infra/README.md](infra/README.md).
+
+**Deferred:** a packaged desktop build (Mac, Windows or a single binary) is not provided. Docker Compose is the install
+route for now (issue #723).
 
 ### Local CI
 
