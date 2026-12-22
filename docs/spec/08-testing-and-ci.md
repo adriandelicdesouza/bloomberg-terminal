@@ -4,6 +4,10 @@
 
 All of these run in GitHub Actions on every pull request and on pushes to `main`. A PR merges only when all of them pass.
 
+**Daytime scope (pull requests and pushes to `main`).** Only the cheap gates always run: `ruff`, secrets, the engine version check and the planned package and root tests. The `web` job runs only when `app/web/`, the API, migrations, worker or packages change, and then runs typecheck, lint and vitest. The `migrations` job runs only when the API, migrations, worker or packages change. Build, bundle budget, catalogue and Playwright run only in full runs.
+
+**Full runs.** Only the nightly schedule (`nightly.yml`, 07:00 UTC) and manual dispatch run every gate in full. Pushes to `main` test only what changed, like pull requests. The overnight agent relies on the nightly run as the full safety net.
+
 | Gate | Job | Rule |
 |---|---|---|
 | Lint | `ruff` | `ruff check` and `ruff format --check` over `packages/`, `app/` and `tests/`. `legacy/` is excluded |
