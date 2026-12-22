@@ -85,11 +85,12 @@ describe("WACC breakdown", () => {
 
   it("lists WACC inputs in fixed order, shifting fractions to percent for display", () => {
     const rows = waccRows(body, "whatif defaults");
+    const [first, second] = rows;
     expect(rows.map((r) => r.label)).toEqual(["Risk-free rate", "Beta (adjusted)", "Equity risk premium"]);
-    expect(rows[0].value).toBe("4.2500%");
-    expect(rows[1].value).toBe("1.12");
-    expect(rows[0].source).toBe("whatif defaults");
-    expect(rows[0].as_of).toBe("2026-12-08");
+    expect(first?.value).toBe("4.2500%");
+    expect(second?.value).toBe("1.12");
+    expect(first?.source).toBe("whatif defaults");
+    expect(first?.as_of).toBe("2026-12-08");
   });
 
   it("renders the table and states", () => {
