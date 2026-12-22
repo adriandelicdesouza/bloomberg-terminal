@@ -3,6 +3,7 @@
 // values the API returned. docs/design/valuation-ux.md.
 import type { Val } from "../../../api/val";
 import { Panel } from "../../../design";
+import { VisuallyHidden } from "../../../design/states";
 import { pct, price } from "../../../format";
 import { cssVar } from "../../../theme/tokens";
 import { panelState, valText } from "../common";
@@ -24,7 +25,17 @@ export function sensitivityRange(body: SensitivityBody): { lo: string; hi: strin
   return body.range_low !== null && body.range_high !== null ? { lo: body.range_low, hi: body.range_high } : null;
 }
 
-const cellStyle = { padding: "2px 8px", textAlign: "right" as const, whiteSpace: "nowrap" as const };
+/** Whether a grid cell is the base case. Compared as formatted text, so "8" and "8.00" match. */
+export function isBaseCell(body: SensitivityBody, wacc: string, growth: string): boolean {
+  return pct(wacc, "yield") === pct(body.base_wacc, "yield") && pct(growth, "yield") === pct(body.base_terminal_growth, "yield");
+}
+
+/** Text for a refused or missing cell, read by screen readers and shown on hover. */
+export function cellReason(cell: Val<string>): string {
+  return cell.status === "ok" || cell.status === "stale" ? "" : cell.reason;
+}
+
+const cellStyle = { padding: "2px 6px", textAlign: "right" as const, whiteSpace: "nowrap" as const };
 
 export function SensitivityView({ sens }: { sens?: Val<SensitivityBody> }) {
   const body = sens && (sens.status === "ok" || sens.status === "stale") ? sens.value : undefined;
@@ -32,16 +43,18 @@ export function SensitivityView({ sens }: { sens?: Val<SensitivityBody> }) {
   return (
     <Panel title="Sensitivity · WACC x terminal growth" state={panelState(sens)}>
       {body ? (
-        <div style={{ overflowX: "hidden", margin: "4px 8px" }}>
-          <table className="num" style={{ width: "100%", borderCollapse: "collapse" }}>
-            <caption style={{ textAlign: "left", color: cssVar("text.muted") }}>
-              Fair value per share, rows WACC, columns terminal growth. Source {source} · as of {body.as_of ?? "n/a"}
+        <div style={{ margin: "4px 8px" }}>
+          <table className="num" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: "11px" }}>
+            <caption style={{ textAlign: "left", color: cssVar("text.secondary") }}>
+              Fair value per share, rows WACC, columns terminal growth. Source {source} · as of {body.as_of ?? "n/a"}. Base case is bold and outlined.
             </caption>
             <thead>
               <tr>
-                <th style={cellStyle}>WACC \ g</th>
+                <th scope="col" style={cellStyle}>
+                  WACC \ g
+                </th>
                 {body.terminal_growth.map((g) => (
-                  <th key={g} style={cellStyle}>
+                  <th key={g} scope="col" style={cellStyle}>
                     {pct(g, "yield")}
                   </th>
                 ))}
@@ -50,9 +63,13 @@ export function SensitivityView({ sens }: { sens?: Val<SensitivityBody> }) {
             <tbody>
               {body.wacc.map((w, i) => (
                 <tr key={w}>
-                  <th style={cellStyle}>{pct(w, "yield")}</th>
+                  <th scope="row" style={cellStyle}>
+                    {pct(w, "yield")}
+                  </th>
                   {(body.cells[i] ?? []).map((cell, j) => {
-                    const isBase = w === body.base_wacc && body.terminal_growth[j] === body.base_terminal_growth;
+                    const g = body.terminal_growth[j] ?? "";
+                    const isBase = isBaseCell(body, w, g);
+                    const reason = cellReason(cell);
                     return (
                       <td
                         key={j}
@@ -65,6 +82,8 @@ export function SensitivityView({ sens }: { sens?: Val<SensitivityBody> }) {
                         title={cell.status === "ok" ? `source ${cell.source} · as of ${cell.as_of}` : cell.reason}
                       >
                         {cell.status === "ok" ? price(cell.value) : "n/a"}
+                        {reason && <VisuallyHidden>{`: ${reason}`}</VisuallyHidden>}
+                        {isBase && <VisuallyHidden> (base case)</VisuallyHidden>}
                       </td>
                     );
                   })}
@@ -72,6 +91,9 @@ export function SensitivityView({ sens }: { sens?: Val<SensitivityBody> }) {
               ))}
             </tbody>
           </table>
+          {body.cells.some((row) => row.some((c) => c.status !== "ok")) && (
+            <p style={{ color: cssVar("text.muted"), margin: "4px 0 0" }}>n/a: no value for that cell. Hover a cell or use a screen reader for the reason.</p>
+          )}
         </div>
       ) : (
         <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>{valText(sens, () => "")}</p>

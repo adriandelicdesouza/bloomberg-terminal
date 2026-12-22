@@ -130,7 +130,7 @@ describe("VAL view", () => {
     const draft: Val<Draft> = { status: "ok", value: { text: "Narrative", model: "m", created_at: "t", check_failed: true }, source: "SAMPLE DATA", as_of: "x" };
     const out = html(<ValView draft={draft} />);
     expect(out).toContain("CHECK");
-    expect(out).toContain("Figures in this draft do not match tool results");
+    expect(out).toContain("figures in this draft do not match tool results");
   });
 
   it("fair value rows keep the API's values and their state", () => {

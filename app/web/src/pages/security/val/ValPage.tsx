@@ -177,8 +177,8 @@ function Narrative({ draft, runnerDisabled }: { draft?: Val<Draft> | "none"; run
       <div style={{ margin: "4px 8px" }}>
         <p style={{ margin: "0 0 4px" }}>{draft.value.text}</p>
         {draft.value.check_failed && (
-          <span title="Figures in this draft do not match tool results" style={{ color: cssVar("text.warning"), fontWeight: 700 }}>
-            CHECK
+          <span style={{ color: cssVar("text.warning"), fontWeight: 700 }}>
+            CHECK <span style={{ fontWeight: 400, color: cssVar("text.secondary") }}>· figures in this draft do not match tool results</span>
           </span>
         )}
         <p style={{ color: cssVar("text.muted"), margin: "4px 0 0" }}>
@@ -220,9 +220,13 @@ export function ValView(p: ValViewProps) {
   const auditRows = audit ? audit.rows.map((r) => auditToCheck(r, audit.as_of)) : [];
   const sensBody = p.sensitivity && (p.sensitivity.status === "ok" || p.sensitivity.status === "stale") ? p.sensitivity.value : undefined;
   const range = sensBody ? sensitivityRange(sensBody) : null;
+  // Stale grids still carry their values, so their source and as-of are shown too (not n/a).
+  const sensLive = p.sensitivity && (p.sensitivity.status === "ok" || p.sensitivity.status === "stale") ? p.sensitivity : undefined;
+  const sensSource = sensLive ? sensLive.source : "n/a";
+  const sensAsOf = sensLive ? sensLive.as_of : "n/a";
   const signalRows = signals ? [...signals.families.map((r) => signalToCheck(r, signals.as_of)), signalToCheck(signals.verdict, signals.as_of)] : [];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: "8px" }}>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
         <Panel title="Fair Value - erp_engine FCFF Base Case ▾" menu={[
           { label: "Compare with run…", onSelect: toggle("compare") },
@@ -233,7 +237,7 @@ export function ValView(p: ValViewProps) {
           <DataTable columns={FV_COLUMNS} rows={fv} caption="Fair value: prior run and current" rowNumberStart={11} emptyMessage="No valuation run for this name" />
           {range && (
             <p className="num" style={{ margin: "2px 8px", color: cssVar("text.secondary") }}>
-              Sensitivity range {price(range.lo)} to {price(range.hi)} · source {p.sensitivity?.status === "ok" ? p.sensitivity.source : "n/a"} · as of {p.sensitivity?.status === "ok" ? p.sensitivity.as_of : "n/a"}
+              Sensitivity range {price(range.lo)} to {price(range.hi)} · source {sensSource} · as of {sensAsOf}
             </p>
           )}
           {open === "compare" && latestBody && (

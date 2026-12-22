@@ -92,3 +92,22 @@ test("VAL shows a refused grid cell as n/a", async ({ page }) => {
   await openValFor(page, okVal(sensitivityBody));
   await expect(page.getByRole("cell", { name: "n/a" })).toBeVisible();
 });
+
+test("VAL base case and refused cell are named in text for screen readers", async ({ page }) => {
+  await openValFor(page, okVal(sensitivityBody));
+  // The base case (WACC 8.00, growth 3.00) is the refused cell in this fixture.
+  await expect(page.getByRole("cell", { name: /n\/a.*engine refused these inputs.*\(base case\)/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "231.40" })).toBeVisible();
+});
+
+// The shell's status strip is outside VAL and is not checked here. The VAL panels must fit the phone width.
+test("VAL panels fit a phone width without clipping or sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openValFor(page, okVal(sensitivityBody));
+  const panel = page.getByRole("region", { name: "Sensitivity · WACC x terminal growth" });
+  await expect(panel).toBeVisible();
+  const box = await panel.boundingBox();
+  expect(box && box.x + box.width).toBeLessThanOrEqual(390);
+  const clipped = await page.getByRole("table", { name: /Fair value per share/ }).evaluate((t) => t.scrollWidth > t.parentElement!.clientWidth + 1);
+  expect(clipped).toBe(false);
+});
