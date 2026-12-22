@@ -4,7 +4,8 @@ import { useState } from "react";
 
 import { toVal, type Val } from "../../api/val";
 import { Banner, DataTable, NumberedRow, Panel, ValueCell, useDispatch, type Column, type MenuItem, type PanelState } from "../../design";
-import { compareDecimal, money, pct, pctChg, price, qty } from "../../format";
+import { compareDecimal, ivPct, money, pct, pctChg, price, qty } from "../../format";
+import { render } from "../../format/decimal";
 import { cssVar } from "../../theme/tokens";
 import { asVal, missingVal } from "../shared/data";
 import { bucketBarLayout, pieLayout, type PieInput, type PieSlice, wedgePath } from "../../charts/pie";
@@ -26,7 +27,18 @@ export interface Holding {
   tp: Val<string> | null;
   sl: Val<string> | null;
   near_sl: boolean;
+  /** Option rows only: contract quote and risk fields. Null for non-options. */
+  option?: OptionDetail | null;
   link: string;
+}
+
+export interface OptionDetail {
+  bid: Val<string>;
+  ask: Val<string>;
+  iv: Val<string>;
+  dte: Val<string>;
+  delta: Val<string>;
+  theta: Val<string>;
 }
 
 export interface HoldingsResponse {
@@ -87,6 +99,11 @@ export function allocTitle(by: string): string {
   return `Allocation by ${label} (%)`;
 }
 
+/** An option field for a holding; non-option rows report unavailable, never zero. */
+function optionField(r: Holding, key: keyof OptionDetail): Val<string> {
+  return r.option?.[key] ?? { status: "unavailable", reason: "not an option" };
+}
+
 const holdingColumns: Column<Holding>[] = [
   { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => r.link },
   { key: "class", label: "Class", field: (r) => asVal(r.asset_class), format: (s) => s, sortable: true, sortAs: "text" },
@@ -95,6 +112,12 @@ const holdingColumns: Column<Holding>[] = [
   { key: "ccy", label: "Ccy", field: (r) => asVal(r.currency), format: (s) => s, sortable: true, sortAs: "text" },
   { key: "last", label: "Last", field: (r) => r.last, format: price },
   { key: "mv", label: "Mkt Val USD", field: (r) => r.mv_usd, format: (s) => money(s), sortable: true },
+  { key: "bid", label: "Bid", field: (r) => optionField(r, "bid"), format: price },
+  { key: "ask", label: "Ask", field: (r) => optionField(r, "ask"), format: price },
+  { key: "iv", label: "IV", field: (r) => optionField(r, "iv"), format: (s) => ivPct(s) },
+  { key: "dte", label: "DTE", field: (r) => optionField(r, "dte"), format: (s) => s },
+  { key: "delta", label: "Delta", field: (r) => optionField(r, "delta"), format: (s) => render(s, { dp: 3 }) },
+  { key: "theta", label: "Theta", field: (r) => optionField(r, "theta"), format: (s) => render(s, { dp: 3 }) },
   { key: "day", label: "Day P&L", field: (r) => r.day_pnl_pct, format: pctChg, colour: "sign", sortable: true },
   { key: "tot", label: "Tot P&L", field: (r) => r.total_pnl_pct, format: pctChg, colour: "sign", sortable: true },
   { key: "fv", label: "FV Gap", field: (r) => r.fv_gap_pct, format: pctChg, sortable: true },
