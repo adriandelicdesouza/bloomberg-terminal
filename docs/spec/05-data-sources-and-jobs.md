@@ -114,6 +114,13 @@ Rules for every job:
 - **History.** Each run writes `jobs.runs` (status, counts, error, duration). `JOBS` shows schedule, last run, result and next run.
 - **Missed runs.** After downtime, the scheduler runs a missed daily job once. It does not run every missed slot. forex gap repair stays as it is today.
 
+### Saved routines (M4, #721)
+
+A saved routine is a named, ordered list of registered jobs with its own cron in the
+schedule file (`[routines.NAME]`, `steps = [...]`). Steps are job names, never shell
+commands. Each step records its own run row, and the first failed step stops the routine.
+The format is documented in `app/worker/README.md`. No AI runner is involved.
+
 ## Data-quality flags
 
 Flags are stored per value or per run in `jobs.data_quality`. They are shown on the page next to the value, and are never hidden:

@@ -87,3 +87,26 @@ the order to `tp_hit` or `sl_hit`, and writes one `pf.integrity_log` row. The qu
 the hit time. Non-USD lots are skipped, not closed. Quote history is append-only and the
 Yahoo adapter gives a fetch time, which is stored as `quoted_at`. Run now:
 `python -m app.worker --run quote_history_record` then `--run tp_sl_check`.
+
+## Saved routines (M4, #721)
+
+A saved routine is a named list of registered jobs that runs in order on its own
+schedule. Declare it in `schedule.toml` (or `WORKER_SCHEDULE_FILE`):
+
+```toml
+[routines.morning_refresh]
+cron = "30 17 * * 1-5"          # America/Toronto
+description = "Prices, then nightly revalue"
+daily = false                   # true: catch up once after downtime, as for jobs
+steps = ["prices_fx_daily", "revalue_rescore"]
+```
+
+- `steps` is a non-empty list of **registered job names**, never shell commands.
+  Unknown names, routines inside routines, and a routine named like a job are rejected
+  when the worker starts (`app/worker/routines.py`).
+- A run records one `jobs.runs` row for the routine, and each step records its own row
+  under the same slot, so idempotency keys work as for scheduled jobs. Steps run in order;
+  the first failed step fails the routine and the rest do not run.
+- No AI runner and no outbound notification is involved. Routines ship with no entries in
+  the live `schedule.toml`; adding one is a schedule change.
+- Run one now: `python -m app.worker --run morning_refresh [--slot ISO]`.
