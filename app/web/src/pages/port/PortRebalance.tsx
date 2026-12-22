@@ -175,18 +175,113 @@ function ProposalTable({ proposal }: { proposal: RbalProposal }) {
   );
 }
 
+/** Stored fraction to a number for drawing only. Display text still comes from the string fields. */
+function toNum(value: string): number {
+  // Bar geometry only: the number is never shown, summed or compared for a financial result.
+  // eslint-disable-next-line no-restricted-syntax
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Big headline figure: a label above a large value. */
+function Kpi({ label, value, colour }: { label: string; value: string; colour?: string }) {
+  return (
+    <div style={{ flex: "1 1 180px", padding: "10px 12px", border: `1px solid ${cssVar("text.muted")}` }}>
+      <div style={{ color: cssVar("text.muted"), fontSize: "13px" }}>{label}</div>
+      <div style={{ fontSize: "34px", fontWeight: 700, lineHeight: 1.1, color: colour ?? cssVar("text.value") }}>{value}</div>
+    </div>
+  );
+}
+
+/** Grouped horizontal bars: current weight (muted) against proposed weight (accent) for each holding. */
+export function WeightChart({ changes }: { changes: RbalChange[] }) {
+  const rows = changes.filter((c) => c.name !== "CASH" && c.reportable);
+  if (rows.length === 0) return null;
+  const rowH = 44;
+  const labelW = 90;
+  const barW = 520;
+  const maxW = Math.max(0.05, ...rows.flatMap((c) => [toNum(c.current), toNum(c.proposed)]));
+  const scale = (v: number) => (Math.max(0, v) / maxW) * barW;
+  const height = rows.length * rowH + 24;
+  return (
+    <svg role="img" aria-label="Current and proposed weight by holding" width="100%" viewBox={`0 0 ${labelW + barW + 90} ${height}`} style={{ maxWidth: "720px", display: "block", margin: "8px" }}>
+      {rows.map((c, i) => {
+        const y = 12 + i * rowH;
+        const up = !c.delta.startsWith("-");
+        const colour = up ? cssVar("chart.s5") : cssVar("chart.s4");
+        return (
+          <g key={c.name}>
+            <text x={0} y={y + 16} fill={cssVar("text.value")} fontSize="16" fontWeight="700">{c.name}</text>
+            <rect x={labelW} y={y} width={scale(toNum(c.current))} height={12} fill={cssVar("text.muted")} />
+            <rect x={labelW} y={y + 16} width={scale(toNum(c.proposed))} height={12} fill={colour} />
+            <text x={labelW + scale(toNum(c.proposed)) + 8} y={y + 27} fill={colour} fontSize="14" fontWeight="700">
+              {pct(c.proposed)}
+            </text>
+          </g>
+        );
+      })}
+      <text x={labelW} y={height - 2} fill={cssVar("text.muted")} fontSize="12">Grey: now. Coloured: proposed. Scale 0 to {pct(String(maxW))}.</text>
+    </svg>
+  );
+}
+
+/** Three bars for the out-of-sample test, with the pass line at the best benchmark plus the margin. */
+export function HoldoutChart({ holdout }: { holdout: NonNullable<RebalanceResponse["holdout"]> }) {
+  if (holdout.status === "unavailable" || holdout.proposed_sharpe === null) return null;
+  const items = [
+    { label: "Suggested", v: toNum(holdout.proposed_sharpe), colour: cssVar("chart.s5") },
+    { label: "Current book", v: toNum(holdout.current_sharpe ?? "0"), colour: cssVar("text.muted") },
+    { label: "Equal weight", v: toNum(holdout.equal_weight_sharpe ?? "0"), colour: cssVar("text.muted") },
+  ];
+  const barW = 420;
+  const labelW = 130;
+  const top = 12;
+  const rowH = 34;
+  const maxV = Math.max(0.5, ...items.map((i) => i.v));
+  const scale = (v: number) => (Math.max(0, v) / maxV) * barW;
+  const bench = Math.max(toNum(holdout.current_sharpe ?? "0"), toNum(holdout.equal_weight_sharpe ?? "0"));
+  const passLine = bench + toNum(holdout.margin);
+  const height = top + items.length * rowH + 22;
+  return (
+    <svg role="img" aria-label="Out-of-sample Sharpe ratios" width="100%" viewBox={`0 0 ${labelW + barW + 70} ${height}`} style={{ maxWidth: "640px", display: "block", margin: "8px" }}>
+      {items.map((it, i) => {
+        const y = top + i * rowH;
+        return (
+          <g key={it.label}>
+            <text x={0} y={y + 16} fill={cssVar("text.value")} fontSize="15">{it.label}</text>
+            <rect x={labelW} y={y} width={scale(it.v)} height={22} fill={it.colour} />
+            <text x={labelW + scale(it.v) + 8} y={y + 16} fill={cssVar("text.value")} fontSize="15" fontWeight="700">
+              {fmtDecimal(String(it.v), 0, 2)}
+            </text>
+          </g>
+        );
+      })}
+      <line x1={labelW + scale(passLine)} x2={labelW + scale(passLine)} y1={top - 4} y2={top + items.length * rowH} stroke={cssVar("chart.s4")} strokeDasharray="5 4" strokeWidth="2" />
+      <text x={labelW + scale(passLine) + 4} y={height - 4} fill={cssVar("chart.s4")} fontSize="12">
+        Pass line {fmtDecimal(String(passLine), 0, 2)}
+      </text>
+    </svg>
+  );
+}
+
 function ProposalBlock({ title, explain, proposal }: { title: string; explain: string; proposal: RbalProposal }) {
   return (
-    <div style={{ margin: "10px 8px 4px" }}>
-      <h4 style={{ margin: "4px 0 2px" }}>{title}</h4>
+    <div style={{ margin: "14px 8px 6px" }}>
+      <h3 style={{ margin: "4px 0 4px", fontSize: "20px" }}>{title}</h3>
       <Explain>{explain}</Explain>
-      <p style={{ margin: "2px 8px", fontSize: "13px" }}>
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "8px" }}>
+        <Kpi label="Sharpe ratio now" value={fmtDecimal(proposal.current_sharpe, 0, 2)} />
+        <Kpi label="Sharpe ratio proposed" value={fmtDecimal(proposal.sharpe, 0, 2)} colour={cssVar("chart.s5")} />
+        <Kpi label="One-way turnover" value={pct(proposal.turnover_one_way)} />
+      </div>
+      <p style={{ margin: "2px 8px 8px", fontSize: "15px" }}>
         Sharpe ratio {fmtDecimal(proposal.current_sharpe, 0, 2)} now, {fmtDecimal(proposal.sharpe, 0, 2)} proposed. One-way turnover{" "}
         {pct(proposal.turnover_one_way)}.
       </p>
       {proposal.notes.map((n) => (
         <Muted key={n} text={n} />
       ))}
+      <WeightChart changes={proposal.changes} />
       <ProposalTable proposal={proposal} />
     </div>
   );
@@ -199,9 +294,18 @@ export function RebalancePanel({ state, data }: { state: PanelState; data?: Reba
       {data && data.status === "unavailable" && <Muted text={data.reason ?? "Rebalance unavailable"} />}
       {data && data.status === "ok" && data.capped && data.full_rebuild && (
         <>
-          <div style={{ margin: "8px", padding: "8px 10px", borderLeft: `3px solid ${cssVar("text.muted")}` }}>
-            <h4 style={{ margin: "0 0 4px" }}>In short</h4>
-            <p style={{ margin: 0, fontSize: "13px" }}>{summarise(data)}</p>
+          <div style={{ margin: "8px", padding: "10px 12px", borderLeft: `4px solid ${cssVar("chart.s5")}` }}>
+            <h3 style={{ margin: "0 0 6px", fontSize: "20px" }}>In short</h3>
+            <p style={{ margin: "0 0 10px", fontSize: "16px", lineHeight: 1.45 }}>{summarise(data)}</p>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <Kpi label="Sharpe now" value={fmtDecimal(data.capped.current_sharpe, 0, 2)} />
+              <Kpi label="Sharpe suggested" value={fmtDecimal(data.capped.sharpe, 0, 2)} colour={cssVar("chart.s5")} />
+              <Kpi
+                label="Out-of-sample"
+                value={data.holdout?.status === "pass" ? "PASS" : data.holdout?.status === "fail" ? "FAIL" : "n/a"}
+                colour={data.holdout?.status === "pass" ? cssVar("chart.s5") : cssVar("chart.s4")}
+              />
+            </div>
           </div>
           <p style={{ margin: "4px 8px", fontSize: "12px", color: cssVar("text.muted") }}>
             As of {data.as_of}. Risk-free rate {pct(data.rf_annual ?? "0")} ({data.rf_source}). Nothing is booked. Input hash{" "}
@@ -219,11 +323,14 @@ export function RebalancePanel({ state, data }: { state: PanelState; data?: Reba
             </Explain>
             {data.holdout?.status === "unavailable" && <Muted text="Too few days for the test." />}
             {data.holdout && data.holdout.status !== "unavailable" && (
-              <p style={{ margin: "2px 8px", fontSize: "13px" }}>
-                <strong>{data.holdout.status === "pass" ? "PASSED" : "FAILED"}</strong> over {data.holdout.days} days. Suggested{" "}
-                {fmtDecimal(data.holdout.proposed_sharpe ?? "0", 0, 2)}, current {fmtDecimal(data.holdout.current_sharpe ?? "0", 0, 2)}, equal weight{" "}
-                {fmtDecimal(data.holdout.equal_weight_sharpe ?? "0", 0, 2)}.
-              </p>
+              <>
+                <p style={{ margin: "2px 8px 6px", fontSize: "15px" }}>
+                  <strong>{data.holdout.status === "pass" ? "PASSED" : "FAILED"}</strong> over {data.holdout.days} days. Suggested{" "}
+                  {fmtDecimal(data.holdout.proposed_sharpe ?? "0", 0, 2)}, current {fmtDecimal(data.holdout.current_sharpe ?? "0", 0, 2)}, equal weight{" "}
+                  {fmtDecimal(data.holdout.equal_weight_sharpe ?? "0", 0, 2)}.
+                </p>
+                <HoldoutChart holdout={data.holdout} />
+              </>
             )}
           </div>
           <div style={{ margin: "10px 8px 4px" }}>

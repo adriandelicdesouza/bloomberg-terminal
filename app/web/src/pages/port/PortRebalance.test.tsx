@@ -96,3 +96,20 @@ describe("RBAL panel", () => {
     expect(html).toContain("keep as cash");
   });
 });
+
+describe("RBAL visuals", () => {
+  it("draws the weight chart and the out-of-sample chart", () => {
+    const html = renderToStaticMarkup(<RebalancePanel state={{ kind: "default" }} data={ok} />);
+    expect(html).toContain('aria-label="Current and proposed weight by holding"');
+    expect(html).toContain('aria-label="Out-of-sample Sharpe ratios"');
+    expect(html).toContain("Pass line");
+    expect(html).toContain("Sharpe ratio proposed");
+  });
+
+  it("omits the out-of-sample chart when the test could not run", () => {
+    const html = renderToStaticMarkup(
+      <RebalancePanel state={{ kind: "default" }} data={{ ...ok, holdout: { status: "unavailable", days: 10, proposed_sharpe: null, current_sharpe: null, equal_weight_sharpe: null, margin: "0.1000" } }} />,
+    );
+    expect(html).not.toContain('aria-label="Out-of-sample Sharpe ratios"');
+  });
+});
