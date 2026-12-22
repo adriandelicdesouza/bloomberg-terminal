@@ -28,3 +28,18 @@ Before building an adapter, check the source's current terms, rate limits and en
 | Identifiers | OpenFIGI (free key) | free | Symbol mapping |
 | News | GDELT; existing RSS feeds | free | Headlines for the digest |
 | **Not available free** | Options flow (sweeps and blocks), real-time quotes, full historical option chains, CME FedWatch | paid | Show as unavailable. Never fake them |
+
+## Valuation accuracy harness (research, 2026-12-22)
+
+Used only by `scripts/research/valuation_accuracy.py` (see `docs/research/valuation-accuracy/REPORT.md`).
+
+| Use | Source | Terms status | Decision |
+|---|---|---|---|
+| Batch universe (tickers, CIK, SIC) | SEC `company_tickers_exchange.json` and `data.sec.gov/submissions` | Public domain; fair access 10 req/s; User-Agent with contact required, read from `SEC_USER_AGENT` | Used. Contact is never stored in code |
+| Street price targets, EPS and revenue consensus, analyst counts | Yahoo Finance (`yfinance`) | Yahoo ToS §2(d) forbid automated collection. D32 accepts that risk for prices only, not for a new analyst-data use | Dropped for this harness |
+| Same | Finnhub | Free tier needs an API key. Price targets and estimates are paid. Key not created without the owner | Not used. Unavailable |
+| Same | Alpha Vantage | Key required (free tier is 25 calls per day). Redistribution limited | Not used. Unavailable |
+| Same | FMP | Key required, estimates paid on the free tier | Not used. Unavailable |
+| Street figures from an owner export | CSV import with `source`, `retrieved_at`, `as_of` on every row | Depends on the export's own licence, which the owner states | Supported by `street-status --csv`. Nothing is imported by default |
+
+Result: no free, keyless, terms-permitted source of street valuation was found. Those fields stay unavailable.
