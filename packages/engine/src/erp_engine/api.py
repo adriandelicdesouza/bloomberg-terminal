@@ -59,8 +59,10 @@ class ValuationResult:
     output_hash: str
 
     @property
-    def terminal_share(self) -> Decimal:
-        return self.pv_terminal / (self.sum_pv_flows + self.pv_terminal)
+    def terminal_share(self) -> Decimal | None:
+        """PV of terminal value over total PV; None when the total is zero."""
+        total = self.sum_pv_flows + self.pv_terminal
+        return None if total == 0 else self.pv_terminal / total
 
 
 # Opening balance-sheet lines added after the golden hashes were pinned (spec 13). They

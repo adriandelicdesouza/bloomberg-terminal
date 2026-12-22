@@ -228,6 +228,25 @@ def _credit_spread(latest: Year, flags: list[str]) -> tuple[D, str, str]:
     )
 
 
+# Market inputs older than these are still used (nothing is substituted) but flagged, so
+# a run built on a stale price or yield is never presented as current.
+PRICE_MAX_AGE_DAYS = 7
+RF_MAX_AGE_DAYS = 14
+
+
+def staleness_flags(market: Market, today: dt.date) -> list[str]:
+    """Flags for market inputs whose as-of date is older than the allowed age."""
+    flags: list[str] = []
+    if (
+        market.price_date is not None
+        and (today - market.price_date).days > PRICE_MAX_AGE_DAYS
+    ):
+        flags.append("price_stale")
+    if market.rf_date is not None and (today - market.rf_date).days > RF_MAX_AGE_DAYS:
+        flags.append("rf_stale")
+    return flags
+
+
 def derive(
     years: list[Year],
     shares: tuple[D, dt.date, str] | None,
@@ -267,7 +286,7 @@ def derive(
             "it is not assumed to be zero"
         )
     notes: list[Note] = []
-    flags: list[str] = []
+    flags: list[str] = staleness_flags(market, today)
     as_of = latest.end.isoformat()
     sec = "SEC companyfacts"
 
