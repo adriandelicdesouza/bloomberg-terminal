@@ -114,3 +114,53 @@ def test_sec_pass_stores_sic_and_counts_filers_without_one(monkeypatch):
     counts = classify.sec_sic_pass(None, sec, NOW)
     assert counts == {"sec_classified": 1, "sec_no_sic": 1, "sec_not_found": 1}
     assert stored == [(1, "3571")]
+
+
+class _Rows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return self._rows
+
+
+class _LookupSession:
+    """Stands in for the session: records SQL and bind params, returns fixed rows."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = []
+
+    def execute(self, stmt, params):
+        self.calls.append((str(stmt), params))
+        return _Rows(self.rows)
+
+
+def test_classification_lookup_maps_rows_and_keeps_source_and_as_of():
+    when = NOW
+    session = _LookupSession(
+        [
+            (1, "Technology", "Consumer Electronics", "yfinance", when),
+            (2, None, None, "sec", None),
+        ]
+    )
+    out = pf_holdings._classifications(session, [1, 2])
+    assert out == {
+        1: {
+            "sector": "Technology",
+            "industry": "Consumer Electronics",
+            "source": "yfinance",
+            "as_of": when.isoformat(),
+        },
+        2: {"sector": None, "industry": None, "source": "sec", "as_of": None},
+    }
+    sql, params = session.calls[0]
+    assert "ref.instrument_classifications" in sql
+    assert "= ANY(:ids)" in sql
+    assert params == {"ids": [1, 2]}
+
+
+def test_classification_lookup_with_no_ids_does_not_query():
+    session = _LookupSession([])
+    assert pf_holdings._classifications(session, []) == {}
+    assert session.calls == []
