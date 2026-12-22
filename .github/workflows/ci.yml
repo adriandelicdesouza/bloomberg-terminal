@@ -157,6 +157,9 @@ jobs:
 
   migrations:
     name: migrations (alembic upgrade head on postgres 17)
+    needs: web-scope
+    # Pull requests run this only when the API, migrations, worker or packages change.
+    if: needs.web-scope.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -192,8 +195,47 @@ jobs:
           alembic -c app/migrations/alembic.ini downgrade base
           alembic -c app/migrations/alembic.ini upgrade head
 
+  # Scope: on a pull request, the web job runs only when web or API code changed,
+  # and only the heavy steps (build, bundle, catalogue, Playwright) run when
+  # it is a full run. Pushes to main and the nightly run are always full.
+  web-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      web: ${{ steps.scope.outputs.web }}
+      api: ${{ steps.scope.outputs.api }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "full=false" >> "$GITHUB_OUTPUT"
+          changed=$(git diff --name-only "$BASE_SHA"...HEAD)
+          api_re='^(app/api/|app/migrations/|app/worker/|packages/|requirements|app/worker/requirements|scripts/gen_api_types|\.github/workflows/ci\.yml)'
+          web_re='^(app/web/|scripts/gen_contrast_pairs|scripts/check_bundle|\.github/workflows/ci\.yml)'
+          api=false; web=false
+          if echo "$changed" | grep -Eq "$api_re"; then api=true; web=true; fi
+          if echo "$changed" | grep -Eq "$web_re"; then web=true; fi
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "Scope: web=$web api=$api"
+
   web:
     name: web (typecheck, lint, test, build, bundle budget)
+    needs: web-scope
+    # Skipped (and so passing) on a pull request that touches no web or API code.
+    if: needs.web-scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -208,9 +250,11 @@ jobs:
           cache-dependency-path: app/web/package-lock.json
       - run: npm ci
       - uses: actions/setup-python@v5
+        if: needs.web-scope.outputs.api == 'true'
         with:
           python-version: "3.12"
       - name: Install the API for the OpenAPI type generator
+        if: needs.web-scope.outputs.api == 'true'
         working-directory: .
         run: |
           python -m pip install --upgrade pip
@@ -218,6 +262,7 @@ jobs:
           pip install -e packages/options -e packages/engine -e packages/geometry -e packages/dcf-oracle -e packages/data -e packages/portfolio -e packages/geo -e packages/forex
           pip install alembic==1.13.3 sqlalchemy==2.0.36 "psycopg[binary]==3.2.3"
       - name: API types match the OpenAPI schema (drift check)
+        if: needs.web-scope.outputs.api == 'true'
         working-directory: .
         run: |
           python scripts/gen_api_types.py
@@ -227,19 +272,25 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - run: npm run build
-      - run: node ../../scripts/check_bundle.mjs
+      - name: build and bundle budget (full runs only)
+        if: needs.web-scope.outputs.full == 'true'
+        run: |
+          npm run build
+          node ../../scripts/check_bundle.mjs
       # Dev-only catalogue (#211). Not imported by src/, so it is outside the production bundle.
       - name: Component catalogue builds
+        if: needs.web-scope.outputs.full == 'true'
         run: npm run catalogue:build
       # e2e, visual and axe (#212, #213). No secrets: /api is mocked by route interception.
       - name: Install Playwright Chromium
+        if: needs.web-scope.outputs.full == 'true'
         # The runner's apt index is stale; refresh it so --with-deps can find its packages.
         run: sudo apt-get update && npx playwright install --with-deps chromium
       - name: Playwright e2e and axe
+        if: needs.web-scope.outputs.full == 'true'
         run: npx playwright test --trace off
       - name: Upload Playwright output (new visual baselines are in here)
-        if: always()
+        if: always() && needs.web-scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-output
