@@ -11,6 +11,28 @@ environment (overlays, not profiles; the ERP pattern):
 | `migrate.Dockerfile` | python:3.12-slim with alembic, sqlalchemy and psycopg; copies `app/migrations`; runs as non-root `migrate` (uid 10002) |
 | `env/*.env.example` | Placeholder env files. Copy to `env/dev.env` or `env/prod.env` (git-ignored) |
 
+## Local one-command start
+
+On a fresh checkout, `scripts/platform-local.sh up` starts the base stack with the
+project name `platform-local`. It does the same steps as the sections below, with
+no manual setup:
+
+- copies `infra/env/local.env.example` to `infra/env/local.env` (git-ignored) and
+  fills in the absolute paths and the numeric group id of the current user;
+- generates `secrets/platform/postgres_password` (random, mode 600, git-ignored)
+  if it is missing;
+- creates `data/forex-data/` (git-ignored) as the empty FX directory;
+- runs `docker compose --project-name platform-local ... up -d --build --wait`.
+
+The API is published on `127.0.0.1:${API_HOST_PORT}` (default 8197). The database
+is not published on the host. `down` keeps the volume; `reset` deletes it after a
+confirmation. Use `PLATFORM_LOCAL_PROJECT=<name>` to run a second copy under another
+project name. The script uses no `sudo` and changes no system configuration.
+
+Scheduled worker jobs start on their own schedule and need outbound network access
+to their data sources. Without network access the stack still starts, and jobs
+report errors in the worker logs.
+
 ## Secrets
 
 Secrets are files in a directory outside the repo, given by
