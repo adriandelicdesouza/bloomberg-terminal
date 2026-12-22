@@ -41,3 +41,16 @@ export function downloadCsv(filename: string, text: string): void {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+/** Browser download of a binary response (PDF or XLSX). No-op outside a browser. */
+export function downloadFile(filename: string, blob: Blob): void {
+  if (typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

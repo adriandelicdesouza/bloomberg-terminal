@@ -161,6 +161,8 @@ The mockup screens are described here in words. Panel names are the amber header
 
 ### Security page: tab 1 VAL (Valuation)
 
+- **Export (#718).** Two links under the panels download a per-ticker tear sheet (PDF) and a valuation workbook (XLSX) from `GET /api/val/{instrument_id}/export/{pdf|xlsx}`. Both are built server-side from the VAL `latest` payload and the stored `val.runs` row, with no new valuation maths. Each number keeps its source and as-of date. With no usable valuation the file says "Unavailable" and gives the reason. The writers use only the standard library, because O15 approves no XLSX or PDF library.
+
 - **Valuation.**
   - The engine fair value per share against the prior run and the current price.
   - The belief band (10–90%) as a horizontal band, with the price marked.

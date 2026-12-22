@@ -16,6 +16,7 @@ import { TEN_MINUTES, formatVal, mapVal, panelState, useSecData, useSecurityId, 
 import { InputsPanel, PANEL_INPUTS, type CagrBody, type DistBody, type InputRowData } from "./InputsPanel";
 import { DriverPathsPanel, type DefaultsVal, type DriverSeriesVal } from "./DriverPathsPanel";
 import { ForecastStatementsPanel } from "../dcf/ForecastStatements";
+import { ValExportButtons } from "./ValExport";
 import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
 
 const HINTS = [
@@ -253,6 +254,11 @@ export function ValView(p: ValViewProps) {
         </Panel>
         <Narrative draft={p.draft} runnerDisabled={p.runnerDisabled === true} />
       </div>
+      {p.instrumentId !== undefined && (
+        <div style={{ gridColumn: "1 / -1" }}>
+          <ValExportButtons instrumentId={p.instrumentId} />
+        </div>
+      )}
       <p style={{ gridColumn: "1 / -1", margin: 0 }}>
         <KeyHints hints={HINTS} />
       </p>
