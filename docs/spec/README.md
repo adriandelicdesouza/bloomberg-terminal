@@ -18,6 +18,7 @@ This is the plan for consolidating Adrian's finance repositories into one privat
 | [10-milestones.md](10-milestones.md) | M0–M6, exit criteria, tracking issues |
 | [12-valuation-input-graphs.md](12-valuation-input-graphs.md) | Proposed: graphs for every valuation input, CAGR windows, hover histograms, drag-to-reshape forecast, scenarios. Open questions for Adrian |
 | [13-three-statement-model.md](13-three-statement-model.md) | Proposed: one running three-statement model that valuation inputs feed. Design and open questions for Adrian |
+| [14-native-binaries-1.0.md](14-native-binaries-1.0.md) | Proposed: release 1.0 native binaries for x64 and arm64, the D13 change, and the decisions needed (D-N1 to D-N5) |
 | [11-issue-templates.md](11-issue-templates.md) | The four issue shapes (work task, decision, tracker, spec change), their headings and labels |
 
 Approved seed files (sources of truth for their topics):
