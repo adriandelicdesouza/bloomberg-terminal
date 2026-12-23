@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.api.db.models_ref import Instrument
 from app.api.deps import SessionDep, not_found
+from app.api.valuation.peer_fundamentals import load_peer_inputs
 
 router = APIRouter(prefix="/api/comps", tags=["valuation"])
 
@@ -80,22 +81,11 @@ def _stats(stats: dict[str, Any]) -> dict[str, Any]:
 
 
 def fundamentals_for(session: Session, instrument_id: int) -> Fundamentals:
-    """Inputs with their source. No provider is wired yet, so nothing is filled."""
+    """Annual 10-K inputs and the latest close, read from the database (#719, PR 2)."""
     inst = session.get(Instrument, instrument_id)
     if inst is None:
         raise not_found(f"instrument {instrument_id}")
-    return Fundamentals(
-        ticker=inst.display_symbol,
-        price=None,
-        diluted_shares=None,
-        total_debt=None,
-        cash=None,
-        ltm_revenue=None,
-        ltm_ebitda=None,
-        ltm_eps=None,
-        source=NO_PROVIDER,
-        as_of=None,
-    )
+    return load_peer_inputs(session, inst).fundamentals
 
 
 def _row(f: Fundamentals) -> dict[str, Any]:
