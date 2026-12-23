@@ -19,6 +19,7 @@ import { SensitivityView, sensitivityRange, type SensitivityBody } from "./Sensi
 import { WaccView, type WaccBody } from "./WaccPanel";
 import { ForecastStatementsPanel } from "../dcf/ForecastStatements";
 import { ValExportButtons } from "./ValExport";
+import { CompsPanel } from "./CompsPanel";
 import type { Audit, AuditRow, Belief, Draft, Signals, SignalRow, ValLatest, ValRow } from "../types";
 
 const HINTS = [
@@ -257,6 +258,7 @@ export function ValView(p: ValViewProps) {
         {p.defaults && p.defaults.status === "ok" && p.instrumentId !== undefined && (
           <ForecastStatementsPanel instrumentId={p.instrumentId} paths={p.defaults.value.paths} />
         )}
+        {p.instrumentId !== undefined && <CompsPanel instrumentId={p.instrumentId} />}
       </div>
       <div style={{ display: "grid", gap: "8px", alignContent: "start" }}>
         <Panel
