@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from erp_engine.multiples import peer_multiples
-from erp_engine.peer_inputs import Fact, annual_fundamentals
+from erp_engine.peer_inputs import INSTANT_TAGS, Fact, annual_fundamentals
 
 FY24 = date(2024, 12, 31)
 FY23 = date(2023, 12, 31)
@@ -24,6 +24,8 @@ def fy(
     filed: date = FILED24,
     form: str = "10-K",
 ) -> Fact:
+    if tag in INSTANT_TAGS:
+        start = None  # SEC reports balance-sheet instants without a period start
     return Fact(
         tag=tag, value=Decimal(value), period_start=start, period_end=end, form=form, filed=filed
     )
@@ -133,3 +135,21 @@ def test_empty_facts_give_all_missing_and_no_as_of():
     assert f.ltm_revenue is None
     assert f.total_debt is None and f.cash is None and f.diluted_shares is None
     assert all(reason is not None for reason in reasons.values())
+
+
+def test_instant_tags_accept_period_start_none_but_flows_do_not():
+    facts = full_set()
+    assert all(f.period_start is None for f in facts if f.tag in INSTANT_TAGS)
+    f, _ = annual_fundamentals("ACME", facts, Decimal("50"), "2025-03-01")
+    assert f.cash == Decimal("100")
+    assert f.total_debt == Decimal("300")
+    flow = Fact(
+        tag="Revenues",
+        value=Decimal("1"),
+        period_start=None,
+        period_end=FY24,
+        form="10-K",
+        filed=FILED24,
+    )
+    f2, _ = annual_fundamentals("ACME", [flow], None, None)
+    assert f2.ltm_revenue is None
