@@ -9,6 +9,7 @@ Precedent deals are entered by hand on each request and are not stored.
 
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -23,15 +24,19 @@ from erp_engine.multiples import (
 )
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.db.models_ref import Instrument
-from app.api.deps import SessionDep, not_found
+from app.api.db.models_val import PeerSet
+from app.api.deps import SessionDep, iso, not_found
+from app.api.valuation.comps_bridge import QUARTILES, bridge, percentile
 from app.api.valuation.peer_fundamentals import load_peer_inputs
 
 router = APIRouter(prefix="/api/comps", tags=["valuation"])
 
 NO_PROVIDER = "no peer fundamentals provider connected (free connectors, #720)"
+MAX_PEERS = 50
 
 
 class DealIn(BaseModel):
@@ -42,6 +47,10 @@ class DealIn(BaseModel):
     ltm_ebitda: str | None = None
     source: str = Field(min_length=1, max_length=300)
     as_of: str = Field(min_length=1, max_length=32)
+
+
+class PeersIn(BaseModel):
+    peer_ids: list[int] = Field(max_length=MAX_PEERS)
 
 
 class PrecedentsIn(BaseModel):
@@ -100,12 +109,47 @@ def _row(f: Fundamentals) -> dict[str, Any]:
     }
 
 
-@router.get("/{instrument_id}")
-def comps_table(
-    instrument_id: int, session: SessionDep, peers: str = ""
-) -> dict[str, Any]:
-    """Subject and a user-chosen peer set (comma-separated instrument ids)."""
-    subject = fundamentals_for(session, instrument_id)
+def saved_peer_ids(session: Session, instrument_id: int) -> list[int]:
+    row = session.get(PeerSet, instrument_id)
+    return [] if row is None else list(row.peer_ids)
+
+
+def dcf_reference(session: Session, instrument_id: int) -> dict[str, Any]:
+    """The erp_engine fair value and belief band, or unavailable with the reason."""
+    from erp_engine.core.errors import EngineError
+
+    from app.api.valuation.assumptions import Unavailable
+    from app.api.valuation.service import get_bundle
+
+    inst = session.get(Instrument, instrument_id)
+    if inst is None:
+        raise not_found(f"instrument {instrument_id}")
+    try:
+        b = get_bundle(session, inst, dt.datetime.now(dt.UTC))
+    except (Unavailable, EngineError) as exc:
+        return {"status": "unavailable", "reason": str(exc)}
+    q = Decimal("0.0001")
+    return {
+        "status": "ok",
+        "fair_value": str(b.result.per_share.value.quantize(q)),
+        "p10": None if b.belief is None else str(b.belief.p10.quantize(q)),
+        "p90": None if b.belief is None else str(b.belief.p90.quantize(q)),
+        "source": "erp_engine",
+        "as_of": iso(b.run.run_ts),
+    }
+
+
+def _stats_for(values: list[Decimal]) -> dict[str, Any]:
+    out = _stats(summarize(values))
+    for key, q in QUARTILES:
+        if key == "median":
+            continue
+        p = percentile(values, q)
+        out[key] = None if p is None else str(p.quantize(Decimal("0.01")))
+    return out
+
+
+def _parse_peer_query(peers: str, instrument_id: int) -> list[int]:
     peer_ids: list[int] = []
     for part in [p for p in peers.split(",") if p.strip()]:
         try:
@@ -116,9 +160,73 @@ def comps_table(
             ) from None
         if pid != instrument_id and pid not in peer_ids:
             peer_ids.append(pid)
+    return peer_ids
+
+
+@router.get("/{instrument_id}/peers")
+def get_peers(instrument_id: int, session: SessionDep) -> dict[str, Any]:
+    """The saved peer set for a subject. Empty when none was saved."""
+    if session.get(Instrument, instrument_id) is None:
+        raise not_found(f"instrument {instrument_id}")
+    row = session.get(PeerSet, instrument_id)
+    return {
+        "instrument_id": instrument_id,
+        "peer_ids": [] if row is None else list(row.peer_ids),
+        "updated_at": None if row is None else iso(row.updated_at),
+    }
+
+
+@router.put("/{instrument_id}/peers")
+def put_peers(instrument_id: int, body: PeersIn, session: SessionDep) -> dict[str, Any]:
+    """Replace the saved peer set. Duplicates and the subject itself are dropped.
+
+    Writes are guarded by the app-wide write guard (token, trusted LAN or Access).
+    """
+    if session.get(Instrument, instrument_id) is None:
+        raise not_found(f"instrument {instrument_id}")
+    ids: list[int] = []
+    for pid in body.peer_ids:
+        if pid != instrument_id and pid not in ids:
+            ids.append(pid)
+    known = set(
+        session.scalars(select(Instrument.id).where(Instrument.id.in_(ids))).all()
+    )
+    unknown = [pid for pid in ids if pid not in known]
+    if unknown:
+        raise HTTPException(
+            status_code=422, detail={"code": "unknown_peer", "ids": unknown}
+        )
+    row = session.get(PeerSet, instrument_id)
+    now = dt.datetime.now(dt.UTC)
+    if row is None:
+        session.add(PeerSet(instrument_id=instrument_id, peer_ids=ids, updated_at=now))
+    else:
+        row.peer_ids = ids
+        row.updated_at = now
+    session.commit()
+    return {"instrument_id": instrument_id, "peer_ids": ids, "updated_at": iso(now)}
+
+
+@router.get("/{instrument_id}")
+def comps_table(
+    instrument_id: int, session: SessionDep, peers: str | None = None
+) -> dict[str, Any]:
+    """Subject, peers, summary statistics and the comps-vs-DCF bridge.
+
+    ``peers`` (comma-separated instrument ids) overrides the saved set; without it the
+    saved set for the subject is used.
+    """
+    subject = fundamentals_for(session, instrument_id)
+    if peers is None:
+        peer_ids = saved_peer_ids(session, instrument_id)
+        peer_source = "saved"
+    else:
+        peer_ids = _parse_peer_query(peers, instrument_id)
+        peer_source = "query"
+    peer_ids = peer_ids[:MAX_PEERS]
     peer_rows = {}
     per_name: dict[str, list[Decimal]] = {name: [] for name in PEER_MULTIPLES}
-    for pid in peer_ids[:50]:
+    for pid in peer_ids:
         f = fundamentals_for(session, pid)
         peer_rows[str(pid)] = _row(f)
         for name, m in peer_multiples(f).items():
@@ -127,8 +235,11 @@ def comps_table(
     return {
         "subject": {"instrument_id": instrument_id, **_row(subject)},
         "peers": peer_rows,
-        "stats": {name: _stats(summarize(per_name[name])) for name in PEER_MULTIPLES},
-        "peer_count": len(peer_ids[:50]),
+        "peer_ids": peer_ids,
+        "peer_source": peer_source,
+        "stats": {name: _stats_for(per_name[name]) for name in PEER_MULTIPLES},
+        "peer_count": len(peer_ids),
+        "bridge": bridge(subject, per_name, dcf_reference(session, instrument_id)),
     }
 
 

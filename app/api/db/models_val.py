@@ -24,7 +24,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.api.db.base import Base
@@ -92,6 +92,21 @@ class BeliefRun(Base):
     coverage_note: Mapped[str | None] = mapped_column(Text)
     valuation_run_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey(f"{VAL}.runs.id")
+    )
+
+
+class PeerSet(Base):
+    """The peers a user picked for one subject instrument (#744). Replaced on save."""
+
+    __tablename__ = "peer_sets"
+    __table_args__ = {"schema": VAL}
+
+    instrument_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("ref.instruments.id"), primary_key=True
+    )
+    peer_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), default=list)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )
 
 

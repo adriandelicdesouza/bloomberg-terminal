@@ -49,6 +49,11 @@ def client(monkeypatch):
         )
 
     monkeypatch.setattr(comps, "fundamentals_for", fake_lookup)
+    monkeypatch.setattr(
+        comps,
+        "dcf_reference",
+        lambda session, iid: {"status": "unavailable", "reason": "test"},
+    )
     app = FastAPI()
     app.dependency_overrides[get_session] = lambda: None
     app.include_router(comps.router)

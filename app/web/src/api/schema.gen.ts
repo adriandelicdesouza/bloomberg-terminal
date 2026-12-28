@@ -566,6 +566,10 @@ export interface PayoffIn {
   points?: number;
 }
 
+export interface PeersIn {
+  peer_ids: number[];
+}
+
 export interface PortfolioSummary {
   nav: string;
   dayPnl: string;
