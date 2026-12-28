@@ -295,7 +295,7 @@ def audit(instrument_id: int, session: SessionDep) -> dict:
                 "belief_median",
                 "Belief median",
                 ok_val(_q(b.belief.p50), SOURCE, as_of),
-                _pct(b.belief.p50 / fair - 1),
+                None if fair == 0 else _pct(b.belief.p50 / fair - 1),
                 "PASS" if inside else "WARN",
                 None if inside else "engine value is outside the 10-90% scenario band",
                 as_of,
@@ -325,16 +325,16 @@ def audit(instrument_id: int, session: SessionDep) -> dict:
             )
         )
     else:
-        change = fair / prior.per_share - 1
+        change = None if prior.per_share == 0 else fair / prior.per_share - 1
         prior_accessions = set((prior.inputs or {}).get("accessions", []))
         new_filing = set(b.accessions) != prior_accessions
-        flagged = abs(change) > AUDIT_VS_PRIOR and not new_filing
+        flagged = change is not None and abs(change) > AUDIT_VS_PRIOR and not new_filing
         rows.append(
             _audit_row(
                 "prior",
                 "Prior run",
                 ok_val(_q(prior.per_share), SOURCE, iso(prior.run_ts)),
-                _pct(change),
+                None if change is None else _pct(change),
                 "WARN" if flagged else "PASS",
                 "changed more than 10% with no new filing" if flagged else None,
                 as_of,
