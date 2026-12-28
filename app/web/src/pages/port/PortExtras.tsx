@@ -11,6 +11,7 @@ import { money } from "../../format";
 import { useQueryParam } from "../../shell/context";
 import { cssVar } from "../../theme/tokens";
 import { asVal, queryState } from "../shared/data";
+import type { NetGreeks, NetGreeksRow } from "./PortViews";
 
 const REFRESH_MS = 60_000;
 
@@ -156,6 +157,24 @@ export function ChecksTab() {
     <div style={{ padding: "8px" }}>
       <ChecksPanel state={queryState(checks)} data={checks.data} />
     </div>
+  );
+}
+
+/** Net Greek rollup per underlying across equity and option lots (#745). Model values, not vendor Greeks. */
+export function NetGreeksPanel({ state, data }: { state: PanelState; data?: NetGreeks }) {
+  const columns: Column<NetGreeksRow>[] = [
+    { key: "und", label: "Underlying", field: (r) => asVal(r.underlying), format: (s) => s, align: "left", sortable: true, sortAs: "text" },
+    { key: "sh", label: "Delta (sh eq)", field: (r) => asVal(r.delta_shares), format: (s) => s, colour: "sign" },
+    { key: "usd", label: "Delta USD", field: (r) => asVal(r.delta_usd), format: (s) => money(s), colour: "sign", sortable: true },
+    { key: "th", label: "Theta $/day", field: (r) => asVal(r.theta_usd_day), format: (s) => money(s), colour: "sign" },
+    { key: "vg", label: "Vega $/1%", field: (r) => asVal(r.vega_usd_per_vol_pt), format: (s) => money(s), colour: "sign" },
+  ];
+  return (
+    <Panel title="Net Greeks (model) ▾" state={state}>
+      {data && (data.rows.length === 0 ? <Empty text="No equity or option lots with model Greeks" /> : <DataTable caption="Net Greeks by underlying" columns={columns} rows={data.rows} emptyMessage="None" />)}
+      {data && data.models.length > 0 && <Empty text={`Model: ${data.models.join(", ")}`} />}
+      {data && data.excluded.length > 0 && <Empty text={`Excluded, no model Greeks: ${data.excluded.join(", ")}`} />}
+    </Panel>
   );
 }
 

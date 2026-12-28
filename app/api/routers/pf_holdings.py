@@ -24,6 +24,8 @@ from app.api.db.models_market import OptionChainSnapshot, PriceDaily
 from app.api.db.models_pf import Account, Target
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec, iso, not_found, unavailable
+from app.api.option_greeks import greeks_for_contract, pin_warning, rollup
+from app.api.option_marks import _underlying_spot
 from app.api.routers.pf import overview
 from app.api.val import ok_val
 
@@ -200,8 +202,9 @@ def _option_quotes(
 ) -> dict[int, dict[str, Any]]:
     """Latest chain snapshot per option contract: bid, ask, IV and days to expiry.
 
-    Each value keeps its vendor source and snapshot time. Delta and theta are not
-    stored in the chain, so they report unavailable rather than a computed value.
+    Each value keeps its vendor source and snapshot time. Greeks are not stored in
+    the chain, so delta, gamma, theta and vega are model values (model_crr or
+    model_bsm) labelled with their inputs, or unavailable (#745).
     """
     if not ids:
         return {}
@@ -226,9 +229,7 @@ def _option_quotes(
             "dte": ok_val(str((oc.expiry - today).days), "contract expiry", None)
             if oc.expiry >= today
             else unavailable("contract has expired"),
-            "delta": unavailable("delta is not stored with the chain snapshot"),
-            "theta": unavailable("theta is not stored with the chain snapshot"),
-        }
+        } | greeks_for_contract(session, oc, snap, today)
     return out
 
 
@@ -250,6 +251,8 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
     levels = _active_levels(session, account, ids)
     option_ids = [i for i in ids if names.get(i) and names[i].kind == "option"]
     quotes = _option_quotes(session, option_ids, dt.datetime.now(_TZ).date())
+    raws = {i: q.pop("_raw", None) for i, q in quotes.items()}
+    net_greeks = _net_greeks(session, items, names, raws)
     rows: list[dict[str, Any]] = []
     mv_values: list[Decimal] = []
     all_marked = True
@@ -321,7 +324,84 @@ def holdings(session: SessionDep, account: str = "MAIN") -> dict:
         "day_pnl_usd": unavailable("no prior-day mark stored"),
         "total_pnl_usd": unavailable("total P&L is not computed for this view yet"),
     }
-    return {"rows": rows, "totals": totals, "as_of": None}
+    return {"rows": rows, "totals": totals, "as_of": None, "net_greeks": net_greeks}
+
+
+def _net_greeks(
+    session: SessionDep,
+    items: list[dict[str, Any]],
+    names: dict[int, Instrument],
+    raws: dict[int, dict[str, Any] | None],
+) -> dict[str, Any]:
+    """Net delta-adjusted exposure, theta and vega per underlying (Decimal).
+
+    Equity lots count as shares; option lots use model Greeks. Short lots are negative.
+    Options without model Greeks, or non-USD options, are listed as excluded: the
+    rollup never treats them as zero risk.
+    """
+    contracts = {
+        c.instrument_id: c
+        for c in session.scalars(
+            select(OptionContract).where(OptionContract.instrument_id.in_(list(raws)))
+        )
+    }
+    lines: list[dict[str, Any]] = []
+    excluded: list[str] = []
+    labels: set[str] = set()
+    for it in items:
+        iid = int(it["instrument_id"])
+        inst = names.get(iid)
+        if inst is None:
+            continue
+        sign = Decimal(1) if it.get("direction") == "long" else Decimal(-1)
+        qty = sign * Decimal(it["quantity"])
+        if inst.kind in ("equity", "etf"):
+            if it.get("currency") != "USD":
+                excluded.append(inst.display_symbol)
+                continue
+            spot = _underlying_spot(session, iid, dt.datetime.now(_TZ).date())
+            if spot is None:
+                excluded.append(inst.display_symbol)
+                continue
+            lines.append(
+                {
+                    "kind": "equity",
+                    "underlying": inst.display_symbol,
+                    "spot": Decimal(repr(spot)),
+                    "qty": qty,
+                }
+            )
+        elif inst.kind == "option":
+            raw, oc = raws.get(iid), contracts.get(iid)
+            if raw is None or oc is None or it.get("currency") != "USD":
+                excluded.append(inst.display_symbol)
+                continue
+            und = session.get(Instrument, oc.underlying_instrument_id)
+            v = raw["vals"]
+            labels.add(raw["label"])
+            lines.append(
+                {
+                    "kind": "option",
+                    "underlying": und.display_symbol
+                    if und
+                    else str(oc.underlying_instrument_id),
+                    "spot": Decimal(repr(raw["spot"])),
+                    "qty": qty,
+                    "mult": Decimal(oc.multiplier),
+                    "delta": Decimal(repr(v["delta"])),
+                    "theta": Decimal(repr(v["theta"])),
+                    "vega": Decimal(repr(v["vega"])),
+                }
+            )
+    return {
+        "rows": rollup(lines),
+        "models": sorted(labels),
+        "excluded": sorted(set(excluded)),
+        "note": (
+            "delta-adjusted USD exposure at the latest stored close; "
+            "theta in USD per day; vega in USD per 1 vol point"
+        ),
+    }
 
 
 def _fv_and_levels(
@@ -614,12 +694,52 @@ def allocation(session: SessionDep, account: str = "MAIN", by: str = "group") ->
     return {"rows": rows, "as_of": None}
 
 
+def _expiry_warnings(
+    session: SessionDep, items: list[dict[str, Any]], names: dict[int, Instrument]
+) -> list[dict[str, Any]]:
+    """Held options within 14 DTE that are near the strike (2%) or in the money."""
+    today = dt.datetime.now(_TZ).date()
+    ids = [
+        int(i["instrument_id"])
+        for i in items
+        if names.get(int(i["instrument_id"]))
+        and names[int(i["instrument_id"])].kind == "option"
+    ]
+    if not ids:
+        return []
+    contracts = session.scalars(
+        select(OptionContract).where(OptionContract.instrument_id.in_(ids))
+    )
+    rows: list[dict[str, Any]] = []
+    for oc in contracts:
+        spot = _underlying_spot(session, oc.underlying_instrument_id, today)
+        if spot is None:
+            continue
+        hit = pin_warning(
+            Decimal(repr(spot)), Decimal(oc.strike), oc.right, (oc.expiry - today).days
+        )
+        if hit is None:
+            continue
+        code, msg = hit
+        sym = names[oc.instrument_id].display_symbol
+        rows.append(
+            {
+                "id": f"{code}-{oc.instrument_id}",
+                "instrument_id": str(oc.instrument_id),
+                "severity": "high" if code == "pin" else "medium",
+                "message": f"{sym}: {msg} (spot is the latest stored close)",
+                "link": sym,
+            }
+        )
+    return rows
+
+
 @router.get("/warnings")
 def warnings(session: SessionDep, account: str = "MAIN") -> dict:
     ov = overview(session, account)
     items = ov.get("positions", []) if ov.get("status") != "unavailable" else []
     names = _names(session, [int(i["instrument_id"]) for i in items])
-    rows = []
+    rows = _expiry_warnings(session, items, names)
     for it in items:
         iid = int(it["instrument_id"])
         if _ok_value(it.get("mark")):
