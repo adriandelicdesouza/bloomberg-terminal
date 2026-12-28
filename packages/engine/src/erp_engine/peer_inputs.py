@@ -68,7 +68,13 @@ class Picked:
     reason: str | None
 
 
+INSTANT_TAGS = frozenset(DEBT_CURRENT + DEBT_NONCURRENT + CASH)
+
+
 def _is_full_year(fact: Fact) -> bool:
+    """Flow facts need a 350-380 day span; balance-sheet instants have no start date."""
+    if fact.tag in INSTANT_TAGS:
+        return fact.period_start is None
     if fact.period_start is None:
         return False
     days = (fact.period_end - fact.period_start).days

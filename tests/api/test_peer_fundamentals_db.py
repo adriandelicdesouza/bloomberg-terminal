@@ -59,7 +59,16 @@ def _filing(
     return f
 
 
+_INSTANT = {
+    "DebtCurrent",
+    "LongTermDebtNoncurrent",
+    "CashAndCashEquivalentsAtCarryingValue",
+}
+
+
 def _fact(s, filing: Filing, tag: str, unit: str, value: str, **kw) -> None:
+    if tag in _INSTANT:
+        kw.setdefault("period_start", None)
     s.add(
         ReportedFact(
             filing_id=filing.id,
