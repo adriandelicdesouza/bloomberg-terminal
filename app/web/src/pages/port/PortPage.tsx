@@ -13,7 +13,7 @@ import { queryState } from "../shared/data";
 import { ALLOC_BY, AllocationPanel, type AllocBy, GROUP_BY, type GroupBy, HOLDINGS_FIRST, HoldingsPanel, type HoldingsResponse, type AllocationResponse, WARN_FIRST, WarningsPanel, type WarningsResponse } from "./PortViews";
 import { FormField, Panel, type MenuItem } from "../../design";
 import { cssVar } from "../../theme/tokens";
-import { ChecksTab, HistoryTab } from "./PortExtras";
+import { ChecksTab, HistoryTab, NetGreeksPanel } from "./PortExtras";
 import { StatsTab } from "./PortStats";
 
 const REFRESH_MS = 60_000;
@@ -165,6 +165,7 @@ export function HoldingsTab() {
         <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: "8px" }}>
           <AllocationPanel state={queryState(alloc)} data={alloc.data} by={by} menu={allocMenu} onSetTarget={(bucket, pct) => setTarget.mutate({ bucket, pct })} />
           {setTarget.isError && <p role="alert" style={{ margin: "2px 8px" }}>Target not saved: {setTarget.error instanceof Error ? setTarget.error.message : "API unreachable"}</p>}
+          <NetGreeksPanel state={queryState(holdings)} data={holdings.data?.net_greeks} />
           <WarningsPanel state={queryState(warnings)} data={warnings.data} />
           <FundingPanel />
         </div>

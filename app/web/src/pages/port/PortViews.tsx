@@ -37,14 +37,33 @@ export interface OptionDetail {
   ask: Val<string>;
   iv: Val<string>;
   dte: Val<string>;
+  /** Model Greeks (#745): per share; theta per day, vega per 1 vol point. */
   delta: Val<string>;
+  gamma?: Val<string>;
   theta: Val<string>;
+  vega?: Val<string>;
 }
 
 export interface HoldingsResponse {
   rows: Holding[];
   totals: { mv_usd: Val<string>; day_pnl_usd: Val<string>; total_pnl_usd: Val<string> };
   as_of: string;
+  net_greeks?: NetGreeks;
+}
+
+export interface NetGreeksRow {
+  underlying: string;
+  delta_shares: string;
+  delta_usd: string;
+  theta_usd_day: string;
+  vega_usd_per_vol_pt: string;
+}
+
+export interface NetGreeks {
+  rows: NetGreeksRow[];
+  models: string[];
+  excluded: string[];
+  note: string;
 }
 
 export interface AllocMember {
@@ -104,6 +123,12 @@ function optionField(r: Holding, key: keyof OptionDetail): Val<string> {
   return r.option?.[key] ?? { status: "unavailable", reason: "not an option" };
 }
 
+/** Badge for where an option's Greeks came from: "model_crr", "model_bsm", or "n/a". */
+export function modelBadge(r: Holding): string {
+  const d = r.option?.delta as (Val<string> & { model?: string }) | undefined;
+  return d && d.status === "ok" && d.model ? d.model : "n/a";
+}
+
 const holdingColumns: Column<Holding>[] = [
   { key: "name", label: "Security", field: (r) => asVal(r.display_name), format: (s) => s, align: "left", sortable: true, sortAs: "text", command: (r) => r.link },
   { key: "class", label: "Class", field: (r) => asVal(r.asset_class), format: (s) => s, sortable: true, sortAs: "text" },
@@ -117,7 +142,10 @@ const holdingColumns: Column<Holding>[] = [
   { key: "iv", label: "IV", field: (r) => optionField(r, "iv"), format: (s) => ivPct(s) },
   { key: "dte", label: "DTE", field: (r) => optionField(r, "dte"), format: (s) => s },
   { key: "delta", label: "Delta", field: (r) => optionField(r, "delta"), format: (s) => render(s, { dp: 3 }) },
+  { key: "gamma", label: "Gamma", field: (r) => optionField(r, "gamma"), format: (s) => render(s, { dp: 4 }) },
   { key: "theta", label: "Theta", field: (r) => optionField(r, "theta"), format: (s) => render(s, { dp: 3 }) },
+  { key: "vega", label: "Vega", field: (r) => optionField(r, "vega"), format: (s) => render(s, { dp: 3 }) },
+  { key: "gmodel", label: "Greeks", field: (r) => asVal(modelBadge(r)), format: (s) => s },
   { key: "day", label: "Day P&L", field: (r) => r.day_pnl_pct, format: pctChg, colour: "sign", sortable: true },
   { key: "tot", label: "Tot P&L", field: (r) => r.total_pnl_pct, format: pctChg, colour: "sign", sortable: true },
   { key: "fv", label: "FV Gap", field: (r) => r.fv_gap_pct, format: pctChg, sortable: true },
