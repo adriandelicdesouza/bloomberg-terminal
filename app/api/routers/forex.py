@@ -138,6 +138,123 @@ def ledger() -> dict:
     return {"status": "ok", "rows": _ledger_rows(records), "as_of": as_of}
 
 
+# ------------------------------------------------------------ diagnostics
+BAR_RUNS = 14  # pre-registered bar: beat both baselines in 14 of 20 scored runs
+BAR_OF = 20
+SCORED_FROM_RUN = 2  # run 1 is warm-up (forex.research.summary)
+
+
+class Diagnostics(BaseModel):
+    status: str
+    reason: str | None = None
+    bar: dict[str, int]
+    stages: list[dict[str, Any]]
+    as_of: str | None
+
+
+def _read_records(path: Path) -> list[dict]:
+    out = []
+    for line in path.read_text().splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
+
+
+def _diagnostics(records: list[dict]) -> list[dict]:
+    """Stored values only: counts, ECE, bins and regimes are read from score
+    records, never recomputed. Anything a record lacks is reported as missing."""
+    by_stage: dict[str, list[dict]] = {}
+    for rec in records:
+        if rec.get("type") == "score":
+            by_stage.setdefault(rec.get("stage", ""), []).append(rec)
+    stages = []
+    for stage, recs in by_stage.items():
+        recs = sorted(recs, key=lambda r: (r.get("run") is None, r.get("run") or 0))
+        counted = [r for r in recs if (r.get("run") or 0) >= SCORED_FROM_RUN]
+        names: list[str] = []
+        for r in recs:
+            for h in (r.get("result") or {}).get("horizons") or {}:
+                if h not in names:
+                    names.append(h)
+        horizons = []
+        for h in names:
+            beats = sum(
+                bool(
+                    ((r.get("result") or {}).get("horizons") or {})
+                    .get(h, {})
+                    .get("beats_both_baselines")
+                )
+                for r in counted
+            )
+            latest = None
+            for r in recs:  # latest record that actually scored this horizon
+                v = ((r.get("result") or {}).get("horizons") or {}).get(h)
+                if v and "skipped" not in v:
+                    latest = (r, v)
+            row: dict[str, Any] = {
+                "horizon": h,
+                "beats": beats,
+                "scored": len(counted),
+                "bar": BAR_RUNS,
+                "bar_of": BAR_OF,
+                "passes_bar": beats >= BAR_RUNS,
+                "run": None,
+                "ece": None,
+                "reliability": [],
+                "regimes": None,
+                "missing": {},
+            }
+            if latest is None:
+                row["missing"]["ece"] = row["missing"]["reliability"] = (
+                    "horizon not scored"
+                )
+                row["missing"]["regimes"] = "horizon not scored"
+            else:
+                r, v = latest
+                row["run"] = r.get("run")
+                if v.get("ece") is not None:
+                    row["ece"] = _dec(v["ece"])
+                else:
+                    row["missing"]["ece"] = "not recorded for this stage"
+                rel = v.get("reliability")
+                if rel:
+                    row["reliability"] = [
+                        {
+                            "mean_p": _dec(b["mean_p"]),
+                            "freq": _dec(b["freq"]),
+                            "n": int(b["n"]),
+                        }
+                        for b in rel
+                    ]
+                else:
+                    row["missing"]["reliability"] = "not recorded for this stage"
+                reg = v.get("regimes")
+                if isinstance(reg, dict) and reg:
+                    row["regimes"] = reg
+                else:
+                    row["missing"]["regimes"] = "no causal regime breakdown recorded"
+            horizons.append(row)
+        stages.append({"stage": stage, "runs": len(recs), "horizons": horizons})
+    return stages
+
+
+@router.get("/diagnostics", response_model=Diagnostics)
+def diagnostics() -> dict:
+    path = _ledger_path()
+    bar = {"beats": BAR_RUNS, "of": BAR_OF}
+    if not path.exists():
+        return {
+            "status": "unavailable",
+            "reason": "research ledger file not found",
+            "bar": bar,
+            "stages": [],
+            "as_of": None,
+        }
+    records = _read_records(path)
+    as_of = records[-1].get("at") if records else None
+    return {"status": "ok", "bar": bar, "stages": _diagnostics(records), "as_of": as_of}
+
+
 # ------------------------------------------------------------------ store
 def _load_store():
     """(frame, reason): the concatenated 15m store, or None with a reason."""

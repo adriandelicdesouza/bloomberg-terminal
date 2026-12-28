@@ -200,6 +200,14 @@ export interface DealIn {
   as_of: string;
 }
 
+export interface Diagnostics {
+  status: string;
+  reason?: string | null;
+  bar: Record<string, number>;
+  stages: (Record<string, unknown>)[];
+  as_of: string | null;
+}
+
 export interface DiffRow {
   field: string;
   current: string | null;
