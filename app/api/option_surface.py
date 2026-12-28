@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.api.db.models_market import OptionChainSnapshot, VolSurface, YieldCurve
 from app.api.db.models_ref import Instrument, OptionContract
+from app.api.option_chain import latest_chain_snapshot_ts
 from app.worker import chains
 
 logger = logging.getLogger(__name__)
@@ -46,15 +47,12 @@ def ensure_surface_for_underlying(
             return False
 
         day = as_of or dt.date.today()
-        ts_stmt = select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-            OptionChainSnapshot.underlying_id == underlying_id
+        end = (
+            dt.datetime.combine(as_of + dt.timedelta(days=1), dt.time(), tzinfo=dt.UTC)
+            if as_of is not None
+            else None
         )
-        if as_of is not None:
-            end = dt.datetime.combine(
-                as_of + dt.timedelta(days=1), dt.time(), tzinfo=dt.UTC
-            )
-            ts_stmt = ts_stmt.where(OptionChainSnapshot.snapshot_ts < end)
-        last_ts = session.scalar(ts_stmt)
+        last_ts = latest_chain_snapshot_ts(session, underlying_id, before=end)
         if last_ts is None:
             return False
 

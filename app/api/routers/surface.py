@@ -34,6 +34,7 @@ from app.api.db.models_market import (
 from app.api.db.models_pf import Lot, WatchlistItem
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import SessionDep
+from app.api.option_chain import latest_chain_snapshot_ts
 from app.api.option_surface import ensure_surface_for_underlying
 from app.api.routers.options import quote_reason
 from app.api.vals import (
@@ -1310,13 +1311,7 @@ def prices(
             "rows": [],
             "as_of": None,
         }
-    stmt = select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-        OptionChainSnapshot.underlying_id == u.id
-    )
-    end = _end_of(asof)
-    if end is not None:
-        stmt = stmt.where(OptionChainSnapshot.snapshot_ts < end)
-    last_ts = session.scalar(stmt)
+    last_ts = latest_chain_snapshot_ts(session, u.id, before=_end_of(asof))
     if last_ts is None:
         return {
             "status": "unavailable",
