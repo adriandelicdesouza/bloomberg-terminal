@@ -258,6 +258,20 @@ export interface DqBody {
   rows: DqRowOut[];
 }
 
+export interface DqItemOut {
+  instrument_id: number | null;
+  symbol: string | null;
+  reason: string | null;
+  flagged_at: string;
+  last_success_at: string | null;
+  link: string | null;
+}
+
+export interface DqItemsBody {
+  flag: string;
+  rows: DqItemOut[];
+}
+
 export interface DqRowOut {
   flag: string;
   count: number;
@@ -903,6 +917,18 @@ export interface TradeIn {
   fx_usd?: string | null;
   fx_source?: string | null;
   note?: string | null;
+}
+
+export interface TriggerIn {
+  slot?: string | null;
+  from?: string | null;
+  to?: string | null;
+}
+
+export interface TriggerOut {
+  job: string;
+  enqueued: number;
+  slots: string[];
 }
 
 export interface Val {
