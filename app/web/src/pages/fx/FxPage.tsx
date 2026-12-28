@@ -2,7 +2,7 @@
 // The EURUSD candle chart draws the API's bars with its EMA and SMA; no moving average is computed here.
 import type { Ledger } from "../../api/schema.gen";
 import type { Val } from "../../api/val";
-import { CandleChart } from "../../charts";
+import { CandleChart, Chart, num } from "../../charts";
 import { date, fxRate } from "../../format";
 import type { MenuItem } from "../../design";
 import type { PageProps } from "../../codes/registry";
@@ -54,6 +54,87 @@ export interface StoreBody {
   last_pull: Val<string>;
   next_pull: Val<string>;
   source: Val<string>;
+}
+
+/** PROPOSED: GET /api/fx/diagnostics. Stored research values only; the page computes nothing. */
+export interface DiagHorizon {
+  horizon: string;
+  beats: number;
+  scored: number;
+  bar: number;
+  bar_of: number;
+  passes_bar: boolean;
+  run: number | null;
+  ece: string | null;
+  reliability: { mean_p: string; freq: string; n: number }[];
+  regimes: Record<string, unknown> | null;
+  missing: Record<string, string>;
+}
+export interface DiagBody {
+  status?: string | null;
+  reason?: string | null;
+  as_of?: string | null;
+  bar: { beats: number; of: number };
+  stages: { stage: string; runs: number; horizons: DiagHorizon[] }[];
+}
+
+/** Reliability diagram option: the stored bins as points, against the 45-degree diagonal (perfect calibration). */
+export function reliabilityOption(h: DiagHorizon): Record<string, unknown> {
+  const pts = h.reliability.map((b) => [num(b.mean_p), num(b.freq), b.n]);
+  return {
+    tooltip: {
+      trigger: "item",
+      formatter: (p: { value: [number, number, number] }) => `p ${p.value[0].toFixed(3)} · freq ${p.value[1].toFixed(3)} · n ${p.value[2]}`,
+    },
+    xAxis: { type: "value", min: 0, max: 1, name: "Mean predicted p" },
+    yAxis: { type: "value", min: 0, max: 1, name: "Observed frequency" },
+    series: [
+      { name: "Perfect calibration", type: "line", data: [[0, 0], [1, 1]], showSymbol: false, lineStyle: { type: "dashed" } },
+      { name: "Model", type: "scatter", data: pts, symbolSize: 8 },
+    ],
+  };
+}
+
+export function reliabilityTable(h: DiagHorizon) {
+  return {
+    columns: ["Mean p", "Frequency", "n"],
+    rows: h.reliability.map((b) => [b.mean_p, b.freq, String(b.n)]),
+  };
+}
+
+export function DiagnosticsPanel({ body }: { body: DiagBody }) {
+  const rows = body.stages.flatMap((s) => s.horizons.map((h) => ({ stage: s.stage, h })));
+  if (rows.length === 0) return <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>No scored runs yet</p>;
+  const withCurve = rows.find((r) => r.h.reliability.length > 0);
+  return (
+    <div>
+      <Table
+        caption="Pass bar and calibration"
+        head={["Stage", "Horizon", `Beats (bar ${body.bar.beats}/${body.bar.of})`, "Bar", "ECE", "Regimes"]}
+      >
+        {rows.map(({ stage, h }) => (
+          <tr key={`${stage}-${h.horizon}`}>
+            <Text>{stage}</Text>
+            <Text>{h.horizon}</Text>
+            <Text>{`${h.beats}/${h.scored}`}</Text>
+            <Text>{h.passes_bar ? "met" : "not met"}</Text>
+            <Text>{h.ece ?? `n/a (${h.missing.ece ?? "unavailable"})`}</Text>
+            <Text>{h.regimes ? JSON.stringify(h.regimes) : `n/a (${h.missing.regimes ?? "unavailable"})`}</Text>
+          </tr>
+        ))}
+      </Table>
+      {withCurve ? (
+        <Chart
+          ariaLabel={`Reliability diagram, ${withCurve.stage} ${withCurve.h.horizon}, latest run`}
+          height={260}
+          option={reliabilityOption(withCurve.h)}
+          table={reliabilityTable(withCurve.h)}
+        />
+      ) : (
+        <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>Reliability curve unavailable: no stored bins</p>
+      )}
+    </div>
+  );
 }
 
 const signed = (s: string) => (s.startsWith("-") ? s : `+${s}`);
@@ -115,6 +196,7 @@ export function FxView({
   candles = { kind: "loading" },
   ledger,
   store,
+  diagnostics = { kind: "loading" },
   bars = "1H",
   range = "1M",
   resetKey = "0",
@@ -122,6 +204,7 @@ export function FxView({
   candles?: Loaded<CandleBody>;
   ledger: Loaded<LedgerBody>;
   store: Loaded<StoreBody>;
+  diagnostics?: Loaded<DiagBody>;
   bars?: BarSize;
   range?: Range;
   resetKey?: string;
@@ -151,6 +234,11 @@ export function FxView({
           {(b) => <LedgerTable body={b} />}
         </MarketPanel>
       </div>
+      <div style={{ flex: "3 1 560px" }}>
+        <MarketPanel title="Calibration & Pass-Bar" load={diagnostics}>
+          {(b) => <DiagnosticsPanel body={b} />}
+        </MarketPanel>
+      </div>
       <div style={{ flex: "2 1 320px" }}>
         <MarketPanel title="Data Store" load={store}>
           {(b) => <StoreTable body={b} />}
@@ -177,10 +265,11 @@ export default function FxPage({ route }: PageProps) {
   );
   const ledger = useBodyLoaded<LedgerBody>("fx-ledger", "/api/fx/ledger", { staleTime: MIN });
   const store = useBodyLoaded<StoreBody>("fx-status", "/api/fx/status", { staleTime: MIN, refetchInterval: 5 * MIN });
+  const diagnostics = useBodyLoaded<DiagBody>("fx-diagnostics", "/api/fx/diagnostics", { staleTime: MIN });
   return (
     <>
       <p style={{ color: cssVar("text.muted"), margin: "4px 8px" }}>FX research: read only. B bars · 0 reset.</p>
-      <FxView candles={candles} ledger={ledger} store={store} bars={bars} range={range} resetKey={resetKey} />
+      <FxView candles={candles} ledger={ledger} store={store} diagnostics={diagnostics} bars={bars} range={range} resetKey={resetKey} />
     </>
   );
 }
