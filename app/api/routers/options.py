@@ -39,6 +39,7 @@ from app.api.db.models_market import (
 )
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import DecimalStr, SessionDep, dec
+from app.api.option_chain import latest_chain_snapshot_ts
 from app.api.option_surface import ensure_surface_for_underlying
 from app.api.slice_iv import nearest_slice, slice_iv
 from app.api.vals import (
@@ -510,11 +511,7 @@ def _disparities_for_underlying(
     model: Model = "crr",
 ) -> tuple[list[tuple[bool, Decimal, dict]], dt.datetime | None, str | None]:
     """Score non-expired contracts at the latest snapshot against VolSurface."""
-    last_ts = session.scalar(
-        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-            OptionChainSnapshot.underlying_id == u.id
-        )
-    )
+    last_ts = latest_chain_snapshot_ts(session, u.id)
     if last_ts is None:
         return [], None, "no chain snapshot stored yet"
     fitted = session.scalar(
@@ -778,11 +775,7 @@ def expiries(id: str, session: SessionDep) -> dict:
     # Only expiries in the newest chain snapshot, the one the chain serves. An expiry
     # outside it opens as "no chain snapshot stored". The snapshot job skips
     # expiries under CHAIN_MIN_DAYS, so a 5-day AAPL expiry was listed but unavailable.
-    last_ts = session.scalar(
-        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-            OptionChainSnapshot.underlying_id == u.id
-        )
-    )
+    last_ts = latest_chain_snapshot_ts(session, u.id)
     if last_ts is None:
         return {
             "status": "unavailable",
@@ -853,11 +846,7 @@ def chain(
     days = (expiry - today).days
     if days <= 0:
         return _chain_unavailable(f"expiry {expiry.isoformat()} is not in the future")
-    last_ts = session.scalar(
-        select(func.max(OptionChainSnapshot.snapshot_ts)).where(
-            OptionChainSnapshot.underlying_id == uid
-        )
-    )
+    last_ts = latest_chain_snapshot_ts(session, uid)
     if last_ts is None:
         return _chain_unavailable(
             loaded.reason or f"{NO_CHAIN_SOURCE}: no chain snapshot stored yet"

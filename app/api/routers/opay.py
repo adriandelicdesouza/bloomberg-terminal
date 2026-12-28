@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.api.db.models_market import OptionChainSnapshot
 from app.api.db.models_ref import Instrument, OptionContract
 from app.api.deps import SessionDep
+from app.api.option_chain import latest_chain_snapshot_ts
 
 router = APIRouter(prefix="/api/opay", tags=["opay"])
 
@@ -365,12 +366,7 @@ def _chain(underlying: str, session: SessionDep, limit: int) -> dict:
             "reason": f"no equity named {symbol} is stored",
             "items": [],
         }
-    last_ts = session.scalar(
-        select(OptionChainSnapshot.snapshot_ts)
-        .where(OptionChainSnapshot.underlying_id == und.id)
-        .order_by(OptionChainSnapshot.snapshot_ts.desc())
-        .limit(1)
-    )
+    last_ts = latest_chain_snapshot_ts(session, und.id)
     if last_ts is None:
         return {
             "status": "unavailable",
