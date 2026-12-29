@@ -10,7 +10,7 @@ import type { PageProps } from "../../../codes/registry";
 import type { Command } from "../../../codes/route";
 import { useRowNumbers, useShellApi } from "../../../shell/context";
 import { ONE_HOUR, mapVal, panelState, queryWith, useSecData, useSecurityId, usePageKey } from "../common";
-import type { FaCell, FaLine, OwnershipSummary, RatioRow, Ratios, Statement, Statements } from "../types";
+import type { FaCell, FaLine, OwnershipSummary, RatioRow, Ratios, RestatementCell, RestatementItem, Restatements, Statement, Statements } from "../types";
 
 export type Period = "annual" | "quarterly";
 export type StatementFilter = "all" | Statement;
@@ -55,6 +55,13 @@ function cellVal(cell: FaCell | undefined, fmt: (s: string) => string): Val<stri
   return marked as Val<string>;
 }
 
+/** Tooltip for a restated cell. DataTable's source tooltip wins over column.tooltip, so the badge carries its own title. */
+export function restatementTip(r: RestatementCell, fmt: (s: string) => string): string {
+  const change = r.pct_change === null ? "" : ` (${pct(r.pct_change)})`;
+  const flip = r.sign_flip ? ", sign flip" : "";
+  return `${r.material ? "Material restatement" : "Restated"}: ${fmt(r.prior_value)} → ${fmt(r.new_value)}${change}${flip}. ${r.prior.form} ${r.prior.accession} (${r.prior.filed_date}) → ${r.new.form} ${r.new.accession} (${r.new.filed_date})`;
+}
+
 export function statementColumns(periods: string[]): Column<FaLine>[] {
   return periods.map((p) => ({
     key: p,
@@ -63,7 +70,57 @@ export function statementColumns(periods: string[]): Column<FaLine>[] {
     format: plain,
     link: (row: FaLine) => row.cells[p]?.filing_url,
     newTab: true,
+    // Restated cells get a badge; the value text and its filing link are kept.
+    render: (row: FaLine) => {
+      const cell = row.cells[p];
+      if (!cell || (cell.status !== "ok" && cell.status !== "stale")) return null;
+      const fmt = amountFormat(row);
+      const text = cell.conflict ? `${fmt(cell.value)} ≠` : fmt(cell.value);
+      const body = cell.filing_url ? (
+        <a href={cell.filing_url} style={{ color: "inherit" }} target="_blank" rel="noopener noreferrer">
+          {text}
+        </a>
+      ) : (
+        text
+      );
+      const r = cell.restatement;
+      if (!r) return body;
+      return (
+        <>
+          {body}{" "}
+          <span
+            title={restatementTip(r, fmt)}
+            aria-label={r.material ? "Material restatement" : "Restated"}
+            data-restated={r.material ? "material" : "minor"}
+            style={{ fontWeight: r.material ? 700 : 400 }}
+          >
+            {r.material ? "R!" : "R"}
+          </span>
+        </>
+      );
+    },
   }));
+}
+
+/** XBRL restatements panel columns: values are API Decimal strings, formatted only. */
+export function restatementColumns(): Column<RestatementItem>[] {
+  const text = (key: string, label: string, value: (r: RestatementItem) => string, align?: "left"): Column<RestatementItem> => ({
+    key,
+    label,
+    field: (r) => ({ status: "ok", value: value(r), source: r.source, as_of: r.as_of }),
+    format: plain,
+    ...(align ? { align } : {}),
+  });
+  return [
+    text("tag", "Tag", (r) => r.tag.replace(/^us-gaap:/, ""), "left"),
+    text("period", "Period end", (r) => r.period_end),
+    text("prior", "Prior", (r) => usdMillions(r.prior_value)),
+    text("new", "Restated", (r) => usdMillions(r.new_value)),
+    text("delta", "Change", (r) => usdMillions(r.delta)),
+    text("pct", "%", (r) => (r.pct_change === null ? "n/a" : pct(r.pct_change))),
+    text("flag", "Flag", (r) => (r.sign_flip ? "sign flip" : r.material ? "material" : "minor")),
+    text("filings", "Filings", (r) => `${r.prior.form} ${r.prior.filed_date} → ${r.new.form} ${r.new.filed_date}`, "left"),
+  ];
 }
 
 const RATIO_FORMAT: Record<string, (s: string) => string> = {
@@ -106,13 +163,17 @@ export interface FaViewProps {
   data?: Val<Statements>;
   ratios?: Val<Ratios>;
   ownership?: Val<OwnershipSummary>;
+  restatements?: Val<Restatements>;
 }
 
 function sortedFor(lines: FaLine[], filter: StatementFilter): FaLine[] {
   return lines.filter((l) => filter === "all" || l.statement === filter);
 }
 
-export function FaView({ period, statements, years = 5, flagsOpen = false, data, ratios, ownership }: FaViewProps) {
+export function FaView({ period, statements, years = 5, flagsOpen = false, data, ratios, ownership, restatements }: FaViewProps) {
+  const restated = restatements && (restatements.status === "ok" || restatements.status === "stale") ? restatements.value : undefined;
+  // The API envelope can itself be unavailable (no SEC facts); show that reason rather than an empty table.
+  const restatedDown = restated && restated.status !== "ok" ? (restated.reason ?? "restatements unavailable") : undefined;
   const body = data && (data.status === "ok" || data.status === "stale") ? data.value : undefined;
   const lines = body ? sortedFor(body.lines, statements) : [];
   const groups = (["income", "balance", "cashflow"] as Statement[]).filter((g) => lines.some((l) => l.statement === g));
@@ -174,6 +235,27 @@ export function FaView({ period, statements, years = 5, flagsOpen = false, data,
           />
         </Panel>
       </div>
+      <div style={{ flex: "1 1 100%", minWidth: 0 }}>
+        <Panel title="XBRL Restatements (filing-over-filing) ▾" state={panelState(restatements)}>
+          {restatedDown ? (
+            <p style={{ margin: "4px 8px", color: cssVar("text.secondary") }}>{restatedDown}</p>
+          ) : (
+            <>
+              {restated && (
+                <p style={{ margin: "4px 8px", color: cssVar("text.secondary") }}>
+                  {`${restated.material_count} material of ${restated.total} revisions`}
+                </p>
+              )}
+              <DataTable
+                columns={restatementColumns()}
+                rows={restated?.items ?? []}
+                caption="XBRL restatements, filing over filing"
+                emptyMessage="No restatements found"
+              />
+            </>
+          )}
+        </Panel>
+      </div>
       <p style={{ width: "100%", margin: 0 }}>
         <KeyHints hints={HINTS} />
       </p>
@@ -208,6 +290,7 @@ export default function FaPage({ route }: PageProps) {
   const data = useSecData<Statements>(id, `fa-statements-${period}`, (i) => `/api/fa/${i}/statements?period=${period}&statements=all&years=${years}`, ONE_HOUR);
   const ratios = useSecData<Ratios>(id, "fa-ratios", (i) => `/api/fa/${i}/ratios`, ONE_HOUR);
   const ownership = useSecData<OwnershipSummary>(id, "fa-ownership", (i) => `/api/fa/${i}/ownership/summary`, ONE_HOUR);
+  const restatements = useSecData<Restatements>(id, "fa-restatements", (i) => `/api/fa/${i}/restatements`, ONE_HOUR);
   useRowNumbers(faRowCommands(data, statements));
   const onKey = useCallback(
     (key: string) => {
@@ -222,6 +305,6 @@ export default function FaPage({ route }: PageProps) {
     [api, query, period, statements, years, flagsOpen],
   );
   usePageKey(onKey);
-  return <FaView period={period} statements={statements} years={years} flagsOpen={flagsOpen} data={data} ratios={ratios} ownership={ownership} />;
+  return <FaView period={period} statements={statements} years={years} flagsOpen={flagsOpen} data={data} ratios={ratios} ownership={ownership} restatements={restatements} />;
 }
 

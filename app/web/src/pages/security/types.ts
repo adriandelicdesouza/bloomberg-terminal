@@ -87,7 +87,48 @@ export interface Draft {
 // FA
 export type Statement = "income" | "balance" | "cashflow";
 
+/** Source filing of one side of a restatement. PROPOSED until schema.gen.ts types the dict. */
+export interface RestatementFiling {
+  accession: string;
+  form: string;
+  filed_date: string;
+  url: string;
+}
+
+/** Decimal fields are strings: the browser formats them and does no arithmetic. */
+export interface RestatementCell {
+  prior_value: string;
+  new_value: string;
+  delta: string;
+  pct_change: string | null;
+  sign_flip: boolean;
+  material: boolean;
+  prior: RestatementFiling;
+  new: RestatementFiling;
+}
+
+export interface RestatementItem extends RestatementCell {
+  tag: string;
+  unit: string;
+  period_start: string | null;
+  period_end: string;
+  source: string;
+  as_of: string;
+}
+
+/** GET /api/fa/{id}/restatements. */
+export interface Restatements {
+  status: string;
+  reason?: string | null;
+  items: RestatementItem[];
+  total: number;
+  material_count: number;
+  as_of?: string | null;
+  source?: string;
+}
+
 export type FaCell = Val<string> & {
+  restatement?: RestatementCell;
   tag?: string;
   filing_url?: string;
   accession?: string;

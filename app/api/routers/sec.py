@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.api import sec_restatements
 from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument, InstrumentIdentifier
 from app.api.db.models_source import Filing, Holding13F, InsiderTx, ReportedFact
@@ -513,6 +514,25 @@ def _lines(
     return out
 
 
+def _annotate_restatements(
+    cells: dict[str, dict[str, dict]],
+    period: Literal["annual", "quarterly"],
+    found: list[sec_restatements.Restatement],
+) -> None:
+    """Attach ``restatement`` to cells whose shown value was revised by that filing."""
+    index = sec_restatements.index_for_cells(found)
+    kinds = {k: kind for k, _l, _s, _t, kind in STATEMENT_LINES}
+    for key, row in cells.items():
+        want = "instant" if kinds.get(key) == "instant" else period
+        for end, cell in row.items():
+            if cell.get("status") != "ok" or "accession" not in cell:
+                continue
+            tag = str(cell.get("tag", "")).split(":", 1)[-1]
+            hit = index.get((tag, dt.date.fromisoformat(end), want, cell["accession"]))
+            if hit is not None:
+                cell["restatement"] = hit.cell_dict()
+
+
 class Statements(BaseModel):
     status: str
     reason: str | None = None
@@ -553,6 +573,8 @@ def statements(
     if _is_non_us(session, cik):
         return _envelope("unavailable", NON_US, **empty, as_of=None, flags=[NON_US])
     periods, cells, as_of = _statement_cells(session, cik, period, years)
+    if periods:
+        _annotate_restatements(cells, period, sec_restatements.load(session, cik))
     if not periods:
         return _envelope(
             "unavailable",
@@ -570,6 +592,52 @@ def statements(
         form="10-K/10-Q",
         as_of=as_of,
         flags=[],
+    )
+
+
+# ------------------------------------------------------------ restatements
+class RestatementsBody(BaseModel):
+    status: str
+    reason: str | None = None
+    items: list[dict[str, Any]]
+    total: int
+    material_count: int
+    as_of: str | None = None
+    source: str = SEC_SOURCE
+
+
+@router.get("/{instrument_id}/restatements", response_model=RestatementsBody)
+def restatements(
+    instrument_id: int,
+    session: SessionDep,
+    material_only: bool = False,
+) -> dict:
+    """Filing-over-filing XBRL revisions of the same fact (#748)."""
+    _instrument(session, instrument_id)
+    empty: dict[str, Any] = {"items": [], "total": 0, "material_count": 0}
+    if (problem := _sec_problem()) is not None:
+        return _envelope("unavailable", problem, **empty, as_of=None)
+    cik, problem = _cik(session, instrument_id)
+    if cik is None:
+        return _envelope("unavailable", problem, **empty, as_of=None)
+    if _is_non_us(session, cik):
+        return _envelope("unavailable", NON_US, **empty, as_of=None)
+    if not sec_restatements.has_sec_facts(session, cik):
+        return _envelope(
+            "unavailable",
+            "no SEC facts stored for this instrument",
+            **empty,
+            as_of=None,
+        )
+    found = sec_restatements.load(session, cik)
+    material = [r for r in found if r.material]
+    items = [r.as_dict() for r in (material if material_only else found)]
+    return _envelope(
+        "ok",
+        items=items,
+        total=len(found),
+        material_count=len(material),
+        as_of=_max_iso(*(i["as_of"] for i in items)),
     )
 
 
