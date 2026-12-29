@@ -304,6 +304,58 @@ def _seed(factory) -> None:
             ]
         )
         s.commit()
+        _seed_restatements(s, inst, ident)
+        s.commit()
+
+
+def _seed_restatements(s, inst, ident) -> None:
+    """RSTD: a 10-K later revised by a 10-K/A. CLEN: one filing, nothing revised."""
+    from app.api.db.models_source import Filing, ReportedFact
+
+    def filing(cik: str, acc: str, form: str, filed: dt.date) -> Filing:
+        f = Filing(
+            cik=cik,
+            accession=acc,
+            form=form,
+            filed_date=filed,
+            url=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}.htm",
+            source="test",
+            retrieved_at=NOW,
+        )
+        s.add(f)
+        s.flush()
+        return f
+
+    def fact(f: Filing, tag: str, value: str, start: dt.date | None) -> None:
+        s.add(
+            ReportedFact(
+                filing_id=f.id,
+                taxonomy="us-gaap",
+                tag=tag,
+                unit="USD",
+                period_start=start,
+                period_end=dt.date(2024, 12, 31),
+                fiscal_year=2024,
+                fiscal_period="FY",
+                value=Decimal(value),
+                source="test",
+                retrieved_at=NOW,
+            )
+        )
+
+    ident(inst("RSTD"), "cik", "0000555555")
+    ident(inst("CLEN"), "cik", "0000666666")
+    start = dt.date(2024, 1, 1)
+    f1 = filing("0000555555", "0000555555-25-000001", "10-K", dt.date(2025, 2, 1))
+    f2 = filing("0000555555", "0000555555-25-000002", "10-K/A", dt.date(2025, 6, 1))
+    fact(f1, "Revenues", "1000", start)
+    fact(f2, "Revenues", "1200", start)
+    fact(f1, "NetIncomeLoss", "-50", start)
+    fact(f2, "NetIncomeLoss", "20", start)
+    fact(f1, "Liabilities", "5000", None)
+    fact(f2, "Liabilities", "5010", None)
+    f3 = filing("0000666666", "0000666666-25-000001", "10-K", dt.date(2025, 2, 1))
+    fact(f3, "Revenues", "700", start)
 
 
 @pytest.fixture
@@ -574,6 +626,7 @@ def test_openapi_lists_fa_routes():
     paths = set(create_app(session_factory=None).openapi()["paths"])
     for expected in [
         "/api/fa/{instrument_id}/statements",
+        "/api/fa/{instrument_id}/restatements",
         "/api/fa/{instrument_id}/ratios",
         "/api/fa/{instrument_id}/ownership/summary",
         "/api/fa/{instrument_id}/holders",
@@ -585,3 +638,85 @@ def test_openapi_lists_fa_routes():
 
 def test_fixture_file_is_present():
     assert json.loads(FIXTURE.read_text())["cik"] == 320193
+
+
+# ----------------------------------------------------------- restatements
+REV_TAG = "us-gaap:Revenues"
+
+
+def _restatement_items(body: dict) -> dict[str, dict]:
+    return {i["tag"]: i for i in body["items"]}
+
+
+@needs_db
+def test_restatements_all_and_material_only(client):
+    rstd = _id(client, "RSTD")
+    body = client.get(f"/api/fa/{rstd}/restatements").json()
+    assert body["status"] == "ok"
+    assert body["total"] == 3 and body["material_count"] == 2
+    items = _restatement_items(body)
+    rev = items[REV_TAG]
+    assert Decimal(rev["delta"]) == Decimal(200)
+    assert Decimal(rev["pct_change"]) == Decimal(20)
+    assert rev["material"] is True and rev["sign_flip"] is False
+    assert rev["prior"]["accession"] == "0000555555-25-000001"
+    assert rev["new"]["form"] == "10-K/A"
+    assert rev["new"]["url"].startswith("https://")
+    ni = items["us-gaap:NetIncomeLoss"]
+    assert ni["sign_flip"] is True and ni["material"] is True
+    assert items["us-gaap:Liabilities"]["material"] is False
+
+    only = client.get(
+        f"/api/fa/{rstd}/restatements", params={"material_only": "true"}
+    ).json()
+    assert {i["tag"] for i in only["items"]} == {REV_TAG, "us-gaap:NetIncomeLoss"}
+    assert only["total"] == 3 and only["material_count"] == 2
+
+
+@needs_db
+def test_restatements_empty_and_unavailable(client):
+    clen = client.get(f"/api/fa/{_id(client, 'CLEN')}/restatements").json()
+    assert clen["status"] == "ok" and clen["items"] == [] and clen["total"] == 0
+    empt = client.get(f"/api/fa/{_id(client, 'EMPT')}/restatements").json()
+    assert empt["status"] == "unavailable" and empt["reason"]
+    bare = client.get(f"/api/fa/{_id(client, 'BARE')}/restatements").json()
+    assert bare["status"] == "unavailable"
+
+
+@needs_db
+def test_statement_cells_carry_restatement(client):
+    rstd = _id(client, "RSTD")
+    body = client.get(f"/api/fa/{rstd}/statements", params={"years": 5}).json()
+    lines = {line["key"]: line for line in body["lines"]}
+    cell = lines["revenue"]["cells"]["2024-12-31"]
+    assert Decimal(cell["value"]) == Decimal(1200)
+    r = cell["restatement"]
+    assert Decimal(r["prior_value"]) == Decimal(1000)
+    assert Decimal(r["new_value"]) == Decimal(1200)
+    assert r["material"] is True and r["new"]["accession"] == cell["accession"]
+    liab = lines["liabilities"]["cells"]["2024-12-31"]
+    assert liab["restatement"]["material"] is False
+
+
+@needs_db
+def test_unrevised_cells_have_no_restatement(client):
+    clen = _id(client, "CLEN")
+    body = client.get(f"/api/fa/{clen}/statements").json()
+    for line in body["lines"]:
+        for cell in line["cells"].values():
+            assert "restatement" not in cell
+
+
+@needs_db
+def test_val_audit_row_warn_pass_na(client, session_factory):
+    from app.api.routers import val
+
+    def row(symbol: str) -> dict:
+        with session_factory() as s:
+            return val._restatement_row(s, _id(client, symbol), "2026-12-06")
+
+    warn = row("RSTD")
+    assert warn["key"] == "xbrl_restatements" and warn["status"] == "WARN"
+    assert warn["value"]["value"] == "2" and warn["reason"]
+    assert row("CLEN")["status"] == "PASS"
+    assert row("EMPT")["status"] == "N/A"

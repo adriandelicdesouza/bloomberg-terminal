@@ -15,6 +15,7 @@ from erp_engine.core.errors import EngineError
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.api import sec_restatements
 from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument
 from app.api.db.models_val import ValuationRun
@@ -382,7 +383,29 @@ def audit(instrument_id: int, session: SessionDep) -> dict:
                 as_of,
             )
         )
+    rows.append(_restatement_row(session, instrument_id, as_of))
     return ok_val({"rows": rows, "as_of": as_of}, SOURCE, as_of)
+
+
+def _restatement_row(session, instrument_id: int, as_of: str) -> dict:
+    key, label = "xbrl_restatements", "XBRL restatements"
+    na = unavailable_val("no SEC facts stored")
+    if session is None:
+        return _audit_row(key, label, na, None, "N/A", "no database session", as_of)
+    inst = session.get(Instrument, instrument_id)
+    cik = None if inst is None else resolve_cik(session, inst)[0]
+    if cik is None or not sec_restatements.has_sec_facts(session, cik):
+        return _audit_row(key, label, na, None, "N/A", "no SEC facts to compare", as_of)
+    n = sum(1 for r in sec_restatements.load(session, cik) if r.material)
+    return _audit_row(
+        key,
+        label,
+        ok_val(str(n), sec_restatements.SOURCE, as_of),
+        None,
+        "WARN" if n else "PASS",
+        f"{n} material filing-over-filing revision(s) in reported facts" if n else None,
+        as_of,
+    )
 
 
 @router.get("/{instrument_id}/signals", response_model=Val[dict])

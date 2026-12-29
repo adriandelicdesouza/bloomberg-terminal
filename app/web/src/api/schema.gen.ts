@@ -693,6 +693,16 @@ export interface ResolveResponse {
   matches: ResolveMatch[];
 }
 
+export interface RestatementsBody {
+  status: string;
+  reason?: string | null;
+  items: (Record<string, unknown>)[];
+  total: number;
+  material_count: number;
+  as_of?: string | null;
+  source?: string;
+}
+
 export interface ReverseIn {
   trade_date: string;
   note?: string | null;
