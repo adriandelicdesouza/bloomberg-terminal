@@ -8,7 +8,7 @@ import { fetchLoaded, loadedState, signed, text } from "./shared/apiData";
 import { IndicatorPanel, indicatorColumns } from "./eco/EcoPage";
 import { filterRows, SORT_WORDS, VolsView } from "./vols/VolsPage";
 import { LayerPanel, GeoPage } from "./geo/GeoPage";
-import { RunHistory, RunPopover, ScheduledJobs, resultColour } from "./jobs/JobsPage";
+import { RunHistory, RunPopover, ScheduledJobs, isWorkerRunning, workerSubtitle, resultColour } from "./jobs/JobsPage";
 import { ecoRows, jobRows, richCheapRows, SAMPLE_LABEL } from "../fixtures/m3";
 import { pct } from "../format";
 
@@ -155,6 +155,15 @@ describe("JOBS", () => {
     const pop = withQuery(<RunPopover name="prices_fx_close" onClose={() => undefined} />);
     expect(pop).toContain('role="dialog"');
     expect(pop).toContain("Close");
+  });
+
+  it("worker status: ok and running count as running; others do not", () => {
+    expect(isWorkerRunning({ status: "ok" })).toBe(true);
+    expect(isWorkerRunning({ status: "running" })).toBe(true);
+    for (const status of ["stale", "failing", null]) expect(isWorkerRunning({ status })).toBe(false);
+    expect(workerSubtitle({ status: "ok" }, 3)).toBe("WORKER · 3 JOBS · RUNNING");
+    expect(workerSubtitle({ status: "stale", reason: "no heartbeat" }, 3)).toBe("WORKER NOT RUNNING (no heartbeat)");
+    expect(workerSubtitle({ status: null }, 3)).toBe("WORKER NOT RUNNING");
   });
 
   it("result colours by word", () => {

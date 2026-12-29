@@ -269,6 +269,16 @@ function FlagsPanel({ state, rows }: { state: ReturnType<typeof loadedState>; ro
 
 const WORKER_NOT_RUNNING = "WORKER NOT RUNNING";
 
+/** GET /api/jobs reports "ok" when healthy; "running" is accepted too. Stale, failing and null are not running. */
+export function isWorkerRunning(worker: { status?: string | null } | null | undefined): boolean {
+  return worker?.status === "ok" || worker?.status === "running";
+}
+
+export function workerSubtitle(worker: { status?: string | null; reason?: string | null }, jobCount: number): string {
+  if (isWorkerRunning(worker)) return `WORKER · ${jobCount} JOBS · RUNNING`;
+  return worker.reason ? `${WORKER_NOT_RUNNING} (${worker.reason})` : WORKER_NOT_RUNNING;
+}
+
 /** Run history as a popover over the page (spec: a popover, not a panel). Escape or Close dismisses it. */
 export function RunPopover({ name, onClose }: { name: string; onClose: () => void }) {
   return (
@@ -298,19 +308,17 @@ export function JobsPage() {
 
   const body = jobs.data?.kind === "ok" ? jobs.data.data : null;
   const subtitle = body
-    ? body.worker.status === "running"
-      ? `WORKER · ${body.rows.length} JOBS · RUNNING`
-      : WORKER_NOT_RUNNING
+    ? workerSubtitle(body.worker, body.rows.length)
     : jobs.data?.kind === "unavailable"
       ? `WORKER · status unavailable (${jobs.data.reason})`
       : "WORKER · loading";
 
   return (
     <>
-      <p style={{ margin: "4px 8px", color: body?.worker.status === "running" || !body ? cssVar("text.label") : cssVar("text.message") }}>{subtitle}</p>
+      <p style={{ margin: "4px 8px", color: !body || isWorkerRunning(body.worker) ? cssVar("text.label") : cssVar("text.message") }}>{subtitle}</p>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 8px" }}>
         <div style={{ flex: "3 1 640px", position: "relative" }}>
-          <ScheduledJobs jobs={body?.rows ?? []} state={loadedState(jobs)} onSelect={setSelected} workerRunning={!body || body.worker.status === "running"} />
+          <ScheduledJobs jobs={body?.rows ?? []} state={loadedState(jobs)} onSelect={setSelected} workerRunning={!body || isWorkerRunning(body.worker)} />
           {selected && <RunPopover name={selected} onClose={() => setSelected(null)} />}
           <Panel title="Data Quality ▾" state={loadedState(dq)}>
             {dq.data?.kind === "ok" && <DataTable columns={dqColumns(setDqFlag)} rows={dq.data.data.rows} caption="Data quality flags" rowNumberStart={71} />}
