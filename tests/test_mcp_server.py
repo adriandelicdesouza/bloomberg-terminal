@@ -22,6 +22,7 @@ READ_TOOLS = {
     "signals",
     "options_summary",
     "filings",
+    "filing_diffs",
     "rates",
     "econ_series",
     "pred_markets",
@@ -77,6 +78,28 @@ def test_result_has_provenance_and_no_secrets():
 def test_geo_context_unavailable():
     result = _call(build_server(_stub_app()), "geo_context", {"ticker": "AAA"})
     assert result["status"] == "unavailable"
+
+
+def test_filing_diffs_tool():
+    stub = _stub_app()
+
+    @stub.get("/api/instruments/resolve")
+    def resolve(q: str) -> dict:
+        if q == "AAA":
+            return {"status": "ok", "matches": [{"id": 7}]}
+        return {"status": "ok", "matches": []}
+
+    @stub.get("/api/fa/7/filing-diffs")
+    def diffs() -> dict:
+        return {"status": "ok", "rows": [{"section": "risk_factors", "added_count": 2}]}
+
+    srv = build_server(stub)
+    ok = _call(srv, "filing_diffs", {"ticker": "AAA"})
+    assert ok["status"] == "ok"
+    assert ok["source"] == "platform API GET /api/fa/7/filing-diffs"
+    assert ok["data"]["rows"][0]["added_count"] == 2
+    miss = _call(srv, "filing_diffs", {"ticker": "NONE"})
+    assert miss["status"] == "unavailable"
 
 
 def test_scrub_drops_secret_keys():

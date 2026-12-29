@@ -250,6 +250,180 @@ def ingest_facts(
     return filled, flags
 
 
+def _prior_with_sections(
+    conn: psycopg.Connection, cik: str, filing_id: int, family: str
+) -> int | None:
+    """Latest earlier filing of the same form family that has stored sections."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT p.id
+            FROM source.filings c
+            JOIN source.filings p
+              ON p.cik = c.cik AND p.id <> c.id
+             AND replace(p.form, '/A', '') = %s
+             AND (p.filed_date, p.id) < (c.filed_date, c.id)
+            WHERE c.id = %s AND c.cik = %s
+              AND EXISTS (SELECT 1 FROM source.filing_sections s
+                          WHERE s.filing_id = p.id)
+            ORDER BY p.filed_date DESC, p.id DESC
+            LIMIT 1
+            """,
+            (family, filing_id, cik),
+        )
+        row = cur.fetchone()
+    return int(row[0]) if row else None
+
+
+def store_sections_and_diffs(
+    conn: psycopg.Connection,
+    filing_id: int,
+    cik: str,
+    family: str,
+    sections: Mapping[str, list[str]],
+    sha256: str,
+    archive_path: str | None,
+    now: dt.datetime,
+) -> tuple[int, int]:
+    """Insert the extracted sections and their diffs against the prior filing.
+
+    Returns ``(sections stored, diffs stored)``. Reruns insert nothing twice.
+    """
+    from platform_data.sec_sections import diff_paragraphs
+    from psycopg.types.json import Jsonb
+
+    stored = diffs = 0
+    prior = _prior_with_sections(conn, cik, filing_id, family)
+    with conn.cursor() as cur:
+        for name, paragraphs in sections.items():
+            cur.execute(
+                """
+                INSERT INTO source.filing_sections
+                    (filing_id, section, paragraphs, paragraph_count, content_sha256,
+                     archive_path, source, retrieved_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (filing_id, section) DO NOTHING
+                """,
+                (
+                    filing_id,
+                    name,
+                    Jsonb(paragraphs),
+                    len(paragraphs),
+                    sha256,
+                    archive_path,
+                    SOURCE,
+                    now,
+                ),
+            )
+            stored += cur.rowcount
+            if prior is None:
+                continue
+            cur.execute(
+                "SELECT paragraphs FROM source.filing_sections "
+                "WHERE filing_id = %s AND section = %s",
+                (prior, name),
+            )
+            old = cur.fetchone()
+            if old is None:
+                continue
+            d = diff_paragraphs(list(old[0]), paragraphs)
+            cur.execute(
+                """
+                INSERT INTO source.filing_section_diffs
+                    (filing_id, prior_filing_id, section, added, removed, hunks,
+                     added_count, removed_count, unchanged_count, source, retrieved_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (filing_id, prior_filing_id, section) DO NOTHING
+                """,
+                (
+                    filing_id,
+                    prior,
+                    name,
+                    Jsonb(d["added"]),
+                    Jsonb(d["removed"]),
+                    Jsonb(d["hunks"]),
+                    d["added_count"],
+                    d["removed_count"],
+                    d["unchanged_count"],
+                    SOURCE,
+                    now,
+                ),
+            )
+            diffs += cur.rowcount
+    return stored, diffs
+
+
+def ingest_sections(
+    conn: psycopg.Connection,
+    source: Any,
+    iid: int,
+    cik: str,
+    new: Sequence[str],
+    now: dt.datetime,
+) -> tuple[dict[str, int], list[tuple[int | None, str, str | None]]]:
+    """Store ``primary_document`` and, for new 10-K/10-Q filings, sections and diffs.
+
+    Degrades gracefully: a source without the capability, a filing without a primary
+    document, or a failed download is skipped (a failed one is flagged), and the filing
+    row itself is never affected. Each filing commits on its own.
+    """
+    from platform_data.sec_sections import extract_sections, form_family
+
+    counts = {"sections_stored": 0, "diffs_stored": 0}
+    flags: list[tuple[int | None, str, str | None]] = []
+    if not (
+        hasattr(source, "submissions_detail")
+        and hasattr(source, "fetch_filing_document")
+    ):
+        return counts, flags
+    detail = source.submissions_detail(cik)
+    if isinstance(detail, Err):
+        flags.append((iid, "sections_failed", f"submissions {cik}: {detail.error}"))
+        return counts, flags
+    docs = {f.accession: f.primary_document for f in detail.value.filings}
+    with conn.cursor() as cur:
+        cur.executemany(
+            "UPDATE source.filings SET primary_document = %s "
+            "WHERE accession = %s AND cik = %s AND primary_document IS NULL",
+            [(d, a, f"{int(cik):010d}") for a, d in docs.items() if d],
+        )
+    conn.commit()
+    rows: list[tuple[int, str, str, dt.date]] = []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, accession, form, filed_date FROM source.filings "
+            "WHERE accession = ANY(%s) ORDER BY filed_date, id",
+            (list(new),),
+        )
+        rows = [(int(r[0]), r[1], r[2], r[3]) for r in cur.fetchall()]
+    for filing_id, accession, form, _ in rows:
+        family = form_family(form)
+        document = docs.get(accession)
+        if family is None or not document:
+            continue
+        try:
+            fetched = source.fetch_filing_document(cik, accession, document)
+            sections = extract_sections(fetched.content, form)
+            if sections:
+                s, d = store_sections_and_diffs(
+                    conn,
+                    filing_id,
+                    f"{int(cik):010d}",
+                    family,
+                    sections,
+                    fetched.sha256,
+                    fetched.raw_ref,
+                    now,
+                )
+                counts["sections_stored"] += s
+                counts["diffs_stored"] += d
+            conn.commit()
+        except ProviderError as exc:
+            conn.rollback()
+            flags.append((iid, "sections_failed", f"{accession}: {exc.message}"))
+    return counts, flags
+
+
 def run_filings(
     conn: psycopg.Connection,
     source: Any,
@@ -312,17 +486,26 @@ def run_filings(
                 filled, fact_flags = ingest_facts(conn, source, [iid], now)
                 counts["facts_filled"] = counts.get("facts_filled", 0) + filled
                 flags.extend(fact_flags)
+            sec_counts, sec_flags = ingest_sections(conn, source, iid, cik, new, now)
+            for key, n in sec_counts.items():
+                counts[key] = counts.get(key, 0) + n
+            flags.extend(sec_flags)
     counts["flags"] = record_flags(conn, run_id, flags)
     return counts
 
 
 def sec_source() -> Any:
+    from pathlib import Path
+
     from platform_data.adapters.sec import SecProvider
+    from platform_data.archive import RawArchive
 
     agent = os.environ.get("SEC_USER_AGENT")
     if not agent:
         raise RuntimeError("SEC_USER_AGENT is not set (configuration, not guessed)")
-    return SecProvider(user_agent=agent)
+    archive_dir = os.environ.get("PLATFORM_ARCHIVE_DIR", "").strip()
+    archive = RawArchive(Path(archive_dir)) if archive_dir else None
+    return SecProvider(user_agent=agent, archive=archive)
 
 
 def make_job(

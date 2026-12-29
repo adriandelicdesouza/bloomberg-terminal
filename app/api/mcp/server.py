@@ -153,6 +153,14 @@ def build_server(asgi_app=None) -> MCPServer:
         return await f.get(f"/api/fa/{iid}/statements")
 
     @mcp.tool()
+    async def filing_diffs(ticker: str) -> dict:
+        """Paragraph-level changes in Item 1A and MD&A versus the prior filing."""
+        iid = await f.instrument_id(ticker)
+        if iid is None:
+            return unavailable("/api/fa/?/filing-diffs", f"no instrument for {ticker}")
+        return await f.get(f"/api/fa/{iid}/filing-diffs")
+
+    @mcp.tool()
     async def rates(curve: str | None = None, date: str = "latest") -> dict:
         """Curve points and key rates, plus FOMC probabilities."""
         return {
