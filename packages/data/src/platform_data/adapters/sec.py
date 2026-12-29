@@ -25,6 +25,7 @@ Values are Decimal. Every fact keeps its accession number and tag. Non-US filers
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -82,6 +83,8 @@ _TAG = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,200}$")
 _TAXONOMY = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 _UNIT = re.compile(r"^[A-Za-z0-9-]{1,40}$")
 _PERIOD = re.compile(r"^CY\d{4}(Q[1-4]I?)?$")
+_ACCESSION = re.compile(r"^\d{10}-\d{2}-\d{6}$")
+_DOCUMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 
 US_CODES: Final = frozenset(
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT "
@@ -383,6 +386,14 @@ def _address_meta(address: BusinessAddress | None) -> dict[str, str]:
     }
 
 
+@dataclass(frozen=True)
+class FilingDocument:
+    content: bytes
+    sha256: str
+    raw_ref: str | None  # archive path, None when no archive is configured
+    url: str
+
+
 def filing_url(cik: int, accession: str) -> str:
     return f"{ARCHIVE_BASE}/{cik}/{accession.replace('-', '')}/"
 
@@ -605,6 +616,45 @@ class SecProvider:
         address = BusinessAddress(**{attr: meta[key] for key, attr in _ADDRESS_META})
         has_address = any(getattr(address, attr) for _, attr in _ADDRESS_META)
         return Ok((payload.values, address if has_address else None))
+
+    def submissions_detail(self, cik: str) -> Result[Submission, ProviderError]:
+        """The parsed submissions document, including each filing's primary document.
+
+        Same endpoint, limiter and retry as :meth:`submissions`; this one keeps the
+        fields the observation format has no room for.
+        """
+        if not _CIK.fullmatch(cik):
+            return Err(_error(ErrorKind.NOT_FOUND, f"invalid CIK {cik!r}"))
+
+        def once() -> Result[Submission, ProviderError]:
+            try:
+                body = self._get(f"/submissions/CIK{int(cik):010d}.json")
+                return Ok(parse_submissions(body))
+            except ProviderError as exc:
+                return Err(exc)
+
+        return call_with_retry(once)
+
+    def fetch_filing_document(
+        self, cik: str, accession: str, primary_document: str
+    ) -> FilingDocument:
+        """Download one filing's primary document and archive it (zstd, content-hashed).
+
+        Raises ProviderError. The three inputs are validated before any request, so a
+        stored value can never steer the URL outside the filing's own directory.
+        """
+        if not _CIK.fullmatch(cik):
+            raise _error(ErrorKind.NOT_FOUND, f"invalid CIK {cik!r}")
+        if not _ACCESSION.fullmatch(accession):
+            raise _error(ErrorKind.BAD_DATA, f"invalid accession {accession!r}")
+        if not _DOCUMENT.fullmatch(primary_document) or ".." in primary_document:
+            raise _error(ErrorKind.BAD_DATA, f"invalid document {primary_document!r}")
+        url = (
+            f"{ARCHIVE_BASE}/{int(cik)}/{accession.replace('-', '')}/{primary_document}"
+        )
+        body = self._get(url)
+        sha = hashlib.sha256(body).hexdigest()
+        return FilingDocument(body, sha, self._raw_ref(body), url)
 
     def company_tickers(self) -> dict[str, str]:
         """SEC's ticker list as {TICKER: zero-padded CIK}. Raises ProviderError.

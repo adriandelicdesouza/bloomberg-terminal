@@ -125,6 +125,63 @@ class Filing(_Provenance, Base):
     fetch_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey(f"{SOURCE}.provider_fetches.id")
     )
+    primary_document: Mapped[str | None] = mapped_column(Text)
+
+
+SECTION_NAMES = ("risk_factors", "mdna")
+
+
+class FilingSection(_Provenance, Base):
+    """Item 1A or MD&A paragraphs extracted from one filing (#748)."""
+
+    __tablename__ = "filing_sections"
+    __table_args__ = (
+        UniqueConstraint("filing_id", "section", name="uq_filing_sections_filing_id"),
+        CheckConstraint("section IN ('risk_factors', 'mdna')", name="section"),
+        CheckConstraint("content_sha256 ~ '^[0-9a-f]{64}$'", name="sha256"),
+        {"schema": SOURCE},
+    )
+
+    id: Mapped[int] = _pk()
+    filing_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey(f"{SOURCE}.filings.id")
+    )
+    section: Mapped[str] = mapped_column(Text)
+    paragraphs: Mapped[list] = mapped_column(JSONB)
+    paragraph_count: Mapped[int] = mapped_column(Integer)
+    content_sha256: Mapped[str] = mapped_column(Text)
+    archive_path: Mapped[str | None] = mapped_column(Text)
+
+
+class FilingSectionDiff(_Provenance, Base):
+    """Paragraph diff of a filing section against the prior same-family filing."""
+
+    __tablename__ = "filing_section_diffs"
+    __table_args__ = (
+        UniqueConstraint(
+            "filing_id",
+            "prior_filing_id",
+            "section",
+            name="uq_filing_section_diffs_filing_id",
+        ),
+        CheckConstraint("section IN ('risk_factors', 'mdna')", name="section"),
+        {"schema": SOURCE},
+    )
+
+    id: Mapped[int] = _pk()
+    filing_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey(f"{SOURCE}.filings.id")
+    )
+    prior_filing_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey(f"{SOURCE}.filings.id")
+    )
+    section: Mapped[str] = mapped_column(Text)
+    added: Mapped[list] = mapped_column(JSONB)
+    removed: Mapped[list] = mapped_column(JSONB)
+    hunks: Mapped[list] = mapped_column(JSONB)
+    added_count: Mapped[int] = mapped_column(Integer)
+    removed_count: Mapped[int] = mapped_column(Integer)
+    unchanged_count: Mapped[int] = mapped_column(Integer)
 
 
 class ReportedFact(_Provenance, Base):

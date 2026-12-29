@@ -21,12 +21,18 @@ from platform_data.adapters.sec import load_user_agent, validate_user_agent
 from platform_data.provider import ProviderError
 from pydantic import BaseModel
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.api import sec_restatements
 from app.api.cik import resolve_cik
 from app.api.db.models_ref import Instrument, InstrumentIdentifier
-from app.api.db.models_source import Filing, Holding13F, InsiderTx, ReportedFact
+from app.api.db.models_source import (
+    Filing,
+    FilingSectionDiff,
+    Holding13F,
+    InsiderTx,
+    ReportedFact,
+)
 from app.api.db.models_source import ShortInterest as ShortRow
 from app.api.deps import SessionDep, iso, money, not_found
 from app.worker import ondemand
@@ -1108,22 +1114,131 @@ def filings(
             as_of=None,
         )
     src = "SEC EDGAR"
+    summaries = _diff_summaries(session, [f.id for f in rows])
     out = []
     for f in rows:
         as_of = iso(f.retrieved_at)
-        out.append(
-            {
-                "form": ok(f.form, src, as_of),
-                "filed": ok(iso(f.filed_date) or "", src, as_of),
-                "period_end": ok(iso(f.period_end) or "", src, as_of)
-                if f.period_end
-                else miss("period not stored", src, as_of),
-                "accession": ok(f.accession, src, as_of),
-                "filing_url": f.url,
-            }
-        )
+        row = {
+            "form": ok(f.form, src, as_of),
+            "filed": ok(iso(f.filed_date) or "", src, as_of),
+            "period_end": ok(iso(f.period_end) or "", src, as_of)
+            if f.period_end
+            else miss("period not stored", src, as_of),
+            "accession": ok(f.accession, src, as_of),
+            "filing_url": f.url,
+        }
+        if f.id in summaries:
+            row["diff_summary"] = summaries[f.id]
+        out.append(row)
     return _envelope(
         "ok", rows=out, as_of=_max_iso(*[iso(f.retrieved_at) for f in rows])
+    )
+
+
+# ------------------------------------------------- filing section diffs (#748)
+DIFF_SOURCE = "SEC EDGAR filing text (paragraph diff)"
+
+
+def _diff_summaries(session: Session, filing_ids: list[int]) -> dict[int, dict]:
+    """``{filing_id: {section: {added_count, removed_count, unchanged_count}}}``."""
+    if not filing_ids:
+        return {}
+    out: dict[int, dict] = {}
+    for d in session.scalars(
+        select(FilingSectionDiff).where(FilingSectionDiff.filing_id.in_(filing_ids))
+    ):
+        out.setdefault(d.filing_id, {})[d.section] = {
+            "added_count": d.added_count,
+            "removed_count": d.removed_count,
+            "unchanged_count": d.unchanged_count,
+        }
+    return out
+
+
+def _diff_dict(d: FilingSectionDiff, filing: Filing, prior: Filing, full: bool) -> dict:
+    out: dict[str, Any] = {
+        "section": d.section,
+        "accession": filing.accession,
+        "form": filing.form,
+        "filed": iso(filing.filed_date),
+        "prior_accession": prior.accession,
+        "prior_form": prior.form,
+        "prior_filed": iso(prior.filed_date),
+        "added_count": d.added_count,
+        "removed_count": d.removed_count,
+        "unchanged_count": d.unchanged_count,
+        "source": DIFF_SOURCE,
+        "as_of": iso(d.retrieved_at),
+    }
+    if full:
+        out.update(added=d.added, removed=d.removed, hunks=d.hunks)
+    return out
+
+
+@router.get("/{instrument_id}/filing-diffs")
+def filing_diffs(
+    instrument_id: int,
+    session: SessionDep,
+    section: str | None = Query(None, pattern=r"^(risk_factors|mdna)$"),
+    limit: int = Query(20, ge=1, le=100),
+) -> dict:
+    """Recent paragraph-level changes in Item 1A and MD&A between filings (counts)."""
+    _instrument(session, instrument_id)
+    cik, problem = _cik(session, instrument_id)
+    if cik is None:
+        return _envelope("unavailable", problem, rows=[], as_of=None)
+    prior = aliased(Filing)
+    stmt = (
+        select(FilingSectionDiff, Filing, prior)
+        .join(Filing, Filing.id == FilingSectionDiff.filing_id)
+        .join(prior, prior.id == FilingSectionDiff.prior_filing_id)
+        .where(Filing.cik == cik)
+        .order_by(Filing.filed_date.desc(), Filing.id.desc(), FilingSectionDiff.section)
+        .limit(limit)
+    )
+    if section:
+        stmt = stmt.where(FilingSectionDiff.section == section)
+    found = session.execute(stmt).all()
+    if not found:
+        return _envelope(
+            "unavailable",
+            "no filing section diffs stored for this issuer",
+            rows=[],
+            as_of=None,
+        )
+    rows = [_diff_dict(d, f, p, full=False) for d, f, p in found]
+    return _envelope("ok", rows=rows, as_of=_max_iso(*[r["as_of"] for r in rows]))
+
+
+@router.get("/{instrument_id}/filings/{accession}/diff")
+def filing_diff(
+    instrument_id: int,
+    accession: str,
+    session: SessionDep,
+) -> dict:
+    """Full paragraph diff (added, removed, hunks) of one filing against its prior."""
+    _instrument(session, instrument_id)
+    cik, problem = _cik(session, instrument_id)
+    if cik is None:
+        return _envelope("unavailable", problem, sections=[], as_of=None)
+    prior = aliased(Filing)
+    found = session.execute(
+        select(FilingSectionDiff, Filing, prior)
+        .join(Filing, Filing.id == FilingSectionDiff.filing_id)
+        .join(prior, prior.id == FilingSectionDiff.prior_filing_id)
+        .where(Filing.cik == cik, Filing.accession == accession)
+        .order_by(FilingSectionDiff.section)
+    ).all()
+    if not found:
+        return _envelope(
+            "unavailable",
+            f"no section diff stored for filing {accession}",
+            sections=[],
+            as_of=None,
+        )
+    sections = [_diff_dict(d, f, p, full=True) for d, f, p in found]
+    return _envelope(
+        "ok", sections=sections, as_of=_max_iso(*[s["as_of"] for s in sections])
     )
 
 
