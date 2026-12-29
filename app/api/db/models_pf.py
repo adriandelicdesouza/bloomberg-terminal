@@ -474,3 +474,24 @@ class IntegrityLog(Base):
     before_value: Mapped[Any | None] = mapped_column(JSONB)
     after_value: Mapped[Any | None] = mapped_column(JSONB)
     reason: Mapped[str | None] = mapped_column(Text)
+
+
+class RebalanceRun(Base):
+    """Append-only log of optimiser runs (migration 0027).
+
+    Triggers refuse UPDATE, DELETE and TRUNCATE. A correction is a new run.
+    """
+
+    __tablename__ = "rebalance_runs"
+    __table_args__ = ({"schema": SCHEMA},)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("pf.accounts.id"))
+    run_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    as_of_date: Mapped[dt.date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(Text)
+    input_hash: Mapped[str] = mapped_column(CHAR(64))
+    inputs: Mapped[Any] = mapped_column(JSONB)
+    result: Mapped[Any] = mapped_column(JSONB)
