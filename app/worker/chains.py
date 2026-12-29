@@ -532,9 +532,18 @@ def _chain_universe(
     A ticker opened on SURF is created as an instrument, so it gets a chain from the
     next run without being a holding or a watchlist entry.
     """
-    base = list(_prices_mod.load_universe(conn, env).instruments)
-    seen = {iid for iid, _, _ in base}
+    # The prices universe also carries index and crypto rows (and any held bond or
+    # option); none of them has a listed chain. Keep its yahoo symbols and order.
+    loaded = list(_prices_mod.load_universe(conn, env).instruments)
     with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id FROM ref.instruments"
+            " WHERE id = ANY(%s) AND kind IN ('equity', 'etf')",
+            ([iid for iid, _, _ in loaded],),
+        )
+        optionable = {int(r[0]) for r in cur.fetchall()}
+        base = [u for u in loaded if u[0] in optionable]
+        seen = {iid for iid, _, _ in base}
         cur.execute(
             """
             SELECT id, display_symbol, native_currency FROM ref.instruments
