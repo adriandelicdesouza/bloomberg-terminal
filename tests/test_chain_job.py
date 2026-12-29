@@ -270,3 +270,20 @@ def test_no_listed_options_is_a_flagged_gap_not_a_failure(db):
     job = _job(fake_chains=FakeChains(errors={"SPY": err}))
     assert execute(db, job, SLOT).status == "succeeded"
     assert _count(db, "market.option_chain_snapshots") == 0
+
+
+@needs_db
+def test_chain_universe_excludes_index_and_crypto(db):
+    db.execute(
+        "INSERT INTO ref.instruments (kind, display_symbol, name, native_currency,"
+        " source, retrieved_at) VALUES ('index','^GSPC','S&P 500','USD','test',now()),"
+        " ('crypto','BTC-USD','Bitcoin','USD','test',now())"
+    )
+    db.commit()
+    from app.worker import prices
+
+    loaded = {s for _, s, _ in prices.load_universe(db, {}).instruments}
+    assert {"^GSPC", "BTC-USD"} <= loaded
+    symbols = {s for _, s, _ in chains._chain_universe(db, {})}
+    assert "SPY" in symbols
+    assert not symbols & {"^GSPC", "BTC-USD"}
