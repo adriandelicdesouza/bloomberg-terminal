@@ -39,9 +39,10 @@ COPY app/api/db /srv/app/api/db
 # import app.api.db, so they are copied alone and app/api/deps is not needed.
 COPY app/api/option_expiry.py /srv/app/api/option_expiry.py
 COPY app/api/integrity.py /srv/app/api/integrity.py
-# Intraday TP/SL check (app/worker/tp_sl_check.py) runs the API-side rule from this module.
-COPY app/api/valuation/__init__.py /srv/app/api/valuation/__init__.py
-COPY app/api/valuation/tp_sl.py /srv/app/api/valuation/tp_sl.py
+# Intraday TP/SL check (app/worker/tp_sl_check.py) and revalue_rescore
+# (app/worker/revalue.py, app/worker/rescore.py) run the API-side valuation and CIK rules.
+COPY app/api/valuation /srv/app/api/valuation
+COPY app/api/cik.py /srv/app/api/cik.py
 COPY app/api/__init__.py /srv/app/api/__init__.py
 # Option chain marks (app/api/chains.py imports option_marks and market_hours; #674 worker refresh).
 COPY app/api/option_marks.py /srv/app/api/option_marks.py

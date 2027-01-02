@@ -390,3 +390,75 @@ def test_routine_stops_at_first_failed_step(db, monkeypatch, tmp_path):
     assert out.status == "failed" and "bad_step" in out.error
     assert not any(r[0] == "heartbeat" for r in _runs(db))
     jobs.REGISTRY.pop("r2", None)
+
+
+def test_worker_valuation_imports_without_api_web_deps():
+    import subprocess
+    import sys
+
+    code = """
+import sys
+for mod in (
+    "fastapi",
+    "app.api.deps",
+    "app.api.routers",
+    "app.api.routers.sec",
+):
+    sys.modules[mod] = None
+import app.api.db.sec_facts
+import app.api.valuation.assumptions
+import app.api.valuation.history
+import app.api.valuation.service
+import app.worker.rescore
+import app.worker.revalue
+"""
+    res = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr
+
+
+def test_worker_dockerfile_copies_all_worker_app_api_imports():
+    import ast
+    import re
+
+    dockerfile = (ROOT / "infra" / "worker.Dockerfile").read_text()
+    copied: set[str] = set()
+    for line in dockerfile.splitlines():
+        m = re.match(r"^COPY\s+(\S+)\s+/srv/(\S+)", line.strip())
+        if m:
+            copied.add(m.group(1).rstrip("/"))
+
+    def is_copied(rel: str) -> bool:
+        p = Path(rel)
+        return any(str(part) in copied for part in [p, *p.parents])
+
+    scan_dirs = [ROOT / "app" / "worker", ROOT / "app" / "api" / "valuation"]
+    missing: list[str] = []
+    for folder in scan_dirs:
+        for py in sorted(folder.glob("*.py")):
+            tree = ast.parse(py.read_text())
+            for node in ast.walk(tree):
+                mods: list[str] = []
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module
+                    and node.module.startswith("app.api")
+                ):
+                    mods.append(node.module)
+                    if node.module == "app.api.valuation":
+                        for alias in node.names:
+                            mods.append(f"app.api.valuation.{alias.name}")
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name.startswith("app.api"):
+                            mods.append(alias.name)
+                for mod in mods:
+                    rel_py = mod.replace(".", "/") + ".py"
+                    rel_pkg = mod.replace(".", "/")
+                    if not (is_copied(rel_py) or is_copied(rel_pkg)):
+                        missing.append(f"{py.relative_to(ROOT)} -> {mod}")
+    assert not missing, f"infra/worker.Dockerfile missing: {missing}"

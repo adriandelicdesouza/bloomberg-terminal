@@ -12,7 +12,8 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.api.routers.sec import _facts, _latest_by_period
+from app.api.db.sec_facts import facts as _facts
+from app.api.db.sec_facts import latest_by_period as _latest_by_period
 
 FLOW_TAGS: dict[str, list[str]] = {
     "revenue": [
