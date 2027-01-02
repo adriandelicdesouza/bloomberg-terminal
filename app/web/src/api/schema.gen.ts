@@ -43,6 +43,35 @@ export interface BucketTargetIn {
   target_pct?: string | null;
 }
 
+export interface CalendarEvent {
+  id: string;
+  event_date: string;
+  days_to_event: number;
+  category: "option_expiry" | "fomc" | "pred" | "dividend" | "filing";
+  scope_tags: string[];
+  symbol?: string | null;
+  title: string;
+  detail: string;
+  confidence: "confirmed" | "estimated";
+  flags: string[];
+  target_command: string;
+  linked_code?: string | null;
+  source: string;
+  as_of: string;
+}
+
+export interface CalendarResponse {
+  status: "ok" | "unavailable";
+  reason?: string | null;
+  scope: "all" | "port" | "wl" | "macro";
+  window: "7d" | "30d" | "90d";
+  as_of_date: string;
+  window_start: string;
+  window_end: string;
+  events: CalendarEvent[];
+  categories: CategoryStatus[];
+}
+
 export interface Candles {
   status: string;
   reason?: string | null;
@@ -60,6 +89,14 @@ export interface CashEntryIn {
   amount: string;
   entry_date: string;
   fx_usd?: string | null;
+}
+
+export interface CategoryStatus {
+  category: "option_expiry" | "fomc" | "pred" | "dividend" | "filing";
+  label: string;
+  status: "ok" | "empty" | "unavailable";
+  count: number;
+  reason?: string | null;
 }
 
 export interface ChainResponse {

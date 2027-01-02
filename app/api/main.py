@@ -17,6 +17,7 @@ from app.api.mcp import mount_mcp
 from app.api.routers import (
     ai,
     alerts,
+    calendar,
     comps,
     econ,
     forex,
@@ -80,6 +81,7 @@ def create_app(session_factory=None, web_dist: Path | None = None) -> FastAPI:
         instruments,
         marks,
         markets,
+        calendar,
         rates,
         econ,
         pred,

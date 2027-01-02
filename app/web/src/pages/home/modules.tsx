@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { money } from "../../format";
 import { plotNumber } from "../../charts/geometry";
+import { useDispatch } from "../../design";
 
 export interface HomeModule {
   key: string;
@@ -42,6 +43,37 @@ function Line({ label, value }: { label: string; value: ReactNode }) {
 
 function Empty({ text }: { text: string }) {
   return <p style={{ margin: "4px 8px", color: "var(--text-muted)" }}>{text}</p>;
+}
+
+function CalHomeBody({ body }: { body: unknown }) {
+  const dispatch = useDispatch();
+  const events = (body as { events?: { id: string; event_date: string; days_to_event: number; title: string; confidence?: string }[] } | undefined)?.events ?? [];
+  const upcoming = events.filter((e) => e.days_to_event >= 0).slice(0, 5);
+  return (
+    <div>
+      {upcoming.length === 0 ? (
+        <Empty text="No upcoming catalysts in the next 7 days." />
+      ) : (
+        upcoming.map((e) => (
+          <Line
+            key={e.id}
+            label={`${e.event_date}${e.confidence === "estimated" ? " (est)" : ""}`}
+            value={e.title}
+          />
+        ))
+      )}
+      <div style={{ padding: "2px 8px" }}>
+        <button
+          type="button"
+          data-cmd="CAL 7D"
+          onClick={() => dispatch("CAL 7D")}
+          style={{ background: "none", border: 0, color: "var(--text-label)", font: "inherit", padding: 0, cursor: "pointer" }}
+        >
+          Open CAL 7D →
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** The portfolio summary, as the portfolio endpoint returns it. */
@@ -196,6 +228,14 @@ export const HOME_MODULES: HomeModule[] = [
         </div>
       );
     },
+  },
+  {
+    key: "calendar",
+    title: "Catalysts (7D)",
+    url: "/api/markets/calendar?scope=all&window=7d",
+    staleTime: 5 * MINUTE,
+    refetchInterval: false,
+    render: (body) => <CalHomeBody body={body} />,
   },
 ];
 

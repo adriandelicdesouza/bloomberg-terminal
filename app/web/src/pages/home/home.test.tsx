@@ -19,6 +19,7 @@ describe("HOME modules", () => {
       news: { rows: [] },
       alerts: { rows: [] },
       jobs: { rows: [] },
+      calendar: { events: [], categories: [] },
     };
     for (const m of HOME_MODULES) {
       const out = renderToStaticMarkup(<>{m.render(empty[m.key])}</>);
@@ -43,5 +44,19 @@ describe("HOME modules", () => {
     expect(out).toContain("NVDA");
     expect(out).toContain("Name not stored");
     expect(out).not.toContain("Item");
+  });
+
+  it("calendar module renders upcoming 7d events and a link to CAL 7D", () => {
+    const cal = HOME_MODULES.find((m) => m.key === "calendar");
+    const body = {
+      events: [
+        { id: "e1", event_date: "2027-01-05", days_to_event: 3, title: "AAPL option expiry", confidence: "confirmed" },
+        { id: "e2", event_date: "2027-01-06", days_to_event: 4, title: "MSFT est. next periodic filing", confidence: "estimated" },
+      ],
+    };
+    const out = renderToStaticMarkup(<>{cal?.render(body)}</>);
+    expect(out).toContain("AAPL option expiry");
+    expect(out).toContain("2027-01-06 (est)");
+    expect(out).toContain('data-cmd="CAL 7D"');
   });
 });
