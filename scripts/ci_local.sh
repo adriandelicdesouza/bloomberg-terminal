@@ -75,8 +75,10 @@ fi
 DB="ci_$$"
 dropdb_() { docker exec bbt-pgtest dropdb -U platform --if-exists "$DB"; }
 docker exec bbt-pgtest createdb -U platform "$DB"
-export PF_TEST_DATABASE_URL="$PG_URL_BASE/$DB"
-export DATABASE_URL="postgresql+psycopg://${PG_URL_BASE#postgresql://}/$DB"
+PG_HOST_PATH=${PG_URL_BASE#postgresql+psycopg://}
+PG_HOST_PATH=${PG_HOST_PATH#postgresql://}
+export PF_TEST_DATABASE_URL="postgresql+psycopg://$PG_HOST_PATH/$DB"
+export DATABASE_URL="postgresql+psycopg://$PG_HOST_PATH/$DB"
 
 # ---- jobs ----
 RESULTS=(); FAILED=0
@@ -95,6 +97,7 @@ run "ruff check" ruff check .
 run "ruff format --check" ruff format --check .
 run "secrets" python scripts/check_forbidden.py
 run "engine version" python scripts/check_engine_version.py --base "$REMOTE/main"
+run "migrations upgrade head" alembic -c app/migrations/alembic.ini upgrade head
 for p in "${PKGS[@]}"; do
   if changed "^packages/|^pyproject.toml"; then run "pytest ($p)" pytest -q "packages/$p"
   else skip "pytest ($p)"; fi
