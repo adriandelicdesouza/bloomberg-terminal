@@ -45,6 +45,7 @@ Conventions:
 | `PRED` | [PRED.md](PRED.md) | #130 |
 | `ECO` | [ECO.md](ECO.md) | #131 |
 | `VOLS` | [VOLS.md](VOLS.md) | #132 |
+| `CAL` | Catalyst calendar (`app/web/src/pages/cal/CalPage.tsx`) | #775 |
 | `GEO` / `GIS` | [GEO.md](GEO.md) | #133 |
 | `JOBS` | [JOBS.md](JOBS.md) | #134 |
 | `HELP` | [HELP.md](HELP.md) | #119 |

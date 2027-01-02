@@ -134,6 +134,7 @@ export function all(): CodeEntry[];                         // HELP source, sort
 | `PRED` | global | — | Prediction Markets | Markets | M3 |
 | `ECO` (`ECO <SERIES>`) | global | — | Economic Data | Economics | M3 |
 | `VOLS` | global | — | Vol Screener | Markets | M3 |
+| `CAL` (`CAL [PORT\|WL\|MACRO] [7D\|30D\|90D]`) | global | — | Catalyst Calendar | Calendar | M3 |
 | `GEO` (alias `GIS`, [D27](../01-decisions.md#d27)) | global | — | GIS Map | Geo | M3 |
 | `JOBS` | global | — | Scheduler and Health | System | M3 (data M4) |
 | `HELP` | global | — | Command Codes | System | M3 |
