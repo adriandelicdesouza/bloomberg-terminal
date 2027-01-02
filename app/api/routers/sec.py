@@ -34,6 +34,8 @@ from app.api.db.models_source import (
     ReportedFact,
 )
 from app.api.db.models_source import ShortInterest as ShortRow
+from app.api.db.sec_facts import facts as _facts
+from app.api.db.sec_facts import latest_by_period as _latest_by_period
 from app.api.deps import SessionDep, iso, money, not_found
 from app.worker import ondemand
 
@@ -126,49 +128,6 @@ def _is_non_us(session: Session, cik: str) -> bool:
         session.scalars(select(Filing.form).where(Filing.cik == cik).distinct())
     )
     return bool(forms & FOREIGN_PERIODIC) and not (forms & US_PERIODIC)
-
-
-def _facts(session: Session, cik: str, tag: str) -> list[tuple[ReportedFact, Filing]]:
-    """Dimensionless facts for one tag, newest period first, then newest filing."""
-    rows = session.execute(
-        select(ReportedFact, Filing)
-        .join(Filing, Filing.id == ReportedFact.filing_id)
-        .where(
-            Filing.cik == cik,
-            ReportedFact.tag == tag,
-            ReportedFact.dimension.is_(None),
-        )
-        .order_by(
-            ReportedFact.period_end.desc(),
-            Filing.filed_date.desc(),
-            ReportedFact.id.desc(),
-        )
-    ).all()
-    return [(f, fl) for f, fl in rows]
-
-
-def _latest_by_period(
-    session: Session,
-    cik: str,
-    tag: str,
-    want: Literal["annual", "quarterly", "instant"],
-) -> dict[dt.date, tuple[ReportedFact, Filing]]:
-    """Latest-filed value per period end for one tag and kind (latest-reported)."""
-    out: dict[dt.date, tuple[ReportedFact, Filing]] = {}
-    for fact, filing in _facts(session, cik, tag):
-        if want == "instant":
-            if fact.period_start is not None:
-                continue
-        else:
-            if fact.period_start is None:
-                continue
-            days = (fact.period_end - fact.period_start).days
-            if want == "annual" and not 350 <= days <= 380:
-                continue
-            if want == "quarterly" and not 80 <= days <= 100:
-                continue
-        out.setdefault(fact.period_end, (fact, filing))
-    return out
 
 
 def _fact_val(fact: ReportedFact, filing: Filing) -> dict:
